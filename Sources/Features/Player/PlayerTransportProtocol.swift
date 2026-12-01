@@ -44,6 +44,7 @@ protocol PlayerTransportControlling: AnyObject {
     func loadStream(url: URL, startPosition: Double?, options: LoadOptions) async throws
     func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws
     func stop(resetDisplayCriteria: Bool, finalTeardown: Bool)
+    func discardSessionCaches(preservePrewarmedSources: Bool)
 }
 
 extension PlayerTransportControlling {
@@ -63,6 +64,7 @@ extension PlayerTransportControlling {
     func prepareForItemReplacement() {}
     func loadStream(url _: URL, startPosition _: Double?, options _: LoadOptions) async throws {}
     func reloadAtCurrentPosition(applying _: (inout LoadOptions) -> Void) async throws {}
+    func discardSessionCaches(preservePrewarmedSources _: Bool) {}
 }
 
 @MainActor
@@ -212,6 +214,13 @@ final class AetherEngineTransport: PlayerTransportControlling {
 
     func stop(resetDisplayCriteria: Bool, finalTeardown: Bool) {
         engine.stop(resetDisplayCriteria: resetDisplayCriteria, finalTeardown: finalTeardown)
+    }
+
+    func discardSessionCaches(preservePrewarmedSources: Bool) {
+        AetherEngine.discardRetainedSessionCache()
+        if !preservePrewarmedSources {
+            AetherEngine.discardPrewarmedSources()
+        }
     }
 }
 

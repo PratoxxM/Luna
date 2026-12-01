@@ -211,7 +211,8 @@ final class PlayerTrackController {
            let preferredAudio = OriginalLanguageTrackSelector.selectPreferredAudioTrack(
                in: audioDescriptors,
                originalLanguage: session.item.originalLanguage,
-               preferNorwegianAudio: preferNorwegianAudio
+               preferNorwegianAudio: preferNorwegianAudio,
+               effectiveSpeakerLayout: resolvedEffectiveSpeakerLayout
            ),
            preferredAudio.id != activeAudioTrackIndex {
             activeAudioTrackIndex = preferredAudio.id
@@ -430,11 +431,14 @@ final class PlayerTrackController {
         comfort.speakerLayoutOverride.headerSummary(forAutoLayout: host?.qosReporter.sessionRoomAutoLayout ?? "7.1.4")
     }
 
-    private var resolvedEffectiveSpeakerLayout: String {
+    var resolvedEffectiveSpeakerLayout: String {
         PlayerEngineConfigurator.resolvedEffectiveSpeakerLayout(
             comfortSpeakerLayoutOverride: comfort.speakerLayoutOverride,
             comfortEffectiveSpeakerLayout: comfort.effectiveSpeakerLayout,
-            session: host?.sessionController.activeSession
+            roomProfileLock: comfort.roomProfileLock,
+            session: host?.sessionController.activeSession,
+            displayCapabilities: AetherEngine.displayCapabilities,
+            deviceCapabilities: PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities()
         )
     }
 

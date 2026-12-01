@@ -129,24 +129,22 @@ extension PlayerQoSReporter {
     }
 
     var sessionRoomAutoLayout: String {
-        let session = host?.sessionController.activeSession
-        if let lay = session?.aetherConfig.objectAudioRendering?.layout, !lay.isEmpty {
-            return lay
-        }
-        if session?.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue {
-            return "5.1.2"
-        }
-        return "7.1.4"
+        PlayerEngineConfigurator.resolvedEffectiveSpeakerLayout(
+            comfortSpeakerLayoutOverride: .auto,
+            comfortEffectiveSpeakerLayout: HardwareProfilePreset.dvFel714.defaultSpeakerLayout,
+            roomProfileLock: comfort.roomProfileLock,
+            session: host?.sessionController.activeSession,
+            displayCapabilities: AetherEngine.displayCapabilities,
+            deviceCapabilities: PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities()
+        )
     }
 
-    func effectiveSpeakerLayoutLabel(isDTSX: Bool) -> String {
+    func effectiveSpeakerLayoutLabel(isDTSX _: Bool) -> String {
         switch comfort.speakerLayoutOverride {
         case .stereo: return "Stereo 2.0"
-        case .atmos512: return isDTSX ? "7.1.4" : "5.1.2"
+        case .atmos512: return "5.1.2"
         case .atmos714: return "7.1.4"
-        case .auto:
-            let base = sessionRoomAutoLayout
-            return (base == "5.1.2" && isDTSX) ? "7.1.4" : base
+        case .auto: return sessionRoomAutoLayout
         }
     }
 }

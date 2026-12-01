@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 import AetherBridge
@@ -13,6 +14,7 @@ struct MainNavigationShell: View {
     @State private var lastBootstrapRefreshAt: Date = .distantPast
     @State private var bootstrapRefreshNonce: Int = 0
     @State private var allowColdHomeCardFocus: Bool
+    @State private var capabilitySettleTask: Task<Void, Never>?
 
     @State private var homeViewModel: HomeViewModel
     @State private var moviesViewModel = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
@@ -340,6 +342,7 @@ struct MainNavigationShell: View {
             if sessionStore.activePlaybackTarget == nil {
                 PlayerAudioSessionCoordinator.shared.sampleMenuRefreshRateIfIdle(hasActivePlayback: false)
             }
+            sessionStore.refreshDetectedDeviceCapabilities()
             await refreshBootstrapProfile()
         }
         .task(id: bootstrapRefreshNonce) {
@@ -348,6 +351,8 @@ struct MainNavigationShell: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
+                capabilitySettleTask?.cancel()
+                capabilitySettleTask = nil
                 ArtworkPipeline.shared.handleSceneDidEnterBackground()
             }
             if PlayerAudioSessionCoordinator.shouldResetHeldDisplayCriteriaOnScenePhase(
@@ -360,6 +365,15 @@ struct MainNavigationShell: View {
             if phase != .active {
                 return
             }
+            sessionStore.refreshDetectedDeviceCapabilities()
+            if AetherEngine.displayCapabilities.supportsHDR == false {
+                capabilitySettleTask?.cancel()
+                capabilitySettleTask = Task {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    guard !Task.isCancelled, scenePhase == .active else { return }
+                    sessionStore.refreshDetectedDeviceCapabilities(forceSync: true)
+                }
+            }
             guard sessionStore.activePlaybackTarget == nil else {
                 return
             }
@@ -368,6 +382,17 @@ struct MainNavigationShell: View {
                 return
             }
             bootstrapRefreshNonce &+= 1
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            guard scenePhase == .active else { return }
+            sessionStore.refreshDetectedDeviceCapabilities()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIScreen.modeDidChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            guard scenePhase == .active else { return }
+            sessionStore.refreshDetectedDeviceCapabilities()
+        }
+        .onChange(of: sessionStore.comfort.roomProfileLock) { _, _ in
+            sessionStore.refreshDetectedDeviceCapabilities()
         }
         .onChange(of: sessionStore.comfort.menuDisplayMode) { _, mode in
             if mode == .sdr60Hz && sessionStore.activePlaybackTarget == nil {

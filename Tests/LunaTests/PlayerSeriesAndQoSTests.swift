@@ -65,7 +65,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             scope.cleanup()
         }
         let engine = engineScope.engine
-        let comfort = ComfortPreferences(defaults: scope.defaults, memoryTier: .standard)
+        let comfort = ComfortPreferences(defaults: scope.defaults)
         let vm = PlayerViewModel(engine: engine, comfort: comfort)
         vm.isResolving = false
 
@@ -167,18 +167,24 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         }
 
         let nextSummary = TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s2:e4", season: 2, episode: 4, title: "Woe's Hollow")
-        let switchedObj = try PlayerTestFixtures.sessionJSONObject(
-            PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-switched-2", nextEpisode: nextSummary)
-        )
-        let nextObj = try PlayerTestFixtures.sessionJSONObject(
-            PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-next-3", itemId: "episode:tmdb:95396:s2:e4", episode: 4)
-        )
+        let switchedData = try JSONSerialization.data(withJSONObject: [
+            "ok": true,
+            "playbackSession": try PlayerTestFixtures.sessionJSONObject(
+                PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-switched-2", nextEpisode: nextSummary)
+            ),
+        ])
+        let nextData = try JSONSerialization.data(withJSONObject: [
+            "ok": true, "resolveId": "res-next",
+            "playbackSession": try PlayerTestFixtures.sessionJSONObject(
+                PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-next-3", itemId: "episode:tmdb:95396:s2:e4", episode: 4)
+            ),
+        ])
 
         MockURLProtocol.register(host: host) { request in
             let url = try XCTUnwrap(request.url)
             let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-            if url.path.contains("/switch") { return (resp, try JSONSerialization.data(withJSONObject: ["ok": true, "playbackSession": switchedObj])) }
-            if url.path == "/api/tv/v2/playback/resolve" { return (resp, try JSONSerialization.data(withJSONObject: ["ok": true, "resolveId": "res-next", "playbackSession": nextObj])) }
+            if url.path.contains("/switch") { return (resp, switchedData) }
+            if url.path == "/api/tv/v2/playback/resolve" { return (resp, nextData) }
             return (resp, Data(#"{"ok":true,"state":"playing"}"#.utf8))
         }
 
@@ -215,22 +221,45 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
         await vm.switchSource(to: "cand-2")
         XCTAssertEqual(vm.qosReporter.currentStallCount, 0)
+        XCTAssertEqual(transport.lastDiscardPreservePrewarmedSources, true)
 
         vm.qosReporter.recordPlaybackPhaseTransition(from: .playing, to: .stalled(reconnecting: false), isTransientTransition: false)
         vm.playNextEpisode(nextSummary)
         await vm.sessionController.resolveTask?.value
         XCTAssertEqual(vm.qosReporter.currentStallCount, 0)
+        XCTAssertEqual(transport.lastDiscardPreservePrewarmedSources, false)
+
+        vm.qosReporter.prewarmedNextEpisodeItemId = nextSummary.itemId
+        vm.qosReporter.prewarmedNextEpisodeSessionId = "sess-next-prewarm-handoff"
+        let discardCountBeforeHandoff = transport.discardSessionCachesCallCount
+        vm.playNextEpisode(nextSummary)
+        await vm.sessionController.resolveTask?.value
+        XCTAssertEqual(transport.discardSessionCachesCallCount, discardCountBeforeHandoff + 1)
+        XCTAssertEqual(transport.lastDiscardPreservePrewarmedSources, true)
 
         await vm.handleHeartbeatPendingCommand(TvPendingCommand(type: "subtitles_on", language: "no"), client: nil, currentPosition: 120)
         XCTAssertEqual(vm.remoteCommandToastMessage, "Ingen undertekster tilgjengelig")
 
-        // ArtworkPipeline playback memory pressure purge & exit restoration
+        // ArtworkPipeline playback memory pressure purge (only below 900 MiB) & exit restoration
         let sampleCG = try XCTUnwrap(BlurHashDecoder.decode("LEHV6nWB2yk8pyo0adR*.7kCMdnj", width: 32, height: 18))
         let artURL = try XCTUnwrap(URL(string: "http://lunacore.local:8090/api/tv/v2/artwork/mem-test"))
+        let keepURL = try XCTUnwrap(URL(string: "http://lunacore.local:8090/api/tv/v2/artwork/mem-keep"))
         ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: artURL, maxPixelSize: 480)
-        ArtworkPipeline.shared.enterPlaybackMemoryMode(heavyStream: true)
+        ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: keepURL, maxPixelSize: 1920)
+        ArtworkPipeline.shared.enterPlaybackMemoryMode(
+            isHeavySoftwareStream: true,
+            preservedURLs: [keepURL],
+            availableMemoryBytes: 1_500 * 1_048_576
+        )
         XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
+        XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
+        ArtworkPipeline.shared.enterPlaybackMemoryMode(
+            isHeavySoftwareStream: true,
+            preservedURLs: [keepURL],
+            availableMemoryBytes: 600 * 1_048_576
+        )
         XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
+        XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: keepURL, preferredMaxPixelSize: 1920))
         ArtworkPipeline.shared.exitPlaybackMemoryMode()
         XCTAssertFalse(ArtworkPipeline.shared.isPlaybackActive)
 
@@ -242,6 +271,14 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(vm.trackController.binauralStatus, .active)
         vm.trackController.setSpeakerLayoutLive(.stereo)
         XCTAssertEqual(vm.trackController.binauralStatus, .suppressedByStereo)
+        comfort.speakerLayoutOverride = .atmos512
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel(isDTSX: true), "5.1.2")
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel(isDTSX: false), "5.1.2")
+        comfort.speakerLayoutOverride = .auto
+        comfort.roomProfileLock = .stua
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel(isDTSX: true), "5.1.2")
+        comfort.speakerLayoutOverride = .atmos714
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel(isDTSX: true), "7.1.4")
         vm.sessionController.teardownAndStop()
 
         let familyName = "LunaTestFont\(UUID().uuidString.filter(\.isHexDigit).prefix(8))"

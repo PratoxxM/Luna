@@ -431,8 +431,8 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         XCTAssertEqual(DeviceHardwareCapabilities.roundedGigabytes(for: 4 * 1_073_741_824), 4)
         XCTAssertEqual(DeviceHardwareCapabilities.roundedGigabytes(for: 8 * 1_073_741_824), 8)
-        XCTAssertFalse(DeviceHardwareCapabilities.isHighMemory(physicalMemoryBytes: 4 * 1_073_741_824))
-        XCTAssertTrue(DeviceHardwareCapabilities.isHighMemory(physicalMemoryBytes: 8 * 1_073_741_824))
+        XCTAssertEqual(DeviceHardwareCapabilities.memoryProfile.sessionCacheByteBudget, 4 * 1_073_741_824)
+        XCTAssertEqual(TabContentFreshnessPolicy.effectiveFreshnessInterval, 600)
 
         // Preview CLI parsing across all targets and aliases
         XCTAssertNil(PreviewLaunchConfiguration.parse(arguments: ["Luna"]))
@@ -445,5 +445,79 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         for target in PreviewScreenTarget.allCases {
             XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", target.rawValue])?.screen, target)
         }
+
+        // Backward-compatible TvDeviceCapabilities & TvDeviceOverrides JSON contracts + LunaCopy room summaries
+        let legacyCaps = try? JSONDecoder().decode(TvDeviceCapabilities.self, from: Data(#"{"supportsHardwareAv1":true,"physicalMemoryGB":8}"#.utf8))
+        XCTAssertEqual(legacyCaps?.supportsHardwareAv1, true)
+        XCTAssertEqual(legacyCaps?.physicalMemoryGB, 8)
+        XCTAssertNil(legacyCaps?.supportsDolbyVision)
+        XCTAssertNil(legacyCaps?.maxAudioChannels)
+
+        let fullCapsJSON = #"""
+        {"supportsHardwareAv1":true,"physicalMemoryGB":8,"supportsHdr":true,"supportsDolbyVision":false,"supportsHdr10":true,"supportsHdr10Plus":true,"supportsHlg":true,"supportsAtmos":true,"maxAudioChannels":6}
+        """#
+        let fullCaps = try? JSONDecoder().decode(TvDeviceCapabilities.self, from: Data(fullCapsJSON.utf8))
+        XCTAssertEqual(fullCaps?.supportsHdr, true)
+        XCTAssertEqual(fullCaps?.supportsDolbyVision, false)
+        XCTAssertEqual(fullCaps?.supportsHdr10Plus, true)
+        XCTAssertEqual(fullCaps?.supportsAtmos, true)
+        XCTAssertEqual(fullCaps?.maxAudioChannels, 6)
+
+        let legacyOverrides = try? JSONDecoder().decode(TvDeviceOverrides.self, from: Data(#"{"audioEnhancement":"reference"}"#.utf8))
+        XCTAssertNil(legacyOverrides?.roomProfileLock)
+        let lockOverrides = try? JSONDecoder().decode(TvDeviceOverrides.self, from: Data(#"{"roomProfileLock":"stua"}"#.utf8))
+        XCTAssertEqual(lockOverrides?.roomProfileLock, "stua")
+
+        XCTAssertEqual(
+            LunaCopy.roomProfileStatusSubtitle(
+                lockMode: .auto,
+                supportsDolbyVision: false,
+                supportsHDR10: true,
+                supportsHLG: true,
+                activeRoomName: "Stua",
+                speakerLayout: "5.1.2"
+            ),
+            "HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)"
+        )
+        XCTAssertEqual(
+            LunaCopy.roomProfileStatusSubtitle(
+                lockMode: .kjellerstua,
+                supportsDolbyVision: true,
+                supportsHDR10: true,
+                supportsHLG: true,
+                activeRoomName: "Kjellerstua",
+                speakerLayout: "7.1.4"
+            ),
+            "Låst til Kjellerstua · HDMI: Dolby Vision · Aktiv: Kjellerstua (7.1.4)"
+        )
+        XCTAssertEqual(
+            LunaCopy.a19HardwareSummary(physicalMemoryGB: 8, supportsHardwareAV1: true),
+            "Apple TV 4K (A19) · 8 GB RAM · Maskinvare-AV1"
+        )
+        XCTAssertEqual(
+            LunaCopy.activeAVChainSummary(
+                roomName: "Stua",
+                hardwareProfile: "hdr10-512",
+                speakerLayout: "5.1.2",
+                supportsDolbyVision: false,
+                supportsHDR10: true,
+                supportsAtmos: true,
+                maxAudioChannels: 6
+            ),
+            "Stua (hdr10-512) · 5.1.2 · HDR10+ · Atmos (6 kan.)"
+        )
+        XCTAssertEqual(
+            LunaCopy.activeAVChainSummary(
+                roomName: "Stua",
+                hardwareProfile: "hdr10-512",
+                speakerLayout: "5.1.2",
+                supportsDolbyVision: false,
+                supportsHDR10: false,
+                supportsHLG: true,
+                supportsAtmos: false,
+                maxAudioChannels: 2
+            ),
+            "Stua (hdr10-512) · 5.1.2 · HLG · 2 kan."
+        )
     }
 }

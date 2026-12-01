@@ -31,7 +31,15 @@ struct SettingsServerDiagnosticsSectionView: View {
                 LunaListDivider()
                 LunaInfoRow(
                     title: "Apple TV-maskinvare",
-                    value: "\(DeviceHardwareCapabilities.physicalMemoryGB) GB RAM · Maskinvare-AV1: \(DeviceHardwareCapabilities.supportsHardwareAV1 ? "Støttet" : "Ikke støttet")"
+                    value: LunaCopy.a19HardwareSummary(
+                        physicalMemoryGB: DeviceHardwareCapabilities.physicalMemoryGB,
+                        supportsHardwareAV1: DeviceHardwareCapabilities.supportsHardwareAV1
+                    )
+                )
+                LunaListDivider()
+                LunaInfoRow(
+                    title: "Aktiv rom- og AV-kjede",
+                    value: activeAVChainValue
                 )
                 LunaListDivider()
                 LunaInfoRow(
@@ -171,6 +179,21 @@ struct SettingsServerDiagnosticsSectionView: View {
                 fallbackFocus = .row
             }
         }
+    }
+
+    private var activeAVChainValue: String {
+        let caps = sessionStore.detectedDeviceCapabilities
+        let display = AetherEngine.displayCapabilities
+        return LunaCopy.activeAVChainSummary(
+            roomName: sessionStore.roomName,
+            hardwareProfile: sessionStore.hardwareProfile,
+            speakerLayout: sessionStore.comfort.effectiveSpeakerLayout,
+            supportsDolbyVision: caps.supportsDolbyVision ?? display.supportsDolbyVision,
+            supportsHDR10: caps.supportsHdr10 ?? display.supportsHDR10,
+            supportsHLG: caps.supportsHlg ?? display.supportsHLG,
+            supportsAtmos: caps.supportsAtmos,
+            maxAudioChannels: caps.maxAudioChannels
+        )
     }
 
     private var formattedCacheSize: String {

@@ -98,8 +98,8 @@ for dirpath, dirnames, filenames in os.walk(root):
         if need_swift:
             swift_files_count += 1
             lines = len(content.splitlines())
-            if lines > 800:
-                errors.append(f"LOC  {rel}: {lines} lines exceeds 800 LOC budget")
+            if lines > 700:
+                errors.append(f"LOC  {rel}: {lines} lines exceeds 700 LOC budget")
             if "Bundle.main.bundleIdentifier" in content:
                 errors.append(f"SIDELOAD {rel}: forbidden Bundle.main.bundleIdentifier reference")
             if RETIRED_IDENT_RE.search(content):
@@ -114,8 +114,8 @@ for dirpath, dirnames, filenames in os.walk(root):
         if need_hygiene:
             if ext == ".md":
                 md_lines = len(content.splitlines())
-                if md_lines > 800:
-                    errors.append(f"LOC  {rel}: {md_lines} lines exceeds 800 LOC budget")
+                if md_lines > 700:
+                    errors.append(f"LOC  {rel}: {md_lines} lines exceeds 700 LOC budget")
             if PRIVATE_IP_RE.search(content):
                 errors.append(f"HYGIENE {rel}: private IP address literal found")
             if NAS_PATH_RE.search(content):
@@ -245,7 +245,7 @@ if errors:
         print(f"  - {err}", file=sys.stderr)
     sys.exit(1)
 
-print(f"  [OK] Permissions (0755/0644), <= 800 LOC ({swift_files_count} .swift files), sideload, typography (>= 22 pt), copy & public hygiene checks passed")
+print(f"  [OK] Permissions (0755/0644), <= 700 LOC ({swift_files_count} .swift files), sideload, typography (>= 22 pt), copy & public hygiene checks passed")
 PY
 
 python3 -B "$SCRIPT_DIR/luna-design-tokens" --check

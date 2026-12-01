@@ -120,7 +120,7 @@ public struct TvShelfRow: Codable, Identifiable, Equatable, Hashable, Sendable {
     public var id: String { rowId }
 
     public init(
-        rowId: String, title: String, rowStyle: String,
+        rowId: String, title: String, rowStyle: String = "poster",
         sourceKind: String? = nil, listMode: String? = nil,
         hasMore: Bool? = nil, nextPath: String? = nil, items: [TvMediaCard]
     ) {

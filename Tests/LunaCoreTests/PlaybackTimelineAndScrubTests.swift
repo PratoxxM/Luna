@@ -118,26 +118,49 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
         XCTAssertFalse(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 404, errorCode: "scrub_frame_unavailable"))
         XCTAssertFalse(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 503, errorCode: "trickplay_busy"))
 
-        let highFloor = UInt64(1_500 * 1024 * 1024)
+        let shedFloor = UInt64(900 * 1024 * 1024)
         let plentyRAM = UInt64(2_200 * 1024 * 1024)
+        let lowRAM = UInt64(700 * 1024 * 1024)
         XCTAssertTrue(
             BackgroundScrubPreviewPolicy.shouldGenerate(
-                memoryTier: .high2026, availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: highFloor,
+                availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: shedFloor,
                 source: "nvme", tier: "nvme", supportsByteRanges: true, preferDualLayerDolbyVision: false,
                 dvProfile: 8, dvEnhancementLayer: nil, requiresSoftwareVideoDecode: false, serverConfigured: true
             )
         )
         XCTAssertFalse(
             BackgroundScrubPreviewPolicy.shouldGenerate(
-                memoryTier: .standard, availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: 900 * 1024 * 1024,
+                availableMemoryBytes: lowRAM, playbackMemoryShedFloorBytes: shedFloor,
                 source: "nvme", tier: "nvme", supportsByteRanges: true, preferDualLayerDolbyVision: false,
                 dvProfile: nil, dvEnhancementLayer: nil, requiresSoftwareVideoDecode: false, serverConfigured: true
+            )
+        )
+        let av1Candidate = TvCandidateInfo(
+            candidateId: "cand-av1", displayHeadline: "4K AV1", releaseTitle: "Rel.AV1", source: "nvme", tier: "nvme",
+            resolution: "2160p", videoRangeType: "HDR10", dvProfile: nil, dvEnhancementLayer: nil,
+            audioCodec: "EAC3", sizeBytes: nil, tvScore: nil, isActive: false,
+            explanationChips: nil, releaseGroup: nil, isNorwegian: false, videoCodec: "av1"
+        )
+        XCTAssertTrue(
+            BackgroundScrubPreviewPolicy.shouldGenerate(
+                availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: shedFloor,
+                source: "nvme", tier: "nvme", supportsByteRanges: true, preferDualLayerDolbyVision: false,
+                dvProfile: nil, dvEnhancementLayer: nil,
+                requiresSoftwareVideoDecode: av1Candidate.requiresSoftwareVideoDecode(supportsHardwareAV1: true),
+                serverConfigured: true
+            )
+        )
+        XCTAssertFalse(
+            BackgroundScrubPreviewPolicy.shouldGenerate(
+                availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: shedFloor,
+                source: "nvme", tier: "nvme", supportsByteRanges: true, preferDualLayerDolbyVision: false,
+                dvProfile: nil, dvEnhancementLayer: nil, requiresSoftwareVideoDecode: true, serverConfigured: true
             )
         )
         for badTier in ["archive", "vfs", "infinidysk", "easynews", "usenet", "remote", ""] {
             XCTAssertFalse(
                 BackgroundScrubPreviewPolicy.shouldGenerate(
-                    memoryTier: .high2026, availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: highFloor,
+                    availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: shedFloor,
                     source: badTier, tier: badTier, supportsByteRanges: true, preferDualLayerDolbyVision: false,
                     dvProfile: nil, dvEnhancementLayer: nil, requiresSoftwareVideoDecode: false, serverConfigured: true
                 )
@@ -145,7 +168,7 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
         }
         XCTAssertFalse(
             BackgroundScrubPreviewPolicy.shouldGenerate(
-                memoryTier: .high2026, availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: highFloor,
+                availableMemoryBytes: plentyRAM, playbackMemoryShedFloorBytes: shedFloor,
                 source: "nvme", tier: "nvme", supportsByteRanges: true, preferDualLayerDolbyVision: true,
                 dvProfile: 7, dvEnhancementLayer: "FEL", requiresSoftwareVideoDecode: false, serverConfigured: true
             )

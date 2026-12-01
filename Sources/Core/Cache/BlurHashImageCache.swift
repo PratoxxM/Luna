@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 private enum BlurHashImageCacheStore {
-    static let cache = ThreadSafeImageMemoryCache(totalCostLimit: 4 * 1024 * 1024)
+    static let cache = ThreadSafeImageMemoryCache(totalCostLimit: 12 * 1024 * 1024, countLimit: 1_500)
     static let inflightDecodes = InflightTaskCoalescer<String, CGImage?>()
 }
 

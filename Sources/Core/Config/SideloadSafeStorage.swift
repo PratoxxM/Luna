@@ -24,6 +24,7 @@ public enum SideloadSafeStorage {
     public static let subtitleBoxOpacityKey = "luna.v1.comfort.subtitle_box_opacity"
     public static let dualLayerOverrideKey = "luna.v1.comfort.dual_layer_override"
     public static let speakerLayoutOverrideKey = "luna.v1.comfort.speaker_layout_override"
+    public static let roomProfileLockKey = "luna.v1.comfort.room_profile_lock"
     public static let autoPlayNextEpisodeKey = "luna.v1.comfort.auto_play_next_episode"
     public static let smartNordicSubtitleRuleKey = "luna.v1.comfort.smart_nordic_subtitle_rule"
     public static let recognizesBitmapSubtitleTextKey = "luna.v1.comfort.recognizes_bitmap_subtitle_text"

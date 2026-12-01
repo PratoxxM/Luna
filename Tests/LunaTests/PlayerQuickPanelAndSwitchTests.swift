@@ -20,7 +20,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         let switchedSession = PlayerTestFixtures.makeMovieSession(
             sessionId: "sess-switch-1", candidateId: "cand-remux-2", headline: "4K HDR10+ TrueHD Atmos", objectAudioLayout: "7.1.4"
         )
-        let switchedObj = try PlayerTestFixtures.sessionJSONObject(switchedSession)
+        let switchedData = try JSONSerialization.data(withJSONObject: ["ok": true, "playbackSession": try PlayerTestFixtures.sessionJSONObject(switchedSession)])
         let switchBodies = TestLockedBox<[Data]>([])
 
         MockURLProtocol.register(host: host) { request in
@@ -28,7 +28,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
             let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
             if url.path.hasSuffix("/switch") {
                 switchBodies.withLock { $0.append(MockURLProtocol.bodyData(for: request)) }
-                return (resp, try JSONSerialization.data(withJSONObject: ["ok": true, "playbackSession": switchedObj]))
+                return (resp, switchedData)
             }
             return (resp, Data(#"{"ok":true,"sessionId":"sess-switch-1","state":"playing"}"#.utf8))
         }
@@ -220,12 +220,17 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         let altLog = TestLockedBox<[String]>([])
         let altFetches = TestLockedBox(0)
         let fallbackResolveMode = TestLockedBox(false)
-        let switchedObj = try PlayerTestFixtures.sessionJSONObject(
-            PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-remux-2", headline: "4K DV FEL")
-        )
+        let switchedData = try JSONSerialization.data(withJSONObject: [
+            "ok": true,
+            "playbackSession": try PlayerTestFixtures.sessionJSONObject(
+                PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-remux-2", headline: "4K DV FEL")
+            ),
+        ])
         let ep2Obj = try PlayerTestFixtures.sessionJSONObject(
             PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-ep2", itemId: "ep-2", episode: 2)
         )
+        let ep2ReadyData = try JSONSerialization.data(withJSONObject: ["ok": true, "status": "ready", "resolveId": "res-next-ep2", "playbackSession": ep2Obj])
+        let ep2FallbackData = try JSONSerialization.data(withJSONObject: ["type": "resolve.ready", "resolveId": "res-next-fb", "playbackSession": ep2Obj])
 
         MockURLProtocol.registerAsync(host: host) { request in
             let url = try XCTUnwrap(request.url)
@@ -236,16 +241,16 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
                 return (resp, Data(#"{"ok":true,"sessionId":"sess-hold-1","roomName":"Kjellerstua","hardwareProfile":"dv-fel-714","activeCandidateId":"cand-1","alternatives":[{"candidateId":"cand-1","displayHeadline":"4K HDR10","releaseTitle":"Dune.2160p","source":"nvme"}]}"#.utf8))
             }
             if url.path.hasSuffix("/switch") {
-                return (resp, try JSONSerialization.data(withJSONObject: ["ok": true, "playbackSession": switchedObj]))
+                return (resp, switchedData)
             }
             if url.path == "/api/tv/v2/playback/resolve" {
                 if fallbackResolveMode.withLock({ $0 }) {
                     return (resp, Data(#"{"ok":true,"status":"resolving","resolveId":"res-next-fb","wsPath":"/api/tv/v2/ws/playback/res-next-fb"}"#.utf8))
                 }
-                return (resp, try JSONSerialization.data(withJSONObject: ["ok": true, "status": "ready", "resolveId": "res-next-ep2", "playbackSession": ep2Obj]))
+                return (resp, ep2ReadyData)
             }
             if url.path == "/api/tv/v2/playback/resolve/res-next-fb" {
-                return (resp, try JSONSerialization.data(withJSONObject: ["type": "resolve.ready", "resolveId": "res-next-fb", "playbackSession": ep2Obj]))
+                return (resp, ep2FallbackData)
             }
             return (resp, Data(#"{"ok":true}"#.utf8))
         }

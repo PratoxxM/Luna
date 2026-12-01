@@ -275,7 +275,7 @@ private struct DiskSWRState: Sendable {
 /// so free Apple ID re-signing via ATVLoadly keeps cache paths stable across renewals.
 /// All disk I/O runs inside `DiskSWRStorageActor`; `@MainActor` reads only from the RAM cache.
 public enum DiskSWRStore {
-    public static let defaultMaxBytes: Int64 = 16 * 1024 * 1024
+    public static let defaultMaxBytes: Int64 = 128 * 1024 * 1024
     private static let state = Mutex(DiskSWRState())
 
     private static func sanitize(_ raw: String) -> String {

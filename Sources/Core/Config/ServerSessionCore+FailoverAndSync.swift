@@ -68,42 +68,49 @@ extension ServerSessionCore {
         if nextUnassigned != isRoomUnassigned {
             self.isRoomUnassigned = nextUnassigned
         }
-        if device.roomName != roomName {
-            self.roomName = device.roomName
-            defaults.set(device.roomName, forKey: SideloadSafeStorage.roomNameKey)
-            clientInputsChanged = true
+        if let defaultRooms, !defaultRooms.isEmpty, defaultRooms != availableRooms {
+            self.availableRooms = defaultRooms
         }
-        if device.hardwareProfile != hardwareProfile {
-            self.hardwareProfile = device.hardwareProfile
-            defaults.set(device.hardwareProfile, forKey: SideloadSafeStorage.hardwareProfileKey)
-            clientInputsChanged = true
+        let pairedRoom = (device.storedRoomName?.trimmingCharacters(in: .whitespacesAndNewlines))
+            .flatMap { $0.isEmpty ? nil : $0 } ?? device.roomName
+        let pairedProfile = (device.storedHardwareProfile?.trimmingCharacters(in: .whitespacesAndNewlines))
+            .flatMap { $0.isEmpty ? nil : $0 } ?? device.hardwareProfile
+        self.pairedRoomName = pairedRoom
+        self.pairedHardwareProfile = pairedProfile
+        if pairedRoom == device.roomName && pairedProfile == device.hardwareProfile {
+            self.pairedAtmosphere = device.atmosphere
+            self.pairedEquipmentLabel = device.equipmentLabel
+            self.pairedSpeakerLayout = device.speakerLayout
+        } else {
+            let matchedPairedRoom = availableRooms.first {
+                $0.roomName == pairedRoom && $0.hardwareProfile == pairedProfile
+            } ?? availableRooms.first { $0.hardwareProfile == pairedProfile }
+            self.pairedAtmosphere = matchedPairedRoom?.atmosphere
+            self.pairedEquipmentLabel = matchedPairedRoom?.equipmentLabel
+            self.pairedSpeakerLayout = matchedPairedRoom?.speakerLayout
         }
+
         let nextExplicit = device.hardwareProfileExplicit ?? true
         if nextExplicit != isHardwareProfileExplicit {
             self.isHardwareProfileExplicit = nextExplicit
         }
-        if device.atmosphere != serverAtmosphere {
-            self.serverAtmosphere = device.atmosphere
-        }
-        if device.equipmentLabel != serverEquipmentLabel {
-            self.serverEquipmentLabel = device.equipmentLabel
-        }
-        if device.speakerLayout != serverSpeakerLayout {
-            self.serverSpeakerLayout = device.speakerLayout
-        }
         if overrideSyncTask == nil {
             self.comfort.adoptServerOverrides(device.overrides)
         }
-        if let defaultRooms, !defaultRooms.isEmpty, defaultRooms != availableRooms {
-            self.availableRooms = defaultRooms
+        let localCaps = platform.currentDeviceCapabilities()
+        self.detectedDeviceCapabilities = localCaps
+        if applyEffectiveRoomProfile(with: localCaps, bumpRefreshNonce: false) {
+            clientInputsChanged = true
         }
-        syncComfortRoomSpeakerLayout()
         if clientInputsChanged || cachedClient == nil {
             rebuildCachedClient()
         }
-        let localCaps = DeviceHardwareCapabilities.asTvCapabilities
-        if !didSyncCapabilitiesThisLaunch, device.capabilities != localCaps, let client = makeClient() {
+        if !Self.isTransientDisplayRevocation(localCaps),
+           !didSyncCapabilitiesThisLaunch,
+           device.capabilities != localCaps,
+           let client = makeClient() {
             didSyncCapabilitiesThisLaunch = true
+            lastSyncedCapabilities = localCaps
             capabilitiesSyncTask?.cancel()
             let startEpoch = pairingEpoch
             capabilitiesSyncTask = Task { @MainActor [weak self] in
@@ -117,36 +124,44 @@ extension ServerSessionCore {
             }
         } else if device.capabilities == localCaps {
             didSyncCapabilitiesThisLaunch = true
+            lastSyncedCapabilities = localCaps
         }
     }
 
     public func setRoomAndProfile(roomName: String, hardwareProfile: String) {
-        self.roomName = roomName
+        self.pairedRoomName = roomName
+        self.pairedHardwareProfile = hardwareProfile
         self.isRoomUnassigned = false
-        self.hardwareProfile = hardwareProfile
         self.isHardwareProfileExplicit = true
         let matchedRoom = availableRooms.first {
             $0.roomName == roomName && $0.hardwareProfile == hardwareProfile
         } ?? availableRooms.first { $0.hardwareProfile == hardwareProfile }
-        self.serverAtmosphere = matchedRoom?.atmosphere
-        self.serverEquipmentLabel = matchedRoom?.equipmentLabel
-        self.serverSpeakerLayout = matchedRoom?.speakerLayout
-        syncComfortRoomSpeakerLayout()
-        defaults.set(roomName, forKey: SideloadSafeStorage.roomNameKey)
-        defaults.set(hardwareProfile, forKey: SideloadSafeStorage.hardwareProfileKey)
+        self.pairedAtmosphere = matchedRoom?.atmosphere
+        self.pairedEquipmentLabel = matchedRoom?.equipmentLabel
+        self.pairedSpeakerLayout = matchedRoom?.speakerLayout
+
+        let localCaps = platform.currentDeviceCapabilities()
+        self.detectedDeviceCapabilities = localCaps
+        _ = applyEffectiveRoomProfile(with: localCaps, bumpRefreshNonce: false)
         profileSyncTask?.cancel()
         profileSyncTask = nil
         rebuildCachedClient()
         if let client = makeClient() {
-            let localCaps = DeviceHardwareCapabilities.asTvCapabilities
+            let syncCaps = (Self.isTransientDisplayRevocation(localCaps) ? lastSyncedCapabilities : localCaps) ?? localCaps
+            if !Self.isTransientDisplayRevocation(syncCaps) {
+                lastSyncedCapabilities = syncCaps
+                didSyncCapabilitiesThisLaunch = true
+            }
             let startEpoch = pairingEpoch
+            let targetRoom = self.pairedRoomName
+            let targetProfile = self.pairedHardwareProfile
             profileSyncTask = Task { @MainActor [weak self] in
                 guard let self, self.pairingEpoch == startEpoch else { return }
                 await self.performProfileSync(context: "room_and_profile") {
                     try await client.updateDeviceProfile(
-                        roomName: roomName,
-                        hardwareProfile: hardwareProfile,
-                        capabilities: localCaps
+                        roomName: targetRoom,
+                        hardwareProfile: targetProfile,
+                        capabilities: syncCaps
                     )
                 }
                 if !Task.isCancelled, self.pairingEpoch == startEpoch {
@@ -155,6 +170,94 @@ extension ServerSessionCore {
             }
         }
         homeRefreshNonce &+= 1
+    }
+
+    internal nonisolated static func isTransientDisplayRevocation(_ caps: TvDeviceCapabilities) -> Bool {
+        caps.supportsHdr == false
+            && caps.supportsDolbyVision != true
+            && caps.supportsHdr10 != true
+            && caps.supportsHdr10Plus != true
+            && caps.supportsHlg != true
+    }
+
+    @discardableResult
+    internal func applyEffectiveRoomProfile(
+        with caps: TvDeviceCapabilities,
+        bumpRefreshNonce: Bool = true
+    ) -> Bool {
+        let resolved = comfort.roomProfileLock.resolveEffectiveRoomProfile(
+            capabilities: caps,
+            pairedRoomName: pairedRoomName,
+            pairedHardwareProfile: pairedHardwareProfile
+        )
+        let profileChanged = (resolved.roomName != roomName || resolved.hardwareProfile != hardwareProfile)
+        self.roomName = resolved.roomName
+        self.hardwareProfile = resolved.hardwareProfile
+
+        let usingPaired = (resolved.roomName == pairedRoomName && resolved.hardwareProfile == pairedHardwareProfile)
+        let matchedRoom = availableRooms.first {
+            $0.roomName == resolved.roomName && $0.hardwareProfile == resolved.hardwareProfile
+        } ?? availableRooms.first { $0.hardwareProfile == resolved.hardwareProfile }
+
+        self.serverAtmosphere = usingPaired
+            ? (pairedAtmosphere ?? matchedRoom?.atmosphere)
+            : (matchedRoom?.atmosphere ?? (resolved.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue ? "living" : "cinema"))
+        self.serverEquipmentLabel = usingPaired
+            ? (pairedEquipmentLabel ?? matchedRoom?.equipmentLabel)
+            : (matchedRoom?.equipmentLabel ?? LunaCopy.roomEquipmentLabel(hardwareProfile: resolved.hardwareProfile, roomName: resolved.roomName))
+        self.serverSpeakerLayout = usingPaired
+            ? (pairedSpeakerLayout ?? matchedRoom?.speakerLayout)
+            : (matchedRoom?.speakerLayout ?? resolved.speakerLayout)
+
+        defaults.set(pairedRoomName, forKey: SideloadSafeStorage.roomNameKey)
+        defaults.set(pairedHardwareProfile, forKey: SideloadSafeStorage.hardwareProfileKey)
+        syncComfortRoomSpeakerLayout()
+
+        if profileChanged {
+            rebuildCachedClient()
+            if bumpRefreshNonce {
+                homeRefreshNonce &+= 1
+            }
+        }
+        return profileChanged
+    }
+
+    @discardableResult
+    public func refreshDetectedDeviceCapabilities(forceSync: Bool = false) -> Bool {
+        let caps = platform.currentDeviceCapabilities()
+        detectedDeviceCapabilities = caps
+        let profileChanged = applyEffectiveRoomProfile(with: caps)
+
+        guard isPaired else { return profileChanged }
+        if !forceSync && Self.isTransientDisplayRevocation(caps) {
+            return profileChanged
+        }
+        let needsSync = forceSync
+            || profileChanged
+            || !didSyncCapabilitiesThisLaunch
+            || (caps != lastSyncedCapabilities)
+        guard needsSync, let client = makeClient() else {
+            return profileChanged
+        }
+
+        didSyncCapabilitiesThisLaunch = true
+        lastSyncedCapabilities = caps
+        capabilitiesSyncTask?.cancel()
+        let startEpoch = pairingEpoch
+        capabilitiesSyncTask = Task { @MainActor [weak self] in
+            guard let self, self.pairingEpoch == startEpoch else { return }
+            await self.performProfileSync(context: "detected_capabilities") {
+                try await client.updateDeviceProfile(
+                    roomName: nil,
+                    hardwareProfile: nil,
+                    capabilities: caps
+                )
+            }
+            if !Task.isCancelled, self.pairingEpoch == startEpoch {
+                self.capabilitiesSyncTask = nil
+            }
+        }
+        return profileChanged
     }
 
     public func refreshProfileFromServer() async {

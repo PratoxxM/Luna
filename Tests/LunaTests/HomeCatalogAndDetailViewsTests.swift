@@ -72,7 +72,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(augmented.first?.items.first?.itemId, spotlightCard.itemId)
 
         let filtered = HomeView.filterVisibleRows([
-            TvShelfRow(rowId: "empty", title: "Tom", items: []),
+            TvShelfRow(rowId: "empty", title: "Tom", rowStyle: "poster", items: []),
             TvShelfRow(rowId: "upcoming-episodes", title: "Kommende", rowStyle: "upcoming_backdrop", sourceKind: "system_upcoming", items: [spotlightCard]),
         ])
         XCTAssertEqual(filtered.map(\.rowId), ["upcoming-episodes"])

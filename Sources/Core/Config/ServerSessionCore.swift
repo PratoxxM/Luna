@@ -13,6 +13,7 @@ public protocol SessionPlatformAdapting: Sendable {
     func appVersionString() -> String
     func systemVersionString() -> String
     func hardwareModelString() -> String
+    @MainActor func currentDeviceCapabilities() -> TvDeviceCapabilities
     func logNonFatalWarning(_ message: String)
     func makeClient(
         baseURL: URL,
@@ -37,6 +38,7 @@ public struct NoopSessionPlatformAdapter: SessionPlatformAdapting {
     public func appVersionString() -> String { SideloadSafeStorage.currentAppVersionString() }
     public func systemVersionString() -> String { "tvOS" }
     public func hardwareModelString() -> String { "AppleTV" }
+    @MainActor public func currentDeviceCapabilities() -> TvDeviceCapabilities { DeviceHardwareCapabilities.asTvCapabilities }
     public func logNonFatalWarning(_ message: String) {}
 
     public func makeClient(
@@ -78,6 +80,7 @@ public final class ServerSessionCore {
     public internal(set) var serverEquipmentLabel: String? = nil
     public internal(set) var serverSpeakerLayout: String? = nil
     public internal(set) var availableRooms: [TvRoomDefinition] = HardwareProfilePreset.fallbackRooms
+    public internal(set) var detectedDeviceCapabilities: TvDeviceCapabilities = DeviceHardwareCapabilities.asTvCapabilities
     public internal(set) var homeRefreshNonce: Int = 0
     public let comfort: ComfortPreferences
 
@@ -107,6 +110,12 @@ public final class ServerSessionCore {
     @ObservationIgnored internal var capabilitiesSyncTask: Task<Void, Never>?
     @ObservationIgnored internal var overrideSyncDebounceNs: UInt64 = 350_000_000
     @ObservationIgnored internal var didSyncCapabilitiesThisLaunch: Bool = false
+    @ObservationIgnored internal var lastSyncedCapabilities: TvDeviceCapabilities?
+    @ObservationIgnored internal var pairedRoomName: String
+    @ObservationIgnored internal var pairedHardwareProfile: String
+    @ObservationIgnored internal var pairedAtmosphere: String? = nil
+    @ObservationIgnored internal var pairedEquipmentLabel: String? = nil
+    @ObservationIgnored internal var pairedSpeakerLayout: String? = nil
     @ObservationIgnored internal var pairingEpoch: UInt64 = 0
     @ObservationIgnored private let isPreviewSession: Bool
     @ObservationIgnored public private(set) var appliedTLSConfiguredHost: String?
@@ -137,6 +146,23 @@ public final class ServerSessionCore {
 
     public var effectiveRoomSpeakerLayout: String {
         let matchedRoom = matchedRoomDefinition()
+        if comfort.roomProfileLock == .auto && comfort.speakerLayoutOverride == .auto {
+            if detectedDeviceCapabilities.supportsAtmos == false {
+                return "2.0"
+            }
+            if let maxCh = detectedDeviceCapabilities.maxAudioChannels, maxCh > 0 {
+                if maxCh <= 6 {
+                    return HardwareProfilePreset.hdr10512.defaultSpeakerLayout
+                }
+                if detectedDeviceCapabilities.supportsAtmos == true {
+                    let roomTarget = (matchedRoom?.speakerLayout ?? "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    return HardwareProfilePreset(rawValue: hardwareProfile)?.defaultSpeakerLayout
+                        ?? ((roomTarget.isEmpty || roomTarget == "2.0") ? nil : roomTarget)
+                        ?? HardwareProfilePreset.dvFel714.defaultSpeakerLayout
+                }
+            }
+        }
         return SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(
             speakerLayout: serverSpeakerLayout ?? matchedRoom?.speakerLayout,
             equipmentLabel: serverEquipmentLabel ?? matchedRoom?.equipmentLabel,
@@ -200,8 +226,17 @@ public final class ServerSessionCore {
         }
 
         self.deviceName = defaults.string(forKey: SideloadSafeStorage.deviceNameKey) ?? "Apple TV"
-        self.roomName = defaults.string(forKey: SideloadSafeStorage.roomNameKey) ?? "Kjellerstua"
-        self.hardwareProfile = defaults.string(forKey: SideloadSafeStorage.hardwareProfileKey) ?? HardwareProfilePreset.dvFel714.rawValue
+        let storedRoom = defaults.string(forKey: SideloadSafeStorage.roomNameKey) ?? "Kjellerstua"
+        let storedProfile = defaults.string(forKey: SideloadSafeStorage.hardwareProfileKey) ?? HardwareProfilePreset.dvFel714.rawValue
+        self.pairedRoomName = storedRoom
+        self.pairedHardwareProfile = storedProfile
+        let initialResolved = self.comfort.roomProfileLock.resolveEffectiveRoomProfile(
+            capabilities: nil,
+            pairedRoomName: storedRoom,
+            pairedHardwareProfile: storedProfile
+        )
+        self.roomName = initialResolved.roomName
+        self.hardwareProfile = initialResolved.hardwareProfile
         self.activePlaybackTarget = nil
         self.allowSelfSignedLanTLS = defaults.object(forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey) as? Bool ?? true
 
@@ -238,11 +273,16 @@ public final class ServerSessionCore {
         self.fallbackServerURL = nil
         self.deviceToken = "preview-device-token"
         self.deviceName = "Apple TV 4K"
+        self.pairedRoomName = "Stua"
+        self.pairedHardwareProfile = HardwareProfilePreset.hdr10512.rawValue
+        self.pairedAtmosphere = "living"
+        self.pairedEquipmentLabel = LunaCopy.roomEquipmentLabel(hardwareProfile: HardwareProfilePreset.hdr10512.rawValue)
+        self.pairedSpeakerLayout = HardwareProfilePreset.hdr10512.defaultSpeakerLayout
         self.roomName = "Stua"
         self.hardwareProfile = HardwareProfilePreset.hdr10512.rawValue
         self.serverAtmosphere = "living"
-        self.serverEquipmentLabel = LunaCopy.roomEquipmentLabel(hardwareProfile: HardwareProfilePreset.hdr10512.rawValue)
-        self.serverSpeakerLayout = HardwareProfilePreset.hdr10512.defaultSpeakerLayout
+        self.serverEquipmentLabel = self.pairedEquipmentLabel
+        self.serverSpeakerLayout = self.pairedSpeakerLayout
         self.activePlaybackTarget = nil
         self.allowSelfSignedLanTLS = true
         self.cachedClient = PreviewMockFixtures.makeClient()
@@ -268,6 +308,10 @@ public final class ServerSessionCore {
     }
 
     private func scheduleOverridesSync(_ overrides: TvDeviceOverrides) {
+        let caps = platform.currentDeviceCapabilities()
+        detectedDeviceCapabilities = caps
+        _ = applyEffectiveRoomProfile(with: caps)
+        let syncCaps = (Self.isTransientDisplayRevocation(caps) ? lastSyncedCapabilities : caps) ?? caps
         overrideSyncTask?.cancel()
         let debounceNs = overrideSyncDebounceNs
         let startEpoch = pairingEpoch
@@ -279,8 +323,10 @@ public final class ServerSessionCore {
                   let client = self.makeClient() else { return }
             await self.performProfileSync(context: "overrides") {
                 try await client.updateDeviceProfile(
+                    roomName: nil,
+                    hardwareProfile: nil,
                     overrides: overrides,
-                    capabilities: DeviceHardwareCapabilities.asTvCapabilities
+                    capabilities: syncCaps
                 )
             }
             if !Task.isCancelled, self.pairingEpoch == startEpoch {
@@ -384,20 +430,43 @@ public final class ServerSessionCore {
         }
         self.deviceToken = token
         self.deviceName = pairedDevice.deviceName
-        self.roomName = pairedDevice.roomName
+        let pairedRoom = (pairedDevice.storedRoomName?.trimmingCharacters(in: .whitespacesAndNewlines))
+            .flatMap { $0.isEmpty ? nil : $0 } ?? pairedDevice.roomName
+        let pairedProfile = (pairedDevice.storedHardwareProfile?.trimmingCharacters(in: .whitespacesAndNewlines))
+            .flatMap { $0.isEmpty ? nil : $0 } ?? pairedDevice.hardwareProfile
+        self.pairedRoomName = pairedRoom
+        self.pairedHardwareProfile = pairedProfile
+        let pairedMatchesDevice = (pairedRoom == pairedDevice.roomName && pairedProfile == pairedDevice.hardwareProfile)
+        let matchedPairedRoom = availableRooms.first {
+            $0.roomName == pairedRoom && $0.hardwareProfile == pairedProfile
+        } ?? availableRooms.first { $0.hardwareProfile == pairedProfile }
+        self.pairedAtmosphere = pairedMatchesDevice ? pairedDevice.atmosphere : matchedPairedRoom?.atmosphere
+        self.pairedEquipmentLabel = pairedMatchesDevice ? pairedDevice.equipmentLabel : matchedPairedRoom?.equipmentLabel
+        self.pairedSpeakerLayout = pairedMatchesDevice ? pairedDevice.speakerLayout : matchedPairedRoom?.speakerLayout
         self.isRoomUnassigned = pairedDevice.roomUnassigned ?? false
-        self.hardwareProfile = pairedDevice.hardwareProfile
         self.isHardwareProfileExplicit = pairedDevice.hardwareProfileExplicit ?? true
-        self.serverAtmosphere = pairedDevice.atmosphere
-        self.serverEquipmentLabel = pairedDevice.equipmentLabel
-        self.serverSpeakerLayout = pairedDevice.speakerLayout
         self.comfort.adoptServerOverrides(pairedDevice.overrides)
-        self.didSyncCapabilitiesThisLaunch = pairedDevice.capabilities == DeviceHardwareCapabilities.asTvCapabilities
+        let localCaps = platform.currentDeviceCapabilities()
+        self.detectedDeviceCapabilities = localCaps
+        let resolved = self.comfort.roomProfileLock.resolveEffectiveRoomProfile(
+            capabilities: localCaps,
+            pairedRoomName: pairedRoom,
+            pairedHardwareProfile: pairedProfile
+        )
+        self.roomName = resolved.roomName
+        self.hardwareProfile = resolved.hardwareProfile
+        let usingPaired = (resolved.roomName == pairedRoom && resolved.hardwareProfile == pairedProfile)
+        let matchedRoom = usingPaired ? nil : matchedRoomDefinition()
+        self.serverAtmosphere = usingPaired ? self.pairedAtmosphere : (matchedRoom?.atmosphere ?? self.pairedAtmosphere)
+        self.serverEquipmentLabel = usingPaired ? self.pairedEquipmentLabel : (matchedRoom?.equipmentLabel ?? LunaCopy.roomEquipmentLabel(hardwareProfile: resolved.hardwareProfile, roomName: resolved.roomName))
+        self.serverSpeakerLayout = usingPaired ? self.pairedSpeakerLayout : (matchedRoom?.speakerLayout ?? resolved.speakerLayout)
+        self.didSyncCapabilitiesThisLaunch = pairedDevice.capabilities == localCaps
+        self.lastSyncedCapabilities = self.didSyncCapabilitiesThisLaunch ? localCaps : nil
 
         defaults.set(baseURL.absoluteString, forKey: SideloadSafeStorage.serverURLKey)
         defaults.set(pairedDevice.deviceName, forKey: SideloadSafeStorage.deviceNameKey)
-        defaults.set(pairedDevice.roomName, forKey: SideloadSafeStorage.roomNameKey)
-        defaults.set(pairedDevice.hardwareProfile, forKey: SideloadSafeStorage.hardwareProfileKey)
+        defaults.set(pairedRoom, forKey: SideloadSafeStorage.roomNameKey)
+        defaults.set(pairedProfile, forKey: SideloadSafeStorage.hardwareProfileKey)
         applyEngineTLSPolicy()
         rebuildCachedClient()
         syncComfortRoomSpeakerLayout()
@@ -426,6 +495,11 @@ public final class ServerSessionCore {
         Task { await DiskSWRStore.clearAllAsync() }
         deviceToken = nil
         isHardwareProfileExplicit = true
+        didSyncCapabilitiesThisLaunch = false
+        lastSyncedCapabilities = nil
+        pairedAtmosphere = nil
+        pairedEquipmentLabel = nil
+        pairedSpeakerLayout = nil
         serverAtmosphere = nil
         serverEquipmentLabel = nil
         serverSpeakerLayout = nil

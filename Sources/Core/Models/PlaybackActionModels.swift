@@ -83,6 +83,7 @@ public enum TvScrubFrameResult: Equatable, Sendable {
 public struct TvDeviceOverrides: Codable, Equatable, Sendable {
     public var dualLayerOverride: String?
     public var speakerLayoutOverride: String?
+    public var roomProfileLock: String?
     public var hdrSubtitlePreset: String?
     public var subtitleFontScale: Double?
     public var subtitleBoxOpacity: Double?
@@ -108,10 +109,12 @@ public struct TvDeviceOverrides: Codable, Equatable, Sendable {
         menuDisplayMode: String? = nil,
         audioEnhancement: String? = nil,
         showNerdHUD: Bool? = nil,
-        recognizesBitmapSubtitleText: Bool? = nil
+        recognizesBitmapSubtitleText: Bool? = nil,
+        roomProfileLock: String? = nil
     ) {
         self.dualLayerOverride = dualLayerOverride
         self.speakerLayoutOverride = speakerLayoutOverride
+        self.roomProfileLock = roomProfileLock
         self.hdrSubtitlePreset = hdrSubtitlePreset
         self.subtitleFontScale = subtitleFontScale
         self.subtitleBoxOpacity = subtitleBoxOpacity
@@ -137,10 +140,34 @@ public struct TvPairingRequestResponse: Codable, Equatable, Sendable {
 public struct TvDeviceCapabilities: Codable, Equatable, Sendable {
     public var supportsHardwareAv1: Bool?
     public var physicalMemoryGB: Int?
+    public var supportsHdr: Bool?
+    public var supportsDolbyVision: Bool?
+    public var supportsHdr10: Bool?
+    public var supportsHdr10Plus: Bool?
+    public var supportsHlg: Bool?
+    public var supportsAtmos: Bool?
+    public var maxAudioChannels: Int?
 
-    public init(supportsHardwareAv1: Bool? = nil, physicalMemoryGB: Int? = nil) {
+    public init(
+        supportsHardwareAv1: Bool? = nil,
+        physicalMemoryGB: Int? = nil,
+        supportsHdr: Bool? = nil,
+        supportsDolbyVision: Bool? = nil,
+        supportsHdr10: Bool? = nil,
+        supportsHdr10Plus: Bool? = nil,
+        supportsHlg: Bool? = nil,
+        supportsAtmos: Bool? = nil,
+        maxAudioChannels: Int? = nil
+    ) {
         self.supportsHardwareAv1 = supportsHardwareAv1
         self.physicalMemoryGB = physicalMemoryGB
+        self.supportsHdr = supportsHdr
+        self.supportsDolbyVision = supportsDolbyVision
+        self.supportsHdr10 = supportsHdr10
+        self.supportsHdr10Plus = supportsHdr10Plus
+        self.supportsHlg = supportsHlg
+        self.supportsAtmos = supportsAtmos
+        self.maxAudioChannels = maxAudioChannels
     }
 }
 
@@ -151,6 +178,29 @@ extension DeviceHardwareCapabilities {
             physicalMemoryGB: physicalMemoryGB
         )
     }
+
+    public static func makeDetectedTvCapabilities(
+        supportsHdr: Bool?,
+        supportsDolbyVision: Bool?,
+        supportsHdr10: Bool?,
+        supportsHdr10Plus: Bool? = nil,
+        supportsHlg: Bool?,
+        hasHDMI: Bool,
+        maxAudioChannels: Int
+    ) -> TvDeviceCapabilities {
+        let validHDMIAudio = hasHDMI && maxAudioChannels > 0
+        return TvDeviceCapabilities(
+            supportsHardwareAv1: supportsHardwareAV1,
+            physicalMemoryGB: physicalMemoryGB,
+            supportsHdr: supportsHdr,
+            supportsDolbyVision: supportsDolbyVision,
+            supportsHdr10: supportsHdr10,
+            supportsHdr10Plus: supportsHdr10Plus,
+            supportsHlg: supportsHlg,
+            supportsAtmos: validHDMIAudio ? (maxAudioChannels >= 6) : nil,
+            maxAudioChannels: validHDMIAudio ? maxAudioChannels : nil
+        )
+    }
 }
 
 public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
@@ -159,6 +209,8 @@ public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
     public let roomName: String
     public let roomUnassigned: Bool?
     public let hardwareProfile: String
+    public let storedRoomName: String?
+    public let storedHardwareProfile: String?
     public let hardwareProfileExplicit: Bool?
     public let equipmentLabel: String?
     public let atmosphere: String?
@@ -183,13 +235,17 @@ public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
         hardwareProfileExplicit: Bool? = nil,
         model: String? = nil,
         osVersion: String? = nil,
-        appVersion: String? = nil
+        appVersion: String? = nil,
+        storedRoomName: String? = nil,
+        storedHardwareProfile: String? = nil
     ) {
         self.deviceId = deviceId
         self.deviceName = deviceName
         self.roomName = roomName
         self.roomUnassigned = roomUnassigned
         self.hardwareProfile = hardwareProfile
+        self.storedRoomName = storedRoomName
+        self.storedHardwareProfile = storedHardwareProfile
         self.hardwareProfileExplicit = hardwareProfileExplicit
         self.equipmentLabel = equipmentLabel
         self.atmosphere = atmosphere

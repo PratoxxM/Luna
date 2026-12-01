@@ -2,6 +2,26 @@ import Foundation
 import XCTest
 @testable import LunaCore
 
+private struct MockResolveSocket: PlaybackResolveSocketProviding {
+    let emitted: [TvResolveSocketEvent]
+    let failure: (any Error)?
+
+    func events() -> AsyncThrowingStream<TvResolveSocketEvent, Error> {
+        let emitted = self.emitted
+        let failure = self.failure
+        return AsyncThrowingStream { continuation in
+            for evt in emitted {
+                continuation.yield(evt)
+            }
+            if let failure {
+                continuation.finish(throwing: failure)
+            } else {
+                continuation.finish()
+            }
+        }
+    }
+}
+
 final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
     // MARK: - EmbeddedFontNamePolicy & SubtitleOCRPolicy
 
@@ -147,5 +167,59 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
             PlaybackErrorGuidancePolicy.userMessage(category: .unknown, rawMessage: "404 Not Found"),
             LunaCopy.friendlyEngineErrorMessage("404 Not Found")
         )
+    }
+
+    // MARK: - PlaybackResolveSocket
+
+    func testPlaybackResolveSocketURLConversionEventDecodingAndMockStream() async throws {
+        let httpBase = try XCTUnwrap(URL(string: "http://lunacore.local:8090/"))
+        let httpsBase = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920"))
+        XCTAssertEqual(
+            PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "/api/tv/v2/ws/resolve/abc")?.absoluteString,
+            "ws://lunacore.local:8090/api/tv/v2/ws/resolve/abc"
+        )
+        XCTAssertEqual(
+            PlaybackResolveSocket.makeWebSocketURL(baseURL: httpsBase, wsPath: "api/tv/v2/ws/resolve/abc?token=1")?.absoluteString,
+            "wss://lunacore.example.test:8920/api/tv/v2/ws/resolve/abc?token=1"
+        )
+        XCTAssertEqual(
+            PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "https://direct.example.test:8920/ws")?.absoluteString,
+            "wss://direct.example.test:8920/ws"
+        )
+        XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "   "))
+        XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "/bad path with spaces"))
+        XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "ws://"))
+        XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: try XCTUnwrap(URL(string: "http:///")), wsPath: "/api/tv/v2/ws/resolve/abc"))
+
+        let progressEvt = try PlaybackResolveSocket.decodeEventData(
+            Data(#"{"type":"resolve.progress","resolveId":"res-1","stage":"searching","percent":45,"winnerHeadline":"4K Remux"}"#.utf8)
+        )
+        XCTAssertEqual(progressEvt.percent, 45)
+        XCTAssertFalse(PlaybackResolveSocket.isTerminalEvent(progressEvt))
+
+        let failedEvt = try PlaybackResolveSocket.decodeEventData(
+            Data(#"{"type":"resolve.failed","resolveId":"res-1","error":"Ingen kilder funnet"}"#.utf8)
+        )
+        XCTAssertTrue(PlaybackResolveSocket.isTerminalEvent(failedEvt))
+
+        let readyEvt = try PlaybackResolveSocket.decodeEventData(
+            Data(#"{"type":"resolve.ready","resolveId":"res-1","percent":100}"#.utf8)
+        )
+        XCTAssertTrue(PlaybackResolveSocket.isTerminalEvent(readyEvt))
+        XCTAssertThrowsError(try PlaybackResolveSocket.decodeEventData(Data("{not json".utf8)))
+
+        let blankSocket = PlaybackResolveSocket(baseURL: httpBase, wsPath: "  ", headers: [:], allowSelfSignedLanTLS: true)
+        do {
+            for try await _ in blankSocket.events() { XCTFail("Expected invalidURL") }
+            XCTFail("Expected throw")
+        } catch LunaCoreError.invalidURL {}
+
+        let mockSocket: any PlaybackResolveSocketProviding = MockResolveSocket(
+            emitted: [progressEvt, readyEvt],
+            failure: nil
+        )
+        var types: [String] = []
+        for try await evt in mockSocket.events() { types.append(evt.type) }
+        XCTAssertEqual(types, ["resolve.progress", "resolve.ready"])
     }
 }

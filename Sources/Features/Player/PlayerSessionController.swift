@@ -372,6 +372,7 @@ final class PlayerSessionController {
                 self.hasFirstFrameReadyForDisplay = false
                 self.firstFrameFallbackUnlocked = false
                 self.transport.prepareForItemReplacement()
+                self.transport.discardSessionCaches(preservePrewarmedSources: true)
                 await self.runResolveAndLoad(request: req, client: client)
                 if !Task.isCancelled, !self.isDismissing, !self.didTeardown,
                    self.fatalError == nil, self.activeSession != nil {
@@ -389,6 +390,7 @@ final class PlayerSessionController {
             hasFirstFrameReadyForDisplay = false
             firstFrameFallbackUnlocked = false
             transport.prepareForItemReplacement()
+            transport.discardSessionCaches(preservePrewarmedSources: false)
             resolveTask = Task { @MainActor [weak self] in
                 await self?.runResolveAndLoad(request: req, client: client)
             }
@@ -595,6 +597,7 @@ final class PlayerSessionController {
                 isForegroundActive: host.restoreController.isForegroundActive
             )
             transport.stop(resetDisplayCriteria: resetOnExit, finalTeardown: true)
+            transport.discardSessionCaches(preservePrewarmedSources: false)
             if resetOnExit {
                 PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
             } else {

@@ -27,7 +27,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
             await DiskSWRStore.clearAllAsync()
             defer { Task { await DiskSWRStore.clearAllAsync() } }
 
-            XCTAssertEqual(DiskSWRStore.defaultMaxBytes, 16 * 1024 * 1024)
+            XCTAssertEqual(DiskSWRStore.defaultMaxBytes, 128 * 1024 * 1024)
             let host = "swr-core-\(UUID().uuidString.lowercased()).local"
             let homePayload = TvHomeResponse(
                 ok: true,
@@ -220,8 +220,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertEqual(ArtworkDecodeTargets.posterCardMaxPixelSize, 820)
         XCTAssertEqual(ArtworkDecodeTargets.backdropCardMaxPixelSize, 1092)
         XCTAssertEqual(ArtworkDecodeTargets.episodeCardMaxPixelSize, 882)
-        XCTAssertEqual(ArtworkDecodeTargets.detailHeroMaxPixelSize(for: .high2026), 2880)
-        XCTAssertEqual(ArtworkDecodeTargets.detailHeroMaxPixelSize(for: .standard), 2400)
+        XCTAssertEqual(ArtworkDecodeTargets.detailHeroMaxPixelSize, 3840)
 
         // Legacy LunaV2/img -> Luna/img migration, read-touch LRU trim & 0-byte maxBytes=0 trim
         let tempRoot = FileManager.default.temporaryDirectory
@@ -296,32 +295,72 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
 
     func testDeviceMemoryProfileBudgetsAndLRUCaches() async throws {
         let gib: UInt64 = 1_073_741_824
-        let standard = DeviceMemoryProfile(physicalMemoryBytes: 4 * gib, activeProcessorCount: 5)
-        let high2026 = DeviceMemoryProfile(physicalMemoryBytes: 8 * gib, activeProcessorCount: 6)
+        let mib: UInt64 = 1_048_576
+        let profile = DeviceMemoryProfile(physicalMemoryBytes: 8 * gib, activeProcessorCount: 6)
 
-        XCTAssertEqual(standard.tier, .standard)
-        XCTAssertEqual(high2026.tier, .high2026)
-        XCTAssertEqual(standard.artworkMemoryBytes, 112 * 1024 * 1024)
-        XCTAssertEqual(high2026.artworkMemoryBytes, 384 * 1024 * 1024)
-        XCTAssertEqual(standard.sessionCacheByteBudget, Int(1 * gib))
-        XCTAssertEqual(high2026.sessionCacheByteBudget, Int(3 * gib))
-        XCTAssertFalse(standard.enableBackgroundCatalogMetadataWarmup)
-        XCTAssertTrue(high2026.enableBackgroundCatalogMetadataWarmup)
-        XCTAssertFalse(standard.retainsSessionCacheAfterStop(availableMemoryBytes: 2_000 * 1_048_576))
-        XCTAssertTrue(high2026.retainsSessionCacheAfterStop(availableMemoryBytes: 1_000 * 1_048_576))
-        XCTAssertEqual(high2026.forwardBufferSegments(availableMemoryBytes: 1_600 * 1_048_576), 45)
-        XCTAssertEqual(standard.forwardBufferSegments(availableMemoryBytes: 400 * 1_048_576), 8)
-        XCTAssertEqual(high2026.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 2), 8)
-        XCTAssertEqual(high2026.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 1), 1)
+        XCTAssertEqual(profile.artworkMemoryBytes, 640 * 1024 * 1024)
+        XCTAssertEqual(profile.artworkMemoryCountLimit, 2_400)
+        XCTAssertEqual(profile.artworkDiskMaxBytes, 2 * 1_073_741_824)
+        XCTAssertEqual(profile.artworkDiskTrimWriteInterval, 128)
+        XCTAssertEqual(profile.catalogCacheMaxEntries, 128)
+        XCTAssertEqual(profile.libraryCacheMaxEntries, 72)
+        XCTAssertEqual(profile.itemDetailCacheMaxEntries, 64)
+        XCTAssertEqual(profile.scrollPrefetchCardWindow, 24)
+        XCTAssertEqual(profile.playbackMemoryShedFloorBytes, 900 * 1024 * 1024)
+        XCTAssertEqual(profile.sessionCacheByteBudget, Int(4 * gib))
+        XCTAssertEqual(profile.sessionCacheFreeReserveBytes, 2_560 * 1_048_576)
+        XCTAssertTrue(profile.enableBackgroundCatalogMetadataWarmup)
+        XCTAssertTrue(profile.defaultLowResUpscaleEnabled)
+        XCTAssertTrue(profile.defaultFullHDUpscaleEnabled)
+        XCTAssertFalse(profile.retainsSessionCacheAfterStop)
+
+        // Presisering #3: os_proc_available_memory() bounds 4 GiB session cache above 2,560 MiB reserve
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 7 * gib), Int(4 * gib))
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 4 * gib), Int((4_096 - 2_560) * mib))
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_560 * mib), 0)
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_560 * mib + 1), 0)
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_560 * mib + 64 * mib - 1), 0)
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_560 * mib + 64 * mib), Int(64 * mib))
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_500 * mib), 0)
+        XCTAssertEqual(
+            DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(
+                procAvailableBytes: 0,
+                physicalMemoryBytes: 8 * gib,
+                fallbackToHalfPhysicalWhenZero: false
+            ),
+            0
+        )
+        XCTAssertEqual(
+            DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(
+                procAvailableBytes: 0,
+                physicalMemoryBytes: 8 * gib,
+                fallbackToHalfPhysicalWhenZero: true
+            ),
+            4 * gib
+        )
+
+        XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 2_000 * mib), 64)
+        XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 1_500 * mib), 32)
+        XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 2), 8)
+        XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: false, isSameOrigin: true, serverConfigured: 2), 4)
+        XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 1), 1)
         XCTAssertEqual(SideloadSafeStorage.currentAppVersionString(), "3.0.0")
 
         // PlaybackPrewarmBudgetPolicy
         XCTAssertTrue(PlaybackPrewarmBudgetPolicy.isFastLocalTier(source: "nvme", tier: "nvme"))
         XCTAssertFalse(PlaybackPrewarmBudgetPolicy.isFastLocalTier(source: "easynews", tier: "ssd"))
         XCTAssertFalse(PlaybackPrewarmBudgetPolicy.isFastLocalTier(source: "vfs", tier: "   "))
-        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: high2026, availableMemoryBytes: 2_000 * 1_048_576), 16 * 1024 * 1024)
-        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "vfs", tier: "vfs", memoryProfile: high2026, availableMemoryBytes: 2_000 * 1_048_576), 8 * 1024 * 1024)
-        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: stdProfile(4 * gib), availableMemoryBytes: 400 * 1_048_576), 0)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 2_000 * mib), 32 * 1024 * 1024)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "vfs", tier: "vfs", memoryProfile: profile, availableMemoryBytes: 2_000 * mib), 16 * 1024 * 1024)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 1_100 * mib), 16 * 1024 * 1024)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "vfs", tier: "vfs", memoryProfile: profile, availableMemoryBytes: 1_100 * mib), 8 * 1024 * 1024)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 800 * mib), 0)
+
+        let blurCapacityProbe = ThreadSafeLRUMemoryCache<Int>(totalCostLimit: 12 * 1024 * 1024, countLimit: 1_500)
+        for idx in 0..<1_505 {
+            blurCapacityProbe.insert(idx, forKey: "bh-\(idx)", cost: 2_304)
+        }
+        XCTAssertEqual(blurCapacityProbe.count, 1_500)
 
         // BoundedLRUMemoryCache & ItemDetailMemoryCache
         let series95396 = try JSONDecoder().decode(
@@ -378,9 +417,5 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(stressCache.count, 24)
         XCTAssertLessThanOrEqual(stressCache.totalCost, 256)
-    }
-
-    private func stdProfile(_ bytes: UInt64) -> DeviceMemoryProfile {
-        DeviceMemoryProfile(physicalMemoryBytes: bytes)
     }
 }

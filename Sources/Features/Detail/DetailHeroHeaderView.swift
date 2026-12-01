@@ -194,7 +194,7 @@ struct DetailHeroHeaderView: View {
                         CachedArtworkView(
                             url: landscapeURL,
                             client: client,
-                            maxPixelSize: ArtworkDecodeTargets.detailHeroMaxPixelSize(),
+                            maxPixelSize: ArtworkDecodeTargets.detailHeroMaxPixelSize,
                             blurHash: item.blurHash,
                             dominantColor: item.dominantColor,
                             placeholderSymbol: "film.stack",

@@ -18,7 +18,8 @@ extension PlayerTrackController {
         if let picked = OriginalLanguageTrackSelector.selectPreferredAudioTrack(
             in: descriptors,
             originalLanguage: host?.sessionController.activeSession?.item.originalLanguage,
-            preferNorwegianAudio: next
+            preferNorwegianAudio: next,
+            effectiveSpeakerLayout: resolvedEffectiveSpeakerLayout
         ) {
             userManuallySelectedSubtitle = false
             activeAudioTrackIndex = picked.id

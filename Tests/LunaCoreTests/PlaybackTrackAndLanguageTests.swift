@@ -87,6 +87,56 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(OriginalLanguageTrackSelector.selectPreferredAudioTrack(in: commentaryOnly, originalLanguage: "eng")?.id, 7)
     }
 
+    func testOriginalLanguageTrackSelectorRoomLayout512Vs714Ranking() {
+        let truehdAtmos = PlaybackAudioTrackDescriptor(id: 1, name: "English TrueHD Atmos", codec: "truehd", language: "eng", channels: 8, isAtmos: true)
+        let dtsX = PlaybackAudioTrackDescriptor(id: 2, name: "English DTS:X", codec: "dts-hd", language: "eng", channels: 8, isDTSX: true)
+        let lossless71 = PlaybackAudioTrackDescriptor(id: 3, name: "English DTS-HD MA 7.1", codec: "dts-hd", language: "eng", channels: 8)
+        let ddpAtmos = PlaybackAudioTrackDescriptor(id: 4, name: "English DD+ Atmos", codec: "eac3", language: "eng", channels: 6, isAtmos: true)
+        let lossless51 = PlaybackAudioTrackDescriptor(id: 5, name: "English FLAC 5.1", codec: "flac", language: "eng", channels: 6)
+        let ddp51 = PlaybackAudioTrackDescriptor(id: 6, name: "English DD+ 5.1", codec: "eac3", language: "eng", channels: 6)
+        let ddp71 = PlaybackAudioTrackDescriptor(id: 7, name: "English DD+ 7.1", codec: "eac3", language: "eng", channels: 8)
+        let lossless20 = PlaybackAudioTrackDescriptor(id: 8, name: "English FLAC 2.0", codec: "flac", language: "eng", channels: 2)
+
+        // Stua (5.1.2 without physical rear speakers): object audio & 5.1 mixes beat raw non-object 7.1
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreferredAudioTrack(
+                in: [lossless71, ddpAtmos], originalLanguage: "eng", effectiveSpeakerLayout: "5.1.2"
+            )?.id,
+            4
+        )
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreferredAudioTrack(
+                in: [lossless71, lossless51], originalLanguage: "eng", effectiveSpeakerLayout: "5.1.2"
+            )?.id,
+            5
+        )
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreferredAudioTrack(
+                in: [lossless71, ddp51], originalLanguage: "eng", effectiveSpeakerLayout: "5.1.2"
+            )?.id,
+            6
+        )
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreferredAudioTrack(
+                in: [ddpAtmos, truehdAtmos, dtsX], originalLanguage: "eng", effectiveSpeakerLayout: "5.1.2"
+            )?.id,
+            1
+        )
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreferredAudioTrack(
+                in: [lossless20, ddp71], originalLanguage: "eng", effectiveSpeakerLayout: "5.1.2"
+            )?.id,
+            7
+        )
+
+        // Kjellerstua (7.1.4): TrueHD Atmos > DTS:X > 7.1 Lossless > DD+ Atmos > 5.1 Lossless > DD+ 7.1 > DD+ 5.1
+        let ranked714 = [ddp51, ddp71, lossless51, ddpAtmos, lossless71, dtsX, truehdAtmos].sorted {
+            OriginalLanguageTrackSelector.qualityScore($0, effectiveSpeakerLayout: "7.1.4")
+                > OriginalLanguageTrackSelector.qualityScore($1, effectiveSpeakerLayout: "7.1.4")
+        }
+        XCTAssertEqual(ranked714.map(\.id), [1, 2, 3, 4, 5, 7, 6])
+    }
+
     // MARK: - PlaybackTrackIntent, Sync Timing, HDR Presets, QuickPanel Tabs & Cue Index
 
     func testPlaybackTrackIntentSyncTimingHDRPresetsQuickPanelAndSubtitleCueIndex() {

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Observation
 import UIKit
@@ -63,6 +64,23 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
         return machine ?? MainActor.assumeIsolated { UIDevice.current.model }
     }
 
+    @MainActor
+    func currentDeviceCapabilities() -> TvDeviceCapabilities {
+        let display = AetherEngine.displayCapabilities
+        let audio = AVAudioSession.sharedInstance()
+        let maxChannels = max(audio.maximumOutputNumberOfChannels, audio.outputNumberOfChannels)
+        let hasHDMI = audio.currentRoute.outputs.contains { $0.portType == .HDMI }
+        return DeviceHardwareCapabilities.makeDetectedTvCapabilities(
+            supportsHdr: display.supportsHDR,
+            supportsDolbyVision: display.supportsDolbyVision,
+            supportsHdr10: display.supportsHDR10,
+            supportsHdr10Plus: nil,
+            supportsHlg: display.supportsHLG,
+            hasHDMI: hasHDMI,
+            maxAudioChannels: maxChannels
+        )
+    }
+
     func logNonFatalWarning(_ message: String) {
         Self.logger.warning("\(message, privacy: .public)")
     }
@@ -116,6 +134,7 @@ public final class AppSessionStore {
     public var serverEquipmentLabel: String? { core.serverEquipmentLabel }
     public var serverSpeakerLayout: String? { core.serverSpeakerLayout }
     public var availableRooms: [TvRoomDefinition] { core.availableRooms }
+    public var detectedDeviceCapabilities: TvDeviceCapabilities { core.detectedDeviceCapabilities }
     public var homeRefreshNonce: Int { core.homeRefreshNonce }
     public var comfort: ComfortPreferences { core.comfort }
 
@@ -256,6 +275,11 @@ public final class AppSessionStore {
 
     public func refreshProfileFromServer() async {
         await core.refreshProfileFromServer()
+    }
+
+    @discardableResult
+    public func refreshDetectedDeviceCapabilities(forceSync: Bool = false) -> Bool {
+        core.refreshDetectedDeviceCapabilities(forceSync: forceSync)
     }
 
     public nonisolated static func currentAppVersionString() -> String {

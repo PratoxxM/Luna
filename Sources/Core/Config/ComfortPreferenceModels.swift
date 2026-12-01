@@ -207,6 +207,127 @@ public enum SpeakerLayoutOverrideMode: String, CaseIterable, Identifiable, Senda
     }
 }
 
+public struct ResolvedRoomProfile: Equatable, Sendable {
+    public let roomName: String
+    public let hardwareProfile: String
+    public let speakerLayout: String
+
+    public init(roomName: String, hardwareProfile: String, speakerLayout: String) {
+        self.roomName = roomName
+        self.hardwareProfile = hardwareProfile
+        self.speakerLayout = speakerLayout
+    }
+}
+
+public enum RoomProfileLockMode: String, CaseIterable, Identifiable, Sendable {
+    case auto = "auto"
+    case stua = "stua"
+    case kjellerstua = "kjellerstua"
+
+    public var id: String { rawValue }
+
+    public var displayTitle: String {
+        switch self {
+        case .auto: return "Automatisk"
+        case .stua: return "Stua"
+        case .kjellerstua: return "Kjellerstua"
+        }
+    }
+
+    public static func fromStored(_ raw: String?) -> RoomProfileLockMode {
+        fromServerValue(raw) ?? .auto
+    }
+
+    public static func fromServerValue(_ raw: String?) -> RoomProfileLockMode? {
+        let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch clean {
+        case "auto", "automatisk":
+            return .auto
+        case "stua", "living", "livingroom", "hdr10-512", "hdr10_512":
+            return .stua
+        case "kjellerstua", "cinema", "kino", "dv-fel-714", "dv_fel_714":
+            return .kjellerstua
+        default:
+            return nil
+        }
+    }
+
+    public func resolveEffectiveRoomProfile(
+        supportsHdr: Bool?,
+        supportsDolbyVision: Bool?,
+        supportsHdr10: Bool? = nil,
+        supportsHdr10Plus: Bool? = nil,
+        fallbackRoomName: String,
+        fallbackHardwareProfile: String
+    ) -> ResolvedRoomProfile {
+        switch self {
+        case .stua:
+            return ResolvedRoomProfile(
+                roomName: HardwareProfilePreset.hdr10512.defaultRoomName,
+                hardwareProfile: HardwareProfilePreset.hdr10512.rawValue,
+                speakerLayout: HardwareProfilePreset.hdr10512.defaultSpeakerLayout
+            )
+        case .kjellerstua:
+            return ResolvedRoomProfile(
+                roomName: HardwareProfilePreset.dvFel714.defaultRoomName,
+                hardwareProfile: HardwareProfilePreset.dvFel714.rawValue,
+                speakerLayout: HardwareProfilePreset.dvFel714.defaultSpeakerLayout
+            )
+        case .auto:
+            if supportsDolbyVision == true {
+                return ResolvedRoomProfile(
+                    roomName: HardwareProfilePreset.dvFel714.defaultRoomName,
+                    hardwareProfile: HardwareProfilePreset.dvFel714.rawValue,
+                    speakerLayout: HardwareProfilePreset.dvFel714.defaultSpeakerLayout
+                )
+            }
+            let hasHdrWithoutDV = supportsDolbyVision == false
+                && (supportsHdr == true || supportsHdr10 == true || supportsHdr10Plus == true)
+            if hasHdrWithoutDV {
+                return ResolvedRoomProfile(
+                    roomName: HardwareProfilePreset.hdr10512.defaultRoomName,
+                    hardwareProfile: HardwareProfilePreset.hdr10512.rawValue,
+                    speakerLayout: HardwareProfilePreset.hdr10512.defaultSpeakerLayout
+                )
+            }
+            // Safe fallback to paired room/profile guards against tvOS background capability revocation
+            // when all DisplayCapabilities booleans transiently flip false.
+            let cleanProfile = fallbackHardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedProfile = cleanProfile.isEmpty ? HardwareProfilePreset.dvFel714.rawValue : cleanProfile
+            let cleanRoom = fallbackRoomName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let defaultRoom = HardwareProfilePreset(rawValue: resolvedProfile)?.defaultRoomName
+                ?? HardwareProfilePreset.dvFel714.defaultRoomName
+            let resolvedRoom = cleanRoom.isEmpty ? defaultRoom : cleanRoom
+            let resolvedLayout = SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(
+                speakerLayout: nil,
+                equipmentLabel: nil,
+                hardwareProfile: resolvedProfile,
+                roomName: resolvedRoom
+            )
+            return ResolvedRoomProfile(
+                roomName: resolvedRoom,
+                hardwareProfile: resolvedProfile,
+                speakerLayout: resolvedLayout
+            )
+        }
+    }
+
+    public func resolveEffectiveRoomProfile(
+        capabilities: TvDeviceCapabilities?,
+        pairedRoomName: String,
+        pairedHardwareProfile: String
+    ) -> ResolvedRoomProfile {
+        resolveEffectiveRoomProfile(
+            supportsHdr: capabilities?.supportsHdr,
+            supportsDolbyVision: capabilities?.supportsDolbyVision,
+            supportsHdr10: capabilities?.supportsHdr10,
+            supportsHdr10Plus: capabilities?.supportsHdr10Plus,
+            fallbackRoomName: pairedRoomName,
+            fallbackHardwareProfile: pairedHardwareProfile
+        )
+    }
+}
+
 public enum MenuDisplayMode: String, CaseIterable, Identifiable, Sendable {
     case sdr60Hz = "sdr_60hz"
     case preserveHDR60HzQMS = "hdr_60hz_qms"
@@ -293,6 +414,13 @@ public enum AudioEnhancementMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Presisering #1: In `AetherEngine 7.76.0`, any `dialogueGainDB > 0` sets `AudioShaping.isActive = true`,
+    /// which activates `AudioShapingGraph` (`alimiter` at `-1 dBFS`) and forces PCM bridging instead of
+    /// `LoadOptions.objectAudioRendering` (`.render(.l512)` / `.render(.l714)`).
+    /// Keep `.reference` at `dialogueGainDB: 0`, `maxChannels: nil`, `usesNightCompressor: false`,
+    /// `loudnessTargetLUFS: nil` for both `5.1.2` (Stua Sonos Arc Ultra + Sub 3) and `7.1.4` (Kjellerstua)
+    /// so spatial object rendering stays active; `.dialogueLift` (`+4.0 dB`) uses the `-1 dBFS` limiter
+    /// without 0 dBFS transient clipping.
     public func shapingParameters(effectiveSpeakerLayout: String) -> AudioShapingParameters {
         let isStereo = (effectiveSpeakerLayout.trimmingCharacters(in: .whitespacesAndNewlines) == "2.0")
         let maxCh: Int? = isStereo ? 2 : nil
@@ -349,9 +477,7 @@ public enum LowResUpscaleMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public static func defaultMode(for tier: DeviceMemoryTier) -> LowResUpscaleMode {
-        tier == .high2026 ? .auto : .off
-    }
+    public static let defaultMode: LowResUpscaleMode = .auto
 
     public static func fromServerValue(_ raw: String?) -> LowResUpscaleMode? {
         let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

@@ -268,7 +268,7 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
             coldVM.cancelAllTasks()
             XCTAssertFalse(coldVM.isInitialColdFetch)
 
-            // warmCatalogMetadataAfterHomePaintIfEligible: .standard skips, .high2026 persists verbatim rawPayloadData
+            // warmCatalogMetadataAfterHomePaintIfEligible: preview skips, active A19 persists verbatim rawPayloadData
             let movieResp = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: 1, limit: 48, hasMore: false, items: [cardA])
             let seriesResp = TvCatalogResponse(ok: true, mediaType: "series", title: "Serier", sort: "popular", localOnly: false, unwatchedOnly: false, page: 1, limit: 48, hasMore: false, items: [])
             let customMovieRaw = Data("  { \"rawMarker\": \"verbatim-movie\", \"ok\": true }  ".utf8)
@@ -287,15 +287,14 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
                 ]
             }
             let gib: UInt64 = 1_073_741_824
+            let a19Profile = DeviceMemoryProfile(physicalMemoryBytes: 8 * gib, activeProcessorCount: 6)
             await vm.warmCatalogMetadataAfterHomePaintIfEligible(
-                session: session, isPreviewMode: false, delayNanoseconds: 0,
-                memoryProfile: DeviceMemoryProfile(physicalMemoryBytes: 4 * gib, activeProcessorCount: 6)
+                session: session, isPreviewMode: true, delayNanoseconds: 0, memoryProfile: a19Profile
             )
             XCTAssertTrue(clientB.lock.withLock { $0.catalogRequests.isEmpty })
 
-            let highProfile = DeviceMemoryProfile(physicalMemoryBytes: 8 * gib, activeProcessorCount: 6)
             await vm.warmCatalogMetadataAfterHomePaintIfEligible(
-                session: session, isPreviewMode: false, delayNanoseconds: 0, memoryProfile: highProfile
+                session: session, isPreviewMode: false, delayNanoseconds: 0, memoryProfile: a19Profile
             )
             await DiskSWRStore.drainPendingWrites()
             let movieKey = CatalogBrowseViewModel.makeCacheKey(serverBaseURL: session.serverBaseURL, mediaType: "movie", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714")
@@ -303,7 +302,7 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
 
             session.homeRefreshNonce &+= 1
             await vm.warmCatalogMetadataAfterHomePaintIfEligible(
-                session: session, isPreviewMode: false, delayNanoseconds: 0, memoryProfile: highProfile
+                session: session, isPreviewMode: false, delayNanoseconds: 0, memoryProfile: a19Profile
             )
             XCTAssertEqual(CatalogBrowseMemoryCache.shared.snapshot(for: movieKey)?.items.map(\.title), ["Fight Club"])
         }

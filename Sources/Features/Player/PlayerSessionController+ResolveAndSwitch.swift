@@ -232,6 +232,7 @@ extension PlayerSessionController {
                         embeddedFontRegistry.clearAndUnregisterAll()
                         host.scrubController.clearServerTrickplayCache()
                         transport.prepareForItemReplacement()
+                        transport.discardSessionCaches(preservePrewarmedSources: true)
                         let livePos = max(0, transport.currentTime)
                         didAttemptEngineLoad = true
                         try await mountSessionInEngine(
@@ -478,6 +479,7 @@ extension PlayerSessionController {
             firstFrameFallbackUnlocked = false
             embeddedFontRegistry.clearAndUnregisterAll()
             transport.prepareForItemReplacement()
+            transport.discardSessionCaches(preservePrewarmedSources: true)
             try await mountSessionInEngine(
                 updatedSession,
                 client: client,
@@ -542,6 +544,7 @@ extension PlayerSessionController {
             firstFrameFallbackUnlocked = false
             embeddedFontRegistry.clearAndUnregisterAll()
             transport.prepareForItemReplacement()
+            transport.discardSessionCaches(preservePrewarmedSources: true)
             try await mountSessionInEngine(
                 switchedSession,
                 client: client,

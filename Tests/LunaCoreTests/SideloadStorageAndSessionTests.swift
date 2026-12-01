@@ -14,6 +14,7 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
         var flushCriteriaCount: Int = 0
         var appliedTLSPolicies: [(host: String?, allowLAN: Bool)] = []
         var warnings: [String] = []
+        var capabilities: TvDeviceCapabilities = DeviceHardwareCapabilities.asTvCapabilities
     }
 
     let state = Mutex(State())
@@ -46,6 +47,9 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
     func appVersionString() -> String { SideloadSafeStorage.appMarketingVersion }
     func systemVersionString() -> String { "tvOS 26.0" }
     func hardwareModelString() -> String { "AppleTV14,1" }
+    @MainActor func currentDeviceCapabilities() -> TvDeviceCapabilities {
+        state.withLock { $0.capabilities }
+    }
 
     func logNonFatalWarning(_ message: String) {
         state.withLock { $0.warnings.append(message) }
@@ -95,6 +99,7 @@ final class SideloadStorageAndSessionTests: XCTestCase {
             SideloadSafeStorage.subtitleBoxOpacityKey,
             SideloadSafeStorage.dualLayerOverrideKey,
             SideloadSafeStorage.speakerLayoutOverrideKey,
+            SideloadSafeStorage.roomProfileLockKey,
             SideloadSafeStorage.autoPlayNextEpisodeKey,
             SideloadSafeStorage.smartNordicSubtitleRuleKey,
             SideloadSafeStorage.recognizesBitmapSubtitleTextKey,
@@ -108,8 +113,8 @@ final class SideloadStorageAndSessionTests: XCTestCase {
             SideloadSafeStorage.preferNorwegianAudioPrefix,
             SideloadSafeStorage.candidateSubtitleDelayPrefix,
         ]
-        XCTAssertEqual(allKeys.count, 25)
-        XCTAssertEqual(Set(allKeys).count, 25)
+        XCTAssertEqual(allKeys.count, 26)
+        XCTAssertEqual(Set(allKeys).count, 26)
         for key in allKeys {
             XCTAssertTrue(key.hasPrefix("luna.v1."), "Key \(key) must keep luna.v1. namespace")
             XCTAssertFalse(key.contains("local.lunacore"))
@@ -225,25 +230,18 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .animeLineArt, upscalesFullHDVideo: true), UpscaleLoadPolicy(upscalesLowResolutionVideo: true, scaler: .lineArt, upscalesFullHDVideo: false))
 
         defaults.set("7.1", forKey: SideloadSafeStorage.speakerLayoutOverrideKey)
-        let stdComfort = ComfortPreferences(defaults: defaults, memoryTier: .standard)
-        XCTAssertEqual(stdComfort.lowResUpscaleMode, .off)
-        XCTAssertFalse(stdComfort.upscalesFullHDVideo)
-        XCTAssertEqual(stdComfort.speakerLayoutOverride, .auto)
-
-        let highSuite = "luna.v1.test.comfort.high.\(UUID().uuidString)"
-        let highDefaults = try XCTUnwrap(UserDefaults(suiteName: highSuite))
-        defer { highDefaults.removePersistentDomain(forName: highSuite) }
-        let highComfort = ComfortPreferences(defaults: highDefaults, memoryTier: .high2026)
-        XCTAssertEqual(highComfort.lowResUpscaleMode, .auto)
-        XCTAssertTrue(highComfort.upscalesFullHDVideo)
-        XCTAssertNil(highComfort.toDeviceOverrides().lowResUpscaleMode)
-        XCTAssertNil(highComfort.toDeviceOverrides().upscalesFullHDVideo)
+        let a19Comfort = ComfortPreferences(defaults: defaults)
+        XCTAssertEqual(a19Comfort.lowResUpscaleMode, .auto)
+        XCTAssertTrue(a19Comfort.upscalesFullHDVideo)
+        XCTAssertEqual(a19Comfort.speakerLayoutOverride, .auto)
+        XCTAssertNil(a19Comfort.toDeviceOverrides().lowResUpscaleMode)
+        XCTAssertNil(a19Comfort.toDeviceOverrides().upscalesFullHDVideo)
 
         var syncCalls: [TvDeviceOverrides] = []
-        highComfort.onSyncRequested = { syncCalls.append($0) }
+        a19Comfort.onSyncRequested = { syncCalls.append($0) }
 
-        // Adopting nil upscale fields preserves .high2026 defaults without sync echo
-        highComfort.adoptServerOverrides(
+        // Adopting nil upscale fields preserves A19 defaults without sync echo
+        a19Comfort.adoptServerOverrides(
             TvDeviceOverrides(
                 lowResUpscaleMode: nil,
                 upscalesFullHDVideo: nil,
@@ -254,27 +252,27 @@ final class SideloadStorageAndSessionTests: XCTestCase {
             )
         )
         XCTAssertTrue(syncCalls.isEmpty)
-        XCTAssertEqual(highComfort.lowResUpscaleMode, .auto)
-        XCTAssertTrue(highComfort.upscalesFullHDVideo)
-        XCTAssertEqual(highComfort.menuDisplayMode, .preserveHDR60HzQMS)
-        XCTAssertEqual(highComfort.audioEnhancement, .dialogueLift)
-        XCTAssertTrue(highComfort.effectiveRecognizesBitmapSubtitleText(memoryTier: .high2026))
-        XCTAssertFalse(highComfort.effectiveRecognizesBitmapSubtitleText(memoryTier: .standard))
+        XCTAssertEqual(a19Comfort.lowResUpscaleMode, .auto)
+        XCTAssertTrue(a19Comfort.upscalesFullHDVideo)
+        XCTAssertEqual(a19Comfort.menuDisplayMode, .preserveHDR60HzQMS)
+        XCTAssertEqual(a19Comfort.audioEnhancement, .dialogueLift)
+        XCTAssertTrue(a19Comfort.effectiveRecognizesBitmapSubtitleText())
 
         // Mutating all 6 synced keys emits onSyncRequested; audioDelayMs stays local
-        highComfort.lowResUpscaleMode = .off
-        highComfort.upscalesFullHDVideo = false
-        highComfort.menuDisplayMode = .preserveExactMatch
-        highComfort.audioEnhancement = .reference
-        highComfort.showNerdHUD = false
-        highComfort.recognizesBitmapSubtitleText = false
+        a19Comfort.lowResUpscaleMode = .off
+        a19Comfort.upscalesFullHDVideo = false
+        a19Comfort.menuDisplayMode = .preserveExactMatch
+        a19Comfort.audioEnhancement = .reference
+        a19Comfort.showNerdHUD = false
+        a19Comfort.recognizesBitmapSubtitleText = false
+        XCTAssertFalse(a19Comfort.effectiveRecognizesBitmapSubtitleText())
         XCTAssertEqual(syncCalls.count, 6)
-        highComfort.audioDelayMs = -5_000
-        XCTAssertEqual(highComfort.audioDelayMs, -2_000)
-        highComfort.adjustAudioDelay(byMs: 5_000)
-        XCTAssertEqual(highComfort.audioDelayMs, 2_000)
-        highComfort.resetAudioDelay()
-        XCTAssertEqual(highComfort.audioDelayMs, 0)
+        a19Comfort.audioDelayMs = -5_000
+        XCTAssertEqual(a19Comfort.audioDelayMs, -2_000)
+        a19Comfort.adjustAudioDelay(byMs: 5_000)
+        XCTAssertEqual(a19Comfort.audioDelayMs, 2_000)
+        a19Comfort.resetAudioDelay()
+        XCTAssertEqual(a19Comfort.audioDelayMs, 0)
         XCTAssertEqual(syncCalls.count, 6)
 
         // Stereo 2.0 auto speaker layout downmix vs 7.1.4 object layout
@@ -288,6 +286,57 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         let atmosRef = AudioEnhancementMode.reference.shapingParameters(effectiveSpeakerLayout: "7.1.4")
         XCTAssertNil(atmosRef.maxChannels)
         XCTAssertNil(atmosRef.lfeMixDB)
+        XCTAssertEqual(atmosRef.dialogueGainDB, 0)
+        XCTAssertFalse(atmosRef.usesNightCompressor)
+
+        // Presisering #1: Stua (5.1.2) .reference stays 0.0 dB so AudioShaping.isActive == false and .l512 spatial audio remains active
+        let stuaRef = AudioEnhancementMode.reference.shapingParameters(effectiveSpeakerLayout: "5.1.2")
+        XCTAssertEqual(stuaRef.dialogueGainDB, 0)
+        XCTAssertNil(stuaRef.maxChannels)
+        XCTAssertFalse(stuaRef.usesNightCompressor)
+        XCTAssertNil(stuaRef.loudnessTargetLUFS)
+        XCTAssertNil(stuaRef.lfeMixDB)
+        let stuaLift = AudioEnhancementMode.dialogueLift.shapingParameters(effectiveSpeakerLayout: "5.1.2")
+        XCTAssertEqual(stuaLift.dialogueGainDB, 4.0)
+        XCTAssertFalse(stuaLift.usesNightCompressor)
+
+        // RoomProfileLockMode persistence, invalid value normalization, and pure room resolution
+        defaults.set("invalid_lock", forKey: SideloadSafeStorage.roomProfileLockKey)
+        let lockComfort = ComfortPreferences(defaults: defaults)
+        XCTAssertEqual(lockComfort.roomProfileLock, .auto)
+        XCTAssertEqual(lockComfort.toDeviceOverrides().roomProfileLock, "auto")
+        var lockSyncs: [TvDeviceOverrides] = []
+        lockComfort.onSyncRequested = { lockSyncs.append($0) }
+        lockComfort.adoptServerOverrides(TvDeviceOverrides(roomProfileLock: "stua"))
+        XCTAssertEqual(lockComfort.roomProfileLock, .stua)
+        XCTAssertTrue(lockSyncs.isEmpty)
+        lockComfort.roomProfileLock = .kjellerstua
+        XCTAssertEqual(lockSyncs.last?.roomProfileLock, "kjellerstua")
+
+        let dvCaps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true)
+        let hdr10Caps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: true, supportsDolbyVision: false, supportsHdr10: true, supportsHlg: true)
+        let revokedCaps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: false, supportsDolbyVision: false, supportsHdr10: false, supportsHlg: false)
+
+        XCTAssertEqual(
+            RoomProfileLockMode.auto.resolveEffectiveRoomProfile(capabilities: dvCaps, pairedRoomName: "Stua", pairedHardwareProfile: "hdr10-512"),
+            ResolvedRoomProfile(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", speakerLayout: "7.1.4")
+        )
+        XCTAssertEqual(
+            RoomProfileLockMode.auto.resolveEffectiveRoomProfile(capabilities: hdr10Caps, pairedRoomName: "Kjellerstua", pairedHardwareProfile: "dv-fel-714"),
+            ResolvedRoomProfile(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2")
+        )
+        XCTAssertEqual(
+            RoomProfileLockMode.auto.resolveEffectiveRoomProfile(capabilities: revokedCaps, pairedRoomName: "Kjellerstua", pairedHardwareProfile: "dv-fel-714"),
+            ResolvedRoomProfile(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", speakerLayout: "7.1.4")
+        )
+        XCTAssertEqual(
+            RoomProfileLockMode.stua.resolveEffectiveRoomProfile(capabilities: dvCaps, pairedRoomName: "Kjellerstua", pairedHardwareProfile: "dv-fel-714"),
+            ResolvedRoomProfile(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2")
+        )
+        XCTAssertEqual(
+            RoomProfileLockMode.kjellerstua.resolveEffectiveRoomProfile(capabilities: hdr10Caps, pairedRoomName: "Stua", pairedHardwareProfile: "hdr10-512"),
+            ResolvedRoomProfile(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", speakerLayout: "7.1.4")
+        )
     }
 
     // MARK: - ServerSessionCore Pairing, Failover & Lifecycle Races
@@ -448,5 +497,197 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertNil(core.deviceToken)
         XCTAssertEqual(core.roomName, "Loft")
         XCTAssertNil(core.serverAtmosphere)
+    }
+
+    @MainActor
+    func testServerSessionCoreDetectedCapabilitiesSyncAndRevocationGuard() async throws {
+        let host = "cap-sync-\(UUID().uuidString.lowercased()).invalid"
+        let suite = "luna.v1.test.capsync.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer {
+            LunaCoreMockURLProtocol.unregister(host: host)
+            defaults.removePersistentDomain(forName: suite)
+        }
+
+        let patchPayloads = CoreLockedBox<[String]>([])
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            if req.httpMethod == "PATCH" && url.path == "/api/tv/v2/device/profile" {
+                let body = LunaCoreMockURLProtocol.bodyString(for: req)
+                patchPayloads.withLock { $0.append(body) }
+            }
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
+
+        let spy = SpySessionPlatformAdapter()
+        let hdr10Caps = TvDeviceCapabilities(
+            supportsHardwareAv1: true, physicalMemoryGB: 8,
+            supportsHdr: true, supportsDolbyVision: false, supportsHdr10: true, supportsHlg: true,
+            supportsAtmos: true, maxAudioChannels: 6
+        )
+        spy.state.withLock { $0.capabilities = hdr10Caps }
+
+        let core = ServerSessionCore(defaults: defaults, platform: spy)
+        core.overrideSyncDebounceNs = 5_000_000
+        let url = try XCTUnwrap(URL(string: "https://\(host):8920"))
+        core.completePairing(
+            baseURL: url,
+            token: "cap-sync-token-12345678",
+            pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714")
+        )
+        // Auto mode resolves to Stua (5.1.2) on HDR10-only HDMI EDID
+        XCTAssertEqual(core.roomName, "Stua")
+        XCTAssertEqual(core.hardwareProfile, "hdr10-512")
+        XCTAssertEqual(core.effectiveRoomSpeakerLayout, "5.1.2")
+
+        XCTAssertFalse(core.refreshDetectedDeviceCapabilities())
+        await core.capabilitiesSyncTask?.value
+        XCTAssertEqual(patchPayloads.withLock { $0.count }, 1)
+        let firstPatch = patchPayloads.withLock { $0[0] }
+        XCTAssertTrue(firstPatch.contains("\"supportsDolbyVision\":false"))
+        XCTAssertFalse(firstPatch.contains("\"roomName\""))
+        XCTAssertFalse(firstPatch.contains("\"hardwareProfile\""))
+
+        // Transient tvOS background revocation (all false) neither switches profile nor emits a bogus PATCH
+        let revokedCaps = TvDeviceCapabilities(
+            supportsHardwareAv1: true, physicalMemoryGB: 8,
+            supportsHdr: false, supportsDolbyVision: false, supportsHdr10: false, supportsHlg: false
+        )
+        spy.state.withLock { $0.capabilities = revokedCaps }
+        XCTAssertTrue(core.refreshDetectedDeviceCapabilities())
+        XCTAssertEqual(core.roomName, "Kjellerstua")
+        XCTAssertEqual(patchPayloads.withLock { $0.count }, 1)
+
+        // Real Dolby Vision display restores Kjellerstua (7.1.4) and syncs capabilities without overwriting paired room
+        let dvCaps = TvDeviceCapabilities(
+            supportsHardwareAv1: true, physicalMemoryGB: 8,
+            supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true,
+            supportsAtmos: true, maxAudioChannels: 8
+        )
+        spy.state.withLock { $0.capabilities = dvCaps }
+        XCTAssertFalse(core.refreshDetectedDeviceCapabilities())
+        await core.capabilitiesSyncTask?.value
+        XCTAssertEqual(core.roomName, "Kjellerstua")
+        XCTAssertEqual(core.hardwareProfile, "dv-fel-714")
+        XCTAssertEqual(patchPayloads.withLock { $0.count }, 2)
+        let secondPatch = patchPayloads.withLock { $0[1] }
+        XCTAssertTrue(secondPatch.contains("\"supportsDolbyVision\":true"))
+        XCTAssertFalse(secondPatch.contains("\"roomName\""))
+        XCTAssertFalse(secondPatch.contains("\"hardwareProfile\""))
+
+        // Locking to .stua updates local room/profile and syncs roomProfileLock override without mutating paired room on server
+        core.comfort.roomProfileLock = .stua
+        await core.overrideSyncTask?.value
+        XCTAssertEqual(core.roomName, "Stua")
+        XCTAssertEqual(core.hardwareProfile, "hdr10-512")
+        XCTAssertEqual(patchPayloads.withLock { $0.count }, 3)
+        let thirdPatch = patchPayloads.withLock { $0[2] }
+        XCTAssertTrue(thirdPatch.contains("\"roomProfileLock\":\"stua\""))
+        XCTAssertFalse(thirdPatch.contains("\"roomName\""))
+        XCTAssertFalse(thirdPatch.contains("\"hardwareProfile\""))
+
+        // setRoomAndProfile while locked to .kjellerstua preserves active Kjellerstua profile locally and sends paired room to server
+        core.comfort.roomProfileLock = .kjellerstua
+        await core.overrideSyncTask?.value
+        XCTAssertEqual(core.roomName, "Kjellerstua")
+        let lockPatch = patchPayloads.withLock { $0.last ?? "" }
+        XCTAssertTrue(lockPatch.contains("\"roomProfileLock\":\"kjellerstua\""))
+        XCTAssertFalse(lockPatch.contains("\"roomName\""))
+        XCTAssertFalse(lockPatch.contains("\"hardwareProfile\""))
+
+        core.setRoomAndProfile(roomName: "Stua", hardwareProfile: "hdr10-512")
+        XCTAssertEqual(core.roomName, "Kjellerstua")
+        XCTAssertEqual(core.hardwareProfile, "dv-fel-714")
+        await core.profileSyncTask?.value
+        let roomPatch = patchPayloads.withLock { $0.last ?? "" }
+        XCTAssertTrue(roomPatch.contains("\"roomName\":\"Stua\""))
+        XCTAssertTrue(roomPatch.contains("\"hardwareProfile\":\"hdr10-512\""))
+        XCTAssertFalse(core.refreshDetectedDeviceCapabilities())
+        XCTAssertEqual(core.roomName, "Kjellerstua")
+        spy.state.withLock { $0.capabilities = revokedCaps }
+        core.comfort.roomProfileLock = .auto
+        await core.overrideSyncTask?.value
+        XCTAssertEqual(core.roomName, "Stua")
+        XCTAssertEqual(core.hardwareProfile, "hdr10-512")
+
+        // Gap 1: syncFromBootstrap with locked .stua + storedHardwareProfile preserves paired Kjellerstua in memory and UserDefaults across unlock & offline relaunch
+        spy.state.withLock { $0.capabilities = dvCaps }
+        let lockedBootstrapDevice = TvPairedDeviceInfo(
+            deviceId: core.deviceID,
+            deviceName: "A19 TV",
+            roomName: "Stua",
+            hardwareProfile: "hdr10-512",
+            equipmentLabel: "Samsung Frame · HDR10+ · 5.1.2",
+            atmosphere: "living",
+            speakerLayout: "5.1.2",
+            overrides: TvDeviceOverrides(dualLayerOverride: "auto", speakerLayoutOverride: "auto", roomProfileLock: "stua"),
+            capabilities: dvCaps,
+            storedRoomName: "Kjellerstua",
+            storedHardwareProfile: "dv-fel-714"
+        )
+        core.syncFromBootstrap(lockedBootstrapDevice, defaultRooms: HardwareProfilePreset.fallbackRooms)
+        XCTAssertEqual(core.comfort.roomProfileLock, .stua)
+        XCTAssertEqual(core.roomName, "Stua")
+        XCTAssertEqual(core.hardwareProfile, "hdr10-512")
+        XCTAssertEqual(defaults.string(forKey: SideloadSafeStorage.roomNameKey), "Kjellerstua")
+        XCTAssertEqual(defaults.string(forKey: SideloadSafeStorage.hardwareProfileKey), "dv-fel-714")
+
+        spy.state.withLock { $0.capabilities = revokedCaps }
+        core.comfort.roomProfileLock = .auto
+        await core.overrideSyncTask?.value
+        XCTAssertEqual(core.roomName, "Kjellerstua")
+        XCTAssertEqual(core.hardwareProfile, "dv-fel-714")
+        XCTAssertEqual(core.effectiveRoomSpeakerLayout, "7.1.4")
+        let offlineRecovered = ServerSessionCore(defaults: defaults, platform: spy)
+        XCTAssertEqual(offlineRecovered.roomName, "Kjellerstua")
+        XCTAssertEqual(offlineRecovered.hardwareProfile, "dv-fel-714")
+
+        // Gap 2: effectiveRoomSpeakerLayout + ComfortPreferences sync clamp to 5.1.2 (maxCh <= 6) and 2.0 (supportsAtmos == false) under .auto
+        let dvWith512Audio = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true, supportsAtmos: true, maxAudioChannels: 6)
+        spy.state.withLock { $0.capabilities = dvWith512Audio }
+        _ = core.refreshDetectedDeviceCapabilities()
+        await core.capabilitiesSyncTask?.value
+        XCTAssertEqual(core.hardwareProfile, "dv-fel-714")
+        XCTAssertEqual(core.effectiveRoomSpeakerLayout, "5.1.2")
+        XCTAssertEqual(core.comfort.roomAutoSpeakerLayout, "5.1.2")
+        XCTAssertEqual(core.comfort.effectiveSpeakerLayout, "5.1.2")
+
+        let dvWithStereoAudio = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true, supportsAtmos: false, maxAudioChannels: 2)
+        spy.state.withLock { $0.capabilities = dvWithStereoAudio }
+        _ = core.refreshDetectedDeviceCapabilities()
+        await core.capabilitiesSyncTask?.value
+        XCTAssertEqual(core.effectiveRoomSpeakerLayout, "2.0")
+        XCTAssertEqual(core.comfort.roomAutoSpeakerLayout, "2.0")
+        XCTAssertEqual(core.comfort.effectiveSpeakerLayout, "2.0")
+
+        // Case G: syncFromBootstrap with dv-fel-714 + stale server speakerLayout "2.0" upgrades to "7.1.4" on 8ch HDMI hot-plug
+        let stereoBootstrapDv = TvPairedDeviceInfo(
+            deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Kjellerstua",
+            hardwareProfile: "dv-fel-714", speakerLayout: "2.0",
+            overrides: TvDeviceOverrides(dualLayerOverride: "auto", speakerLayoutOverride: "auto", roomProfileLock: "auto"),
+            capabilities: dvWithStereoAudio
+        )
+        core.syncFromBootstrap(stereoBootstrapDv, defaultRooms: HardwareProfilePreset.fallbackRooms)
+        XCTAssertEqual(core.effectiveRoomSpeakerLayout, "2.0")
+        spy.state.withLock { $0.capabilities = dvCaps }
+        _ = core.refreshDetectedDeviceCapabilities()
+        await core.capabilitiesSyncTask?.value
+        XCTAssertEqual(core.effectiveRoomSpeakerLayout, "7.1.4")
+        XCTAssertEqual(core.comfort.effectiveSpeakerLayout, "7.1.4")
+
+        // Gap 3: Non-HDMI audio routes (AirPods / Bluetooth) keep supportsAtmos/maxAudioChannels nil
+        let nonHDMICaps = DeviceHardwareCapabilities.makeDetectedTvCapabilities(supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true, hasHDMI: false, maxAudioChannels: 2)
+        XCTAssertNil(nonHDMICaps.supportsAtmos)
+        XCTAssertNil(nonHDMICaps.maxAudioChannels)
+        XCTAssertEqual(nonHDMICaps.supportsDolbyVision, true)
+
+        let hdmiStereoCaps = DeviceHardwareCapabilities.makeDetectedTvCapabilities(supportsHdr: true, supportsDolbyVision: false, supportsHdr10: true, supportsHlg: true, hasHDMI: true, maxAudioChannels: 2)
+        XCTAssertEqual(hdmiStereoCaps.supportsAtmos, false)
+        XCTAssertEqual(hdmiStereoCaps.maxAudioChannels, 2)
+
+        let hdmiAtmos512Caps = DeviceHardwareCapabilities.makeDetectedTvCapabilities(supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true, hasHDMI: true, maxAudioChannels: 6)
+        XCTAssertEqual(hdmiAtmos512Caps.supportsAtmos, true)
+        XCTAssertEqual(hdmiAtmos512Caps.maxAudioChannels, 6)
     }
 }

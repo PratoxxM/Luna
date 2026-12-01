@@ -20,14 +20,14 @@ Because this repository is **public on GitHub**, these rules are hard invariants
 ## 3. Code Organization & Naming Rules
 
 - **Domain naming only**: Use `LunaCoreClient` / `LunaCoreError` / `LunaCoreSessionPool` for `/api/tv/v2` networking (`Sources/Core/Networking/`) and `DiscoveredLunaCoreServer` in `Sources/Core/Discovery/BonjourServiceParser.swift`. Never reintroduce retired legacy client names, `BFF*` typealiases, `*FixesTests`, or `*ForTesting` closures.
-- **File size & permission budget**: Keep every `.swift` source/test file and `.md` document strictly `<= 800 LOC` (`0644` permissions; `0755` for directories, `ops/bin/*`, and `scripts/*.sh`), enforced locally in `< 0.3s` by `./ops/bin/luna-check` (and with `--remote` tag verification in CI).
+- **File size & permission budget**: Keep every `.swift` source/test file and `.md` document strictly `<= 700 LOC` (`0644` permissions; `0755` for directories, `ops/bin/*`, and `scripts/*.sh`), enforced locally in `< 0.3s` by `./ops/bin/luna-check` (and with `--remote` tag verification in CI).
 - **Shared networking & caching**: Reuse pooled `URLSession` lanes via `LunaCoreSessionPool`, decode images off the main actor via `ArtworkPipeline`, and persist `/api/tv/v2` ETag/JSON snapshots in `DiskSWRStore` (`.cachesDirectory`).
 
 ## 4. Test Hygiene & Anti-Bloat Rules
 
 To keep local Linux loops under a few seconds and tvOS Simulator builds lean, enforce these rules strictly:
 
-1. **Max 1 canonical test file per domain/feature (`<= 800 LOC`)**: Add new assertions into the existing domain test file and delete obsolete assertions when behavior changes. **Never** create milestone, round, or bugfix-named files (`Etappe*`, `M1*..M9*`, `Round*`, `*FixesTests`, `*RegressionTests` — blocked by `ops/bin/luna-check`).
+1. **Max 1 canonical test file per domain/feature (`<= 700 LOC`)**: Add new assertions into the existing domain test file and delete obsolete assertions when behavior changes. **Never** create milestone, round, or bugfix-named files (`Etappe*`, `M1*..M9*`, `Round*`, `*FixesTests`, `*RegressionTests` — blocked by `ops/bin/luna-check`).
 2. **Sharp boundary between `Tests/LunaCoreTests/` and `Tests/LunaTests/` (zero duplication)**:
    - `Tests/LunaCoreTests/` (`Package.swift` -> `./scripts/test-core.sh` on Linux Swift 6.2) owns **all** platform-independent logic (`LunaCoreClient`, `LunaCoreHTTPTransport`, `LunaCoreSessionPool`, `PlaybackResolveSocket`, `/api/tv/v2` models, `DiskSWRStore`, `SideloadSafeStorage`, `SmartTrackRuleEngine`, `EpisodeTitleFormatter`, `ChapterModels`, pure ViewModels, and timeline/scrub/track/series policies), sharing `LunaCoreTestSupport.swift`.
    - `Tests/LunaTests/` (`project.yml` -> tvOS Simulator XCTest) is reserved **strictly** for tvOS-specific UI (`SwiftUI`/`UIKit`), `NWBrowser` `BonjourServerBrowser`, `CoreGraphics`/`ImageIO` `ArtworkPipeline`/`BlurHashImageCache`, `PreviewRenderingAndLaunchTests`, and `PlayerViewModel`/`PlayerSessionController` integration against `AetherEngine`, sharing `PlayerTestDoubles.swift`. Never duplicate Linux-testable `LunaCore` tests inside `Tests/LunaTests/`.
@@ -50,7 +50,7 @@ Development happens on Linux/Docker without a local macOS SDK:
 
 1. **Ignore local SDK diagnostics**: Any local LSP/compiler errors complaining about missing `SwiftUI`, `UIKit`, `AVFoundation`, `Network`, `tvOS` SDKs, or `AetherEngine` binaries on Linux are expected and **must be ignored**.
 2. **Keep pure business logic Linux-native (`LunaCore`)**: Non-UI networking, models, shelf indexing, SWR caching, pure ViewModels, and playback/scrub/track policies live in `Package.swift` -> `LunaCore` (`#if canImport(FoundationNetworking)` where needed) with zero `UIKit`, `SwiftUI`, `TVUIKit`, or `AVFoundation` imports so `./scripts/test-core.sh` compiles and tests them locally in Docker (`swift:6.2`).
-3. **Run `./ops/bin/luna-check` locally**: Completes in `< 0.3s` without network calls (`--remote` runs in CI) and validates `0644`/`0755` permissions, `<= 800 LOC`, `>= 22 pt` tvOS typography floor, sideload safety, public-repo hygiene, `VERSION` parity, and `luna-design-tokens --check`.
+3. **Run `./ops/bin/luna-check` locally**: Completes in `< 0.3s` without network calls (`--remote` runs in CI) and validates `0644`/`0755` permissions, `<= 700 LOC`, `>= 22 pt` tvOS typography floor, sideload safety, public-repo hygiene, `VERSION` parity, and `luna-design-tokens --check`.
 4. **`project.yml` is the single source of truth for tvOS**: Never hand-edit or commit `Luna.xcodeproj` or `*.xcworkspace`. XcodeGen generates `Luna.xcodeproj` fresh inside GitHub Actions on every build.
 5. **SPM Traits via `Packages/AetherBridge`**: All `AetherEngine` version pinning (`exact: "7.76.0"`) and optional traits (`TrueHDObjectAudio`, `DTSXObjectAudio`, `DualLayerDolbyVision`, `DolbyVisionFelCurves`, `DolbyVisionStillReshaping`) MUST stay in `Packages/AetherBridge/Package.swift`.
 

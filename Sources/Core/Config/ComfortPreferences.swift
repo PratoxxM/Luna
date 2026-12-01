@@ -58,6 +58,14 @@ public final class ComfortPreferences {
         }
     }
 
+    public var roomProfileLock: RoomProfileLockMode {
+        didSet {
+            guard oldValue != roomProfileLock else { return }
+            defaults.set(roomProfileLock.rawValue, forKey: SideloadSafeStorage.roomProfileLockKey)
+            notifyChanged()
+        }
+    }
+
     /// Server-reported or room-resolved auto speaker layout (`7.1.4`, `5.1.2`, or `2.0`).
     public var roomAutoSpeakerLayout: String = "7.1.4"
 
@@ -89,10 +97,8 @@ public final class ComfortPreferences {
         }
     }
 
-    public func effectiveRecognizesBitmapSubtitleText(
-        memoryTier: DeviceMemoryTier = DeviceHardwareCapabilities.memoryProfile.tier
-    ) -> Bool {
-        memoryTier == .high2026 && recognizesBitmapSubtitleText
+    public func effectiveRecognizesBitmapSubtitleText() -> Bool {
+        recognizesBitmapSubtitleText
     }
 
     public var showNerdHUD: Bool {
@@ -157,10 +163,7 @@ public final class ComfortPreferences {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var suppressSync: Bool = false
 
-    public init(
-        defaults: UserDefaults = .standard,
-        memoryTier: DeviceMemoryTier = DeviceHardwareCapabilities.memoryProfile.tier
-    ) {
+    public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
         let rawPreset = defaults.string(forKey: SideloadSafeStorage.hdrSubtitlePresetKey) ?? HDRSubtitlePreset.warm75.rawValue
@@ -186,6 +189,13 @@ public final class ComfortPreferences {
             defaults.set(SpeakerLayoutOverrideMode.auto.rawValue, forKey: SideloadSafeStorage.speakerLayoutOverrideKey)
         }
 
+        let rawLock = defaults.string(forKey: SideloadSafeStorage.roomProfileLockKey)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsedLock = RoomProfileLockMode.fromStored(rawLock)
+        self.roomProfileLock = parsedLock
+        if parsedLock == .auto, let rawLock, rawLock != RoomProfileLockMode.auto.rawValue {
+            defaults.set(RoomProfileLockMode.auto.rawValue, forKey: SideloadSafeStorage.roomProfileLockKey)
+        }
+
         self.autoPlayNextEpisode = defaults.object(forKey: SideloadSafeStorage.autoPlayNextEpisodeKey) as? Bool ?? true
         self.smartNordicSubtitleRule = defaults.object(forKey: SideloadSafeStorage.smartNordicSubtitleRuleKey) as? Bool ?? true
         self.recognizesBitmapSubtitleText = defaults.object(forKey: SideloadSafeStorage.recognizesBitmapSubtitleTextKey) as? Bool ?? false
@@ -200,12 +210,12 @@ public final class ComfortPreferences {
            let savedUpscale = LowResUpscaleMode(rawValue: rawUpscale) {
             self.lowResUpscaleMode = savedUpscale
         } else {
-            self.lowResUpscaleMode = LowResUpscaleMode.defaultMode(for: memoryTier)
+            self.lowResUpscaleMode = LowResUpscaleMode.defaultMode
         }
         if let savedFullHD = defaults.object(forKey: SideloadSafeStorage.fullHDUpscaleEnabledKey) as? Bool {
             self.upscalesFullHDVideo = savedFullHD
         } else {
-            self.upscalesFullHDVideo = DeviceMemoryProfile.defaultFullHDUpscaleEnabled(for: memoryTier)
+            self.upscalesFullHDVideo = DeviceMemoryProfile.current.defaultFullHDUpscaleEnabled
         }
         if defaults.object(forKey: SideloadSafeStorage.audioDelayMsKey) != nil {
             self.audioDelayMs = Self.clampAudioDelayMs(defaults.integer(forKey: SideloadSafeStorage.audioDelayMsKey))
@@ -252,7 +262,8 @@ public final class ComfortPreferences {
             menuDisplayMode: menuDisplayMode.rawValue,
             audioEnhancement: audioEnhancement.rawValue,
             showNerdHUD: showNerdHUD,
-            recognizesBitmapSubtitleText: recognizesBitmapSubtitleText
+            recognizesBitmapSubtitleText: recognizesBitmapSubtitleText,
+            roomProfileLock: roomProfileLock.rawValue
         )
     }
 
@@ -315,6 +326,10 @@ public final class ComfortPreferences {
         }
         if let ocr = ov.recognizesBitmapSubtitleText, ocr != recognizesBitmapSubtitleText {
             recognizesBitmapSubtitleText = ocr
+        }
+        if let parsedLock = RoomProfileLockMode.fromServerValue(ov.roomProfileLock),
+           parsedLock != roomProfileLock {
+            roomProfileLock = parsedLock
         }
     }
 

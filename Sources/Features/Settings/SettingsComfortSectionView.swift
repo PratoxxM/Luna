@@ -19,6 +19,27 @@ struct SettingsRoomDisplaySectionView: View {
                 LunaListDivider()
             }
 
+            LunaControlRow(
+                title: "Romprofil",
+                subtitle: roomProfileStatusSubtitle,
+                axis: .vertical
+            ) {
+                HStack(spacing: 10) {
+                    ForEach(RoomProfileLockMode.allCases) { mode in
+                        LunaPillButton(
+                            mode.displayTitle,
+                            isSelected: comfort.roomProfileLock == mode,
+                            prominence: .glassPill,
+                            size: .compact
+                        ) {
+                            comfort.roomProfileLock = mode
+                        }
+                    }
+                }
+            }
+
+            LunaListDivider()
+
             let matchingProfileCount = Dictionary(
                 grouping: sessionStore.availableRooms,
                 by: \.hardwareProfile
@@ -39,6 +60,11 @@ struct SettingsRoomDisplaySectionView: View {
                     subtitle: room.description ?? eqLabel,
                     isSelected: isSelected
                 ) {
+                    if comfort.roomProfileLock != .auto {
+                        comfort.roomProfileLock = (room.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue)
+                            ? .stua
+                            : .kjellerstua
+                    }
                     sessionStore.setRoomAndProfile(
                         roomName: room.roomName,
                         hardwareProfile: room.hardwareProfile
@@ -129,6 +155,17 @@ struct SettingsRoomDisplaySectionView: View {
         comfort.roomAutoSpeakerLayout
     }
 
+    private var roomProfileStatusSubtitle: String {
+        LunaCopy.roomProfileStatusSubtitle(
+            lockMode: comfort.roomProfileLock,
+            supportsDolbyVision: caps.supportsDolbyVision,
+            supportsHDR10: caps.supportsHDR10,
+            supportsHLG: caps.supportsHLG,
+            activeRoomName: sessionStore.roomName,
+            speakerLayout: comfort.effectiveSpeakerLayout
+        )
+    }
+
     private var activeVideoModeSummary: String {
         var modes: [String] = []
         if caps.supportsDolbyVision { modes.append("Dolby Vision") }
@@ -210,15 +247,13 @@ struct SettingsSubtitlesSectionView: View {
                 isOn: $comfort.smartNordicSubtitleRule
             )
 
-            if DeviceHardwareCapabilities.memoryProfile.tier == .high2026 {
-                LunaListDivider()
+            LunaListDivider()
 
-                SettingsToggleRowButton(
-                    title: "Konverter bildetekst med Vision OCR",
-                    subtitle: "Apple TV 4K (2026) · Gjør PGS/VobSub-dialog om til skarp tekst med Kveldslys",
-                    isOn: $comfort.recognizesBitmapSubtitleText
-                )
-            }
+            SettingsToggleRowButton(
+                title: "Konverter bildetekst med Vision OCR",
+                subtitle: "Apple TV 4K (A19) · Gjør PGS/VobSub-dialog om til skarp tekst med Kveldslys",
+                isOn: $comfort.recognizesBitmapSubtitleText
+            )
         }
     }
 }

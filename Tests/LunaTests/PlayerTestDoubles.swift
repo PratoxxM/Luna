@@ -34,6 +34,8 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var holdOutgoingPictureCallCount: Int = 0
     var releaseOutgoingPictureCallCount: Int = 0
     var holdOutgoingPictureResult: Bool = true
+    var discardSessionCachesCallCount: Int = 0
+    var lastDiscardPreservePrewarmedSources: Bool?
 
     var onPlay: (() -> Void)?
     var onPause: (() -> Void)?
@@ -44,6 +46,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var onLoadStream: ((URL, Double?, LoadOptions) async throws -> Void)?
     var onReloadAtCurrentPosition: ((inout LoadOptions) throws -> Void)?
     var onStop: ((Bool, Bool) -> Void)?
+    var onDiscardSessionCaches: ((Bool) -> Void)?
 
     init(
         state: PlaybackState = .idle,
@@ -166,6 +169,13 @@ final class MockPlayerTransport: PlayerTransportControlling {
         events.append("stop(\(resetDisplayCriteria),\(finalTeardown))")
         onStop?(resetDisplayCriteria, finalTeardown)
     }
+
+    func discardSessionCaches(preservePrewarmedSources: Bool) {
+        discardSessionCachesCallCount += 1
+        lastDiscardPreservePrewarmedSources = preservePrewarmedSources
+        events.append("discardSessionCaches(\(preservePrewarmedSources))")
+        onDiscardSessionCaches?(preservePrewarmedSources)
+    }
 }
 
 struct MockNativeAudioActivator: NativeAudioActivating {
@@ -280,6 +290,7 @@ enum PlayerTestFixtures {
         preferDualLayerDolbyVision: Bool = false,
         foldsDolbyVisionFEL: Bool? = nil,
         dolbyVisionHandling: String = "automatic",
+        objectAudioMode: String = "render",
         objectAudioLayout: String? = nil,
         skipsContainerAttachments: Bool? = nil,
         generatesBackgroundScrubPreviews: Bool? = nil
@@ -313,7 +324,7 @@ enum PlayerTestFixtures {
                 foldsDolbyVisionFEL: foldsDolbyVisionFEL,
                 dolbyVisionHandling: dolbyVisionHandling,
                 matchContentEnabled: true,
-                objectAudioRendering: objectAudioLayout.map { TvObjectAudioConfig(mode: "render", layout: $0) },
+                objectAudioRendering: objectAudioLayout.map { TvObjectAudioConfig(mode: objectAudioMode, layout: $0) },
                 audioBridgeMode: "lossless",
                 skipsContainerAttachments: skipsContainerAttachments,
                 generatesBackgroundScrubPreviews: generatesBackgroundScrubPreviews

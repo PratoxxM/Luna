@@ -7,15 +7,9 @@ import VideoToolbox
 import os
 #endif
 
-public enum DeviceMemoryTier: String, Sendable, Equatable {
-    case standard
-    case high2026
-}
-
-/// Adaptive memory, concurrency, and prefetch profile distinguishing 3–4 GB Apple TV 4K
-/// models (`standard`) from the 8 GB / A19 / Wi-Fi 7 / 128 GB Apple TV 4K (`high2026`).
+/// Hardware memory, concurrency, and prefetch profile calibrated for Apple TV 4K (4th gen, A19,
+/// 8 GB RAM, 128 GB NVMe, Wi-Fi 7) with active `os_proc_available_memory()` Jetsam bounds.
 public struct DeviceMemoryProfile: Sendable, Equatable {
-    public let tier: DeviceMemoryTier
     public let artworkMemoryBytes: Int
     public let artworkMemoryCountLimit: Int
     public let artworkDiskMaxBytes: Int64
@@ -34,106 +28,70 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
     public let playbackMemoryShedFloorBytes: UInt64
     public let sessionCacheByteBudget: Int
     public let sessionCacheFreeReserveBytes: Int
+    public let retainsSessionCacheAfterStop: Bool
     public let defaultLowResUpscaleEnabled: Bool
     public let defaultFullHDUpscaleEnabled: Bool
 
+    public static let forwardBufferPressureThresholdBytes: UInt64 = 1_638 * 1_048_576
+    public static let minimumUsableSessionCacheBytes: UInt64 = 64 * 1_048_576
+
     public init(
-        physicalMemoryBytes: UInt64,
+        physicalMemoryBytes: UInt64 = DeviceHardwareCapabilities.physicalMemoryBytes,
         activeProcessorCount: Int = ProcessInfo.processInfo.activeProcessorCount
     ) {
-        let isHigh = DeviceHardwareCapabilities.isHighMemory(physicalMemoryBytes: physicalMemoryBytes)
+        _ = physicalMemoryBytes
         let cores = max(2, activeProcessorCount)
-        if isHigh {
-            self.tier = .high2026
-            self.artworkMemoryBytes = 384 * 1024 * 1024
-            self.artworkMemoryCountLimit = 1_400
-            self.artworkDiskMaxBytes = 512 * 1024 * 1024
-            self.artworkDiskTrimWriteInterval = 64
-            self.maxConcurrentDecodes = min(8, max(6, cores + 2))
-            self.apiConnectionsPerHost = 12
-            self.artworkConnectionsPerHost = 16
-            self.externalArtworkConnectionsPerHost = 16
-            self.catalogPageSize = 48
-            self.libraryPageSize = 60
-            self.catalogCacheMaxEntries = 64
-            self.libraryCacheMaxEntries = 36
-            self.itemDetailCacheMaxEntries = 32
-            self.scrollPrefetchCardWindow = 18
-            self.enableBackgroundCatalogMetadataWarmup = true
-            self.playbackMemoryShedFloorBytes = 1_500 * 1024 * 1024
-            self.sessionCacheByteBudget = 3 * 1_073_741_824
-            self.sessionCacheFreeReserveBytes = 4 * 1_073_741_824
-            self.defaultLowResUpscaleEnabled = true
-            self.defaultFullHDUpscaleEnabled = true
-        } else {
-            self.tier = .standard
-            self.artworkMemoryBytes = 112 * 1024 * 1024
-            self.artworkMemoryCountLimit = 420
-            self.artworkDiskMaxBytes = 160 * 1024 * 1024
-            self.artworkDiskTrimWriteInterval = 32
-            self.maxConcurrentDecodes = 4
-            self.apiConnectionsPerHost = 8
-            self.artworkConnectionsPerHost = 8
-            self.externalArtworkConnectionsPerHost = 8
-            self.catalogPageSize = 30
-            self.libraryPageSize = 36
-            self.catalogCacheMaxEntries = 16
-            self.libraryCacheMaxEntries = 12
-            self.itemDetailCacheMaxEntries = 8
-            self.scrollPrefetchCardWindow = 6
-            self.enableBackgroundCatalogMetadataWarmup = false
-            self.playbackMemoryShedFloorBytes = 900 * 1024 * 1024
-            self.sessionCacheByteBudget = 1_073_741_824
-            self.sessionCacheFreeReserveBytes = 1_536 * 1_048_576
-            self.defaultLowResUpscaleEnabled = false
-            self.defaultFullHDUpscaleEnabled = false
-        }
+        self.artworkMemoryBytes = 640 * 1024 * 1024
+        self.artworkMemoryCountLimit = 2_400
+        self.artworkDiskMaxBytes = 2 * 1_073_741_824
+        self.artworkDiskTrimWriteInterval = 128
+        self.maxConcurrentDecodes = min(8, max(6, cores + 2))
+        self.apiConnectionsPerHost = 12
+        self.artworkConnectionsPerHost = 16
+        self.externalArtworkConnectionsPerHost = 16
+        self.catalogPageSize = 48
+        self.libraryPageSize = 60
+        self.catalogCacheMaxEntries = 128
+        self.libraryCacheMaxEntries = 72
+        self.itemDetailCacheMaxEntries = 64
+        self.scrollPrefetchCardWindow = 24
+        self.enableBackgroundCatalogMetadataWarmup = true
+        self.playbackMemoryShedFloorBytes = 900 * 1024 * 1024
+        self.sessionCacheByteBudget = 4 * 1_073_741_824
+        self.sessionCacheFreeReserveBytes = 2_560 * 1_048_576
+        self.retainsSessionCacheAfterStop = false
+        self.defaultLowResUpscaleEnabled = true
+        self.defaultFullHDUpscaleEnabled = true
     }
 
-    public static func defaultFullHDUpscaleEnabled(for tier: DeviceMemoryTier) -> Bool {
-        tier == .high2026
+    /// Bounds the A19 session segment cache budget against live `os_proc_available_memory()`
+    /// while preserving `sessionCacheFreeReserveBytes` (2,560 MiB) headroom for artwork bitmaps
+    /// and 4K Dolby Vision Profile 7 FEL decoding surfaces. Sub-segment headroom (< 64 MiB)
+    /// snaps cleanly to 0 so `SegmentCache` never thrashes on a micro-budget.
+    public func sessionCacheByteBudget(availableMemoryBytes: UInt64) -> Int {
+        let reserve = UInt64(max(0, sessionCacheFreeReserveBytes))
+        guard availableMemoryBytes > reserve else { return 0 }
+        let headroom = availableMemoryBytes - reserve
+        guard headroom >= Self.minimumUsableSessionCacheBytes else { return 0 }
+        let bounded = min(UInt64(max(0, sessionCacheByteBudget)), headroom)
+        return Int(min(bounded, UInt64(Int.max)))
     }
 
     public func prewarmByteBudget(
         availableMemoryBytes: UInt64,
         isFastLocalTier: Bool = true
     ) -> Int {
-        switch tier {
-        case .high2026:
-            guard availableMemoryBytes > 640 * 1024 * 1024 else {
-                return 0
-            }
-            if isFastLocalTier, availableMemoryBytes > 1_400 * 1024 * 1024 {
-                return 16 * 1024 * 1024
-            }
-            return 8 * 1024 * 1024
-        case .standard:
-            return availableMemoryBytes > 512 * 1024 * 1024 ? (8 * 1024 * 1024) : 0
+        guard availableMemoryBytes >= playbackMemoryShedFloorBytes else {
+            return 0
         }
-    }
-
-    public func retainsSessionCacheAfterStop(availableMemoryBytes: UInt64) -> Bool {
-        switch tier {
-        case .high2026:
-            return availableMemoryBytes >= 1_000 * 1_048_576
-        case .standard:
-            return false
+        if availableMemoryBytes >= 1_400 * 1_048_576 {
+            return isFastLocalTier ? (32 * 1024 * 1024) : (16 * 1024 * 1024)
         }
+        return isFastLocalTier ? (16 * 1024 * 1024) : (8 * 1024 * 1024)
     }
 
     public func forwardBufferSegments(availableMemoryBytes: UInt64) -> Int {
-        switch tier {
-        case .high2026:
-            if availableMemoryBytes >= 1_500 * 1_048_576 {
-                return 45
-            }
-            if availableMemoryBytes >= 700 * 1_048_576 {
-                return 24
-            }
-            return 12
-        case .standard:
-            return availableMemoryBytes >= 550 * 1_048_576 ? 12 : 8
-        }
+        availableMemoryBytes >= Self.forwardBufferPressureThresholdBytes ? 64 : 32
     }
 
     public func maxConcurrentSourceRequests(
@@ -145,24 +103,13 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
             return max(1, serverConfigured)
         }
         let base = serverConfigured ?? 2
-        switch tier {
-        case .high2026:
-            if isFastLocalTier {
-                return max(base, 8)
-            }
-            if isSameOrigin {
-                return max(base, 4)
-            }
-            return base
-        case .standard:
-            if isFastLocalTier {
-                return max(base, 6)
-            }
-            if isSameOrigin {
-                return max(base, 3)
-            }
-            return base
+        if isFastLocalTier {
+            return max(base, 8)
         }
+        if isSameOrigin {
+            return max(base, 4)
+        }
+        return base
     }
 
     public static let current = DeviceMemoryProfile(
@@ -171,21 +118,15 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
     )
 }
 
-/// Runtime hardware capability detection (RAM tier & hardware AV1 decoding).
+/// Runtime hardware capability detection (RAM budget profile & hardware AV1 decoding).
 /// Shared across Darwin tvOS runtime and Linux unit tests without UIKit/SwiftUI coupling.
 public enum DeviceHardwareCapabilities: Sendable {
-    public static let highMemoryThresholdBytes: UInt64 = 6 * 1_073_741_824
-
     public static var physicalMemoryBytes: UInt64 {
         ProcessInfo.processInfo.physicalMemory
     }
 
     public static var physicalMemoryGB: Int {
         roundedGigabytes(for: physicalMemoryBytes)
-    }
-
-    public static var isHighMemoryDevice: Bool {
-        isHighMemory(physicalMemoryBytes: physicalMemoryBytes)
     }
 
     public static var memoryProfile: DeviceMemoryProfile {
@@ -207,18 +148,31 @@ public enum DeviceHardwareCapabilities: Sendable {
         max(1, Int((Double(physicalMemoryBytes) / 1_073_741_824.0).rounded()))
     }
 
-    public static func isHighMemory(physicalMemoryBytes: UInt64) -> Bool {
-        physicalMemoryBytes >= highMemoryThresholdBytes
+    public static func availableMemoryBytes() -> UInt64 {
+        #if canImport(Darwin) && (os(tvOS) || os(iOS)) && !targetEnvironment(simulator)
+        return resolvedAvailableMemoryBytes(
+            procAvailableBytes: Int(clamping: os_proc_available_memory()),
+            physicalMemoryBytes: physicalMemoryBytes,
+            fallbackToHalfPhysicalWhenZero: false
+        )
+        #else
+        return resolvedAvailableMemoryBytes(
+            procAvailableBytes: 0,
+            physicalMemoryBytes: physicalMemoryBytes,
+            fallbackToHalfPhysicalWhenZero: true
+        )
+        #endif
     }
 
-    public static func availableMemoryBytes() -> UInt64 {
-        #if canImport(Darwin) && (os(tvOS) || os(iOS))
-        let avail = os_proc_available_memory()
-        if avail > 0 {
-            return UInt64(avail)
+    internal static func resolvedAvailableMemoryBytes(
+        procAvailableBytes: Int,
+        physicalMemoryBytes: UInt64,
+        fallbackToHalfPhysicalWhenZero: Bool
+    ) -> UInt64 {
+        if procAvailableBytes > 0 {
+            return UInt64(procAvailableBytes)
         }
-        #endif
-        return physicalMemoryBytes / 2
+        return fallbackToHalfPhysicalWhenZero ? (physicalMemoryBytes / 2) : 0
     }
 }
 
@@ -312,22 +266,10 @@ extension TvCandidateInfo {
 }
 
 /// Hardware-calibrated `@2x` artwork decode ceilings matching exact tvOS 4K display frames
-/// (including `1.05x` focus zoom on cards, and RAM-aware 4K detail hero scaling).
+/// (including `1.05x` focus zoom on cards and 4K detail hero scaling).
 public enum ArtworkDecodeTargets: Sendable {
     public static let posterCardMaxPixelSize: Int = 820
     public static let backdropCardMaxPixelSize: Int = 1092
     public static let episodeCardMaxPixelSize: Int = 882
-    public static let detailHeroStandardMaxPixelSize: Int = 2400
-    public static let detailHeroHigh2026MaxPixelSize: Int = 2880
-
-    public static func detailHeroMaxPixelSize(
-        for tier: DeviceMemoryTier = DeviceMemoryProfile.current.tier
-    ) -> Int {
-        switch tier {
-        case .high2026:
-            return detailHeroHigh2026MaxPixelSize
-        case .standard:
-            return detailHeroStandardMaxPixelSize
-        }
-    }
+    public static let detailHeroMaxPixelSize: Int = 3840
 }

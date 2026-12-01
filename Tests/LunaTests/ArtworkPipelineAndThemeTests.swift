@@ -119,6 +119,27 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             let loadedGray = await ArtworkPipeline.shared.loadImage(url: grayURL, maxPixelSize: 1920, client: client)
             XCTAssertEqual(loadedGray?.width, 16)
             XCTAssertEqual(loadedGray?.height, 16)
+
+            // A19 2 GiB disk cap & 900 MiB playback memory shed floor
+            XCTAssertEqual(ArtworkPipeline.defaultDiskMaxBytes, 2 * 1_073_741_824)
+            let preservedURL = try XCTUnwrap(URL(string: "http://\(host):8090/api/tv/v2/img/preserved.png"))
+            let sheddableURL = try XCTUnwrap(URL(string: "http://\(host):8090/api/tv/v2/img/sheddable.png"))
+            ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: preservedURL, maxPixelSize: 1920)
+            ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: sheddableURL, maxPixelSize: 480)
+            ArtworkPipeline.shared.enterPlaybackMemoryMode(
+                isHeavySoftwareStream: true,
+                preservedURLs: [preservedURL],
+                availableMemoryBytes: 1_500 * 1_048_576
+            )
+            XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: sheddableURL, preferredMaxPixelSize: 480))
+            ArtworkPipeline.shared.enterPlaybackMemoryMode(
+                isHeavySoftwareStream: true,
+                preservedURLs: [preservedURL],
+                availableMemoryBytes: 600 * 1_048_576
+            )
+            XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: sheddableURL, preferredMaxPixelSize: 480))
+            XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: preservedURL, preferredMaxPixelSize: 1920))
+            ArtworkPipeline.shared.exitPlaybackMemoryMode()
         }
     }
 

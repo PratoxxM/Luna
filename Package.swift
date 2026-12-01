@@ -25,6 +25,7 @@ let package = Package(
                 "App/MainNavigationShell.swift",
                 "App/PreviewMockArtworkRenderer.swift",
                 "Core/Cache/ArtworkPipeline.swift",
+                "Core/Cache/ArtworkPipeline+DiskAndPermits.swift",
                 "Core/Cache/BlurHashImageCache.swift",
                 "Core/Config/ComfortPreferences+DarwinAdapter.swift",
                 "Core/Config/ServerConfiguration.swift",

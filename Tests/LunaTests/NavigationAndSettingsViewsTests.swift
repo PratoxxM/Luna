@@ -1,3 +1,4 @@
+import AetherBridge
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -55,10 +56,11 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         visibility.syncActiveTab(.settings)
         visibility.reportScrollSample(nil, ScrollTopSample.capture(scrolledOffsetY: 420), for: .settings)
         XCTAssertTrue(visibility.isCollapsedByScroll)
+        let nonceBeforeUp = visibility.scrollToTopNonce
         visibility.handleUpNavigationToRevealTopBar(now: Date(timeIntervalSinceReferenceDate: 3_000))
         XCTAssertFalse(visibility.isCollapsedByScroll)
         XCTAssertFalse(visibility.pendingMenuBypassExit)
-        XCTAssertEqual(visibility.scrollToTopNonce, 1)
+        XCTAssertEqual(visibility.scrollToTopNonce, nonceBeforeUp + 1)
     }
 
     @MainActor
@@ -172,6 +174,23 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 15_000_000)
             XCTAssertEqual(settingsHost.view.bounds.size, CGSize(width: 1920, height: 1080))
         }
+
+        for lockMode in RoomProfileLockMode.allCases {
+            store.comfort.roomProfileLock = lockMode
+            store.refreshDetectedDeviceCapabilities()
+            let roomHost = UIHostingController(
+                rootView: SettingsRoomDisplaySectionView(
+                    caps: DisplayCapabilities(supportsHDR: true, supportsDolbyVision: lockMode == .kjellerstua, supportsHDR10: true, supportsHLG: true)
+                )
+                .environment(store)
+                .environment(store.comfort)
+            )
+            window.rootViewController = roomHost
+            window.layoutIfNeeded()
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            XCTAssertEqual(roomHost.view.bounds.size, CGSize(width: 1920, height: 1080))
+        }
+        store.comfort.roomProfileLock = .auto
 
         let rootHost = UIHostingController(
             rootView: HomeView().environment(store).lunaNavigationContainerBackdrop(mode: .ambient(isPaused: false))

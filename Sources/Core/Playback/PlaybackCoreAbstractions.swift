@@ -621,9 +621,9 @@ public struct PlaybackStallCounter: Equatable, Sendable {
     }
 }
 
-/// Fail-closed policy enabling `LoadOptions.generatesBackgroundScrubPreviews` exclusively
-/// for `.high2026` Apple TV 4K on fast local NVMe/SSD non-FEL hardware-decoded streams
-/// with healthy RAM headroom (protecting 4 GB devices, archive spindown, VFS, and Easynews).
+/// Fail-closed policy enabling `LoadOptions.generatesBackgroundScrubPreviews` on A19 Apple TV 4K
+/// for fast local NVMe/SSD non-FEL hardware-decoded streams (including hardware AV1) with healthy
+/// RAM headroom (protecting archive spindown, VFS, Easynews, and software-only decode).
 public enum BackgroundScrubPreviewPolicy: Sendable {
     private static let forbiddenTierOrSourceTokens: [String] = [
         "archive",
@@ -649,7 +649,6 @@ public enum BackgroundScrubPreviewPolicy: Sendable {
     }
 
     public static func shouldGenerate(
-        memoryTier: DeviceMemoryTier,
         availableMemoryBytes: UInt64,
         playbackMemoryShedFloorBytes: UInt64,
         source: String?,
@@ -661,7 +660,6 @@ public enum BackgroundScrubPreviewPolicy: Sendable {
         requiresSoftwareVideoDecode: Bool,
         serverConfigured: Bool?
     ) -> Bool {
-        guard memoryTier == .high2026 else { return false }
         guard availableMemoryBytes >= playbackMemoryShedFloorBytes else { return false }
         guard serverConfigured != false else { return false }
         guard supportsByteRanges != false else { return false }

@@ -38,6 +38,21 @@ private actor NativeAudioSessionActivator {
     }
 }
 
+enum MenuHDRDynamicRange: Equatable, Sendable {
+    case pqHDR
+    case hlg
+    case dolbyVision
+
+    init?(videoFormat: VideoFormat) {
+        switch videoFormat {
+        case .sdr: return nil
+        case .hdr10, .hdr10Plus: self = .pqHDR
+        case .hlg: self = .hlg
+        case .dolbyVision: self = .dolbyVision
+        }
+    }
+}
+
 /// Aligns `AVAudioSession` native-layer activation, QMS menu refresh-rate preservation,
 /// wireless route lip-sync compensation, and held HDMI display-criteria resets with `AetherEngine` 7.76.0.
 @MainActor
@@ -63,6 +78,8 @@ final class PlayerAudioSessionCoordinator {
     private var pendingResetCheck: (@MainActor () -> Bool)?
     private var pendingResetAction: (@MainActor () -> Void)?
     private(set) var cachedMenuRefreshRateHz: Float?
+    private(set) var appliedMenuDisplayCriteriaState: (refreshRateHz: Float, dynamicRange: MenuHDRDynamicRange)?
+    private(set) var lastAppliedMenuDisplayCriteria: AVDisplayCriteria?
     private var menuRateDisplayLink: CADisplayLink?
     private var menuRateTickCount: Int = 0
 
@@ -153,6 +170,19 @@ final class PlayerAudioSessionCoordinator {
     nonisolated static func currentOutputUsesBinauralAudio() -> Bool {
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
         return isBinauralAudioRoute(portTypes: outputs.map(\.portType))
+    }
+
+    nonisolated static func currentHDMIAudioCapabilities() -> TvDeviceCapabilities? {
+        let audio = AVAudioSession.sharedInstance()
+        let maxChannels = max(audio.maximumOutputNumberOfChannels, audio.outputNumberOfChannels)
+        let outputs = audio.currentRoute.outputs
+        guard maxChannels > 0, outputs.contains(where: { $0.portType == .HDMI }) else {
+            return nil
+        }
+        return TvDeviceCapabilities(
+            supportsAtmos: maxChannels >= 6,
+            maxAudioChannels: maxChannels
+        )
     }
 
     /// Snaps a measured VSync refresh rate strictly to valid tvOS HDMI menu rates
@@ -269,7 +299,7 @@ final class PlayerAudioSessionCoordinator {
         let transferFunction: CFString = switch videoFormat {
         case .hlg:
             kCVImageBufferTransferFunction_ITU_R_2100_HLG
-        default:
+        case .hdr10, .hdr10Plus, .dolbyVision, .sdr:
             kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ
         }
         var extDict: [CFString: Any] = [
@@ -313,24 +343,88 @@ final class PlayerAudioSessionCoordinator {
         await activator.ensureActiveOffMain()
     }
 
+    nonisolated static func shouldApplyMenuDisplayCriteria(
+        hasCurrentCriteria: Bool,
+        currentCriteriaMatchesCandidate: Bool,
+        currentCriteriaMatchesLastApplied: Bool,
+        lastAppliedRefreshRate: Float?,
+        lastAppliedDynamicRange: MenuHDRDynamicRange?,
+        targetRefreshRate: Float,
+        targetDynamicRange: MenuHDRDynamicRange
+    ) -> Bool {
+        guard hasCurrentCriteria else {
+            return true
+        }
+        if currentCriteriaMatchesCandidate {
+            return false
+        }
+        guard let lastRate = lastAppliedRefreshRate,
+              let lastRange = lastAppliedDynamicRange,
+              abs(lastRate - targetRefreshRate) < 0.05,
+              lastRange == targetDynamicRange else {
+            return true
+        }
+        return !currentCriteriaMatchesLastApplied
+    }
+
     func cancelDeferredDisplayCriteriaReset() {
         isHoldingDisplayCriteriaReset = false
         pendingResetCheck = nil
         pendingResetAction = nil
+        appliedMenuDisplayCriteriaState = nil
+        lastAppliedMenuDisplayCriteria = nil
     }
 
     func applyMenu60HzHDRCriteriaIfNeeded(videoFormat: VideoFormat) {
-        guard let desc = Self.hdrMenuFormatDescription(for: videoFormat),
-              let window = Self.activeKeyWindow() else {
+        guard let window = Self.activeKeyWindow() else {
             return
         }
         let displayManager = window.avDisplayManager
-        guard displayManager.isDisplayCriteriaMatchingEnabled else { return }
+        applyMenu60HzHDRCriteriaIfNeeded(
+            videoFormat: videoFormat,
+            isDisplayCriteriaMatchingEnabled: displayManager.isDisplayCriteriaMatchingEnabled,
+            currentDisplayCriteria: { displayManager.preferredDisplayCriteria },
+            setDisplayCriteria: { displayManager.preferredDisplayCriteria = $0 }
+        )
+    }
+
+    func applyMenu60HzHDRCriteriaIfNeeded(
+        videoFormat: VideoFormat,
+        isDisplayCriteriaMatchingEnabled: Bool,
+        currentDisplayCriteria: () -> AVDisplayCriteria?,
+        setDisplayCriteria: (AVDisplayCriteria?) -> Void
+    ) {
+        guard isDisplayCriteriaMatchingEnabled,
+              let targetRange = MenuHDRDynamicRange(videoFormat: videoFormat),
+              let desc = Self.hdrMenuFormatDescription(for: videoFormat) else {
+            return
+        }
         stopMenuRateSampling()
-        displayManager.preferredDisplayCriteria = AVDisplayCriteria(
-            refreshRate: effectiveMenuRefreshRateHz,
+
+        let targetRate = effectiveMenuRefreshRateHz
+        let candidate = AVDisplayCriteria(
+            refreshRate: targetRate,
             formatDescription: desc
         )
+        let existing = currentDisplayCriteria()
+        let matchesCandidate = existing != nil && (existing === candidate || existing == candidate)
+        let matchesLastApplied = existing != nil
+            && lastAppliedMenuDisplayCriteria != nil
+            && (existing === lastAppliedMenuDisplayCriteria || existing == lastAppliedMenuDisplayCriteria)
+        guard Self.shouldApplyMenuDisplayCriteria(
+            hasCurrentCriteria: existing != nil,
+            currentCriteriaMatchesCandidate: matchesCandidate,
+            currentCriteriaMatchesLastApplied: matchesLastApplied,
+            lastAppliedRefreshRate: appliedMenuDisplayCriteriaState?.refreshRateHz,
+            lastAppliedDynamicRange: appliedMenuDisplayCriteriaState?.dynamicRange,
+            targetRefreshRate: targetRate,
+            targetDynamicRange: targetRange
+        ) else {
+            return
+        }
+        setDisplayCriteria(candidate)
+        lastAppliedMenuDisplayCriteria = currentDisplayCriteria() ?? candidate
+        appliedMenuDisplayCriteriaState = (targetRate, targetRange)
     }
 
     private static func activeKeyWindow() -> UIWindow? {
@@ -346,9 +440,14 @@ final class PlayerAudioSessionCoordinator {
                 guard let engine else { return false }
                 return Self.shouldExecuteDeferredDisplayCriteriaReset(engineState: engine.state)
             },
-            performReset: { [weak engine] in
+            performReset: { [weak self, weak engine] in
                 engine?.stop(resetDisplayCriteria: true)
-                Self.activeKeyWindow()?.avDisplayManager.preferredDisplayCriteria = nil
+                if let dm = Self.activeKeyWindow()?.avDisplayManager,
+                   dm.preferredDisplayCriteria != nil {
+                    dm.preferredDisplayCriteria = nil
+                }
+                self?.appliedMenuDisplayCriteriaState = nil
+                self?.lastAppliedMenuDisplayCriteria = nil
             }
         )
     }
@@ -357,7 +456,9 @@ final class PlayerAudioSessionCoordinator {
         shouldExecute: @escaping @MainActor () -> Bool,
         performReset: @escaping @MainActor () -> Void
     ) {
-        cancelDeferredDisplayCriteriaReset()
+        isHoldingDisplayCriteriaReset = false
+        pendingResetCheck = nil
+        pendingResetAction = nil
         isHoldingDisplayCriteriaReset = true
         pendingResetCheck = shouldExecute
         pendingResetAction = performReset
@@ -400,6 +501,8 @@ final class PlayerAudioSessionCoordinator {
         pendingResetAction = nil
         if shouldExecute?() == true {
             action?()
+            appliedMenuDisplayCriteriaState = nil
+            lastAppliedMenuDisplayCriteria = nil
         }
     }
 }

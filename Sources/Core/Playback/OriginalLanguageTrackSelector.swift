@@ -44,7 +44,8 @@ public enum OriginalLanguageTrackSelector: Sendable {
     public static func selectPreferredAudioTrack(
         in tracks: [PlaybackAudioTrackDescriptor],
         originalLanguage: String?,
-        preferNorwegianAudio: Bool = false
+        preferNorwegianAudio: Bool = false,
+        effectiveSpeakerLayout: String? = nil
     ) -> PlaybackAudioTrackDescriptor? {
         guard !tracks.isEmpty else { return nil }
         let nonCommentary = tracks.filter { !$0.isCommentary }
@@ -54,7 +55,10 @@ public enum OriginalLanguageTrackSelector: Sendable {
             let norwegianMatches = pool.filter {
                 PlaybackTrackIntent.canonicalLanguageKey($0.language, fallbackName: $0.name) == "nob"
             }
-            if let bestNo = norwegianMatches.max(by: { qualityScore($0) < qualityScore($1) }) {
+            if let bestNo = norwegianMatches.max(by: {
+                qualityScore($0, effectiveSpeakerLayout: effectiveSpeakerLayout)
+                    < qualityScore($1, effectiveSpeakerLayout: effectiveSpeakerLayout)
+            }) {
                 return bestNo
             }
         }
@@ -64,15 +68,24 @@ public enum OriginalLanguageTrackSelector: Sendable {
             let originalMatches = pool.filter {
                 PlaybackTrackIntent.canonicalLanguageKey($0.language, fallbackName: $0.name) == targetLang
             }
-            if let bestOriginal = originalMatches.max(by: { qualityScore($0) < qualityScore($1) }) {
+            if let bestOriginal = originalMatches.max(by: {
+                qualityScore($0, effectiveSpeakerLayout: effectiveSpeakerLayout)
+                    < qualityScore($1, effectiveSpeakerLayout: effectiveSpeakerLayout)
+            }) {
                 return bestOriginal
             }
         }
 
-        return pool.max(by: { qualityScore($0) < qualityScore($1) })
+        return pool.max(by: {
+            qualityScore($0, effectiveSpeakerLayout: effectiveSpeakerLayout)
+                < qualityScore($1, effectiveSpeakerLayout: effectiveSpeakerLayout)
+        })
     }
 
-    public static func qualityScore(_ track: PlaybackAudioTrackDescriptor) -> Int {
+    public static func qualityScore(
+        _ track: PlaybackAudioTrackDescriptor,
+        effectiveSpeakerLayout: String? = nil
+    ) -> Int {
         let codecLower = track.codec.lowercased()
         let nameLower = track.name.lowercased()
         let isTrueHD = codecLower.contains("truehd") || codecLower.contains("mlp") || nameLower.contains("truehd")
@@ -82,26 +95,68 @@ public enum OriginalLanguageTrackSelector: Sendable {
         let isDTS = codecLower.contains("dts") || codecLower.contains("dca")
         let isAC3 = codecLower == "ac3" || codecLower.contains("ac-3")
         let isAAC = codecLower.contains("aac")
+        let isAtmos = track.isAtmos || nameLower.contains("atmos")
+        let isDTSX = track.isDTSX || nameLower.contains("dts:x") || nameLower.contains("dtsx")
+        let isLossless = isTrueHD || isDTSHDMA || isLosslessPCM
+        let cleanLayout = (effectiveSpeakerLayout ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let is512Layout = (cleanLayout == "5.1.2" || cleanLayout == "512")
 
         var score: Int
-        if track.isAtmos && isTrueHD {
-            score = 1000
-        } else if track.isDTSX || nameLower.contains("dts:x") || nameLower.contains("dtsx") {
-            score = 950
-        } else if isTrueHD || isDTSHDMA || isLosslessPCM {
-            score = 850
-        } else if track.isAtmos {
-            score = 750
-        } else if isEAC3 {
-            score = 600
-        } else if isDTS {
-            score = 500
-        } else if isAC3 {
-            score = 400
-        } else if isAAC {
-            score = 300
+        if is512Layout {
+            // Stua (5.1.2 without physical rear surrounds): prioritize object audio (which AetherEngine
+            // adapts directly to .l512) and dedicated 5.1 mixes ahead of raw non-object 7.1 tracks.
+            if isAtmos && isTrueHD {
+                score = 1000
+            } else if isDTSX {
+                score = 950
+            } else if isAtmos {
+                score = 880
+            } else if isLossless && (track.channels == 5 || track.channels == 6) {
+                score = 840
+            } else if isEAC3 && (track.channels == 5 || track.channels == 6) {
+                score = 760
+            } else if isLossless && track.channels >= 7 {
+                score = 680
+            } else if isLossless {
+                score = 600
+            } else if isEAC3 && track.channels >= 7 {
+                score = 580
+            } else if isDTS && track.channels <= 6 {
+                score = 500
+            } else if isDTS {
+                score = 460
+            } else if isAC3 {
+                score = 400
+            } else if isEAC3 {
+                score = 360
+            } else if isAAC {
+                score = 300
+            } else {
+                score = 200
+            }
         } else {
-            score = 200
+            // Kjellerstua (7.1.4) / default: TrueHD Atmos > DTS:X > 7.1 Lossless > DD+ Atmos > 5.1 Lossless > DD+
+            if isAtmos && isTrueHD {
+                score = 1000
+            } else if isDTSX {
+                score = 950
+            } else if isLossless && track.channels >= 7 {
+                score = 900
+            } else if isAtmos {
+                score = 850
+            } else if isLossless {
+                score = 800
+            } else if isEAC3 {
+                score = 600
+            } else if isDTS {
+                score = 500
+            } else if isAC3 {
+                score = 400
+            } else if isAAC {
+                score = 300
+            } else {
+                score = 200
+            }
         }
 
         let safeChannels = min(16, max(0, track.channels))

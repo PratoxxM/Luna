@@ -33,7 +33,13 @@
     auto: 'MetalFX for < 1080p SDR · 4K og HDR urørt.',
     line_art: 'Anime4K 2× linjekunst for ≤ 1080p SDR.'
   };
+  const ROOM_PROFILE_LABELS = {
+    auto: 'HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)',
+    stua: 'Låst til Stua · HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)',
+    kjellerstua: 'Låst til Kjellerstua · HDMI: Dolby Vision · Aktiv: Kjellerstua (7.1.4)'
+  };
   const comfortState = {
+    roomProfileLock: 'auto',
     lowResUpscaleMode: 'auto',
     upscalesFullHDVideo: true,
     showNerdHUD: false
@@ -152,6 +158,13 @@
   }
 
   function syncSettingsComfortUI() {
+    const roomProfileSub = document.getElementById('settings-room-profile-sub');
+    if (roomProfileSub) {
+      roomProfileSub.textContent = ROOM_PROFILE_LABELS[comfortState.roomProfileLock] || ROOM_PROFILE_LABELS.auto;
+    }
+    document.querySelectorAll('[data-room-lock]').forEach((btn) => {
+      btn.classList.toggle('is-selected', btn.dataset.roomLock === comfortState.roomProfileLock);
+    });
     const metalfxSub = document.getElementById('settings-metalfx-sub');
     if (metalfxSub) {
       metalfxSub.textContent = METALFX_DESCRIPTIONS[comfortState.lowResUpscaleMode] || METALFX_DESCRIPTIONS.auto;
@@ -510,6 +523,12 @@
 
   function activateFocused() {
     if (!focusedEl) return;
+    if (focusedEl.dataset.roomLock) {
+      comfortState.roomProfileLock = focusedEl.dataset.roomLock;
+      syncSettingsComfortUI();
+      setFocus(focusedEl);
+      return;
+    }
     if (focusedEl.dataset.metalfxMode) {
       comfortState.lowResUpscaleMode = focusedEl.dataset.metalfxMode;
       syncSettingsComfortUI();

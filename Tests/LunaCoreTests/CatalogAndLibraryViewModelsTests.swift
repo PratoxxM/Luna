@@ -48,6 +48,7 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         XCTAssertEqual(LibraryFilterSection.lists.emptyHeadline, LunaCopy.emptyCustomListsHeadline)
 
         XCTAssertEqual(TabMemoryEvictionPolicy.inactiveTabsToUnload(activeTab: .home), [.movies, .series, .library, .search])
+        XCTAssertEqual(TabMemoryEvictionPolicy.inactiveTabsToUnload(activeTab: .home, forceOnMemoryWarning: false), [])
     }
 
     // MARK: - CatalogBrowseViewModel SWR, Pagination, Rollback, Filter Switch & LoadMore Race

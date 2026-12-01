@@ -95,10 +95,10 @@ public enum SubpageVisibilityPolicy {
 }
 
 public enum TabContentFreshnessPolicy {
-    public nonisolated static let defaultFreshnessInterval: TimeInterval = 120
+    public nonisolated static let defaultFreshnessInterval: TimeInterval = 600
 
     public nonisolated static var effectiveFreshnessInterval: TimeInterval {
-        DeviceHardwareCapabilities.isHighMemoryDevice ? 600 : defaultFreshnessInterval
+        defaultFreshnessInterval
     }
 
     public nonisolated static func isCacheFresh(
