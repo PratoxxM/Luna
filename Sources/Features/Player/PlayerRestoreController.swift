@@ -23,6 +23,8 @@ final class PlayerRestoreController {
     @ObservationIgnored var lastForegroundPlaybackWasPlaying: Bool = false
     @ObservationIgnored var userDesiredPlayingDuringRestore: Bool?
     @ObservationIgnored var needsNativeAudioActivationAfterPausedRestore: Bool = false
+    @ObservationIgnored private var foregroundRestoreGeneration: UInt64 = 0
+    @ObservationIgnored private var pendingInterruptedRestoreRetry: (request: PlaybackLaunchRequest, autoplay: Bool)?
 
     init(
         comfort: ComfortPreferences,
@@ -107,6 +109,8 @@ final class PlayerRestoreController {
         host?.scrubController.cancelAllSeekTasks()
         host?.sessionController.cancelFirstFrameFallbackWatchdog()
         host?.sessionController.releaseOutgoingPictureIfHeld()
+        foregroundRestoreGeneration &+= 1
+        pendingInterruptedRestoreRetry = nil
         foregroundRestoreTask?.cancel()
         foregroundRestoreTask = nil
         isRestoringFromBackground = false
@@ -218,13 +222,21 @@ final class PlayerRestoreController {
         if phase == .active {
             isForegroundActive = true
             attemptForegroundRecoveryIfNeeded()
-        } else if phase == .inactive || phase == .background {
-            if phase == .background {
-                cancelPendingPausedRestoreResume()
-                host.scrubController.cancelAllSeekTasks()
+            if !isRestoringFromBackground,
+               host.qosReporter.heartbeatTask == nil,
+               host.sessionController.activeSession != nil,
+               host.sessionController.activeClient != nil,
+               host.sessionController.fatalError == nil,
+               !host.sessionController.isResolving,
+               !host.sessionController.isSwitchingSource,
+               !host.sessionController.isDismissing,
+               !host.sessionController.isTeardownCompleted {
+                host.qosReporter.startHeartbeatLoop()
             }
+        } else if phase == .inactive || phase == .background {
+            let wasRestoring = isRestoringFromBackground
             if isForegroundActive,
-               !isRestoringFromBackground,
+               !wasRestoring,
                !host.sessionController.isResolving,
                !host.sessionController.isSwitchingSource,
                !transport.needsForegroundVideoRestore {
@@ -233,12 +245,63 @@ final class PlayerRestoreController {
                     engineState: transport.state
                 )
             }
+            if phase == .background {
+                cancelPendingPausedRestoreResume()
+                foregroundRestoreTask?.cancel()
+                foregroundRestoreTask = nil
+                isRestoringFromBackground = false
+                userDesiredPlayingDuringRestore = nil
+                host.sessionController.stopStallWatchdog()
+                host.sessionController.failoverPolicy.clearWatchdog()
+                host.scrubController.cancelAllSeekTasks()
+                host.scrubController.resetScrubStateOnSessionChange()
+                host.qosReporter.cancelHeartbeatOnly()
+            }
             isForegroundActive = false
+            if phase == .background {
+                updateIdleTimer(for: host.qosReporter.playbackPhase)
+            }
         }
     }
 
     func attemptForegroundRecoveryIfNeeded() {
         guard let host, isForegroundActive else { return }
+        if let retry = pendingInterruptedRestoreRetry {
+            guard host.sessionController.activeSession == nil,
+                  !host.sessionController.isResolving,
+                  !host.sessionController.isSwitchingSource,
+                  !isRestoringFromBackground,
+                  host.sessionController.fatalError == nil,
+                  !host.sessionController.isDismissing,
+                  !host.sessionController.isTeardownCompleted else {
+                if host.sessionController.activeSession != nil ||
+                   host.sessionController.fatalError != nil ||
+                   host.sessionController.isDismissing ||
+                   host.sessionController.isTeardownCompleted {
+                    pendingInterruptedRestoreRetry = nil
+                }
+                return
+            }
+            pendingInterruptedRestoreRetry = nil
+            guard let client = host.sessionController.activeClient else {
+                host.sessionController.fatalError = "Mangler tilkobling til LunaCore."
+                return
+            }
+            PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
+            host.sessionController.currentRequest = retry.request
+            host.sessionController.isResolving = true
+            host.sessionController.resolveTask?.cancel()
+            host.sessionController.resolveTask = Task { @MainActor [weak host] in
+                guard let host else { return }
+                await host.sessionController.runResolveAndLoad(
+                    request: retry.request,
+                    client: client,
+                    autoplay: retry.autoplay
+                )
+            }
+            updateIdleTimer(for: host.qosReporter.playbackPhase)
+            return
+        }
         guard Self.shouldAttemptForegroundVideoRestore(
             needsForegroundVideoRestore: transport.needsForegroundVideoRestore,
             hasActiveSession: host.sessionController.activeSession != nil,
@@ -266,18 +329,22 @@ final class PlayerRestoreController {
         host.sessionController.startupState.resolvePercent = 90
         updateIdleTimer(for: host.qosReporter.playbackPhase)
 
+        foregroundRestoreGeneration &+= 1
+        let restoreGeneration = foregroundRestoreGeneration
         foregroundRestoreTask?.cancel()
         foregroundRestoreTask = Task { @MainActor [weak self] in
             await self?.performForegroundRestore(
                 defaultShouldPlay: wasPlayingBeforeBackground,
-                fallbackPositionSeconds: savedResumePosition
+                fallbackPositionSeconds: savedResumePosition,
+                restoreGeneration: restoreGeneration
             )
         }
     }
 
     private func performForegroundRestore(
         defaultShouldPlay: Bool,
-        fallbackPositionSeconds: Double
+        fallbackPositionSeconds: Double,
+        restoreGeneration: UInt64
     ) async {
         guard let host else { return }
         defer {
@@ -313,7 +380,7 @@ final class PlayerRestoreController {
                 PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: currentSession, to: &options)
                 if let extSubs { options.externalSubtitles = extSubs }
             }
-            guard !Task.isCancelled, !host.sessionController.isTeardownCompleted else { return }
+            guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
             host.trackController.syncSoftwareSubtitleDelayToTransport()
 
             needsNativeAudioActivationAfterPausedRestore = false
@@ -326,7 +393,7 @@ final class PlayerRestoreController {
                 videoRoute: transport.videoRoute
             ) {
                 await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
-                guard !Task.isCancelled, !host.sessionController.isTeardownCompleted else { return }
+                guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
             }
 
             let finalShouldPlay = Self.resolvedPostRestorePlayingIntent(
@@ -339,7 +406,7 @@ final class PlayerRestoreController {
                     videoRoute: transport.videoRoute
                 ) && !initialShouldPlay {
                     await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
-                    guard !Task.isCancelled, !host.sessionController.isTeardownCompleted else { return }
+                    guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
                 }
                 if transport.state != .playing {
                     transport.play()
@@ -359,12 +426,21 @@ final class PlayerRestoreController {
             host.sessionController.armFirstFrameFallbackWatchdog()
             updateIdleTimer(for: host.qosReporter.playbackPhase)
             if host.sessionController.activeSession != nil {
-                await host.qosReporter.sendHeartbeatOnce(overrideState: finalShouldPlay ? "playing" : "paused")
+                await host.qosReporter.sendHeartbeatOnce(
+                    overrideState: finalShouldPlay ? "playing" : "paused",
+                    expectedSessionId: currentSession?.sessionId
+                )
+                guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
+                if host.sessionController.activeSession != nil,
+                   !host.sessionController.isResolving,
+                   !host.sessionController.isSwitchingSource {
+                    host.qosReporter.startHeartbeatLoop()
+                }
             }
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled, !host.sessionController.isTeardownCompleted else { return }
+            guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
             let capturedShouldPlay = Self.resolvedPostRestorePlayingIntent(
                 defaultShouldPlay: defaultShouldPlay,
                 userOverride: userDesiredPlayingDuringRestore
@@ -372,6 +448,17 @@ final class PlayerRestoreController {
             if let client = host.sessionController.activeClient, let baseReq = host.sessionController.currentRequest {
                 isRestoringFromBackground = false
                 userDesiredPlayingDuringRestore = nil
+                let oldSessionId = host.sessionController.activeSession?.sessionId
+                let fallbackCandidateId = host.sessionController.activeSession?.selectedCandidate.id ?? baseReq.candidateId
+                if let oldTok = host.sessionController.registeredStreamToken, oldTok.count >= 8 {
+                    EngineLog.unregisterSecret(oldTok)
+                    host.sessionController.registeredStreamToken = nil
+                }
+                host.sessionController.activeSession = nil
+                host.sessionController.isResolving = true
+                if let oldSessionId, !oldSessionId.isEmpty {
+                    PlayerResolvePipeline.stopSessionDetached(sessionId: oldSessionId, client: client)
+                }
                 let fallbackTime = max(fallbackPositionSeconds, max(0, transport.currentTime))
                 let resumeAt = fallbackTime > 0.5 ? fallbackTime : baseReq.startPositionSeconds
                 let retryReq = PlaybackLaunchRequest(
@@ -381,18 +468,44 @@ final class PlayerRestoreController {
                     season: baseReq.season,
                     episode: baseReq.episode,
                     startPositionSeconds: resumeAt,
-                    candidateId: host.sessionController.activeSession?.selectedCandidate.id ?? baseReq.candidateId,
+                    candidateId: fallbackCandidateId,
                     prepareToken: nil,
                     backdropUrl: baseReq.backdropUrl,
                     logoUrl: baseReq.logoUrl
                 )
                 host.sessionController.currentRequest = retryReq
-                await host.sessionController.runResolveAndLoad(
-                    request: retryReq,
-                    client: client,
-                    autoplay: capturedShouldPlay
-                )
-                guard !Task.isCancelled, !host.sessionController.isTeardownCompleted,
+                host.sessionController.resolveTask?.cancel()
+                let fallbackResolveTask = Task { @MainActor [weak host] in
+                    guard let host else { return }
+                    await host.sessionController.runResolveAndLoad(
+                        request: retryReq,
+                        client: client,
+                        autoplay: capturedShouldPlay
+                    )
+                }
+                host.sessionController.resolveTask = fallbackResolveTask
+                await withTaskCancellationHandler {
+                    await fallbackResolveTask.value
+                } onCancel: {
+                    fallbackResolveTask.cancel()
+                }
+                guard restoreGeneration == foregroundRestoreGeneration else { return }
+                if Task.isCancelled || !isForegroundActive {
+                    host.sessionController.resolveTask = nil
+                    if host.sessionController.activeSession == nil,
+                       host.sessionController.fatalError == nil,
+                       !host.sessionController.isDismissing,
+                       !host.sessionController.isTeardownCompleted {
+                        host.sessionController.isResolving = false
+                        pendingInterruptedRestoreRetry = (request: retryReq, autoplay: capturedShouldPlay)
+                        if isForegroundActive {
+                            attemptForegroundRecoveryIfNeeded()
+                        }
+                    }
+                    return
+                }
+                guard !host.sessionController.isDismissing,
+                      !host.sessionController.isTeardownCompleted,
                       host.sessionController.fatalError == nil else {
                     return
                 }
@@ -403,7 +516,7 @@ final class PlayerRestoreController {
             } else {
                 isRestoringFromBackground = false
                 userDesiredPlayingDuringRestore = nil
-                host.sessionController.fatalError = PlayerEngineConfigurator.friendlyEngineFailure(
+                host.sessionController.fatalError = PlayerResolvePipeline.friendlyEngineFailure(
                     error,
                     engineErrorInfo: host.engine.errorInfo
                 )
@@ -412,8 +525,16 @@ final class PlayerRestoreController {
     }
 
     func updateIdleTimer(for phase: PlaybackPhase) {
-        let isResolving = host?.sessionController.isResolving ?? false
-        let isScrubbing = host?.scrubController.isScrubbing ?? false
+        guard let host,
+              PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(host.sessionController.engineOwnerToken) else {
+            return
+        }
+        guard isForegroundActive else {
+            UIApplication.shared.isIdleTimerDisabled = false
+            return
+        }
+        let isResolving = host.sessionController.isResolving
+        let isScrubbing = host.scrubController.isScrubbing
         switch phase {
         case .playing, .loading, .seeking, .rebuffering, .stalled:
             UIApplication.shared.isIdleTimerDisabled = true
@@ -423,6 +544,8 @@ final class PlayerRestoreController {
     }
 
     func cancelTasks() {
+        foregroundRestoreGeneration &+= 1
+        pendingInterruptedRestoreRetry = nil
         cancelPendingPausedRestoreResume()
         foregroundRestoreTask?.cancel()
         foregroundRestoreTask = nil

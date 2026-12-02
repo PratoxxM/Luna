@@ -20,9 +20,9 @@
 
 ## Highlights
 
-- **Reference Picture & Sound** — Dolby Vision (Profile 7 FEL, Profile 8 & Profile 5), HDR10+/HDR10, and spatial TrueHD Atmos & DTS:X audio powered by [AetherEngine](https://github.com/superuser404notfound/AetherEngine).
-- **Made for the Living Room** — Warm OLED-safe cinema interface, instant cold-start shelves, Siri Remote touch scrubbing with live frame previews, and blink-free HDMI range/frame-rate switching.
-- **Viewing Comfort** — HDR-dimmed subtitles (SRT, ASS, PGS, DVB), automatic Nordic/English track selection, intro & next-episode prompts, seamless source switching, and optional MetalFX upscaling.
+- **Reference Picture & Sound (A19 Apple TV 4K)** — Tuned for the A19 8 GB RAM / 128 GB NVMe / Wi-Fi 7 hardware baseline with room-locked profiles (`Stua` HDR10+ 5.1.2 and `Kjellerstua` Dolby Vision Profile 7 FEL 7.1.4) powered by [AetherEngine](https://github.com/superuser404notfound/AetherEngine).
+- **Made for the Living Room** — Warm OLED-safe cinema interface, `0-RTT` prewarm (`180 ms` silent black grace), automatic mid-stream failover (`10 s`/`14 s`, max 2 attempts), Siri Remote touch scrubbing with live frame previews, and blink-free HDMI range/frame-rate switching.
+- **Viewing Comfort** — Calibrated paper-white HDR subtitles (`1.0×` SDR / `0.88×` HDR10+ / `0.78×` DV with single-pass GPU shadow for SRT, ASS, PGS, DVB), automatic Nordic/English track selection, intro & next-episode prompts, seamless source switching, and optional MetalFX upscaling.
 - **Zero-Touch LAN Pairing** — Automatic server discovery via Bonjour (`_lunacore._tcp`) and quick 6-digit TV pairing.
 
 ## Install on Apple TV

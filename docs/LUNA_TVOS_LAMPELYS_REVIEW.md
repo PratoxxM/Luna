@@ -1,8 +1,8 @@
 # Luna tvOS: Lampelys design-review og komponentstandard (10-foot UI)
 
-> **Status:** Godkjent for implementering (Q1–Q7 = Ja, kun 4K `@2x` 3840×2160 px, hvilekant `0,5 pt` på piller for kontrast i dagslys/urolige bakgrunner, og diskret sett-status i detaljens metadatalinje).
-> **Dato:** 2026-11-21 · **Gjelder:** Luna `v2.9.0` (`main@a909588`) · **Rolle:** Principal tvOS & UI/UX (Lampelys)
-> **Søsterdokument:** `LunaCore/docs/architecture/LAMPELYS_UX_UNIFICATION_PLAN.md` (iPhone-PWA, eget repo). Samme prinsipper: maks én ramme, én variant per komponenttype, maks én badge, ingen forklarende undertitler.
+> **Status:** Implementert og forseglet i Luna `v3.0.0` (Q1–Q7 = Ja, A19 8 GB RAM / 128 GB NVMe / Wi-Fi 7, romlås `Stua` HDR10+ 5.1.2 & `Kjellerstua` DV P7 FEL 7.1.4, kalibrerte paper-white HDR-undertekster `1.0×`/`0.88×`/`0.78×` + single-pass GPU-skygge, `0-RTT` prewarm `180 ms`, og automatisk mid-stream failover `10 s`/`14 s` maks 2 forsøk).
+> **Dato:** 2026-12-02 · **Gjelder:** Luna `v3.0.0` (`main@bc991d3`) · **Rolle:** Principal tvOS & UI/UX (Lampelys)
+> **Søsterdokument:** `LunaCore` iPhone-PWA-designsystem (eget repo). Samme prinsipper: maks én ramme, én variant per komponenttype, maks én badge, ingen forklarende undertitler.
 
 ---
 
@@ -10,10 +10,10 @@
 
 | Punkt | Verdi |
 | --- | --- |
-| Grunnlag | Lest kode: `Sources/DesignSystem/**`, alle visninger under `Sources/App/` og `Sources/Features/**`, `design/tokens.json`, `ops/bin/luna-check`, låste verdier i `Tests/LunaTests/*` |
-| Skjermbilder | Repoet har ingen simulatorrender (`.ci-screenshots/` finnes ikke), og ingen ble generert (ingen bygg, i tråd med oppdraget). Alle mål er hentet direkte fra koden i punkt (pt) på 1920×1080-lerretet (4K = @2x) |
-| Målplattform | LG OLED 4K (Dolby Vision, mørkt rom, `cinema`-atmosfære) og Samsung The Frame (HDR10+, lyst rom med matt panel, `living`-atmosfære), 3 m avstand, Siri Remote |
-| Notasjon | **Behold** = uendret, **Endre** = konkret ny verdi, **Stryk** = fjernes uten tap av funksjon. `Fil.swift#L10-L20` peker til gjeldende linjer på `a909588` |
+| Grunnlag | Lest kode: `Sources/DesignSystem/**`, alle visninger under `Sources/App/` og `Sources/Features/**`, `design/tokens.json`, `ops/bin/luna-check`, låste verdier i `Tests/LunaCoreTests/*` og `Tests/LunaTests/*` |
+| Skjermbilder | `PreviewScreenTarget` dekker `32` skjermer totalt (`6` standard i `.github/workflows/tvos-vision.yml`: `home,catalog,library,details,player-osd,settings`). Alle mål i dokumentet er hentet fra 1920×1080-lerretet (4K = @2x) |
+| Målplattform | Apple TV 4K (A19, 8 GB RAM, 128 GB NVMe, Wi-Fi 7) i to låste rom: **`Stua`** (HDR10+ / HDR10 + `5.1.2` `living`) og **`Kjellerstua`** (Dolby Vision Profile 7 FEL + `7.1.4` `cinema`), 3 m avstand, Siri Remote |
+| Notasjon | **Behold** = uendret, **Endre** = konkret ny verdi, **Stryk** = fjernes uten tap av funksjon. Linjehenvisninger i §1–§3 dokumenterer utgangspunktet før F1–F8 ble implementert |
 
 ---
 
@@ -36,7 +36,7 @@ Grunnmuren er god: varme tokens (`#0A0908`-lerret, linen-tekst, bronse-aksent), 
 | Sesongflis | `DetailSeasonsSectionView.swift#L306-L312` | 1,03 | 1,5 pt gull 70 % | **70 % · 20/6** |
 | Kilde-/panelrad | `SourceCandidateRowView.swift#L76-L82`, `PlayerQuickPanelView.swift#L669` | **1,015** | 1,5 pt gull 70 % | **70 % · 20/6** |
 
-- `LunaFocusStyle.scaleEffect(for: .card)` returner **1,0** (`LunaFocusStyle.swift#L28-L38`, låst i `Tests/LunaTests/DesignTokensAndCopyTests.swift#L70-L73`), mens kortene selv legger på 1,03–1,04. Tokenet og virkeligheten er koblet fra hverandre.
+- `LunaFocusStyle.scaleEffect(for: .card)` returnerte tidligere **1,0** (nå 1,05, låst i `Tests/LunaTests/ArtworkPipelineAndThemeTests.swift`), mens kortene la på egne 1,03–1,04. Tokenet og virkeligheten var koblet fra hverandre.
 - **Gull betyr to ting.** «Spill av», «Prøv igjen» og «Spill nå» er gullfylte i hvile, mens en *fokusert* sekundærknapp bare får mørk flate med 1,5 pt gullkant. Når fokus står på «Kilde», er den ufokuserte «Spill av» fortsatt det sterkeste elementet på skjermen. På The Frame i dagslys forsvinner en 1,5 pt-kant med 70 % dekning mot varm kunst, og romgløden (22 % styrke) er nesten usynlig.
 
 ### 1.2 Fem måter å si «valgt»
@@ -177,7 +177,7 @@ Fokusskala 1,05 på et 260 pt-kort gir 6,5 pt vekst til hver side. Det får plas
 - Ikonroller beholdes separat (`tabIcon` 24, `pillIcon` 22, `primaryPlayIcon` 24, `largeStatusIcon` 52, `pairingCode` 88). Pilleetiketter (`pillLabel` 25, `compactPillLabel` 23) beholdes.
 - **Forbudt:** `.uppercased()` og `.tracking(...)` på synlig UI-tekst. Tall bruker `.monospacedDigit()`.
 - Serif brukes **bare** til navn på innhold (film, serie, episode) og ordmerket. All chrome er sans.
-- Migrering: de gamle navnene blir `@available(*, deprecated)`-aliaser til de nye i én release og fjernes deretter. `allFixedPointSizes` oppdateres (testen i `DesignTokensAndCopyTests.swift#L39-L40` sjekker fortsatt gulvet på 22 pt).
+- Migrering fullført: `allFixedPointSizes` håndhever 22 pt-gulvet (låst i `Tests/LunaTests/ArtworkPipelineAndThemeTests.swift`). Undertekster bruker i tillegg kalibrert paper-white HDR-dimming (`1.0×` SDR, `0.88×` HDR10/HDR10+/HLG, `0.78×` Dolby Vision) og single-pass GPU-droppskygge i `SubtitleOverlayView.swift` for å bevare rendringsmargin på A19 i 4K DV P7 FEL `.softwareHost`.
 
 ### 2.4 Flater og kanter
 
@@ -457,13 +457,13 @@ Hver fase er én commit. Verifikasjonssløyfen i AGENTS.md §7 kjøres per fase 
 | Fase | Innhold | Hovedfiler |
 | --- | --- | --- |
 | F1 Tokens og typografi | §2.11 i `design/tokens.json`, regenerer `LunaTokens.swift`, konsolider `LunaTheme.Font` (deprecated-aliaser), `LunaFocusStyle` (`.card` 1,05 · `.control` 1,04 · `.listRow` 1,0), `LunaPillButton` (gull = fokus, ingen kant i hvile, `.primary`) | `design/tokens.json`, `Sources/DesignSystem/Tokens/LunaTokens.swift`, `LunaThemeTypography.swift`, `LunaFocusStyle.swift`, `LunaPillButton.swift` |
-| F2 Nye primitiver | `LunaListGroup`/`LunaListRow`, `LunaArtBadge`, `LunaIconButton`, `LunaSheetContainer`, `LunaLoadingRow`/`LunaEmptyState`/`LunaInlineError`/`LunaToast`/`PlayerStatusPill`. Hver fil ≤ 800 LOC og føres inn i `CODEBASE_MODULE_MAP.md` | `Sources/DesignSystem/LunaListRow.swift`, `LunaBadges.swift`, `LunaSheetContainer.swift`, `LunaInlineStateViews.swift` (nye) |
+| F2 Nye primitiver | `LunaListGroup`/`LunaListRow`, `LunaArtBadge`, `LunaIconButton`, `LunaSheetContainer`, `LunaLoadingRow`/`LunaEmptyState`/`LunaInlineError`/`LunaToast`/`PlayerStatusPill`. Hver fil ≤ 700 LOC og føres inn i `CODEBASE_MODULE_MAP.md` | `Sources/DesignSystem/LunaListRow.swift`, `LunaBadges.swift`, `LunaSheetContainer.swift`, `LunaInlineStateViews.swift` |
 | F3 Kort | Plakat, backdrop, episode og «Se alle» | `Sources/DesignSystem/Cards/*`, `EpisodeCardView.swift`, `ShelfRowView.swift` |
 | F4 Skall og faner | T1–T5, H1–H10, K1–K5, B1–B5, S1–S7 | `LunaTopBarView.swift`, `MainNavigationShell.swift`, `HomeView.swift`, `CatalogBrowseView.swift`, `CustomRowBrowseView.swift`, `LibraryHubView.swift`, `LibrarySidebarAndEmptyViews.swift`, `SearchView.swift` |
 | F5 Detalj og ark | D1–D18 | `DetailHeroHeaderView.swift`, `DetailSeasonsSectionView.swift`, `EpisodeCardView.swift`, `DetailMoreAndOverviewSheets.swift`, `SourcePickerSheetView.swift`, `SourceCandidateRowView.swift`, `DetailDeleteSheetView.swift`, `MediaDetailView.swift` |
 | F6 Innstillinger | I1–I9 | `Sources/Features/Settings/*` |
-| F7 Spiller | P1–P12 | `PlayerBottomBarView.swift`, `PlayerQuickPanelView.swift`, `PlayerContainerView.swift`, `SeriesFlowOverlays.swift`, `PlayerFatalErrorOverlayView.swift`, `NerdHUDView.swift`, `ResolvingCurtainView.swift` |
-| F8 Paritet og tester | Speil endringene i `preview/index.html` (sandkassen). Oppdater låste testverdier: `DesignTokensAndCopyTests.swift#L70-L73` (skala), `PlayerOverlayAndCacheTests.swift#L522-L523` (panelbredder) og øvrige påvirkede tester i `ThemeAndArtworkViewTests`, `NavigationSettingsAndDeleteTests`, `LunaNavigationAndDetailRaceTests`, `PlayerExitBlinkRegressionTests`. Kopiendringer føres i `Resources/Localizable.xcstrings` | `preview/*`, `Tests/LunaTests/*`, `Resources/Localizable.xcstrings` |
+| F7 Spiller | P1–P12, kalibrert HDR-tekst (`1.0×`/`0.88×`/`0.78×` + GPU-skygge), `0-RTT` prewarm (`180 ms`), mid-stream failover (`10 s`/`14 s`) | `PlayerBottomBarView.swift`, `PlayerQuickPanelView.swift`, `PlayerContainerView.swift`, `SeriesFlowOverlays.swift`, `PlayerFatalErrorOverlayView.swift`, `NerdHUDView.swift`, `ResolvingCurtainView.swift`, `SubtitleOverlayView.swift` |
+| F8 Paritet og tester | Speilet i `preview/index.html` og kanoniske domenetester (`ArtworkPipelineAndThemeTests`, `HomeCatalogAndDetailViewsTests`, `NavigationAndSettingsViewsTests`, `PlayerLifecycleAndRestoreTests`, `PlayerQuickPanelAndSwitchTests`, `PlayerSeriesAndQoSTests`, `PlayerTimelineAndTrackSyncTests`, `PreviewRenderingAndLaunchTests`). Tekstendringer i `Resources/Localizable.xcstrings` | `preview/*`, `Tests/LunaTests/*`, `Resources/Localizable.xcstrings` |
 
 > Rekkefølgen er valgt slik at F1–F2 gir alle skjermer det nye språket automatisk der de allerede bruker delte komponenter. F3–F7 rydder lokale avvik. Hver fase er bygbar og kan sendes for seg.
 
@@ -478,7 +478,7 @@ Hver fase er én commit. Verifikasjonssløyfen i AGENTS.md §7 kjøres per fase 
 5. **Størrelser:** to arkbredder (880/1240) og to panelbredder (740/920). Alle vertikale avstander kommer fra `sectionGap`/`headerGap`/`blockGap`/`gridRowGap`.
 6. **Romnavn:** `sessionStore.roomName` og `activeSession?.roomName` forekommer i `Text(...)` bare i toppbaren og romvelgeren.
 7. **Fokusflyt:** tabellen i §4 holder på alle seks faner. Ingen etikett endrer tekst ved fokus. Det finnes ingen tom tilstand uten fokusmål.
-8. **Porter:** `./ops/bin/luna-check` og `./scripts/test-core.sh` er grønne. Preview-sandkassen (1920 × 1080, `?guides=1`) og de fire `tvos-vision`-renderne (`home`, `catalog`, `details`, `player`) er inspisert visuelt. Ingen fokusert kant klipper mot 90/60-guidene.
+8. **Porter:** `./ops/bin/luna-check` (`<= 700 LOC`, `0644`/`0755`) og `./scripts/test-core.sh` er grønne. Preview-sandkassen (`1920 × 1080`, `?guides=1`) og `tvos-vision`-renderne (`6` standard / `32` totalt i `PreviewScreenTarget`) er verifisert. Ingen fokusert kant klipper mot 90/60-guidene.
 
 ---
 

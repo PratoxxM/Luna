@@ -291,4 +291,51 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertEqual(SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(speakerLayout: nil, equipmentLabel: nil, hardwareProfile: "dv-fel-714", roomName: "Kjellerstua"), "7.1.4")
         XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forAutoLayout: "2.0"), "Auto (Stereo 2.0)")
     }
+
+    // MARK: - BonjourServiceParser & ServerFailoverPolicy
+
+    func testBonjourServiceParserDualStackAndServerFailoverPolicy() throws {
+        XCTAssertFalse(BonjourDiscoveryPolicy.restrictsToIPv4Only)
+        XCTAssertTrue(BonjourDiscoveryPolicy.allowsIPv4 && BonjourDiscoveryPolicy.allowsIPv6)
+        XCTAssertEqual(BonjourDiscoveryPolicy.defaultAPIPath, "/api/tv/v2")
+
+        let ipv4 = BonjourServiceParser.parseDiscoveredService(id: "svc-v4", serviceName: "LunaCore", rawHost: "192.0.2.10", port: 8090, txt: [:])
+        XCTAssertEqual(ipv4?.baseURL.absoluteString, "http://192.0.2.10:8090")
+        XCTAssertNil(ipv4?.localHostnameURL)
+
+        let ipv6 = BonjourServiceParser.parseDiscoveredService(
+            id: "svc-v6", serviceName: "LunaCore-v6", rawHost: "[2001:db8::10]", port: 8090,
+            txt: ["https_port": "8920", "hostname": "lunacore"]
+        )
+        XCTAssertEqual(ipv6?.baseURL.absoluteString, "https://[2001:db8::10]:8920")
+        XCTAssertEqual(ipv6?.localHostnameURL?.absoluteString, "https://lunacore.local:8920")
+        XCTAssertNil(BonjourServiceParser.parseDiscoveredService(id: "svc-ll", serviceName: "LunaCore", rawHost: "[fe80::1%en0]", port: 8090, txt: [:]))
+
+        XCTAssertTrue(ServerFailoverPolicy.isFailoverEligibleError(URLError(.timedOut)))
+        XCTAssertTrue(ServerFailoverPolicy.isFailoverEligibleError(URLError(.cannotConnectToHost)))
+        XCTAssertFalse(ServerFailoverPolicy.isFailoverEligibleError(URLError(.cancelled)))
+        XCTAssertFalse(ServerFailoverPolicy.isFailoverEligibleError(CancellationError()))
+        XCTAssertFalse(ServerFailoverPolicy.isFailoverEligibleError(LunaCoreError.unauthorized))
+
+        let primary = try XCTUnwrap(URL(string: "https://media.example.test:8920"))
+        let candidates = ServerFailoverPolicy.orderedFailoverCandidates(
+            primary: primary,
+            localHostnameURL: URL(string: "http://lunacore.local:8090"),
+            fallbackServerURL: URL(string: "https://backup.example.test:8920")
+        )
+        XCTAssertEqual(candidates.map(\.absoluteString), [
+            "http://media.example.test:8090",
+            "http://lunacore.local:8090",
+            "https://backup.example.test:8920",
+        ])
+        XCTAssertEqual(
+            ServerFailoverPolicy.normalizeServerURL("  https://media.example.test:8920/api/tv/v2/ ")?.absoluteString,
+            "https://media.example.test:8920"
+        )
+        XCTAssertEqual(
+            ServerFailoverPolicy.normalizeServerURL("media.example.test:8090/api/tv/v1/")?.absoluteString,
+            "http://media.example.test:8090"
+        )
+        XCTAssertNil(ServerFailoverPolicy.normalizeServerURL("ftp://media.example.test"))
+    }
 }

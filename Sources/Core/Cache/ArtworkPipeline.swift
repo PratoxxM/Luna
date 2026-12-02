@@ -341,6 +341,7 @@ public actor ArtworkPipeline {
 
     public nonisolated func exitPlaybackMemoryMode() {
         isPlaybackActiveFlag.withLock { $0 = false }
+        decodePermitState.withLock { $0.promotedKeys.removeAll(keepingCapacity: false) }
         Task { @MainActor in
             NotificationCenter.default.post(name: Self.didExitPlaybackMemoryModeNotification, object: nil)
         }
@@ -368,6 +369,7 @@ public actor ArtworkPipeline {
         cancelAllPrefetchTasks()
         inflightImages.cancelAll()
         inflightRawFetches.cancelAll()
+        decodePermitState.withLock { $0.promotedKeys.removeAll(keepingCapacity: false) }
         ramCache.removeAll()
         BlurHashDecoder.clearCache()
         diskTouchTracker.removeAll()

@@ -139,6 +139,9 @@ extension MediaDetailViewModel {
                 handedOverInflight = handoff.inflightPrepareTask
                 handedOverInflightToken = handoff.inflightPrepareToken
             } else {
+                if handoff.preparedStreamSecretRegistered {
+                    preResolve.unregisterHandedOverSecret(handoff.preparedSession?.streamToken)
+                }
                 if let mismatchedSid = handoff.preparedSession?.sessionId ?? handoff.prepareToken,
                    !mismatchedSid.isEmpty,
                    let currentClient {

@@ -89,6 +89,13 @@ final class PlayerTrackController {
     }
 
     func resetForNewLaunch(itemId: String) {
+        durationSeconds = 0
+        audioTracks = []
+        activeAudioTrackIndex = nil
+        subtitleTracks = []
+        activeSubtitleTrackIndex = nil
+        engineChapters = []
+        chapters = []
         audioEnhancement = comfort.audioEnhancement
         subtitleDelayMs = 0
         preferNorwegianAudio = preferenceStore.preferNorwegianAudio(forItemId: itemId)
@@ -563,7 +570,7 @@ final class PlayerTrackController {
             guard !Task.isCancelled,
                   expectedGeneration == nil || upscaleReloadGeneration == expectedGeneration else { return }
             host.qosReporter.showTransientBanner(
-                PlayerEngineConfigurator.friendlyEngineFailure(
+                PlayerResolvePipeline.friendlyEngineFailure(
                     error,
                     engineErrorInfo: engine.errorInfo,
                     fallback: "Kunne ikke oppdatere avspillingsinnstillinger."

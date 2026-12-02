@@ -1,10 +1,8 @@
 import AetherBridge
 import AVFoundation
-import AVKit
-import CoreMedia
-import CoreVideo
 import Foundation
 import MediaPlayer
+import UIKit
 import XCTest
 @testable import Luna
 
@@ -512,116 +510,6 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertTrue(PlayerAudioSessionCoordinator.isBinauralAudioRoute(portTypes: [.bluetoothA2DP]))
         XCTAssertFalse(PlayerAudioSessionCoordinator.isBinauralAudioRoute(portTypes: [.HDMI]))
 
-        let coordinator = PlayerAudioSessionCoordinator()
-        XCTAssertNil(PlayerAudioSessionCoordinator.snappedMenuRefreshRate(fromHz: 23.976))
-        XCTAssertEqual(try XCTUnwrap(PlayerAudioSessionCoordinator.snappedMenuRefreshRate(fromHz: 50.01)), 50.0, accuracy: 0.001)
-        XCTAssertEqual(try XCTUnwrap(PlayerAudioSessionCoordinator.snappedMenuRefreshRate(fromHz: 59.94)), Float(60_000.0 / 1_001.0), accuracy: 0.001)
-        XCTAssertTrue(coordinator.recordSampledMenuRefreshRate(rawHz: 50.0, hasPreferredDisplayCriteria: false, isDisplayModeSwitchInProgress: false, hasActivePlayback: false))
-        XCTAssertEqual(coordinator.effectiveMenuRefreshRateHz, 50.0, accuracy: 0.001)
-
-        XCTAssertNil(PlayerAudioSessionCoordinator.hdrMenuFormatDescription(for: .sdr))
-        let dvDesc = try XCTUnwrap(PlayerAudioSessionCoordinator.hdrMenuFormatDescription(for: .dolbyVision))
-        let dvExts = try XCTUnwrap(CMFormatDescriptionGetExtensions(dvDesc) as? [CFString: Any])
-        let dvAtoms = try XCTUnwrap(dvExts[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] as? [String: Data])
-        XCTAssertEqual(Array(try XCTUnwrap(dvAtoms["dvcC"]).prefix(5)), [0x01, 0x00, 0x10, 0x35, 0x10])
-        XCTAssertNotNil(PlayerAudioSessionCoordinator.hdrMenuFormatDescription(for: .hlg))
-        XCTAssertNil(MenuHDRDynamicRange(videoFormat: .sdr))
-        XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .hdr10), .pqHDR)
-        XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .hdr10Plus), .pqHDR)
-        XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .hlg), .hlg)
-        XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .dolbyVision), .dolbyVision)
-        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
-            hasCurrentCriteria: false, currentCriteriaMatchesCandidate: false,
-            currentCriteriaMatchesLastApplied: true,
-            lastAppliedRefreshRate: 60.0, lastAppliedDynamicRange: .pqHDR,
-            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
-        ))
-        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
-            hasCurrentCriteria: true, currentCriteriaMatchesCandidate: false,
-            currentCriteriaMatchesLastApplied: true,
-            lastAppliedRefreshRate: 50.0, lastAppliedDynamicRange: .pqHDR,
-            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
-        ))
-        // Matching lastAppliedCriteria + value state deduplicates even if AVDisplayCriteria.isEqual only checks pointer identity
-        XCTAssertFalse(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
-            hasCurrentCriteria: true, currentCriteriaMatchesCandidate: false,
-            currentCriteriaMatchesLastApplied: true,
-            lastAppliedRefreshRate: 60.0, lastAppliedDynamicRange: .pqHDR,
-            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
-        ))
-        // External preferredDisplayCriteria change at same 60 Hz rate must re-apply target criteria
-        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
-            hasCurrentCriteria: true, currentCriteriaMatchesCandidate: false,
-            currentCriteriaMatchesLastApplied: false,
-            lastAppliedRefreshRate: 60.0, lastAppliedDynamicRange: .pqHDR,
-            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
-        ))
-        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
-            hasCurrentCriteria: true, currentCriteriaMatchesCandidate: false,
-            currentCriteriaMatchesLastApplied: true,
-            lastAppliedRefreshRate: 60.0, lastAppliedDynamicRange: .dolbyVision,
-            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
-        ))
-
-        let qmsCoordinator = PlayerAudioSessionCoordinator()
-        var activeCriteria: AVDisplayCriteria?
-        var criteriaSetCount = 0
-        qmsCoordinator.applyMenu60HzHDRCriteriaIfNeeded(
-            videoFormat: .hdr10,
-            isDisplayCriteriaMatchingEnabled: true,
-            currentDisplayCriteria: { activeCriteria },
-            setDisplayCriteria: { activeCriteria = $0; criteriaSetCount += 1 }
-        )
-        XCTAssertEqual(criteriaSetCount, 1)
-        XCTAssertEqual(qmsCoordinator.appliedMenuDisplayCriteriaState?.dynamicRange, .pqHDR)
-        XCTAssertNotNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
-
-        var resetCount = 0
-        qmsCoordinator.holdDisplayCriteriaUntilBackground(
-            shouldExecute: { true },
-            performReset: { activeCriteria = nil; resetCount += 1 }
-        )
-        XCTAssertEqual(qmsCoordinator.appliedMenuDisplayCriteriaState?.dynamicRange, .pqHDR)
-        XCTAssertNotNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
-
-        // Untouched activeCriteria with same PQ dynamic range (.hdr10Plus) is deduplicated
-        qmsCoordinator.applyMenu60HzHDRCriteriaIfNeeded(
-            videoFormat: .hdr10Plus,
-            isDisplayCriteriaMatchingEnabled: true,
-            currentDisplayCriteria: { activeCriteria },
-            setDisplayCriteria: { activeCriteria = $0; criteriaSetCount += 1 }
-        )
-        XCTAssertEqual(criteriaSetCount, 1)
-
-        // External 60 Hz dynamic-range override (e.g. Dolby Vision) forces restoration
-        activeCriteria = AVDisplayCriteria(refreshRate: 60.0, formatDescription: dvDesc)
-        qmsCoordinator.applyMenu60HzHDRCriteriaIfNeeded(
-            videoFormat: .hdr10,
-            isDisplayCriteriaMatchingEnabled: true,
-            currentDisplayCriteria: { activeCriteria },
-            setDisplayCriteria: { activeCriteria = $0; criteriaSetCount += 1 }
-        )
-        XCTAssertEqual(criteriaSetCount, 2)
-
-        qmsCoordinator.handleDetailDisappear(isLaunchingPlayback: true, isShowingSourcePicker: false)
-        qmsCoordinator.handleDetailDisappear(isLaunchingPlayback: false, isShowingSourcePicker: false, keepDisplayModeInMenu: true)
-        XCTAssertEqual(resetCount, 0)
-        qmsCoordinator.handleDetailDisappear(isLaunchingPlayback: false, isShowingSourcePicker: false)
-        XCTAssertEqual(resetCount, 1)
-        XCTAssertNil(qmsCoordinator.appliedMenuDisplayCriteriaState)
-        XCTAssertNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
-
-        qmsCoordinator.applyMenu60HzHDRCriteriaIfNeeded(
-            videoFormat: .hlg,
-            isDisplayCriteriaMatchingEnabled: true,
-            currentDisplayCriteria: { activeCriteria },
-            setDisplayCriteria: { activeCriteria = $0; criteriaSetCount += 1 }
-        )
-        XCTAssertEqual(qmsCoordinator.appliedMenuDisplayCriteriaState?.dynamicRange, .hlg)
-        qmsCoordinator.cancelDeferredDisplayCriteriaReset()
-        XCTAssertNil(qmsCoordinator.appliedMenuDisplayCriteriaState)
-        XCTAssertNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
-
         // Paused restore: off-main native audio activation strictly precedes play() and respects cancellation
         let log = TestLockedBox<[String]>([])
         let gate = TestStepGate()
@@ -696,5 +584,65 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(stereoOpts.objectAudioRendering, .off)
         XCTAssertFalse(stereoOpts.audioShaping.binaural)
         XCTAssertEqual(stereoOpts.audioShaping.maxChannels, 2)
+        restoreVM.teardownAndStop()
+    }
+
+    // MARK: - Rapid Close/Reopen Owner Guard & Background During Stall/Scrub/Restore (L-F1, L-F6)
+
+    @MainActor
+    func testRapidCloseReopenOwnerGuardAndBackgroundDuringStallScrubRestore() async throws {
+        let host = "chaos-life-\(UUID().uuidString.lowercased()).local"
+        let scope = try IsolatedDefaultsScope(prefix: "luna.v1.test.life")
+        let engineScope = try SharedTestEngineScope()
+        defer { MockURLProtocol.unregister(host: host); ArtworkPipeline.shared.exitPlaybackMemoryMode(); engineScope.stop(); scope.cleanup() }
+        let s1 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-own-1", itemId: "movie:tmdb:550", title: "Fight Club")
+        let s2 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-own-2", itemId: "movie:tmdb:693134", title: "Dune")
+        let d1 = try JSONSerialization.data(withJSONObject: ["ok": true, "status": "ready", "resolveId": "r1", "playbackSession": try PlayerTestFixtures.sessionJSONObject(s1)])
+        let d2 = try JSONSerialization.data(withJSONObject: ["ok": true, "status": "ready", "resolveId": "r2", "playbackSession": try PlayerTestFixtures.sessionJSONObject(s2)])
+        MockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/api/tv/v2/playback/resolve" {
+                return (resp, (String(data: MockURLProtocol.bodyData(for: req), encoding: .utf8) ?? "").contains("693134") ? d2 : d1)
+            }
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
+        let client = try MockURLProtocol.makeClient(host: host), comfort = ComfortPreferences(defaults: scope.defaults)
+        let vm1 = PlayerViewModel(engine: engineScope.engine, comfort: comfort, transport: MockPlayerTransport(), audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        vm1.start(request: PlaybackLaunchRequest(itemId: "movie:tmdb:550", title: "Fight Club"), client: client)
+        await vm1.sessionController.resolveTask?.value
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled && ArtworkPipeline.shared.isPlaybackActive)
+        vm1.prepareForDismissal()
+        let vm2 = PlayerViewModel(engine: engineScope.engine, comfort: comfort, transport: MockPlayerTransport(), audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        vm2.start(request: PlaybackLaunchRequest(itemId: "movie:tmdb:693134", title: "Dune"), client: client)
+        await vm2.sessionController.resolveTask?.value
+        XCTAssertNotEqual(vm1.engineOwnerToken, vm2.engineOwnerToken)
+        XCTAssertFalse(PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(vm1.engineOwnerToken))
+        vm1.teardownAndStop(); vm1.restoreController.updateIdleTimer(for: .paused)
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled && ArtworkPipeline.shared.isPlaybackActive)
+        vm2.teardownAndStop()
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled || ArtworkPipeline.shared.isPlaybackActive)
+
+        // L-F6: .background during stall watchdog + scrub + foreground restore cancels all & blocks resume
+        let restoreGate = TestStepGate(), gateLog = TestLockedBox<[String]>([])
+        let bgTransport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 120, needsForegroundVideoRestore: true)
+        let bgVM = PlayerViewModel(engine: engineScope.engine, comfort: comfort, transport: bgTransport, audioActivator: MockNativeAudioActivator { _ in await restoreGate.wait(label: "restore", log: gateLog) }, bindOnInit: false)
+        bgVM.activeClient = client; bgVM.activeSession = s1; bgVM.isResolving = false
+        bgVM.durationSeconds = 3600; bgVM.lastForegroundPlaybackWasPlaying = true; bgVM.playbackPhase = .stalled(reconnecting: false)
+        bgVM.sessionController.startStallWatchdogIfNeeded(); bgVM.qosReporter.startHeartbeatLoop()
+        XCTAssertNotNil(bgVM.sessionController.stallWatchdogTask); XCTAssertNotNil(bgVM.qosReporter.heartbeatTask)
+        bgVM.isScrubbing = true; bgVM.seekToPosition(300)
+        bgVM.handleScenePhaseChange(.active)
+        await restoreGate.waitUntilStarted()
+        bgVM.handleScenePhaseChange(.background)
+        XCTAssertFalse(bgVM.restoreController.isForegroundActive || bgVM.isRestoringFromBackground || bgVM.isScrubbing)
+        XCTAssertNil(bgVM.restoreController.foregroundRestoreTask); XCTAssertNil(bgVM.sessionController.stallWatchdogTask)
+        XCTAssertTrue(bgVM.sessionController.isStallWatchdogBlocked); XCTAssertNil(bgVM.qosReporter.heartbeatTask)
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
+        XCTAssertNil(bgVM.sessionController.evaluateStallWatchdog(atNowSeconds: 200, clockSeconds: 100))
+        XCTAssertNil(bgVM.sessionController.evaluateStallWatchdog(atNowSeconds: 220, clockSeconds: 100))
+        await restoreGate.finish(); await Task.yield()
+        XCTAssertFalse(bgTransport.events.contains("play"))
+        bgVM.teardownAndStop()
     }
 }

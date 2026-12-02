@@ -591,4 +591,80 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertNotNil(vm.fatalError)
         XCTAssertEqual(switchBodies.withLock { $0.count }, switchCountBeforeFatal)
     }
+
+    // MARK: - Late Promote After Switch, Unauthorized Apply & Stale Subtitle Guards (L-F2, L-F8, L-F9)
+
+    @MainActor
+    func testLatePromoteAfterSwitchUnauthorizedAndStaleSubtitleSessionGuards() async throws {
+        let host = "chaos-switch-\(UUID().uuidString.lowercased()).local"
+        let scope = try IsolatedDefaultsScope(prefix: "luna.v1.test.swchaos")
+        let engineScope = try SharedTestEngineScope()
+        defer { MockURLProtocol.unregister(host: host); ArtworkPipeline.shared.exitPlaybackMemoryMode(); engineScope.stop(); scope.cleanup() }
+
+        let promoteGate = TestStepGate(), subGate = TestStepGate(), gateLog = TestLockedBox<[String]>([]), stoppedSids = TestLockedBox<Set<String>>([])
+        let prepSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-prep-1", candidateId: "cand-1")
+        let latePromo = PlayerTestFixtures.makeMovieSession(sessionId: "sess-late-promo-9", streamToken: "tok_late_promo_secret_9", candidateId: "cand-9")
+        let switched = PlayerTestFixtures.makeMovieSession(sessionId: "sess-switch-2", candidateId: "cand-2")
+        let promoData = try JSONSerialization.data(withJSONObject: ["ok": true, "status": "ready", "resolveId": "res-p9", "playbackSession": try PlayerTestFixtures.sessionJSONObject(latePromo)])
+        let switchData = try JSONSerialization.data(withJSONObject: ["ok": true, "playbackSession": try PlayerTestFixtures.sessionJSONObject(switched)])
+
+        MockURLProtocol.registerAsync(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/api/tv/v2/playback/resolve" { await promoteGate.wait(label: "promote", log: gateLog); return (resp, promoData) }
+            if url.path.hasSuffix("/switch") { return (resp, switchData) }
+            if url.path.hasSuffix("/subtitles/search-and-attach") {
+                await subGate.wait(label: "sub", log: gateLog)
+                return (resp, Data(#"{"ok":true,"sessionId":"sess-switch-2","attached":true,"status":"attached","externalSubtitles":[{"id":"e1","url":"/sub.srt","language":"nob","name":"Norsk"}]}"#.utf8))
+            }
+            if url.path.hasSuffix("/subtitles/auto-align") {
+                await subGate.wait(label: "align", log: gateLog)
+                return (resp, Data(#"{"ok":true,"sessionId":"sess-switch-2","applied":true,"offsetMs":-300,"subtitleDelayMs":-300}"#.utf8))
+            }
+            if url.path.hasSuffix("/heartbeat"), let obj = try? JSONSerialization.jsonObject(with: MockURLProtocol.bodyData(for: req)) as? [String: Any],
+               obj["state"] as? String == "stopped", let sid = obj["sessionId"] as? String { stoppedSids.withLock { _ = $0.insert(sid) } }
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
+
+        let comfort = ComfortPreferences(defaults: scope.defaults), client = try MockURLProtocol.makeClient(host: host)
+        let transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .software, currentTime: 100)
+        let vm = PlayerViewModel(engine: engineScope.engine, comfort: comfort, transport: transport, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        vm.activeClient = client
+
+        // 1. L-F2: late promoteTask after /switch ignores promoted session & stops bypassed sessionId
+        let prepReq = PlaybackLaunchRequest(itemId: prepSession.item.itemId, title: prepSession.item.title, prepareToken: "sess-prep-1", preparedSession: prepSession)
+        let warmTask = Task { @MainActor in await vm.sessionController.runResolveAndLoad(request: prepReq, client: client) }
+        await promoteGate.waitUntilStarted()
+        for _ in 0..<200 where vm.activeSession?.sessionId != "sess-prep-1" { await Task.yield(); try? await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertEqual(vm.activeSession?.sessionId, "sess-prep-1"); await vm.switchSource(to: "cand-2")
+        await promoteGate.finish(); await warmTask.value
+        XCTAssertEqual(vm.activeSession?.sessionId, "sess-switch-2")
+        for _ in 0..<50 where !stoppedSids.withLock({ $0.contains("sess-late-promo-9") }) { try await Task.sleep(nanoseconds: 2_000_000) }
+        XCTAssertTrue(stoppedSids.withLock { $0.contains("sess-late-promo-9") })
+
+        // 2. L-F9: applyServerSwitchedSession unauthorized triggers onUnauthorized without banner
+        var unauthCount = 0; vm.onUnauthorized = { unauthCount += 1 }
+        transport.onLoadStream = { _, _, _ in throw LunaCoreError.unauthorized }
+        await vm.sessionController.applyServerSwitchedSession(PlayerTestFixtures.makeMovieSession(sessionId: "sess-unauth-3", candidateId: "cand-3"), client: client, fallbackPosition: 50)
+        XCTAssertEqual(unauthCount, 1); XCTAssertNil(vm.qosReporter.transientBannerMessage); XCTAssertFalse(vm.isSwitchingSource)
+
+        // 3. L-F8: stale session after subtitle search & auto-align await aborts cleanly
+        transport.onLoadStream = nil; vm.activeSession = switched; vm.isResolving = false; vm.isSwitchingSource = false
+        let reloadsBefore = transport.reloadCallCount
+        async let searchOK = vm.trackController.performSearchAndAttachSubtitles()
+        await subGate.waitUntilStarted()
+        vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-other-3", candidateId: "cand-1")
+        await subGate.finish()
+        let didSearch = await searchOK
+        XCTAssertFalse(didSearch); XCTAssertEqual(transport.reloadCallCount, reloadsBefore); XCTAssertEqual(vm.activeSession?.sessionId, "sess-other-3")
+
+        vm.activeSession = switched; await subGate.reset()
+        async let alignOK = vm.trackController.performAutoAlignActiveSubtitle()
+        await subGate.waitUntilStarted()
+        vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-other-4", candidateId: "cand-1")
+        await subGate.finish()
+        let didAlign = await alignOK
+        XCTAssertFalse(didAlign); XCTAssertNotEqual(vm.subtitleDelayMs, -300); XCTAssertEqual(transport.reloadCallCount, reloadsBefore)
+        vm.teardownAndStop()
+    }
 }

@@ -1,5 +1,7 @@
 import AetherBridge
+import AVKit
 import CoreGraphics
+import CoreMedia
 import Foundation
 import SwiftUI
 import UIKit
@@ -243,5 +245,118 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertEqual(Double(g), 9.0 / 255.0, accuracy: 0.01, file: file, line: line)
         XCTAssertEqual(Double(b), 8.0 / 255.0, accuracy: 0.01, file: file, line: line)
         XCTAssertEqual(Double(a), 1.0, accuracy: 0.01, file: file, line: line)
+    }
+
+    @MainActor
+    func testQMS60HzMenuAndDetailDisplayCriteria() throws {
+        let coordinator = PlayerAudioSessionCoordinator()
+        XCTAssertNil(PlayerAudioSessionCoordinator.snappedMenuRefreshRate(fromHz: 23.976))
+        XCTAssertEqual(try XCTUnwrap(PlayerAudioSessionCoordinator.snappedMenuRefreshRate(fromHz: 50.01)), 50.0, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(PlayerAudioSessionCoordinator.snappedMenuRefreshRate(fromHz: 59.94)), Float(60_000.0 / 1_001.0), accuracy: 0.001)
+        XCTAssertTrue(coordinator.recordSampledMenuRefreshRate(rawHz: 50.0, hasPreferredDisplayCriteria: false, isDisplayModeSwitchInProgress: false, hasActivePlayback: false))
+        XCTAssertEqual(coordinator.effectiveMenuRefreshRateHz, 50.0, accuracy: 0.001)
+
+        XCTAssertNil(PlayerAudioSessionCoordinator.hdrMenuFormatDescription(for: .sdr))
+        let dvDesc = try XCTUnwrap(PlayerAudioSessionCoordinator.hdrMenuFormatDescription(for: .dolbyVision))
+        let dvExts = try XCTUnwrap(CMFormatDescriptionGetExtensions(dvDesc) as? [CFString: Any])
+        let dvAtoms = try XCTUnwrap(dvExts[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] as? [String: Data])
+        XCTAssertEqual(Array(try XCTUnwrap(dvAtoms["dvcC"]).prefix(5)), [0x01, 0x00, 0x10, 0x35, 0x10])
+        XCTAssertNotNil(PlayerAudioSessionCoordinator.hdrMenuFormatDescription(for: .hlg))
+        XCTAssertNil(MenuHDRDynamicRange(videoFormat: .sdr))
+        XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .hdr10), .pqHDR)
+        XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .hdr10Plus), .pqHDR)
+        XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .hlg), .hlg)
+        XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .dolbyVision), .dolbyVision)
+        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
+            hasCurrentCriteria: false, currentCriteriaMatchesCandidate: false,
+            currentCriteriaMatchesLastApplied: true,
+            lastAppliedRefreshRate: 60.0, lastAppliedDynamicRange: .pqHDR,
+            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
+        ))
+        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
+            hasCurrentCriteria: true, currentCriteriaMatchesCandidate: false,
+            currentCriteriaMatchesLastApplied: true,
+            lastAppliedRefreshRate: 50.0, lastAppliedDynamicRange: .pqHDR,
+            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
+        ))
+        // Matching lastAppliedCriteria + value state deduplicates even if AVDisplayCriteria.isEqual only checks pointer identity
+        XCTAssertFalse(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
+            hasCurrentCriteria: true, currentCriteriaMatchesCandidate: false,
+            currentCriteriaMatchesLastApplied: true,
+            lastAppliedRefreshRate: 60.0, lastAppliedDynamicRange: .pqHDR,
+            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
+        ))
+        // External preferredDisplayCriteria change at same 60 Hz rate must re-apply target criteria
+        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
+            hasCurrentCriteria: true, currentCriteriaMatchesCandidate: false,
+            currentCriteriaMatchesLastApplied: false,
+            lastAppliedRefreshRate: 60.0, lastAppliedDynamicRange: .pqHDR,
+            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
+        ))
+        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldApplyMenuDisplayCriteria(
+            hasCurrentCriteria: true, currentCriteriaMatchesCandidate: false,
+            currentCriteriaMatchesLastApplied: true,
+            lastAppliedRefreshRate: 60.0, lastAppliedDynamicRange: .dolbyVision,
+            targetRefreshRate: 60.0, targetDynamicRange: .pqHDR
+        ))
+
+        let qmsCoordinator = PlayerAudioSessionCoordinator()
+        var activeCriteria: AVDisplayCriteria?
+        var criteriaSetCount = 0
+        qmsCoordinator.applyMenu60HzHDRCriteriaIfNeeded(
+            videoFormat: .hdr10,
+            isDisplayCriteriaMatchingEnabled: true,
+            currentDisplayCriteria: { activeCriteria },
+            setDisplayCriteria: { activeCriteria = $0; criteriaSetCount += 1 }
+        )
+        XCTAssertEqual(criteriaSetCount, 1)
+        XCTAssertEqual(qmsCoordinator.appliedMenuDisplayCriteriaState?.dynamicRange, .pqHDR)
+        XCTAssertNotNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
+
+        var resetCount = 0
+        qmsCoordinator.holdDisplayCriteriaUntilBackground(
+            shouldExecute: { true },
+            performReset: { activeCriteria = nil; resetCount += 1 }
+        )
+        XCTAssertEqual(qmsCoordinator.appliedMenuDisplayCriteriaState?.dynamicRange, .pqHDR)
+        XCTAssertNotNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
+
+        // Untouched activeCriteria with same PQ dynamic range (.hdr10Plus) is deduplicated
+        qmsCoordinator.applyMenu60HzHDRCriteriaIfNeeded(
+            videoFormat: .hdr10Plus,
+            isDisplayCriteriaMatchingEnabled: true,
+            currentDisplayCriteria: { activeCriteria },
+            setDisplayCriteria: { activeCriteria = $0; criteriaSetCount += 1 }
+        )
+        XCTAssertEqual(criteriaSetCount, 1)
+
+        // External 60 Hz dynamic-range override (e.g. Dolby Vision) forces restoration
+        activeCriteria = AVDisplayCriteria(refreshRate: 60.0, formatDescription: dvDesc)
+        qmsCoordinator.applyMenu60HzHDRCriteriaIfNeeded(
+            videoFormat: .hdr10,
+            isDisplayCriteriaMatchingEnabled: true,
+            currentDisplayCriteria: { activeCriteria },
+            setDisplayCriteria: { activeCriteria = $0; criteriaSetCount += 1 }
+        )
+        XCTAssertEqual(criteriaSetCount, 2)
+
+        qmsCoordinator.handleDetailDisappear(isLaunchingPlayback: true, isShowingSourcePicker: false)
+        qmsCoordinator.handleDetailDisappear(isLaunchingPlayback: false, isShowingSourcePicker: false, keepDisplayModeInMenu: true)
+        XCTAssertEqual(resetCount, 0)
+        qmsCoordinator.handleDetailDisappear(isLaunchingPlayback: false, isShowingSourcePicker: false)
+        XCTAssertEqual(resetCount, 1)
+        XCTAssertNil(qmsCoordinator.appliedMenuDisplayCriteriaState)
+        XCTAssertNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
+
+        qmsCoordinator.applyMenu60HzHDRCriteriaIfNeeded(
+            videoFormat: .hlg,
+            isDisplayCriteriaMatchingEnabled: true,
+            currentDisplayCriteria: { activeCriteria },
+            setDisplayCriteria: { activeCriteria = $0; criteriaSetCount += 1 }
+        )
+        XCTAssertEqual(qmsCoordinator.appliedMenuDisplayCriteriaState?.dynamicRange, .hlg)
+        qmsCoordinator.cancelDeferredDisplayCriteriaReset()
+        XCTAssertNil(qmsCoordinator.appliedMenuDisplayCriteriaState)
+        XCTAssertNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
     }
 }

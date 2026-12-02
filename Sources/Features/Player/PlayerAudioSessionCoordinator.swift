@@ -246,7 +246,11 @@ final class PlayerAudioSessionCoordinator {
         menuRateTickCount = 0
         let target = MenuDisplayLinkTarget { [weak self] link in
             MainActor.assumeIsolated {
-                self?.handleMenuDisplayLinkTick(link)
+                guard let self else {
+                    link.invalidate()
+                    return
+                }
+                self.handleMenuDisplayLinkTick(link)
             }
         }
         let link = CADisplayLink(target: target, selector: #selector(MenuDisplayLinkTarget.handleTick(_:)))

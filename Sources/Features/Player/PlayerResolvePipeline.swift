@@ -1,9 +1,11 @@
 import Foundation
+import UIKit
 import AetherBridge
 
 struct PendingStopSnapshot {
     let client: LunaCoreClient?
     let sessionId: String?
+    let abandonedPrewarmSessionId: String?
     let resolveId: String?
     let cancelItemId: String?
     let cancelPrepareToken: String?
@@ -154,6 +156,7 @@ enum PlayerResolvePipeline {
         onComplete: (@MainActor @Sendable () -> Void)?,
         onStopReceipt: (@MainActor @Sendable (PlaybackStopReceipt) -> Void)?
     ) {
+        let abandonedPrewarmId = snapshot.abandonedPrewarmSessionId
         if let client = snapshot.client, let sessionId = snapshot.sessionId, !sessionId.isEmpty {
             snapshot.inflightPrepareTask?.cancel()
             let finalPos = snapshot.finalPos
@@ -182,6 +185,14 @@ enum PlayerResolvePipeline {
                     subtitleDelayMs: delayMs != 0 ? delayMs : nil,
                     qos: nil
                 )
+                if let abandonedPrewarmId, !abandonedPrewarmId.isEmpty, abandonedPrewarmId != sessionId {
+                    _ = try? await client.sendHeartbeat(
+                        sessionId: abandonedPrewarmId,
+                        state: "stopped",
+                        positionSeconds: 0,
+                        durationSeconds: 0
+                    )
+                }
                 let effectiveCompleted = isCompleted || (hb?.watchCompleted == true)
                 let receipt: PlaybackStopReceipt? = if onStopReceipt != nil, let itemId, !itemId.isEmpty {
                     PlaybackStopReceipt(
@@ -207,7 +218,7 @@ enum PlayerResolvePipeline {
                 }
             }
         } else if let client = snapshot.client,
-                  (snapshot.resolveId != nil || snapshot.inflightPrepareTask != nil || snapshot.cancelItemId != nil) {
+                  (snapshot.resolveId != nil || snapshot.inflightPrepareTask != nil || snapshot.cancelItemId != nil || abandonedPrewarmId != nil) {
             let inflightPrep = snapshot.inflightPrepareTask
             inflightPrep?.cancel()
             let cancelResolveId = snapshot.resolveId
@@ -229,12 +240,14 @@ enum PlayerResolvePipeline {
                         prepareToken: cancelPrepareToken
                     )
                 }
+                var stoppedOrphanSid: String?
                 if let latePrep = await inflightPrep?.value {
                     if let lateTok = latePrep.playbackSession?.streamToken, lateTok.count >= 8 {
                         EngineLog.unregisterSecret(lateTok)
                     }
                     if let orphanSid = latePrep.playbackSession?.sessionId ?? latePrep.prepareToken,
                        !orphanSid.isEmpty {
+                        stoppedOrphanSid = orphanSid
                         _ = try? await client.sendHeartbeat(
                             sessionId: orphanSid,
                             state: "stopped",
@@ -242,6 +255,14 @@ enum PlayerResolvePipeline {
                             durationSeconds: 0
                         )
                     }
+                }
+                if let abandonedPrewarmId, !abandonedPrewarmId.isEmpty, abandonedPrewarmId != stoppedOrphanSid {
+                    _ = try? await client.sendHeartbeat(
+                        sessionId: abandonedPrewarmId,
+                        state: "stopped",
+                        positionSeconds: 0,
+                        durationSeconds: 0
+                    )
                 }
                 let receipt: PlaybackStopReceipt? = if onStopReceipt != nil, let itemId, !itemId.isEmpty {
                     PlaybackStopReceipt(
@@ -283,5 +304,309 @@ enum PlayerResolvePipeline {
             }
             onComplete?()
         }
+    }
+
+    nonisolated static func stopSessionDetached(sessionId: String, client: LunaCoreClient) {
+        guard !sessionId.isEmpty else { return }
+        Task.detached(priority: .utility) {
+            _ = try? await client.sendHeartbeat(
+                sessionId: sessionId,
+                state: "stopped",
+                positionSeconds: 0,
+                durationSeconds: 0
+            )
+        }
+    }
+
+    nonisolated static func errorCategory(for kind: PlaybackErrorKind) -> PlaybackErrorCategory {
+        switch kind {
+        case .sourceOpenFailed: return .sourceOpenFailed
+        case .sourceRefused: return .sourceRefused
+        case .sourceCertificateRejected: return .sourceCertificateRejected
+        case .sourceFabricatesRanges: return .sourceFabricatesRanges
+        case .noPlayableTrackWithinBudget: return .noPlayableTrackWithinBudget
+        case .vodSourceFailed: return .vodSourceFailed
+        case .sourceRateLimited: return .sourceRateLimited
+        case .audioBridgeProducedNoOutput: return .audioBridgeProducedNoOutput
+        case .storageExhausted: return .storageExhausted
+        default: return .unknown
+        }
+    }
+
+    nonisolated static func friendlyEngineErrorMessage(
+        rawMessage: String,
+        errorInfo: PlaybackErrorInfo?
+    ) -> String {
+        guard let errorInfo else {
+            return LunaCopy.friendlyEngineErrorMessage(rawMessage)
+        }
+        let effectiveRaw = errorInfo.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? rawMessage
+            : errorInfo.message
+        return PlaybackErrorGuidancePolicy.userMessage(
+            category: errorCategory(for: errorInfo.kind),
+            underlyingCode: errorInfo.underlyingCode,
+            ffmpegErrorCode: errorInfo.ffmpegErrorCode,
+            rawMessage: effectiveRaw
+        )
+    }
+
+    nonisolated static func friendlyEngineFailure(
+        _ error: Error,
+        engineErrorInfo: PlaybackErrorInfo?,
+        fallback: String = "Kunne ikke nå LunaCore akkurat nå. Prøv igjen om litt."
+    ) -> String {
+        if error is LunaCoreError || error is URLError {
+            return LunaCopy.friendlyErrorMessage(error, fallback: fallback)
+        }
+        if let engineErrorInfo {
+            return friendlyEngineErrorMessage(
+                rawMessage: error.localizedDescription,
+                errorInfo: engineErrorInfo
+            )
+        }
+        return LunaCopy.friendlyErrorMessage(error, fallback: fallback)
+    }
+
+    nonisolated static func canDirectMountPreparedSession(
+        _ request: PlaybackLaunchRequest,
+        candidateSession: TvPlaybackSession? = nil
+    ) -> Bool {
+        guard request.candidateId == nil,
+              let prep = candidateSession ?? request.preparedSession,
+              !prep.sessionId.isEmpty,
+              !prep.stream.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        if let reqStart = request.startPositionSeconds,
+           let prepStart = prep.stream.startPositionSeconds {
+            return abs(max(0, reqStart) - max(0, prepStart)) <= 1.5
+        }
+        return true
+    }
+
+    nonisolated static func curtainPreservedURLs(
+        request: PlaybackLaunchRequest,
+        session: TvPlaybackSession?,
+        client: LunaCoreClient
+    ) -> [URL] {
+        let backdropRaw = request.backdropUrl ?? session?.item.backdropUrl ?? request.preparedSession?.item.backdropUrl
+        let logoRaw = session?.item.logoUrl ?? request.logoUrl ?? request.preparedSession?.item.logoUrl
+        return [
+            client.resolveArtworkURL(backdropRaw, target: .hero4K),
+            client.resolveArtworkURL(logoRaw),
+        ].compactMap { $0 }
+    }
+
+    nonisolated static func shouldPauseEngineOnDismiss(
+        engineState: PlaybackState,
+        playbackPhase: PlaybackPhase
+    ) -> Bool {
+        switch engineState {
+        case .playing, .loading, .seeking:
+            return true
+        case .paused, .idle, .ended, .error:
+            break
+        }
+        switch playbackPhase {
+        case .playing, .loading, .seeking, .rebuffering, .stalled:
+            return true
+        case .paused, .idle, .ended, .error:
+            return false
+        }
+    }
+}
+
+extension PlayerSessionController {
+    func stopPriorLaunchArtifacts(for request: PlaybackLaunchRequest, incomingClient: LunaCoreClient?) {
+        let priorSession = activeSession
+        let priorHandedOverSid = pendingHandedOverSessionId
+        let priorResolveId = activeResolveId
+        let priorPrepareToken = pendingInflightPrepareToken
+        let priorItemId = currentRequest?.itemId
+        let priorClient = activeClient ?? incomingClient
+        let priorFinalPos = priorSession != nil ? max(0, transport.currentTime) : 0
+        let priorFinalDur = priorSession != nil ? max(0, effectiveDurationSeconds) : 0
+        let priorCompleted = priorSession != nil && PlaybackSessionPolicy.isPlaybackCompleted(
+            positionSeconds: priorFinalPos, durationSeconds: priorFinalDur,
+            playbackEnded: host?.qosReporter.playbackPhase == .ended,
+            chapters: host?.trackController.chapters ?? []
+        )
+        let priorPrewarmSid = host?.qosReporter.prewarmedNextEpisodeSessionId
+            ?? host?.qosReporter.prewarmedNextEpisodeSession?.sessionId
+        let incomingSessionId = request.preparedSession?.sessionId ?? request.prepareToken
+
+        activeSession = nil
+        isResolving = true
+        hasFirstFrameReadyForDisplay = false
+        isAwaitingDisplaySwitch = false
+
+        guard let priorClient else { return }
+        let priorSid: String? = if let sid = priorSession?.sessionId, !sid.isEmpty, sid != incomingSessionId { sid } else { nil }
+        let nonEmptyResolveId = priorResolveId.flatMap { $0.isEmpty ? nil : $0 }
+        if let priorSid {
+            Task.detached(priority: .utility) {
+                if let nonEmptyResolveId {
+                    try? await priorClient.cancelInflightPlayback(sessionId: priorSid, resolveId: nonEmptyResolveId)
+                }
+                _ = try? await priorClient.sendHeartbeat(
+                    sessionId: priorSid,
+                    state: "stopped",
+                    positionSeconds: priorFinalPos,
+                    durationSeconds: priorFinalDur,
+                    completed: priorCompleted ? true : nil
+                )
+            }
+        }
+        let remainingResolveId = (priorSid == nil) ? nonEmptyResolveId : nil
+        let cancelPrepTok = (priorPrepareToken != request.inflightPrepareToken) ? priorPrepareToken : nil
+        if remainingResolveId != nil || cancelPrepTok != nil {
+            let cancelSid = (priorHandedOverSid != priorSession?.sessionId && priorHandedOverSid != incomingSessionId)
+                ? priorHandedOverSid
+                : nil
+            Task.detached(priority: .utility) {
+                try? await priorClient.cancelInflightPlayback(
+                    sessionId: cancelSid,
+                    resolveId: remainingResolveId,
+                    itemId: priorItemId,
+                    prepareToken: cancelPrepTok
+                )
+            }
+        }
+        if let priorHandedOverSid,
+           !priorHandedOverSid.isEmpty,
+           priorHandedOverSid != priorSession?.sessionId,
+           priorHandedOverSid != incomingSessionId {
+            PlayerResolvePipeline.stopSessionDetached(sessionId: priorHandedOverSid, client: priorClient)
+        }
+        if let priorPrewarmSid,
+           !priorPrewarmSid.isEmpty,
+           priorPrewarmSid != priorSession?.sessionId,
+           priorPrewarmSid != priorHandedOverSid,
+           priorPrewarmSid != incomingSessionId {
+            PlayerResolvePipeline.stopSessionDetached(sessionId: priorPrewarmSid, client: priorClient)
+        }
+    }
+
+    func captureStopSnapshot() -> PendingStopSnapshot {
+        let hasActive = activeSession != nil
+        let currentSessionId = activeSession?.sessionId ?? pendingHandedOverSessionId
+        let rawPrewarmId = host?.qosReporter.prewarmedNextEpisodeSessionId
+            ?? host?.qosReporter.prewarmedNextEpisodeSession?.sessionId
+        let abandonedPrewarmSessionId = (rawPrewarmId?.isEmpty == false && rawPrewarmId != currentSessionId)
+            ? rawPrewarmId
+            : nil
+        let finalPos = hasActive ? max(0, transport.currentTime) : 0
+        let finalDur = hasActive ? max(0, effectiveDurationSeconds) : 0
+        let isCompleted = hasActive && PlaybackSessionPolicy.isPlaybackCompleted(
+            positionSeconds: finalPos, durationSeconds: finalDur,
+            playbackEnded: host?.qosReporter.playbackPhase == .ended,
+            chapters: host?.trackController.chapters ?? []
+        )
+        return PendingStopSnapshot(
+            client: activeClient, sessionId: currentSessionId,
+            abandonedPrewarmSessionId: abandonedPrewarmSessionId,
+            resolveId: activeResolveId,
+            cancelItemId: hasActive ? nil : currentRequest?.itemId,
+            cancelPrepareToken: hasActive ? nil : pendingInflightPrepareToken,
+            inflightPrepareTask: hasActive ? nil : pendingInflightPrepareTask,
+            finalPos: finalPos, finalDur: finalDur, isCompleted: isCompleted,
+            itemId: activeSession?.item.itemId ?? currentRequest?.itemId,
+            mediaType: PlaybackSessionPolicy.inferredMediaType(
+                sessionMediaType: activeSession?.item.mediaType,
+                requestItemId: currentRequest?.itemId,
+                requestSeason: currentRequest?.season, requestEpisode: currentRequest?.episode
+            ),
+            seasonNumber: activeSession?.item.season ?? currentRequest?.season,
+            episodeNumber: activeSession?.item.episode ?? currentRequest?.episode,
+            subtitleDelayMs: host?.trackController.subtitleDelayMs ?? 0
+        )
+    }
+
+    func prepareForDismissal() {
+        guard let host, !didTeardown, !isDismissing else { return }
+        isDismissing = true
+        activeSwitchGeneration &+= 1
+        resetFailoverState()
+        cancelFirstFrameFallbackWatchdog()
+        isSwitchingSource = false
+        isReplacingSourceItem = false
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
+        releaseOutgoingPictureIfHeld()
+        embeddedFontRegistry.clearAndUnregisterAll()
+        host.cancelAllSessionTasks()
+        host.scrubController.resetScrubStateOnSessionChange()
+        host.scrubController.clearServerTrickplayCache()
+        pendingStopSnapshot = captureStopSnapshot()
+        activeResolveId = nil
+        pendingInflightPrepareTask?.cancel(); pendingInflightPrepareTask = nil
+        pendingInflightPrepareToken = nil; pendingHandedOverSessionId = nil
+        host.cancellables.removeAll()
+        host.didBindEnginePublishers = false
+
+        if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken) {
+            UIApplication.shared.isIdleTimerDisabled = false
+            if PlayerResolvePipeline.shouldPauseEngineOnDismiss(
+                engineState: transport.state, playbackPhase: host.qosReporter.playbackPhase
+            ) {
+                transport.pause()
+            }
+        }
+    }
+
+    func teardownAndStop(
+        forceResetDisplayCriteria: Bool = false,
+        onComplete: (@MainActor @Sendable () -> Void)? = nil,
+        onStopReceipt: (@MainActor @Sendable (PlaybackStopReceipt) -> Void)? = nil
+    ) {
+        guard let host, !didTeardown else { return }
+        didTeardown = true
+        activeSwitchGeneration &+= 1
+        resetFailoverState()
+        cancelFirstFrameFallbackWatchdog()
+        isSwitchingSource = false
+        isReplacingSourceItem = false
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
+        releaseOutgoingPictureIfHeld()
+        embeddedFontRegistry.clearAndUnregisterAll()
+        host.cancelAllSessionTasks()
+        host.scrubController.resetScrubStateOnSessionChange()
+        host.scrubController.clearServerTrickplayCache()
+
+        let snapshot = pendingStopSnapshot ?? captureStopSnapshot()
+        pendingStopSnapshot = nil; activeResolveId = nil
+        pendingHandedOverSessionId = nil; pendingInflightPrepareTask = nil; pendingInflightPrepareToken = nil
+        host.cancellables.removeAll()
+        host.didBindEnginePublishers = false
+
+        if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken) {
+            UIApplication.shared.isIdleTimerDisabled = false
+            ArtworkPipeline.shared.exitPlaybackMemoryMode()
+            PlayerNowPlayingCoordinator.clear(engine: engine)
+            let resetOnExit = forceResetDisplayCriteria || PlayerAudioSessionCoordinator.shouldResetDisplayCriteriaOnPlayerExit(
+                menuDisplayMode: comfort.menuDisplayMode,
+                videoFormat: host.qosReporter.videoFormat,
+                isForegroundActive: host.restoreController.isForegroundActive
+            )
+            transport.stop(resetDisplayCriteria: resetOnExit, finalTeardown: true)
+            transport.discardSessionCaches(preservePrewarmedSources: false)
+            if resetOnExit {
+                PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
+            } else {
+                if comfort.menuDisplayMode == .preserveHDR60HzQMS {
+                    PlayerAudioSessionCoordinator.shared.applyMenu60HzHDRCriteriaIfNeeded(videoFormat: host.qosReporter.videoFormat)
+                }
+                PlayerAudioSessionCoordinator.shared.holdDisplayCriteriaUntilBackground(engine: engine)
+            }
+        }
+
+        if let tok = registeredStreamToken, tok.count >= 8 {
+            EngineLog.unregisterSecret(tok)
+            registeredStreamToken = nil
+        }
+        host.qosReporter.unregisterPrewarmSecretOnTeardown()
+        PlayerResolvePipeline.dispatchTeardownNetworkAndReceipt(
+            snapshot: snapshot, onComplete: onComplete, onStopReceipt: onStopReceipt
+        )
     }
 }

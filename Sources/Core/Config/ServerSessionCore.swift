@@ -116,7 +116,7 @@ public final class ServerSessionCore {
     @ObservationIgnored internal var pairedAtmosphere: String? = nil
     @ObservationIgnored internal var pairedEquipmentLabel: String? = nil
     @ObservationIgnored internal var pairedSpeakerLayout: String? = nil
-    @ObservationIgnored internal var pairingEpoch: UInt64 = 0
+    @ObservationIgnored public internal(set) var pairingEpoch: UInt64 = 0
     @ObservationIgnored private let isPreviewSession: Bool
     @ObservationIgnored public private(set) var appliedTLSConfiguredHost: String?
 

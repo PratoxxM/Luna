@@ -162,6 +162,8 @@ final class DetailPreResolveController {
     ) -> ConsumedPreResolveHandoff {
         debounceTask?.cancel()
         debounceTask = nil
+        prewarmTask?.cancel()
+        prewarmTask = nil
 
         let matchesPreparedItem = preparedForItemId == itemId
         let matchesPreparedStart = !enforceStartPosition || Self.canReusePreparedSession(
@@ -239,6 +241,11 @@ final class DetailPreResolveController {
         debounceTask = nil
         cancelAndCleanupInflightPrepare(excludingSessionId: excludingSessionId, client: client)
         cleanupPreparedSession(excludingSessionId: excludingSessionId, client: client)
+    }
+
+    internal func unregisterHandedOverSecret(_ token: String?) {
+        guard let token, token.count >= 8 else { return }
+        prewarmer.unregisterStreamSecret(token)
     }
 
     func schedule(

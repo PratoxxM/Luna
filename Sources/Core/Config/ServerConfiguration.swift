@@ -160,6 +160,10 @@ public final class AppSessionStore {
         core.isPaired
     }
 
+    public var pairingEpoch: UInt64 {
+        core.pairingEpoch
+    }
+
     public var effectiveRoomAtmosphere: LunaRoomAtmosphere {
         if core.isRoomUnassigned {
             return .neutral

@@ -17,6 +17,7 @@ extension PlayerSessionController {
 
     var isStallWatchdogBlocked: Bool {
         guard let host else { return true }
+        if !host.restoreController.isForegroundActive { return true }
         if activeSession == nil || activeClient == nil || fatalError != nil { return true }
         if isDismissing || didTeardown { return true }
         if host.qosReporter.playbackPhase == .paused || transport.state == .paused { return true }
@@ -70,9 +71,9 @@ extension PlayerSessionController {
                   !isReplacingSourceItem else {
                 return
             }
-            let category = errorInfo.map { PlayerEngineConfigurator.errorCategory(for: $0.kind) } ?? .unknown
+            let category = errorInfo.map { PlayerResolvePipeline.errorCategory(for: $0.kind) } ?? .unknown
             let rawMessage = errorInfo?.message ?? errMsg
-            let friendlyMessage = PlayerEngineConfigurator.friendlyEngineErrorMessage(
+            let friendlyMessage = PlayerResolvePipeline.friendlyEngineErrorMessage(
                 rawMessage: errMsg,
                 errorInfo: errorInfo
             )
@@ -103,9 +104,17 @@ extension PlayerSessionController {
             if fatalError == nil {
                 fatalError = friendlyMessage
             }
-            Task { @MainActor [weak self] in
-                guard let self, !self.isDismissing, !self.didTeardown else { return }
-                await self.host?.qosReporter.sendHeartbeatOnce(overrideState: "stopped")
+            if let expectedSessionId = activeSession?.sessionId {
+                Task { @MainActor [weak self] in
+                    guard let self,
+                          !self.isDismissing,
+                          !self.didTeardown,
+                          self.activeSession?.sessionId == expectedSessionId else { return }
+                    await self.host?.qosReporter.sendHeartbeatOnce(
+                        overrideState: "stopped",
+                        expectedSessionId: expectedSessionId
+                    )
+                }
             }
 
         case .stalled, .rebuffering:
@@ -115,13 +124,24 @@ extension PlayerSessionController {
             failoverPolicy.clearWatchdog()
             stopStallWatchdog()
             guard !host.restoreController.isRestoringFromBackground,
+                  !isResolving,
+                  !isSwitchingSource,
+                  !isReplacingSourceItem,
                   !isDismissing,
-                  !didTeardown else { return }
+                  !didTeardown,
+                  let expectedSessionId = activeSession?.sessionId else { return }
             Task { @MainActor [weak self] in
-                guard let self, !self.isDismissing, !self.didTeardown else { return }
+                guard let self,
+                      !self.isDismissing,
+                      !self.didTeardown,
+                      !self.isResolving,
+                      !self.isSwitchingSource,
+                      !self.isReplacingSourceItem,
+                      self.activeSession?.sessionId == expectedSessionId else { return }
                 await self.host?.qosReporter.sendHeartbeatOnce(
                     overrideState: phase == .ended ? "stopped" : "paused",
-                    completed: phase == .ended
+                    completed: phase == .ended,
+                    expectedSessionId: expectedSessionId
                 )
             }
 
@@ -130,6 +150,9 @@ extension PlayerSessionController {
             stopStallWatchdog()
             guard previousPhase != .playing,
                   !host.restoreController.isRestoringFromBackground,
+                  !isResolving,
+                  !isSwitchingSource,
+                  !isReplacingSourceItem,
                   !isDismissing,
                   !didTeardown else { return }
             if host.restoreController.needsNativeAudioActivationAfterPausedRestore {
@@ -141,10 +164,20 @@ extension PlayerSessionController {
                 }
             }
             if host.qosReporter.lastReportedServerState != nil,
-               host.qosReporter.lastReportedServerState != "playing" {
+               host.qosReporter.lastReportedServerState != "playing",
+               let expectedSessionId = activeSession?.sessionId {
                 Task { @MainActor [weak self] in
-                    guard let self, !self.isDismissing, !self.didTeardown else { return }
-                    await self.host?.qosReporter.sendHeartbeatOnce(overrideState: "playing")
+                    guard let self,
+                          !self.isDismissing,
+                          !self.didTeardown,
+                          !self.isResolving,
+                          !self.isSwitchingSource,
+                          !self.isReplacingSourceItem,
+                          self.activeSession?.sessionId == expectedSessionId else { return }
+                    await self.host?.qosReporter.sendHeartbeatOnce(
+                        overrideState: "playing",
+                        expectedSessionId: expectedSessionId
+                    )
                 }
             }
 
@@ -238,6 +271,10 @@ extension PlayerSessionController {
     private func triggerAutomaticFailover(reason: String, fallbackErrorMessage: String) {
         stopStallWatchdog()
         failoverPolicy.clearWatchdog()
+        resolveTask?.cancel(); resolveTask = nil
+        activeResolveId = nil
+        host?.trackController.flushPendingAudioDelayCommitIfNeeded()
+        host?.trackController.cancelTasks()
         isSwitchingSource = true
         isAutomaticFailoverInProgress = true
         failoverTask?.cancel()
@@ -261,6 +298,8 @@ extension PlayerSessionController {
             failoverTask = nil
             return
         }
+        resolveTask?.cancel(); resolveTask = nil
+        activeResolveId = nil
 
         let scrubTarget = host.scrubController.isScrubbing ? host.scrubController.scrubState.targetSeconds : nil
         let rawFrozenPosition = host.scrubController.activeSeekTargetSeconds ?? scrubTarget ?? transport.currentTime
@@ -268,6 +307,7 @@ extension PlayerSessionController {
 
         host.trackController.flushPendingAudioDelayCommitIfNeeded()
         let capturedIntent = host.trackController.captureCurrentTrackIntent()
+        host.trackController.cancelTasks()
         host.scrubController.cancelAllSeekTasks()
         host.scrubController.resetScrubStateOnSessionChange()
         host.scrubController.clearServerTrickplayCache()
@@ -344,9 +384,9 @@ extension PlayerSessionController {
                         return
                     }
                     let mountErrInfo = engine.errorInfo
-                    let mountCategory = mountErrInfo.map { PlayerEngineConfigurator.errorCategory(for: $0.kind) } ?? .unknown
+                    let mountCategory = mountErrInfo.map { PlayerResolvePipeline.errorCategory(for: $0.kind) } ?? .unknown
                     let underlyingCode = mountErrInfo?.underlyingCode ?? (error as? URLError)?.errorCode
-                    terminalErrorMessage = PlayerEngineConfigurator.friendlyEngineFailure(
+                    terminalErrorMessage = PlayerResolvePipeline.friendlyEngineFailure(
                         error,
                         engineErrorInfo: mountErrInfo
                     )

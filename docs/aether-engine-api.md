@@ -501,8 +501,38 @@ public enum EngineTLS {
 ## 6. Luna Host Abstractions (`Sources/Features/Player/` & `Sources/Core/Playback/`)
 
 - **tvOS Player Transport Seam (`Sources/Features/Player/PlayerTransportProtocol.swift`)**:
-  - `@MainActor protocol PlayerTransportControlling`: `state`, `playbackPhase`, `videoRoute`, `currentTime`, `needsForegroundVideoRestore`, `play()`, `pause()`, `togglePlayPause()`, `seek(to:exact:)`, `setAudioDelay(_:)`, `stop(resetDisplayCriteria:finalTeardown:)`.
+  - `@MainActor protocol PlayerTransportControlling: AnyObject` (implemented by `@MainActor final class AetherEngineTransport`):
+    - **Properties (10)**:
+      - `var state: PlaybackState { get }`
+      - `var playbackPhase: PlaybackPhase { get }`
+      - `var videoRoute: VideoRoute { get }`
+      - `var currentTime: Double { get }`
+      - `var needsForegroundVideoRestore: Bool { get }`
+      - `var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] { get }`
+      - `var activeAudioTrackIndex: Int? { get }`
+      - `var subtitleTrackDescriptors: [SmartTrackDescriptor] { get }`
+      - `var activeSubtitleTrackIndex: Int? { get }`
+      - `var heldPictureFrameWaitSeconds: Double { get }`
+    - **Methods (18)**:
+      - `func play()`
+      - `func pause()`
+      - `func togglePlayPause()`
+      - `func seek(to seconds: Double, exact: Bool) async`
+      - `func setAudioDelay(_ seconds: Double)`
+      - `func setAudioShaping(_ shaping: AudioShaping)`
+      - `func setSoftwareSubtitleDelay(_ seconds: Double)`
+      - `func selectAudioTrack(index: Int)`
+      - `func selectSubtitleTrack(index: Int)`
+      - `func clearSubtitle()`
+      - `func attachStillView(_ view: AetherStillView?)`
+      - `@discardableResult func holdOutgoingPicture() async -> Bool`
+      - `func releaseOutgoingPicture()`
+      - `func prepareForItemReplacement()`
+      - `func loadStream(url: URL, startPosition: Double?, options: LoadOptions) async throws`
+      - `func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws`
+      - `func stop(resetDisplayCriteria: Bool, finalTeardown: Bool)`
+      - `func discardSessionCaches(preservePrewarmedSources: Bool)`
   - `protocol NativeAudioActivating: Sendable`: `activateNativePlaybackIfNeeded(videoRoute:) async`.
 - **Linux-Testable Core Seam (`Sources/Core/Playback/`)**:
-  - `PlaybackCurtainWatchdog` (`5.0 s` fallback timeout) and `PlaybackCurtainPresentationPolicy` (`180 ms` `0-RTT` silent black grace) in `PlaybackCoreAbstractions.swift`, `PlaybackStopReceipt`, `PlaybackTrackIntent`, `PlayerTimelinePolicy`, and `SeriesFlowPolicy`.
+  - `PlaybackCurtainWatchdog` (`5.0 s` fallback timeout) and `PlaybackCurtainPresentationPolicy` (`180 ms` `0-RTT` silent black grace) in `PlaybackCoreAbstractions.swift`; `PlaybackFailoverPolicy` (`10 s` stalled / `14 s` rebuffering, max `2` automatic attempts); `PlaybackTrickplayPolicy` (with `BackgroundScrubPreviewPolicy`); `SubtitleOverlayLayout` (with `SubtitleCueIndex`); `PlaybackStopReceipt`, `PlaybackTrackIntent`, `PlayerTimelinePolicy`, and `SeriesFlowPolicy`.
   - `RemoteScrubMath` handles paused-only clickpad pan scrubbing (`20 pt` breakaway, `0 pt` reversal deadzone, `1.35` axis lock, EMA velocity `α = 0.35`, 3-zone duration-adaptive curve, and `>= 280 ms` ring-hold progressive speeds). Note: Siri Remote capacitive circular outer-ring jog events are private to `AVPlayerViewController` (`UISwipeGestureRecognizer` / `AVPlayerBehavior` internals) and have no public UIKit/tvOS API for custom player hosts.

@@ -413,7 +413,8 @@ struct SubtitleOverlayView: View {
         return .bottom
     }
 
-    /// Halved GPU subtitle shadow pass for `AppleTV14,1` 4K DV P7 FEL `.softwareHost` headroom:
+    /// Single-pass GPU subtitle shadow for calibrated paper-white HDR subtitles on A19 Apple TV 4K
+    /// (preserving 4K DV P7 FEL `.softwareHost` render headroom):
     /// - When `boxAlpha > 0`, the dark rounded background box provides full contrast with **zero**
     ///   per-glyph offscreen blur passes.
     /// - When `boxAlpha == 0`, uses a single crisp `radius: 4` drop shadow instead of stacked passes.

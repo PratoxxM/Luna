@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import UIKit
 import AetherBridge
 
 /// Owns playback resolution, warm/cold `AetherEngine` mount, episode & source switches,
@@ -247,6 +246,23 @@ final class PlayerSessionController {
         host.bindEnginePublishersIfNeeded()
         PlayerAudioSessionCoordinator.shared.sampleMenuRefreshRateIfIdle(hasActivePlayback: false)
         engineOwnerToken = PlayerAudioSessionCoordinator.shared.claimEngineOwnership()
+        let incomingSessionId = request.preparedSession?.sessionId ?? request.prepareToken
+        stopPriorLaunchArtifacts(for: request, incomingClient: client)
+
+        resolveTask?.cancel(); resolveTask = nil
+        switchSourceTask?.cancel(); switchSourceTask = nil
+        alternativesLoadTask?.cancel(); alternativesLoadTask = nil
+        alternativesLoadingSessionId = nil
+        alternativesPrefetchTask?.cancel(); alternativesPrefetchTask = nil
+        isLoadingAlternatives = false
+        alternatives = []
+        alternativesSessionId = nil
+        nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
+
+        host.qosReporter.cancelTasks()
+        host.qosReporter.unregisterPrewarmSecretOnTeardown()
+        host.scrubController.cancelTasks()
+        host.scrubController.resetScrubStateOnSessionChange()
         host.restoreController.resetTransientTransitionState()
         host.trackController.resetForNewLaunch(itemId: request.itemId)
         host.restoreController.lastForegroundPlaybackWasPlaying = false
@@ -265,15 +281,18 @@ final class PlayerSessionController {
         pendingInflightPrepareTask?.cancel()
         pendingInflightPrepareTask = request.inflightPrepareTask
         pendingInflightPrepareToken = request.inflightPrepareToken
-        pendingHandedOverSessionId = request.preparedSession?.sessionId ?? request.prepareToken
-        if let preTok = request.preparedSession?.streamToken, preTok.count >= 8 {
-            if let oldTok = registeredStreamToken, oldTok.count >= 8, oldTok != preTok {
-                EngineLog.unregisterSecret(oldTok)
+        pendingHandedOverSessionId = incomingSessionId
+        let incomingTok: String? = if let tok = request.preparedSession?.streamToken, tok.count >= 8 { tok } else { nil }
+        if let oldTok = registeredStreamToken, oldTok.count >= 8, oldTok != incomingTok {
+            EngineLog.unregisterSecret(oldTok)
+        }
+        if let incomingTok {
+            if !request.preparedStreamSecretRegistered && registeredStreamToken != incomingTok {
+                _ = EngineLog.registerSecret(incomingTok)
             }
-            if !request.preparedStreamSecretRegistered && registeredStreamToken != preTok {
-                _ = EngineLog.registerSecret(preTok)
-            }
-            registeredStreamToken = preTok
+            registeredStreamToken = incomingTok
+        } else {
+            registeredStreamToken = nil
         }
         didTeardown = false
         fatalError = nil
@@ -285,18 +304,18 @@ final class PlayerSessionController {
             pendingInflightPrepareTask = nil
             pendingInflightPrepareToken = nil
             pendingHandedOverSessionId = nil
+            activeClient = nil
+            if let incomingTok, !request.preparedStreamSecretRegistered {
+                EngineLog.unregisterSecret(incomingTok)
+            }
+            if incomingTok != nil {
+                registeredStreamToken = nil
+            }
             fatalError = "Mangler tilkobling til LunaCore."
             isResolving = false
             return
         }
         activeClient = client
-        alternativesLoadTask?.cancel(); alternativesLoadTask = nil
-        alternativesLoadingSessionId = nil
-        alternativesPrefetchTask?.cancel(); alternativesPrefetchTask = nil
-        isLoadingAlternatives = false
-        alternatives = []
-        alternativesSessionId = nil
-        resolveTask?.cancel()
         resolveTask = Task { @MainActor [weak self] in
             await self?.runResolveAndLoad(request: request, client: client)
         }
@@ -310,7 +329,7 @@ final class PlayerSessionController {
         pendingInflightPrepareTask?.cancel()
         pendingInflightPrepareTask = nil
         pendingInflightPrepareToken = nil
-        let handoff = host.qosReporter.consumePrewarmForNextEpisode(itemId: next.itemId)
+        let handoff = host.qosReporter.consumePrewarmForNextEpisode(itemId: next.itemId, client: client)
         let matchedSessionId = handoff.matchedSessionId ?? handoff.preparedSession?.sessionId
         pendingHandedOverSessionId = matchedSessionId
         if let nextTok = handoff.streamToken, nextTok.count >= 8 {
@@ -554,118 +573,5 @@ final class PlayerSessionController {
         nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
         failoverTask?.cancel(); failoverTask = nil
         stopStallWatchdog()
-    }
-
-    func captureStopSnapshot() -> PendingStopSnapshot {
-        let hasActive = activeSession != nil
-        let finalPos = hasActive ? max(0, transport.currentTime) : 0
-        let finalDur = hasActive ? max(0, effectiveDurationSeconds) : 0
-        let isCompleted = hasActive && PlaybackSessionPolicy.isPlaybackCompleted(
-            positionSeconds: finalPos, durationSeconds: finalDur,
-            playbackEnded: host?.qosReporter.playbackPhase == .ended,
-            chapters: host?.trackController.chapters ?? []
-        )
-        return PendingStopSnapshot(
-            client: activeClient, sessionId: activeSession?.sessionId ?? pendingHandedOverSessionId,
-            resolveId: hasActive ? nil : activeResolveId,
-            cancelItemId: hasActive ? nil : currentRequest?.itemId,
-            cancelPrepareToken: hasActive ? nil : pendingInflightPrepareToken,
-            inflightPrepareTask: hasActive ? nil : pendingInflightPrepareTask,
-            finalPos: finalPos, finalDur: finalDur, isCompleted: isCompleted,
-            itemId: activeSession?.item.itemId ?? currentRequest?.itemId,
-            mediaType: PlaybackSessionPolicy.inferredMediaType(
-                sessionMediaType: activeSession?.item.mediaType,
-                requestItemId: currentRequest?.itemId,
-                requestSeason: currentRequest?.season, requestEpisode: currentRequest?.episode
-            ),
-            seasonNumber: activeSession?.item.season ?? currentRequest?.season,
-            episodeNumber: activeSession?.item.episode ?? currentRequest?.episode,
-            subtitleDelayMs: host?.trackController.subtitleDelayMs ?? 0
-        )
-    }
-
-    func prepareForDismissal() {
-        guard let host, !didTeardown, !isDismissing else { return }
-        isDismissing = true
-        activeSwitchGeneration &+= 1
-        resetFailoverState()
-        cancelFirstFrameFallbackWatchdog()
-        isSwitchingSource = false
-        isReplacingSourceItem = false
-        skipDisplaySwitchWaitForContinuousNextEpisode = false
-        releaseOutgoingPictureIfHeld()
-        embeddedFontRegistry.clearAndUnregisterAll()
-        host.cancelAllSessionTasks()
-        host.scrubController.resetScrubStateOnSessionChange()
-        host.scrubController.clearServerTrickplayCache()
-        UIApplication.shared.isIdleTimerDisabled = false
-        pendingStopSnapshot = captureStopSnapshot()
-        activeResolveId = nil
-        pendingInflightPrepareTask?.cancel(); pendingInflightPrepareTask = nil
-        pendingInflightPrepareToken = nil; pendingHandedOverSessionId = nil
-        host.cancellables.removeAll()
-        host.didBindEnginePublishers = false
-
-        if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken),
-           PlayerEngineConfigurator.shouldPauseEngineOnDismiss(
-               engineState: transport.state, playbackPhase: host.qosReporter.playbackPhase
-           ) {
-            transport.pause()
-        }
-    }
-
-    func teardownAndStop(
-        onComplete: (@MainActor @Sendable () -> Void)? = nil,
-        onStopReceipt: (@MainActor @Sendable (PlaybackStopReceipt) -> Void)? = nil
-    ) {
-        guard let host, !didTeardown else { return }
-        didTeardown = true
-        activeSwitchGeneration &+= 1
-        resetFailoverState()
-        cancelFirstFrameFallbackWatchdog()
-        isSwitchingSource = false
-        isReplacingSourceItem = false
-        skipDisplaySwitchWaitForContinuousNextEpisode = false
-        releaseOutgoingPictureIfHeld()
-        embeddedFontRegistry.clearAndUnregisterAll()
-        host.cancelAllSessionTasks()
-        host.scrubController.resetScrubStateOnSessionChange()
-        host.scrubController.clearServerTrickplayCache()
-        UIApplication.shared.isIdleTimerDisabled = false
-
-        let snapshot = pendingStopSnapshot ?? captureStopSnapshot()
-        pendingStopSnapshot = nil; activeResolveId = nil
-        pendingHandedOverSessionId = nil; pendingInflightPrepareTask = nil; pendingInflightPrepareToken = nil
-        ArtworkPipeline.shared.exitPlaybackMemoryMode()
-        host.cancellables.removeAll()
-        host.didBindEnginePublishers = false
-
-        if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken) {
-            PlayerNowPlayingCoordinator.clear(engine: engine)
-            let resetOnExit = PlayerAudioSessionCoordinator.shouldResetDisplayCriteriaOnPlayerExit(
-                menuDisplayMode: comfort.menuDisplayMode,
-                videoFormat: host.qosReporter.videoFormat,
-                isForegroundActive: host.restoreController.isForegroundActive
-            )
-            transport.stop(resetDisplayCriteria: resetOnExit, finalTeardown: true)
-            transport.discardSessionCaches(preservePrewarmedSources: false)
-            if resetOnExit {
-                PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
-            } else {
-                if comfort.menuDisplayMode == .preserveHDR60HzQMS {
-                    PlayerAudioSessionCoordinator.shared.applyMenu60HzHDRCriteriaIfNeeded(videoFormat: host.qosReporter.videoFormat)
-                }
-                PlayerAudioSessionCoordinator.shared.holdDisplayCriteriaUntilBackground(engine: engine)
-            }
-        }
-
-        if let tok = registeredStreamToken, tok.count >= 8 {
-            EngineLog.unregisterSecret(tok)
-            registeredStreamToken = nil
-        }
-        host.qosReporter.unregisterPrewarmSecretOnTeardown()
-        PlayerResolvePipeline.dispatchTeardownNetworkAndReceipt(
-            snapshot: snapshot, onComplete: onComplete, onStopReceipt: onStopReceipt
-        )
     }
 }

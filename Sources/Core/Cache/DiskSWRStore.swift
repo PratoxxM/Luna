@@ -262,9 +262,7 @@ internal actor DiskSWRStorageActor {
 }
 
 private struct DiskSWRState: Sendable {
-    var homeSnapshots: [String: CachedHomeSnapshot] = [:]
-    var catalogSnapshots: [String: CachedCatalogSnapshot] = [:]
-    var librarySnapshots: [String: CachedLibrarySnapshot] = [:]
+    var snapshots: [String: any Sendable] = [:]
     var clearEpoch: UInt64 = 0
     var activeTasks: [UUID: Task<Void, Never>] = [:]
 }
@@ -306,33 +304,69 @@ public enum DiskSWRStore {
         scopedBaseName(prefix: "home", serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
     }
 
-    private static func catalogBaseName(
-        kind: String,
-        serverHost: String?,
-        roomName: String,
-        hardwareProfile: String
-    ) -> String {
-        scopedBaseName(
-            prefix: "catalog-\(normalizedCatalogKind(kind))",
-            serverHost: serverHost,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile
-        )
+    private static func catalogBaseName(kind: String, serverHost: String?, roomName: String, hardwareProfile: String) -> String {
+        scopedBaseName(prefix: "catalog-\(normalizedCatalogKind(kind))", serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
     }
 
-    private static func libraryBaseName(
-        section: String,
-        mediaType: String,
-        serverHost: String?,
-        roomName: String,
-        hardwareProfile: String
-    ) -> String {
-        scopedBaseName(
-            prefix: "library-\(sanitize(section))-\(sanitize(mediaType))",
-            serverHost: serverHost,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile
-        )
+    private static func libraryBaseName(section: String, mediaType: String, serverHost: String?, roomName: String, hardwareProfile: String) -> String {
+        scopedBaseName(prefix: "library-\(sanitize(section))-\(sanitize(mediaType))", serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
+    }
+
+    // MARK: - Generic SWR Core
+
+    private static func memorySnapshot<S: Sendable>(baseName: String, as _: S.Type) -> S? {
+        state.withLock { $0.snapshots[baseName] as? S }
+    }
+
+    private static func loadAsync<Payload: Decodable & Sendable, S: Sendable>(
+        baseName: String,
+        as _: Payload.Type,
+        build: @Sendable (String?, Payload) -> S
+    ) async -> S? {
+        let (cachedHit, startEpoch) = state.withLock { ($0.snapshots[baseName] as? S, $0.clearEpoch) }
+        if let cachedHit { return cachedHit }
+        guard let loaded = await DiskSWRStorageActor.shared.loadFromDisk(baseName: baseName, as: Payload.self) else {
+            return nil
+        }
+        let snapshot = build(loaded.etag, loaded.payload)
+        return state.withLock { s in
+            guard s.clearEpoch == startEpoch, !Task.isCancelled else { return nil }
+            s.snapshots[baseName] = snapshot
+            return snapshot
+        }
+    }
+
+    private static func saveInBackground<Payload: Decodable & Sendable, S: Sendable>(
+        rawPayloadData: Data,
+        etag: String?,
+        baseName: String,
+        immediateSnapshot: S?,
+        maxDiskBytes: Int64?,
+        as _: Payload.Type,
+        build: @escaping @Sendable (String?, Payload) -> S
+    ) {
+        let taskID = UUID()
+        state.withLock { s in
+            if let immediateSnapshot { s.snapshots[baseName] = immediateSnapshot }
+            let epoch = s.clearEpoch
+            let created = Task.detached(priority: .utility) {
+                defer { _ = state.withLock { $0.activeTasks.removeValue(forKey: taskID) } }
+                guard !Task.isCancelled else { return }
+                if immediateSnapshot == nil,
+                   let decoded = try? LunaCoreClient.decodeJSON(Payload.self, from: rawPayloadData) {
+                    let snapshot = build(etag, decoded)
+                    state.withLock { s in
+                        guard s.clearEpoch == epoch, !Task.isCancelled else { return }
+                        s.snapshots[baseName] = snapshot
+                    }
+                }
+                guard state.withLock({ $0.clearEpoch == epoch && !Task.isCancelled }) else { return }
+                await DiskSWRStorageActor.shared.saveToDisk(
+                    rawPayloadData: rawPayloadData, etag: etag, baseName: baseName, maxBytesOverride: maxDiskBytes
+                )
+            }
+            s.activeTasks[taskID] = created
+        }
     }
 
     // MARK: - Home SWR
@@ -344,7 +378,7 @@ public enum DiskSWRStore {
         hardwareProfile: String
     ) -> CachedHomeSnapshot? {
         let key = homeBaseName(serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
-        return state.withLock { $0.homeSnapshots[key] }
+        return memorySnapshot(baseName: key, as: CachedHomeSnapshot.self)
     }
 
     public static func loadHomeAsync(
@@ -352,26 +386,8 @@ public enum DiskSWRStore {
         roomName: String,
         hardwareProfile: String
     ) async -> CachedHomeSnapshot? {
-        let primaryKey = homeBaseName(serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
-        let (cachedHit, startEpoch) = state.withLock { ($0.homeSnapshots[primaryKey], $0.clearEpoch) }
-        if let cachedHit {
-            return cachedHit
-        }
-        guard let loaded = await DiskSWRStorageActor.shared.loadFromDisk(baseName: primaryKey, as: TvHomeResponse.self) else {
-            return nil
-        }
-        let snapshot = CachedHomeSnapshot(
-            etag: loaded.etag,
-            payload: loaded.payload,
-            visibleRows: CatalogShelfIndexer.prepareVisibleRows(from: loaded.payload)
-        )
-        return state.withLock { s in
-            guard s.clearEpoch == startEpoch, !Task.isCancelled else {
-                return nil
-            }
-            s.homeSnapshots[primaryKey] = snapshot
-            return snapshot
-        }
+        let key = homeBaseName(serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
+        return await loadAsync(baseName: key, as: TvHomeResponse.self) { CachedHomeSnapshot(etag: $0, payload: $1) }
     }
 
     public static func saveHomeInBackground(
@@ -384,43 +400,10 @@ public enum DiskSWRStore {
         precomputedRows: [TvShelfRow]? = nil,
         maxDiskBytes: Int64? = nil
     ) {
-        let primaryKey = homeBaseName(serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
-        let taskID = UUID()
-        let immediateSnapshot: CachedHomeSnapshot? = decodedPayload.map {
-            CachedHomeSnapshot(etag: etag, payload: $0, visibleRows: precomputedRows)
-        }
-        state.withLock { s in
-            if let immediateSnapshot {
-                s.homeSnapshots[primaryKey] = immediateSnapshot
-            }
-            let epoch = s.clearEpoch
-            let created = Task.detached(priority: .utility) {
-                defer {
-                    _ = state.withLock { $0.activeTasks.removeValue(forKey: taskID) }
-                }
-                guard !Task.isCancelled else { return }
-                if immediateSnapshot == nil,
-                   let decoded = try? LunaCoreClient.decodeJSON(TvHomeResponse.self, from: rawPayloadData) {
-                    let computed = CatalogShelfIndexer.prepareVisibleRows(from: decoded)
-                    state.withLock { s in
-                        guard s.clearEpoch == epoch, !Task.isCancelled else { return }
-                        s.homeSnapshots[primaryKey] = CachedHomeSnapshot(
-                            etag: etag,
-                            payload: decoded,
-                            visibleRows: computed
-                        )
-                    }
-                }
-                let shouldWriteDisk = state.withLock { $0.clearEpoch == epoch && !Task.isCancelled }
-                guard shouldWriteDisk else { return }
-                await DiskSWRStorageActor.shared.saveToDisk(
-                    rawPayloadData: rawPayloadData,
-                    etag: etag,
-                    baseName: primaryKey,
-                    maxBytesOverride: maxDiskBytes
-                )
-            }
-            s.activeTasks[taskID] = created
+        let key = homeBaseName(serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
+        let immediate = decodedPayload.map { CachedHomeSnapshot(etag: etag, payload: $0, visibleRows: precomputedRows) }
+        saveInBackground(rawPayloadData: rawPayloadData, etag: etag, baseName: key, immediateSnapshot: immediate, maxDiskBytes: maxDiskBytes, as: TvHomeResponse.self) {
+            CachedHomeSnapshot(etag: $0, payload: $1)
         }
     }
 
@@ -433,7 +416,7 @@ public enum DiskSWRStore {
         hardwareProfile: String
     ) -> CachedCatalogSnapshot? {
         let key = catalogBaseName(kind: kind, serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
-        return state.withLock { $0.catalogSnapshots[key] }
+        return memorySnapshot(baseName: key, as: CachedCatalogSnapshot.self)
     }
 
     public static func loadCatalogAsync(
@@ -442,22 +425,8 @@ public enum DiskSWRStore {
         roomName: String,
         hardwareProfile: String
     ) async -> CachedCatalogSnapshot? {
-        let primaryKey = catalogBaseName(kind: kind, serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
-        let (cachedHit, startEpoch) = state.withLock { ($0.catalogSnapshots[primaryKey], $0.clearEpoch) }
-        if let cachedHit {
-            return cachedHit
-        }
-        guard let loaded = await DiskSWRStorageActor.shared.loadFromDisk(baseName: primaryKey, as: TvCatalogResponse.self) else {
-            return nil
-        }
-        let snapshot = CachedCatalogSnapshot(etag: loaded.etag, payload: loaded.payload)
-        return state.withLock { s in
-            guard s.clearEpoch == startEpoch, !Task.isCancelled else {
-                return nil
-            }
-            s.catalogSnapshots[primaryKey] = snapshot
-            return snapshot
-        }
+        let key = catalogBaseName(kind: kind, serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
+        return await loadAsync(baseName: key, as: TvCatalogResponse.self) { CachedCatalogSnapshot(etag: $0, payload: $1) }
     }
 
     public static func saveCatalogInBackground(
@@ -470,36 +439,10 @@ public enum DiskSWRStore {
         decodedPayload: TvCatalogResponse? = nil,
         maxDiskBytes: Int64? = nil
     ) {
-        let primaryKey = catalogBaseName(kind: kind, serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
-        let taskID = UUID()
-        let immediateSnapshot = decodedPayload.map { CachedCatalogSnapshot(etag: etag, payload: $0) }
-        state.withLock { s in
-            if let immediateSnapshot {
-                s.catalogSnapshots[primaryKey] = immediateSnapshot
-            }
-            let epoch = s.clearEpoch
-            let created = Task.detached(priority: .utility) {
-                defer {
-                    _ = state.withLock { $0.activeTasks.removeValue(forKey: taskID) }
-                }
-                guard !Task.isCancelled else { return }
-                if immediateSnapshot == nil,
-                   let decoded = try? LunaCoreClient.decodeJSON(TvCatalogResponse.self, from: rawPayloadData) {
-                    state.withLock { s in
-                        guard s.clearEpoch == epoch, !Task.isCancelled else { return }
-                        s.catalogSnapshots[primaryKey] = CachedCatalogSnapshot(etag: etag, payload: decoded)
-                    }
-                }
-                let shouldWriteDisk = state.withLock { $0.clearEpoch == epoch && !Task.isCancelled }
-                guard shouldWriteDisk else { return }
-                await DiskSWRStorageActor.shared.saveToDisk(
-                    rawPayloadData: rawPayloadData,
-                    etag: etag,
-                    baseName: primaryKey,
-                    maxBytesOverride: maxDiskBytes
-                )
-            }
-            s.activeTasks[taskID] = created
+        let key = catalogBaseName(kind: kind, serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
+        let immediate = decodedPayload.map { CachedCatalogSnapshot(etag: etag, payload: $0) }
+        saveInBackground(rawPayloadData: rawPayloadData, etag: etag, baseName: key, immediateSnapshot: immediate, maxDiskBytes: maxDiskBytes, as: TvCatalogResponse.self) {
+            CachedCatalogSnapshot(etag: $0, payload: $1)
         }
     }
 
@@ -512,14 +455,8 @@ public enum DiskSWRStore {
         roomName: String,
         hardwareProfile: String
     ) -> CachedLibrarySnapshot? {
-        let key = libraryBaseName(
-            section: section,
-            mediaType: mediaType,
-            serverHost: serverHost,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile
-        )
-        return state.withLock { $0.librarySnapshots[key] }
+        let key = libraryBaseName(section: section, mediaType: mediaType, serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
+        return memorySnapshot(baseName: key, as: CachedLibrarySnapshot.self)
     }
 
     public static func loadLibraryAsync(
@@ -529,28 +466,8 @@ public enum DiskSWRStore {
         roomName: String,
         hardwareProfile: String
     ) async -> CachedLibrarySnapshot? {
-        let primaryKey = libraryBaseName(
-            section: section,
-            mediaType: mediaType,
-            serverHost: serverHost,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile
-        )
-        let (cachedHit, startEpoch) = state.withLock { ($0.librarySnapshots[primaryKey], $0.clearEpoch) }
-        if let cachedHit {
-            return cachedHit
-        }
-        guard let loaded = await DiskSWRStorageActor.shared.loadFromDisk(baseName: primaryKey, as: TvLibraryResponse.self) else {
-            return nil
-        }
-        let snapshot = CachedLibrarySnapshot(etag: loaded.etag, payload: loaded.payload)
-        return state.withLock { s in
-            guard s.clearEpoch == startEpoch, !Task.isCancelled else {
-                return nil
-            }
-            s.librarySnapshots[primaryKey] = snapshot
-            return snapshot
-        }
+        let key = libraryBaseName(section: section, mediaType: mediaType, serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
+        return await loadAsync(baseName: key, as: TvLibraryResponse.self) { CachedLibrarySnapshot(etag: $0, payload: $1) }
     }
 
     public static func saveLibraryInBackground(
@@ -564,42 +481,10 @@ public enum DiskSWRStore {
         decodedPayload: TvLibraryResponse? = nil,
         maxDiskBytes: Int64? = nil
     ) {
-        let primaryKey = libraryBaseName(
-            section: section,
-            mediaType: mediaType,
-            serverHost: serverHost,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile
-        )
-        let taskID = UUID()
-        let immediateSnapshot = decodedPayload.map { CachedLibrarySnapshot(etag: etag, payload: $0) }
-        state.withLock { s in
-            if let immediateSnapshot {
-                s.librarySnapshots[primaryKey] = immediateSnapshot
-            }
-            let epoch = s.clearEpoch
-            let created = Task.detached(priority: .utility) {
-                defer {
-                    _ = state.withLock { $0.activeTasks.removeValue(forKey: taskID) }
-                }
-                guard !Task.isCancelled else { return }
-                if immediateSnapshot == nil,
-                   let decoded = try? LunaCoreClient.decodeJSON(TvLibraryResponse.self, from: rawPayloadData) {
-                    state.withLock { s in
-                        guard s.clearEpoch == epoch, !Task.isCancelled else { return }
-                        s.librarySnapshots[primaryKey] = CachedLibrarySnapshot(etag: etag, payload: decoded)
-                    }
-                }
-                let shouldWriteDisk = state.withLock { $0.clearEpoch == epoch && !Task.isCancelled }
-                guard shouldWriteDisk else { return }
-                await DiskSWRStorageActor.shared.saveToDisk(
-                    rawPayloadData: rawPayloadData,
-                    etag: etag,
-                    baseName: primaryKey,
-                    maxBytesOverride: maxDiskBytes
-                )
-            }
-            s.activeTasks[taskID] = created
+        let key = libraryBaseName(section: section, mediaType: mediaType, serverHost: serverHost, roomName: roomName, hardwareProfile: hardwareProfile)
+        let immediate = decodedPayload.map { CachedLibrarySnapshot(etag: etag, payload: $0) }
+        saveInBackground(rawPayloadData: rawPayloadData, etag: etag, baseName: key, immediateSnapshot: immediate, maxDiskBytes: maxDiskBytes, as: TvLibraryResponse.self) {
+            CachedLibrarySnapshot(etag: $0, payload: $1)
         }
     }
 
@@ -615,9 +500,7 @@ public enum DiskSWRStore {
 
     public static func clearMemory() {
         state.withLock {
-            $0.homeSnapshots.removeAll()
-            $0.catalogSnapshots.removeAll()
-            $0.librarySnapshots.removeAll()
+            $0.snapshots.removeAll()
         }
     }
 
@@ -634,9 +517,7 @@ public enum DiskSWRStore {
     public static func clearAllAsync() async {
         let tasksToCancel = state.withLock { s -> [Task<Void, Never>] in
             s.clearEpoch &+= 1
-            s.homeSnapshots.removeAll()
-            s.catalogSnapshots.removeAll()
-            s.librarySnapshots.removeAll()
+            s.snapshots.removeAll()
             let tasks = Array(s.activeTasks.values)
             s.activeTasks.removeAll()
             return tasks
@@ -650,9 +531,7 @@ public enum DiskSWRStore {
         await DiskSWRStorageActor.shared.clearAllDiskFiles()
         state.withLock { s in
             s.clearEpoch &+= 1
-            s.homeSnapshots.removeAll()
-            s.catalogSnapshots.removeAll()
-            s.librarySnapshots.removeAll()
+            s.snapshots.removeAll()
         }
     }
 }

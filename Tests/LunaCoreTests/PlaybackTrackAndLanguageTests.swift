@@ -308,4 +308,130 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertTrue(PlaybackSessionPolicy.isPlaybackCompleted(positionSeconds: 5100, durationSeconds: 5400, playbackEnded: false, chapters: chapters))
         XCTAssertEqual(PlaybackSessionPolicy.inferredMediaType(sessionMediaType: nil, requestItemId: "episode:tmdb:1:s1:e1", requestSeason: 1, requestEpisode: 1), "episode")
     }
+
+    // MARK: - ComfortPreferences, UpscaleLoadPolicy & Audio Shaping Parameters
+
+    @MainActor
+    func testComfortPreferencesSyncNilPreservationTierGatingAndAudioShaping() throws {
+        let suite = "luna.v1.test.comfort.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertEqual(HardwareProfilePreset.dvFel714.defaultRoomName, "Kjellerstua")
+        XCTAssertEqual(HardwareProfilePreset.hdr10512.defaultRoomName, "Stua")
+        XCTAssertEqual(SubtitleFontSizePreset.fromScale(1.2).pointSizeValue, 50)
+        XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forHardwareProfile: "hdr10-512"), "Auto (5.1.2)")
+        XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forHardwareProfile: "dv-fel-714"), "Auto (7.1.4)")
+        XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .off, upscalesFullHDVideo: true), UpscaleLoadPolicy(upscalesLowResolutionVideo: false, scaler: .lanczos, upscalesFullHDVideo: true))
+        XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .animeLineArt, upscalesFullHDVideo: true), UpscaleLoadPolicy(upscalesLowResolutionVideo: true, scaler: .lineArt, upscalesFullHDVideo: false))
+
+        defaults.set("7.1", forKey: SideloadSafeStorage.speakerLayoutOverrideKey)
+        let a19Comfort = ComfortPreferences(defaults: defaults)
+        XCTAssertEqual(a19Comfort.lowResUpscaleMode, .auto)
+        XCTAssertTrue(a19Comfort.upscalesFullHDVideo)
+        XCTAssertEqual(a19Comfort.speakerLayoutOverride, .auto)
+        XCTAssertNil(a19Comfort.toDeviceOverrides().lowResUpscaleMode)
+        XCTAssertNil(a19Comfort.toDeviceOverrides().upscalesFullHDVideo)
+
+        var syncCalls: [TvDeviceOverrides] = []
+        a19Comfort.onSyncRequested = { syncCalls.append($0) }
+
+        // Adopting nil upscale fields preserves A19 defaults without sync echo
+        a19Comfort.adoptServerOverrides(
+            TvDeviceOverrides(
+                lowResUpscaleMode: nil,
+                upscalesFullHDVideo: nil,
+                menuDisplayMode: "hdr_60hz_qms",
+                audioEnhancement: "dialogue_lift",
+                showNerdHUD: true,
+                recognizesBitmapSubtitleText: true
+            )
+        )
+        XCTAssertTrue(syncCalls.isEmpty)
+        XCTAssertEqual(a19Comfort.lowResUpscaleMode, .auto)
+        XCTAssertTrue(a19Comfort.upscalesFullHDVideo)
+        XCTAssertEqual(a19Comfort.menuDisplayMode, .preserveHDR60HzQMS)
+        XCTAssertEqual(a19Comfort.audioEnhancement, .dialogueLift)
+        XCTAssertTrue(a19Comfort.effectiveRecognizesBitmapSubtitleText())
+
+        // Mutating all 6 synced keys emits onSyncRequested; audioDelayMs stays local
+        a19Comfort.lowResUpscaleMode = .off
+        a19Comfort.upscalesFullHDVideo = false
+        a19Comfort.menuDisplayMode = .preserveExactMatch
+        a19Comfort.audioEnhancement = .reference
+        a19Comfort.showNerdHUD = false
+        a19Comfort.recognizesBitmapSubtitleText = false
+        XCTAssertFalse(a19Comfort.effectiveRecognizesBitmapSubtitleText())
+        XCTAssertEqual(syncCalls.count, 6)
+        a19Comfort.audioDelayMs = -5_000
+        XCTAssertEqual(a19Comfort.audioDelayMs, -2_000)
+        a19Comfort.adjustAudioDelay(byMs: 5_000)
+        XCTAssertEqual(a19Comfort.audioDelayMs, 2_000)
+        a19Comfort.resetAudioDelay()
+        XCTAssertEqual(a19Comfort.audioDelayMs, 0)
+        XCTAssertEqual(syncCalls.count, 6)
+
+        // Stereo 2.0 auto speaker layout downmix vs 7.1.4 object layout
+        let autoStereo = SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(speakerLayout: "2.0", equipmentLabel: "TV Stereo", hardwareProfile: "hdr10-512", roomName: "Soverom")
+        let stereoNight = AudioEnhancementMode.nightMode.shapingParameters(effectiveSpeakerLayout: autoStereo)
+        XCTAssertEqual(stereoNight.maxChannels, 2)
+        XCTAssertEqual(stereoNight.lfeMixDB, -6.0)
+        XCTAssertEqual(stereoNight.loudnessTargetLUFS, -20.0)
+        XCTAssertTrue(stereoNight.usesNightCompressor)
+
+        let atmosRef = AudioEnhancementMode.reference.shapingParameters(effectiveSpeakerLayout: "7.1.4")
+        XCTAssertNil(atmosRef.maxChannels)
+        XCTAssertNil(atmosRef.lfeMixDB)
+        XCTAssertEqual(atmosRef.dialogueGainDB, 0)
+        XCTAssertFalse(atmosRef.usesNightCompressor)
+
+        // Presisering #1: Stua (5.1.2) .reference stays 0.0 dB so AudioShaping.isActive == false and .l512 spatial audio remains active
+        let stuaRef = AudioEnhancementMode.reference.shapingParameters(effectiveSpeakerLayout: "5.1.2")
+        XCTAssertEqual(stuaRef.dialogueGainDB, 0)
+        XCTAssertNil(stuaRef.maxChannels)
+        XCTAssertFalse(stuaRef.usesNightCompressor)
+        XCTAssertNil(stuaRef.loudnessTargetLUFS)
+        XCTAssertNil(stuaRef.lfeMixDB)
+        let stuaLift = AudioEnhancementMode.dialogueLift.shapingParameters(effectiveSpeakerLayout: "5.1.2")
+        XCTAssertEqual(stuaLift.dialogueGainDB, 4.0)
+        XCTAssertFalse(stuaLift.usesNightCompressor)
+
+        // RoomProfileLockMode persistence, invalid value normalization, and pure room resolution
+        defaults.set("invalid_lock", forKey: SideloadSafeStorage.roomProfileLockKey)
+        let lockComfort = ComfortPreferences(defaults: defaults)
+        XCTAssertEqual(lockComfort.roomProfileLock, .auto)
+        XCTAssertEqual(lockComfort.toDeviceOverrides().roomProfileLock, "auto")
+        var lockSyncs: [TvDeviceOverrides] = []
+        lockComfort.onSyncRequested = { lockSyncs.append($0) }
+        lockComfort.adoptServerOverrides(TvDeviceOverrides(roomProfileLock: "stua"))
+        XCTAssertEqual(lockComfort.roomProfileLock, .stua)
+        XCTAssertTrue(lockSyncs.isEmpty)
+        lockComfort.roomProfileLock = .kjellerstua
+        XCTAssertEqual(lockSyncs.last?.roomProfileLock, "kjellerstua")
+
+        let dvCaps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true)
+        let hdr10Caps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: true, supportsDolbyVision: false, supportsHdr10: true, supportsHlg: true)
+        let revokedCaps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: false, supportsDolbyVision: false, supportsHdr10: false, supportsHlg: false)
+
+        XCTAssertEqual(
+            RoomProfileLockMode.auto.resolveEffectiveRoomProfile(capabilities: dvCaps, pairedRoomName: "Stua", pairedHardwareProfile: "hdr10-512"),
+            ResolvedRoomProfile(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", speakerLayout: "7.1.4")
+        )
+        XCTAssertEqual(
+            RoomProfileLockMode.auto.resolveEffectiveRoomProfile(capabilities: hdr10Caps, pairedRoomName: "Kjellerstua", pairedHardwareProfile: "dv-fel-714"),
+            ResolvedRoomProfile(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2")
+        )
+        XCTAssertEqual(
+            RoomProfileLockMode.auto.resolveEffectiveRoomProfile(capabilities: revokedCaps, pairedRoomName: "Kjellerstua", pairedHardwareProfile: "dv-fel-714"),
+            ResolvedRoomProfile(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", speakerLayout: "7.1.4")
+        )
+        XCTAssertEqual(
+            RoomProfileLockMode.stua.resolveEffectiveRoomProfile(capabilities: dvCaps, pairedRoomName: "Kjellerstua", pairedHardwareProfile: "dv-fel-714"),
+            ResolvedRoomProfile(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2")
+        )
+        XCTAssertEqual(
+            RoomProfileLockMode.kjellerstua.resolveEffectiveRoomProfile(capabilities: hdr10Caps, pairedRoomName: "Stua", pairedHardwareProfile: "hdr10-512"),
+            ResolvedRoomProfile(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", speakerLayout: "7.1.4")
+        )
+    }
 }

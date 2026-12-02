@@ -1,4 +1,6 @@
+import AetherBridge
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 import MediaPlayer
@@ -424,5 +426,174 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         let l1 = try relativeLuminance(foreground)
         let l2 = try relativeLuminance(background)
         return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    // MARK: - Playback Memory Mode & EmbeddedFontRegistry CoreText Lifecycle
+
+    @MainActor
+    func testArtworkPlaybackMemoryModeAndEmbeddedFontRegistry() async throws {
+        defer {
+            ArtworkPipeline.shared.exitPlaybackMemoryMode()
+            BlurHashDecoder.clearCache()
+        }
+        let sampleCG = try XCTUnwrap(BlurHashDecoder.decode("LEHV6nWB2yk8pyo0adR*.7kCMdnj", width: 32, height: 18))
+        let artURL = try XCTUnwrap(URL(string: "http://lunacore.local:8090/api/tv/v2/artwork/mem-test"))
+        let keepURL = try XCTUnwrap(URL(string: "http://lunacore.local:8090/api/tv/v2/artwork/mem-keep"))
+        ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: artURL, maxPixelSize: 480)
+        ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: keepURL, maxPixelSize: 1920)
+        ArtworkPipeline.shared.enterPlaybackMemoryMode(isHeavySoftwareStream: true, preservedURLs: [keepURL], availableMemoryBytes: 1_500 * 1_048_576)
+        XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
+        XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
+        ArtworkPipeline.shared.enterPlaybackMemoryMode(isHeavySoftwareStream: true, preservedURLs: [keepURL], availableMemoryBytes: 600 * 1_048_576)
+        XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
+        XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: keepURL, preferredMaxPixelSize: 1920))
+        ArtworkPipeline.shared.exitPlaybackMemoryMode()
+        XCTAssertFalse(ArtworkPipeline.shared.isPlaybackActive)
+
+        let familyName = "LunaTestFont\(UUID().uuidString.filter(\.isHexDigit).prefix(8))"
+        let tempDir = try XCTUnwrap(
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+                .appendingPathComponent("Luna/EmbeddedFonts/ttf-\(UUID().uuidString.lowercased())", isDirectory: true)
+        )
+        let registry = EmbeddedFontRegistry(cacheDirectoryURL: tempDir)
+        defer { registry.clearAndUnregisterAll() }
+
+        registry.ingestRawAttachments([EmbeddedFontRegistry.RawFontAttachment(filename: "corrupt.ttf", mimeType: "font/ttf", data: Data("invalid".utf8))])
+        await registry.activeIngestTask?.value
+        XCTAssertEqual(registry.registeredFontCount, 0)
+
+        registry.ingest(attachments: [FontAttachment(filename: "LunaTestFont.ttf", mimeType: "font/ttf", data: Self.makeMinimalTrueTypeFontData(familyName: familyName))])
+        await registry.activeIngestTask?.value
+        XCTAssertEqual(registry.registeredFontCount, 1)
+        let descriptor = try XCTUnwrap(registry.descriptor(forFontName: "@\(familyName)"))
+        XCTAssertEqual(CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String, familyName)
+        XCTAssertEqual(CTFontGetSize(LunaTheme.Font.subtitleCueCTFont(descriptor: descriptor, size: 14, isBold: false, isItalic: false)), 22.0)
+
+        registry.clearAndUnregisterAll()
+        XCTAssertEqual(registry.registeredFontCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.path))
+    }
+
+    // MARK: - Minimal Valid SFNT TrueType Generator
+
+    nonisolated private static func appendBE16(_ data: inout Data, _ value: UInt16) {
+        var big = value.bigEndian; withUnsafeBytes(of: &big) { data.append(contentsOf: $0) }
+    }
+    nonisolated private static func appendBE16S(_ data: inout Data, _ value: Int16) { appendBE16(&data, UInt16(bitPattern: value)) }
+    nonisolated private static func appendBE32(_ data: inout Data, _ value: UInt32) {
+        var big = value.bigEndian; withUnsafeBytes(of: &big) { data.append(contentsOf: $0) }
+    }
+    nonisolated private static func appendBE64S(_ data: inout Data, _ value: Int64) {
+        var big = UInt64(bitPattern: value).bigEndian; withUnsafeBytes(of: &big) { data.append(contentsOf: $0) }
+    }
+
+    nonisolated private static func sfntChecksum(_ data: Data) -> UInt32 {
+        var padded = data
+        let rem = padded.count % 4
+        if rem != 0 { padded.append(contentsOf: repeatElement(UInt8(0), count: 4 - rem)) }
+        var sum: UInt32 = 0, idx = padded.startIndex
+        while idx < padded.endIndex {
+            let word = (UInt32(padded[idx]) << 24) | (UInt32(padded[idx + 1]) << 16) | (UInt32(padded[idx + 2]) << 8) | UInt32(padded[idx + 3])
+            sum = sum &+ word; idx += 4
+        }
+        return sum
+    }
+
+    nonisolated private static func makeMinimalTrueTypeFontData(familyName: String) -> Data {
+        var head = Data()
+        appendBE32(&head, 0x00010000); appendBE32(&head, 0x00010000); appendBE32(&head, 0); appendBE32(&head, 0x5F0F3CF5)
+        appendBE16(&head, 0x0003); appendBE16(&head, 1000); appendBE64S(&head, 0); appendBE64S(&head, 0)
+        appendBE16S(&head, 0); appendBE16S(&head, 0); appendBE16S(&head, 500); appendBE16S(&head, 700)
+        appendBE16(&head, 0); appendBE16(&head, 8); appendBE16S(&head, 2); appendBE16S(&head, 0); appendBE16S(&head, 0)
+
+        var hhea = Data()
+        appendBE32(&hhea, 0x00010000); appendBE16S(&hhea, 800); appendBE16S(&hhea, -200); appendBE16S(&hhea, 0)
+        appendBE16(&hhea, 600); appendBE16S(&hhea, 0); appendBE16S(&hhea, 0); appendBE16S(&hhea, 500)
+        appendBE16S(&hhea, 1); appendBE16S(&hhea, 0); appendBE16S(&hhea, 0)
+        for _ in 0..<5 { appendBE16S(&hhea, 0) }
+        appendBE16(&hhea, 2)
+
+        var maxp = Data()
+        appendBE32(&maxp, 0x00010000); appendBE16(&maxp, 2); appendBE16(&maxp, 4); appendBE16(&maxp, 1)
+        for _ in 0..<3 { appendBE16(&maxp, 0) }
+        appendBE16(&maxp, 2)
+        for _ in 0..<7 { appendBE16(&maxp, 0) }
+
+        var os2 = Data()
+        appendBE16(&os2, 4); appendBE16S(&os2, 500); appendBE16(&os2, 400); appendBE16(&os2, 5); appendBE16(&os2, 0)
+        appendBE16S(&os2, 650); appendBE16S(&os2, 700); appendBE16S(&os2, 0); appendBE16S(&os2, 140)
+        appendBE16S(&os2, 650); appendBE16S(&os2, 700); appendBE16S(&os2, 0); appendBE16S(&os2, 480)
+        appendBE16S(&os2, 50); appendBE16S(&os2, 260); appendBE16S(&os2, 0)
+        os2.append(contentsOf: [2, 0, 5, 3, 0, 0, 0, 0, 0, 0])
+        appendBE32(&os2, 1); appendBE32(&os2, 0); appendBE32(&os2, 0); appendBE32(&os2, 0)
+        os2.append(contentsOf: Array("LUNA".utf8))
+        appendBE16(&os2, 0x0040); appendBE16(&os2, 0x0041); appendBE16(&os2, 0x0041)
+        appendBE16S(&os2, 800); appendBE16S(&os2, -200); appendBE16S(&os2, 0)
+        appendBE16(&os2, 800); appendBE16(&os2, 200); appendBE32(&os2, 1); appendBE32(&os2, 0)
+        appendBE16S(&os2, 500); appendBE16S(&os2, 700); appendBE16(&os2, 0); appendBE16(&os2, 0x0020); appendBE16(&os2, 0)
+
+        var hmtx = Data()
+        appendBE16(&hmtx, 600); appendBE16S(&hmtx, 0); appendBE16(&hmtx, 600); appendBE16S(&hmtx, 0)
+
+        var fmt4 = Data()
+        appendBE16(&fmt4, 4); appendBE16(&fmt4, 32); appendBE16(&fmt4, 0)
+        appendBE16(&fmt4, 4); appendBE16(&fmt4, 4); appendBE16(&fmt4, 1); appendBE16(&fmt4, 0)
+        appendBE16(&fmt4, 0x0041); appendBE16(&fmt4, 0xFFFF); appendBE16(&fmt4, 0)
+        appendBE16(&fmt4, 0x0041); appendBE16(&fmt4, 0xFFFF)
+        appendBE16S(&fmt4, -64); appendBE16S(&fmt4, 1); appendBE16(&fmt4, 0); appendBE16(&fmt4, 0)
+
+        var cmap = Data()
+        appendBE16(&cmap, 0); appendBE16(&cmap, 1); appendBE16(&cmap, 3); appendBE16(&cmap, 1); appendBE32(&cmap, 12)
+        cmap.append(fmt4)
+
+        var glyf = Data()
+        appendBE16S(&glyf, 1); appendBE16S(&glyf, 0); appendBE16S(&glyf, 0); appendBE16S(&glyf, 500); appendBE16S(&glyf, 700)
+        appendBE16(&glyf, 3); appendBE16(&glyf, 0)
+        glyf.append(contentsOf: [0x01, 0x01, 0x01, 0x01])
+        appendBE16S(&glyf, 0); appendBE16S(&glyf, 0); appendBE16S(&glyf, 500); appendBE16S(&glyf, 0)
+        appendBE16S(&glyf, 0); appendBE16S(&glyf, 700); appendBE16S(&glyf, 0); appendBE16S(&glyf, -700)
+
+        var loca = Data()
+        appendBE16(&loca, 0); appendBE16(&loca, 0); appendBE16(&loca, UInt16(glyf.count / 2))
+
+        let nameEntries: [(UInt16, String)] = [(1, familyName), (2, "Regular"), (3, "\(familyName)-Regular"), (4, familyName), (6, familyName)]
+        var nameStrings = Data(), nameRecords = Data()
+        for (nameID, value) in nameEntries {
+            let encoded = value.data(using: .utf16BigEndian) ?? Data()
+            appendBE16(&nameRecords, 3); appendBE16(&nameRecords, 1); appendBE16(&nameRecords, 0x0409)
+            appendBE16(&nameRecords, nameID); appendBE16(&nameRecords, UInt16(encoded.count)); appendBE16(&nameRecords, UInt16(nameStrings.count))
+            nameStrings.append(encoded)
+        }
+        var nameTable = Data()
+        appendBE16(&nameTable, 0); appendBE16(&nameTable, UInt16(nameEntries.count)); appendBE16(&nameTable, UInt16(6 + nameEntries.count * 12))
+        nameTable.append(nameRecords); nameTable.append(nameStrings)
+
+        var post = Data()
+        appendBE32(&post, 0x00030000); appendBE32(&post, 0); appendBE16S(&post, -100); appendBE16S(&post, 50)
+        for _ in 0..<5 { appendBE32(&post, 0) }
+
+        let tables: [(String, Data)] = [
+            ("OS/2", os2), ("cmap", cmap), ("glyf", glyf), ("head", head), ("hhea", hhea),
+            ("hmtx", hmtx), ("loca", loca), ("maxp", maxp), ("name", nameTable), ("post", post),
+        ]
+        var font = Data()
+        appendBE32(&font, 0x00010000); appendBE16(&font, UInt16(tables.count)); appendBE16(&font, 128); appendBE16(&font, 3); appendBE16(&font, 32)
+        var offset = UInt32(12 + tables.count * 16), directory = Data(), body = Data(), headOffset = 0
+        for (tag, tableData) in tables {
+            if tag == "head" { headOffset = Int(offset) }
+            directory.append(contentsOf: Array(tag.utf8))
+            appendBE32(&directory, sfntChecksum(tableData))
+            appendBE32(&directory, offset)
+            appendBE32(&directory, UInt32(tableData.count))
+            body.append(tableData)
+            let pad = (4 - (tableData.count % 4)) % 4
+            if pad > 0 { body.append(contentsOf: repeatElement(UInt8(0), count: pad)) }
+            offset += UInt32(tableData.count + pad)
+        }
+        font.append(directory); font.append(body)
+        let adjustment = UInt32(0xB1B0AFBA) &- sfntChecksum(font)
+        var bigAdj = adjustment.bigEndian
+        withUnsafeBytes(of: &bigAdj) { raw in font.replaceSubrange((headOffset + 8)..<(headOffset + 12), with: raw) }
+        return font
     }
 }

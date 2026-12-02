@@ -364,18 +364,22 @@ extension PlayerContainerView {
         osd.disarmAllTimers()
         guard !isPreviewMode else { return }
         let store = sessionStore
+        let epochAtDisappear = store.pairingEpoch
         let invalidatedItemId = viewModel.activeSession?.item.itemId ?? initialRequest.itemId
         let invalidatedTmdbId = viewModel.activeSession?.item.ids.tmdb ?? initialRequest.preparedSession?.item.ids.tmdb
         let hadActiveSession = viewModel.activeSession != nil
         ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
         viewModel.teardownAndStop(
+            forceResetDisplayCriteria: !store.isPaired,
             onComplete: {
+                guard store.pairingEpoch == epochAtDisappear else { return }
                 if hadActiveSession {
                     ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
                 }
                 store.notifyContentMutated()
             },
             onStopReceipt: { receipt in
+                guard store.pairingEpoch == epochAtDisappear else { return }
                 store.recordPlaybackStopReceipt(receipt)
             }
         )

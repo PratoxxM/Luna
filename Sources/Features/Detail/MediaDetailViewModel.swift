@@ -427,8 +427,8 @@ final class MediaDetailViewModel {
         seasonLoadGeneration &+= 1
 
         let isLaunchingPlayback = self.sessionContext?.activePlaybackTarget != nil
-        let showingModal = isShowingModal
         let currentClient = refreshedClient()
+        let showingModal = isShowingModal && currentClient != nil
         preResolve.handleDisappear(
             isLaunchingPlayback: isLaunchingPlayback,
             isShowingSourcePicker: showingModal,

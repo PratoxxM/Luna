@@ -13,6 +13,9 @@ private final class SpyDetailPrewarmer: DetailStreamPrewarming, @unchecked Senda
         var registeredSecrets: [String] = []
         var unregisteredSecrets: [String] = []
         var prewarmedURLs: [URL] = []
+        var holdPrewarmForCancellation = false
+        var prewarmStartCount = 0
+        var prewarmCancelledCount = 0
     }
 
     func registerStreamSecret(_ secret: String) {
@@ -24,7 +27,18 @@ private final class SpyDetailPrewarmer: DetailStreamPrewarming, @unchecked Senda
     }
 
     func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
-        lock.withLock { $0.prewarmedURLs.append(url) }
+        let shouldHold = lock.withLock { state -> Bool in
+            state.prewarmedURLs.append(url)
+            state.prewarmStartCount += 1
+            return state.holdPrewarmForCancellation
+        }
+        if shouldHold {
+            await withTaskCancellationHandler {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            } onCancel: {
+                lock.withLock { $0.prewarmCancelledCount += 1 }
+            }
+        }
     }
 }
 
@@ -329,5 +343,143 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         vm.handleDisappear(sessionContext: context)
         s0VM.handleDisappear(sessionContext: context)
         XCTAssertEqual(context.disappearCalls.count, 2)
+    }
+
+    // MARK: - DetailPreResolveController Cleanup, Candidate Mismatch & Nil-Client Modal Disappear (L-F7)
+
+    @MainActor
+    func testDetailPreResolveCleanupMismatchTokenUnregistrationAndNilClientModalDisappear() async throws {
+        let host = "preresolve-chaos-\(UUID().uuidString.lowercased()).local"
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+
+        let nextPrepareConfig = CoreLockedBox((prep: "prep-1", sid: "sess-1", tok: "stream-tok-chaos-1234", cand: "cand-pre"))
+        let stoppedHeartbeats = CoreLockedBox<Set<String>>([])
+
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/api/tv/v2/playback/prepare" {
+                let cfg = nextPrepareConfig.get()
+                let json = """
+                {"ok":true,"prepareToken":"\(cfg.prep)","playbackSession":{"sessionId":"\(cfg.sid)","streamToken":"\(cfg.tok)","roomName":"Kjellerstua","hardwareProfile":"dv-fel-714","item":{"itemId":"movie:tmdb:550","mediaType":"movie","ids":{"tmdb":550},"title":"Fight Club"},"selectedCandidate":{"candidateId":"\(cfg.cand)","displayHeadline":"4K HDR10+","releaseTitle":"Fight.Club.2160p","source":"nvme","tier":"nvme"},"stream":{"url":"/api/tv/v2/stream/\(cfg.sid)/\(cfg.tok)/movie.mkv","supportsByteRanges":true,"canClientPrewarmBytes":true},"aetherConfig":{"preferDualLayerDolbyVision":true,"dolbyVisionHandling":"fel","matchContentEnabled":true,"audioBridgeMode":"objectAudio"}}}
+                """
+                return (resp, Data(json.utf8))
+            }
+            if url.path == "/api/tv/v2/playback/heartbeat" {
+                let body = LunaCoreMockURLProtocol.bodyString(for: req)
+                if body.contains("\"state\":\"stopped\""),
+                   let obj = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
+                   let sid = obj["sessionId"] as? String {
+                    stoppedHeartbeats.withLock { _ = $0.insert(sid) }
+                }
+                return (resp, Data(#"{"ok":true,"state":"stopped"}"#.utf8))
+            }
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
+
+        let client = LunaCoreMockURLProtocol.makeClient(host: host, scheme: "http", port: 8090)
+        let prewarmer = SpyDetailPrewarmer()
+        prewarmer.lock.withLock { $0.holdPrewarmForCancellation = true }
+        let preController = DetailPreResolveController(prewarmer: prewarmer)
+
+        func waitUntilPrepared(expectedStarts: Int, controller: DetailPreResolveController, spy: SpyDetailPrewarmer) async throws {
+            for _ in 0..<100 {
+                if spy.lock.withLock({ $0.prewarmStartCount }) >= expectedStarts && controller.isPreResolvedReady {
+                    return
+                }
+                try await Task.sleep(nanoseconds: 2_000_000)
+            }
+            XCTFail("Timed out waiting for DetailPreResolveController prepare #\(expectedStarts)")
+        }
+
+        // 1. Matching consumeHandoffForPlayback cancels prewarmTask, retains secret until explicit unregister
+        preController.schedule(targetItemId: "movie:tmdb:550", title: "Fight Club", seriesTitle: nil, startPos: 0, immediate: true, client: client)
+        try await waitUntilPrepared(expectedStarts: 1, controller: preController, spy: prewarmer)
+        XCTAssertEqual(prewarmer.lock.withLock { $0.registeredSecrets }, ["stream-tok-chaos-1234"])
+
+        let matched = preController.consumeHandoffForPlayback(itemId: "movie:tmdb:550", startPosition: 0, client: client)
+        XCTAssertEqual(matched.prepareToken, "prep-1")
+        XCTAssertTrue(matched.preparedStreamSecretRegistered)
+        for _ in 0..<50 where prewarmer.lock.withLock({ $0.prewarmCancelledCount }) < 1 {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        XCTAssertEqual(prewarmer.lock.withLock { $0.prewarmCancelledCount }, 1)
+        XCTAssertTrue(prewarmer.lock.withLock { $0.unregisteredSecrets }.isEmpty)
+        preController.unregisterHandedOverSecret(matched.preparedSession?.streamToken)
+        XCTAssertEqual(prewarmer.lock.withLock { $0.unregisteredSecrets }, ["stream-tok-chaos-1234"])
+
+        // 2. handleDisappear cancels prewarmTask, unregisters secret & sends stopped heartbeat
+        nextPrepareConfig.set(("prep-2", "sess-2", "stream-tok-chaos-5678", "cand-pre"))
+        preController.schedule(targetItemId: "movie:tmdb:550", title: "Fight Club", seriesTitle: nil, startPos: 0, immediate: true, client: client)
+        try await waitUntilPrepared(expectedStarts: 2, controller: preController, spy: prewarmer)
+        preController.handleDisappear(isLaunchingPlayback: false, isShowingSourcePicker: false, client: client)
+        XCTAssertFalse(preController.isPreResolvedReady)
+        for _ in 0..<50 where prewarmer.lock.withLock({ $0.prewarmCancelledCount }) < 2 || !stoppedHeartbeats.withLock({ $0.contains("sess-2") }) {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        XCTAssertEqual(prewarmer.lock.withLock { $0.prewarmCancelledCount }, 2)
+        XCTAssertTrue(prewarmer.lock.withLock { $0.unregisteredSecrets }.contains("stream-tok-chaos-5678"))
+        XCTAssertTrue(stoppedHeartbeats.withLock { $0.contains("sess-2") })
+
+        // 3. Mismatched consumeHandoffForPlayback cancels prewarmTask, unregisters secret & stops session
+        nextPrepareConfig.set(("prep-3", "sess-3", "stream-tok-chaos-9012", "cand-pre"))
+        preController.schedule(targetItemId: "movie:tmdb:550", title: "Fight Club", seriesTitle: nil, startPos: 0, immediate: true, client: client)
+        try await waitUntilPrepared(expectedStarts: 3, controller: preController, spy: prewarmer)
+        let mismatched = preController.consumeHandoffForPlayback(itemId: "movie:tmdb:999", startPosition: 0, client: client)
+        XCTAssertNil(mismatched.prepareToken)
+        for _ in 0..<50 where prewarmer.lock.withLock({ $0.prewarmCancelledCount }) < 3 || !stoppedHeartbeats.withLock({ $0.contains("sess-3") }) {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        XCTAssertEqual(prewarmer.lock.withLock { $0.prewarmCancelledCount }, 3)
+        XCTAssertTrue(prewarmer.lock.withLock { $0.unregisteredSecrets }.contains("stream-tok-chaos-9012"))
+        XCTAssertTrue(stoppedHeartbeats.withLock { $0.contains("sess-3") })
+
+        // 4. adoptInflightDefaultSentinel candidate mismatch unregisters streamToken & stops mismatched session
+        let context = LinuxDetailSessionContext()
+        context.client = client
+        context.spyPrewarmer.lock.withLock { $0.holdPrewarmForCancellation = false }
+        let vm = MediaDetailViewModel(mediaType: "movie", itemId: "movie:tmdb:550", initialTitle: "Fight Club")
+        vm.bind(sessionContext: context)
+        nextPrepareConfig.set(("prep-4", "sess-4", "stream-tok-mismatch-4444", "cand-pre"))
+        vm.preResolve.schedule(targetItemId: "movie:tmdb:550", title: "Fight Club", seriesTitle: nil, startPos: 0, immediate: true, client: client)
+        try await waitUntilPrepared(expectedStarts: 1, controller: vm.preResolve, spy: context.spyPrewarmer)
+
+        let pickedAlt = TvCandidateInfo(
+            candidateId: "cand-alt", displayHeadline: "1080p", releaseTitle: "Fight.Club.1080p",
+            source: "nvme", tier: "nvme", resolution: "1080p", videoRangeType: "SDR",
+            dvProfile: nil, dvEnhancementLayer: nil, audioCodec: "AAC", sizeBytes: 1_000_000,
+            tvScore: 900, isActive: false, explanationChips: nil, releaseGroup: nil, isNorwegian: false
+        )
+        let launchCtx = SourcePickerContext(itemId: "movie:tmdb:550", title: "Fight Club", startPositionSeconds: 0)
+        vm.launchSelectedSource(pickedAlt, reusedToken: SourcePickerTokenPolicy.adoptInflightDefaultSentinel, context: launchCtx)
+        XCTAssertEqual(context.activePlaybackTarget?.candidateId, "cand-alt")
+        XCTAssertNil(context.activePlaybackTarget?.prepareToken)
+        XCTAssertNil(context.activePlaybackTarget?.preparedSession)
+        XCTAssertFalse(context.activePlaybackTarget?.preparedStreamSecretRegistered ?? true)
+        XCTAssertTrue(context.spyPrewarmer.lock.withLock { $0.unregisteredSecrets }.contains("stream-tok-mismatch-4444"))
+        for _ in 0..<50 where !stoppedHeartbeats.withLock({ $0.contains("sess-4") }) {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        XCTAssertTrue(stoppedHeartbeats.withLock { $0.contains("sess-4") })
+
+        // 5. MediaDetailViewModel.handleDisappear when isShowingModal && currentClient == nil cleans up prewarm
+        context.activePlaybackTarget = nil
+        nextPrepareConfig.set(("prep-5", "sess-modal-1", "stream-tok-modal-5555", "cand-pre"))
+        vm.preResolve.schedule(targetItemId: "movie:tmdb:550", title: "Fight Club", seriesTitle: nil, startPos: 0, immediate: true, client: client)
+        try await waitUntilPrepared(expectedStarts: 2, controller: vm.preResolve, spy: context.spyPrewarmer)
+        vm.sourcePickerContext = launchCtx
+        XCTAssertTrue(vm.isShowingModal)
+
+        vm.handleDisappear(sessionContext: context)
+        XCTAssertTrue(vm.preResolve.isPreResolvedReady)
+        XCTAssertEqual(context.disappearCalls.last?.0, false)
+        XCTAssertEqual(context.disappearCalls.last?.1, true)
+
+        context.client = nil
+        vm.handleDisappear(sessionContext: context)
+        XCTAssertEqual(context.disappearCalls.last?.0, false)
+        XCTAssertEqual(context.disappearCalls.last?.1, false)
+        XCTAssertFalse(vm.preResolve.isPreResolvedReady)
+        XCTAssertTrue(context.spyPrewarmer.lock.withLock { $0.unregisteredSecrets }.contains("stream-tok-modal-5555"))
     }
 }

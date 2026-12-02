@@ -113,10 +113,15 @@ final class PlayerViewModel {
     func switchSource(to candidateId: String) async { await sessionController.switchSource(to: candidateId) }
     func prepareForDismissal() { sessionController.prepareForDismissal() }
     func teardownAndStop(
+        forceResetDisplayCriteria: Bool = false,
         onComplete: (@MainActor @Sendable () -> Void)? = nil,
         onStopReceipt: (@MainActor @Sendable (PlaybackStopReceipt) -> Void)? = nil
     ) {
-        sessionController.teardownAndStop(onComplete: onComplete, onStopReceipt: onStopReceipt)
+        sessionController.teardownAndStop(
+            forceResetDisplayCriteria: forceResetDisplayCriteria,
+            onComplete: onComplete,
+            onStopReceipt: onStopReceipt
+        )
     }
 
     // MARK: - Track Controller Forwarders
@@ -239,5 +244,62 @@ final class PlayerViewModel {
         PlayerRestoreController.shouldActivateNativeAudioBeforePlayOnResume(
             wasPlaying: wasPlaying, needsNativeAudioActivationAfterPausedRestore: needsNativeAudioActivationAfterPausedRestore
         )
+    }
+}
+
+extension PlayerViewModel {
+    static func buildLoadOptions(
+        session: TvPlaybackSession,
+        client: LunaCoreClient,
+        comfort: ComfortPreferences,
+        audioEnhancement: AudioEnhancementMode,
+        audioDelaySeconds: Double,
+        autoplay: Bool = true,
+        suppressInitialSubtitleSelection: Bool = false,
+        preferNorwegianAudio: Bool = false,
+        binauralAudioActive: Bool = false,
+        displayCapabilities: DisplayCapabilities = AetherEngine.displayCapabilities,
+        deviceCapabilities: TvDeviceCapabilities? = PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities(),
+        memoryProfile: DeviceMemoryProfile = DeviceHardwareCapabilities.memoryProfile,
+        availableMemoryBytes: UInt64 = DeviceHardwareCapabilities.availableMemoryBytes()
+    ) -> LoadOptions {
+        PlayerEngineConfigurator.buildLoadOptions(
+            session: session, client: client, comfort: comfort,
+            audioEnhancement: audioEnhancement, audioDelaySeconds: audioDelaySeconds,
+            autoplay: autoplay, suppressInitialSubtitleSelection: suppressInitialSubtitleSelection,
+            preferNorwegianAudio: preferNorwegianAudio, binauralAudioActive: binauralAudioActive,
+            displayCapabilities: displayCapabilities, deviceCapabilities: deviceCapabilities,
+            memoryProfile: memoryProfile, availableMemoryBytes: availableMemoryBytes
+        )
+    }
+
+    nonisolated static func isLikelyHeavySoftwareSession(
+        _ session: TvPlaybackSession?,
+        dualLayerOverride: DualLayerOverrideMode = .auto,
+        lowResUpscaleMode: LowResUpscaleMode = .off,
+        upscalesFullHDVideo: Bool = false,
+        supportsHardwareAV1: Bool = DeviceHardwareCapabilities.supportsHardwareAV1
+    ) -> Bool {
+        PlayerEngineConfigurator.isLikelyHeavySoftwareSession(
+            session,
+            dualLayerOverride: dualLayerOverride,
+            lowResUpscaleMode: lowResUpscaleMode,
+            upscalesFullHDVideo: upscalesFullHDVideo,
+            supportsHardwareAV1: supportsHardwareAV1
+        )
+    }
+
+    nonisolated static func canDirectMountPreparedSession(
+        _ request: PlaybackLaunchRequest,
+        candidateSession: TvPlaybackSession? = nil
+    ) -> Bool {
+        PlayerResolvePipeline.canDirectMountPreparedSession(request, candidateSession: candidateSession)
+    }
+
+    nonisolated static func shouldPauseEngineOnDismiss(
+        engineState: PlaybackState,
+        playbackPhase: PlaybackPhase
+    ) -> Bool {
+        PlayerResolvePipeline.shouldPauseEngineOnDismiss(engineState: engineState, playbackPhase: playbackPhase)
     }
 }

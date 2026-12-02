@@ -200,13 +200,18 @@ final class PlayerQoSReporter {
         }
     }
 
-    func sendHeartbeatOnce(overrideState: String?, completed: Bool = false) async {
+    func sendHeartbeatOnce(
+        overrideState: String?,
+        completed: Bool = false,
+        expectedSessionId: String? = nil
+    ) async {
         guard !Task.isCancelled,
               let host,
               !host.sessionController.isDismissing,
               !host.sessionController.isTeardownCompleted,
               let client = host.sessionController.activeClient,
-              let session = host.sessionController.activeSession else {
+              let session = host.sessionController.activeSession,
+              expectedSessionId == nil || session.sessionId == expectedSessionId else {
             return
         }
         let stateString: String
@@ -257,7 +262,8 @@ final class PlayerQoSReporter {
             guard !Task.isCancelled,
                   !host.sessionController.isDismissing,
                   !host.sessionController.isTeardownCompleted,
-                  host.sessionController.activeSession?.sessionId == session.sessionId else {
+                  host.sessionController.activeSession?.sessionId == session.sessionId,
+                  expectedSessionId == nil || host.sessionController.activeSession?.sessionId == expectedSessionId else {
                 return
             }
             lastReportedServerState = stateString
@@ -311,8 +317,19 @@ final class PlayerQoSReporter {
             ?? host.sessionController.activeSession?.nextEpisode?.itemId
         if resolvedSessionId != nil || prewarmInfo.playbackSession != nil || (prewarmInfo.canClientPrewarmBytes == true && prewarmInfo.streamUrl != nil) {
             if let sid = resolvedSessionId {
-                if prewarmedNextEpisodeSessionId != sid {
+                let previousSid = prewarmedNextEpisodeSessionId ?? prewarmedNextEpisodeSession?.sessionId
+                if let previousSid, !previousSid.isEmpty, previousSid != sid {
+                    PlayerResolvePipeline.stopSessionDetached(sessionId: previousSid, client: client)
                     prewarmedNextEpisodeSession = nil
+                    let incomingToken = prewarmInfo.streamToken ?? prewarmInfo.playbackSession?.streamToken
+                    if incomingToken == nil,
+                       let oldTok = prewarmedNextEpisodeStreamToken,
+                       oldTok.count >= 8,
+                       prewarmedNextEpisodeSecretRegistered {
+                        EngineLog.unregisterSecret(oldTok)
+                        prewarmedNextEpisodeStreamToken = nil
+                        prewarmedNextEpisodeSecretRegistered = false
+                    }
                 }
                 prewarmedNextEpisodeSessionId = sid
             }
@@ -383,13 +400,24 @@ final class PlayerQoSReporter {
     }
 
     func consumePrewarmForNextEpisode(
-        itemId: String
+        itemId: String,
+        client: LunaCoreClient? = nil
     ) -> (matchedSessionId: String?, streamToken: String?, preparedSession: TvPlaybackSession?, secretRegistered: Bool) {
         let isMatch = prewarmedNextEpisodeItemId == itemId
-        let matched = isMatch ? (prewarmedNextEpisodeSessionId ?? prewarmedNextEpisodeSession?.sessionId) : nil
+        let existingSid = prewarmedNextEpisodeSessionId ?? prewarmedNextEpisodeSession?.sessionId
+        let matched = isMatch ? existingSid : nil
         let prepared = isMatch ? prewarmedNextEpisodeSession : nil
         let token = prewarmedNextEpisodeStreamToken
         let secretRegistered = isMatch && prewarmedNextEpisodeSecretRegistered && (token?.count ?? 0) >= 8
+        if !isMatch {
+            if let existingSid, !existingSid.isEmpty,
+               let stopClient = client ?? host?.sessionController.activeClient {
+                PlayerResolvePipeline.stopSessionDetached(sessionId: existingSid, client: stopClient)
+            }
+            if prewarmedNextEpisodeSecretRegistered, let token, token.count >= 8 {
+                EngineLog.unregisterSecret(token)
+            }
+        }
         nextEpisodePrewarmTask?.cancel(); nextEpisodePrewarmTask = nil
         prewarmedNextEpisodeURL = nil
         prewarmedNextEpisodeItemId = nil
@@ -397,7 +425,7 @@ final class PlayerQoSReporter {
         prewarmedNextEpisodeStreamToken = nil
         prewarmedNextEpisodeSession = nil
         prewarmedNextEpisodeSecretRegistered = false
-        return (matched, token, prepared, secretRegistered)
+        return (matched, isMatch ? token : nil, prepared, secretRegistered)
     }
 
     func unregisterPrewarmSecretOnTeardown() {

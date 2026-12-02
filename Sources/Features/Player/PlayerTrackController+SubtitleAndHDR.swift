@@ -57,6 +57,8 @@ extension PlayerTrackController {
         guard !Task.isCancelled,
               expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
               let host,
+              !host.sessionController.isDismissing,
+              !host.sessionController.isTeardownCompleted,
               let client = host.sessionController.activeClient,
               let session = host.sessionController.activeSession,
               !isSearchingSubtitles,
@@ -83,11 +85,15 @@ extension PlayerTrackController {
                 cleanSdh: true
             )
             try Task.checkCancellation()
-            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration else {
+            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+                  !host.sessionController.isDismissing,
+                  !host.sessionController.isTeardownCompleted,
+                  let currentSession = host.sessionController.activeSession,
+                  currentSession.sessionId == session.sessionId else {
                 return false
             }
             let mergedExternals = PlaybackSubtitleSyncActionPolicy.mergedExternalSubtitles(
-                existing: session.tracks?.externalSubtitles ?? [],
+                existing: currentSession.tracks?.externalSubtitles ?? [],
                 response: res
             )
             guard res.attached || !mergedExternals.isEmpty else {
@@ -95,9 +101,9 @@ extension PlayerTrackController {
                 return false
             }
             let updatedSession = updatingSessionTracks(
-                session,
+                currentSession,
                 externalSubtitles: mergedExternals,
-                subtitleDelayMs: res.subtitleDelayMs ?? session.subtitleDelayMs
+                subtitleDelayMs: res.subtitleDelayMs ?? currentSession.subtitleDelayMs
             )
             host.sessionController.activeSession = updatedSession
             if let delayMs = res.subtitleDelayMs {
@@ -105,7 +111,10 @@ extension PlayerTrackController {
             }
             try await reloadExternalSubtitlesInPlace(session: updatedSession, client: client)
             try Task.checkCancellation()
-            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration else {
+            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+                  !host.sessionController.isDismissing,
+                  !host.sessionController.isTeardownCompleted,
+                  host.sessionController.activeSession?.sessionId == session.sessionId else {
                 return false
             }
             if !engine.subtitleTracks.isEmpty { subtitleTracks = engine.subtitleTracks }
@@ -119,12 +128,18 @@ extension PlayerTrackController {
             subtitleActionStatusMessage = LunaCopy.subtitleAttachedStatus
             return true
         } catch where LunaCoreError.isCancellation(error) || Task.isCancelled {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration {
+            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+               !host.sessionController.isDismissing,
+               !host.sessionController.isTeardownCompleted,
+               host.sessionController.activeSession?.sessionId == session.sessionId {
                 subtitleActionStatusMessage = nil
             }
             return false
         } catch {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration {
+            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+               !host.sessionController.isDismissing,
+               !host.sessionController.isTeardownCompleted,
+               host.sessionController.activeSession?.sessionId == session.sessionId {
                 subtitleActionStatusMessage = LunaCopy.friendlyErrorMessage(error, fallback: LunaCopy.noSubtitlesFoundStatus)
             }
             return false
@@ -157,6 +172,8 @@ extension PlayerTrackController {
         guard !Task.isCancelled,
               expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
               let host,
+              !host.sessionController.isDismissing,
+              !host.sessionController.isTeardownCompleted,
               let client = host.sessionController.activeClient,
               let session = host.sessionController.activeSession,
               !isAutoAligningSubtitles,
@@ -196,7 +213,11 @@ extension PlayerTrackController {
                 applyToFile: matchedExt != nil
             )
             try Task.checkCancellation()
-            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration else {
+            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+                  !host.sessionController.isDismissing,
+                  !host.sessionController.isTeardownCompleted,
+                  let currentSession = host.sessionController.activeSession,
+                  currentSession.sessionId == session.sessionId else {
                 return false
             }
             guard res.applied else {
@@ -206,18 +227,21 @@ extension PlayerTrackController {
             applyAndPersistSubtitleDelayMs(res.subtitleDelayMs)
             if let updatedSub = res.subtitle, res.appliedToFile != false {
                 let merged = PlaybackSubtitleSyncActionPolicy.mergedAlignedSubtitle(
-                    existing: session.tracks?.externalSubtitles ?? [],
+                    existing: currentSession.tracks?.externalSubtitles ?? [],
                     updated: updatedSub
                 )
                 let updatedSession = updatingSessionTracks(
-                    session,
+                    currentSession,
                     externalSubtitles: merged,
                     subtitleDelayMs: res.subtitleDelayMs
                 )
                 host.sessionController.activeSession = updatedSession
                 try await reloadExternalSubtitlesInPlace(session: updatedSession, client: client)
                 try Task.checkCancellation()
-                guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration else {
+                guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+                      !host.sessionController.isDismissing,
+                      !host.sessionController.isTeardownCompleted,
+                      host.sessionController.activeSession?.sessionId == session.sessionId else {
                     return false
                 }
             }
@@ -225,12 +249,18 @@ extension PlayerTrackController {
             subtitleActionStatusMessage = "\(LunaCopy.subtitlesAlignedStatus) · \(formattedOffset)"
             return true
         } catch where LunaCoreError.isCancellation(error) || Task.isCancelled {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration {
+            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+               !host.sessionController.isDismissing,
+               !host.sessionController.isTeardownCompleted,
+               host.sessionController.activeSession?.sessionId == session.sessionId {
                 subtitleActionStatusMessage = nil
             }
             return false
         } catch {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration {
+            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+               !host.sessionController.isDismissing,
+               !host.sessionController.isTeardownCompleted,
+               host.sessionController.activeSession?.sessionId == session.sessionId {
                 subtitleActionStatusMessage = LunaCopy.friendlyErrorMessage(error, fallback: LunaCopy.subtitlesAlignFailedStatus)
             }
             return false
@@ -317,7 +347,7 @@ extension PlayerTrackController {
                 return
             }
             host.qosReporter.showTransientBanner(
-                PlayerEngineConfigurator.friendlyEngineFailure(
+                PlayerResolvePipeline.friendlyEngineFailure(
                     error,
                     engineErrorInfo: engine.errorInfo,
                     fallback: "Kunne ikke bytte til HDR10-baselag."
@@ -346,6 +376,12 @@ extension PlayerTrackController {
             PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)
         }
         try Task.checkCancellation()
+        guard let host,
+              !host.sessionController.isDismissing,
+              !host.sessionController.isTeardownCompleted,
+              host.sessionController.activeSession?.sessionId == session.sessionId else {
+            return
+        }
         syncSoftwareSubtitleDelayToTransport()
     }
 

@@ -49,9 +49,11 @@ extension ArtworkPipeline {
     }
 
     internal struct DecodePermitState: Sendable {
+        static let maxPromotedKeys = 128
         var activeDecodeCount: Int = 0
         var interactiveWaiters: [DecodeWaiterBox] = []
         var prefetchWaiters: [DecodeWaiterBox] = []
+        var promotedKeys: [String] = []
     }
 
     internal final class DiskKeyLease: Sendable {
@@ -278,9 +280,19 @@ extension ArtworkPipeline {
 
     internal nonisolated func promotePrefetchWaiterIfNeeded(forKey key: String) {
         decodePermitState.withLock { s in
-            if let idx = s.prefetchWaiters.firstIndex(where: { $0.key == key }) {
+            var movedAny = false
+            while let idx = s.prefetchWaiters.firstIndex(where: { $0.key == key }) {
                 let promoted = s.prefetchWaiters.remove(at: idx)
                 s.interactiveWaiters.append(promoted)
+                movedAny = true
+            }
+            if movedAny {
+                s.promotedKeys.removeAll { $0 == key }
+            } else if !s.promotedKeys.contains(key) {
+                s.promotedKeys.append(key)
+                if s.promotedKeys.count > DecodePermitState.maxPromotedKeys {
+                    s.promotedKeys.removeFirst(s.promotedKeys.count - DecodePermitState.maxPromotedKeys)
+                }
             }
         }
     }
@@ -296,11 +308,21 @@ extension ArtworkPipeline {
             if Task.isCancelled {
                 return .cancelledBeforeQueue
             }
+            let wasPromoted: Bool
+            if let promotedIdx = s.promotedKeys.firstIndex(of: key) {
+                s.promotedKeys.remove(at: promotedIdx)
+                wasPromoted = true
+            } else {
+                wasPromoted = false
+            }
             if s.activeDecodeCount < maxConcurrentDecodes {
                 s.activeDecodeCount += 1
                 return .acquired
             }
-            switch priority {
+            let effectivePriority: ArtworkLoadPriority = (priority == .interactive || wasPromoted)
+                ? .interactive
+                : .prefetch
+            switch effectivePriority {
             case .interactive:
                 s.interactiveWaiters.append(box)
             case .prefetch:
