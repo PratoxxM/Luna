@@ -73,22 +73,25 @@ Development happens on Linux/Docker without a local macOS SDK:
 
 1. **Local Guardrails & Linux `LunaCore` Unit Tests (after every Swift logic change)**:
    ```bash
-   ./ops/bin/luna-check
-   ./scripts/test-core.sh
+   ./ops/bin/luna-check --agent
+   ./scripts/test-core.sh --agent
+   ./scripts/test-core.sh --agent --filter PlaybackTimelineAndScrubTests
    ```
+   Default verbose output without `--agent` is preserved (`AGENT_COMPACT=1` also enables compact output), and `./ops/bin/luna-check` continues to support `--local` and `--remote`.
 2. **Local 1920×1080 Focus Sandbox (for UI, layout, token & focus iterations)**:
    Render `preview/index.html` in a headless browser / Playwright at `1920x1080`, toggle overscan safe-zones (`G` or `?guides=1`), test keyboard/remote focus transitions, and inspect screenshots before pushing to CI.
 3. **Cloud tvOS Simulator Vision & Release Build (`gh` CLI)**:
-   - **Visual Simulator verification (`.github/workflows/tvos-vision.yml`)**: Runs `luna-check --remote` and `linux-core-tests` in parallel, builds `Luna.app` via `xcodebuild build` (without running XCTest), and captures the fast **6-screen default** (`home,catalog,library,details,player-osd,settings`) in ~15–20s. Pass `inputs.screens` (e.g. `detail-source-picker,player-subtitles` or `all`) via `workflow_dispatch` or include `[vision-all]` in the commit message on an `agent/*` push when full 32-screen coverage is needed:
+   - **Visual Simulator verification (`.github/workflows/tvos-vision.yml`)**: Triggered on `push` (`agent/**`) or `workflow_dispatch` (`concurrency.group: tvos-vision-${{ github.ref }}`, `cancel-in-progress: true`, `xcode-27`), runs `luna-check --remote` and `linux-core-tests` in parallel, builds `Luna.app` via `xcodebuild build` (without running XCTest), and captures the fast **6-screen default** (`home,catalog,library,details,player-osd,settings`) in ~15–20s. Pass `inputs.screens` (e.g. `detail-source-picker,player-subtitles` or `all`) via `workflow_dispatch` or include `[vision-all]` in the commit message on an `agent/*` push when full 32-screen coverage is needed:
      ```bash
      git push origin HEAD:agent/<feature-name>
      gh run watch
      rm -rf .ci-screenshots && gh run download -n tvos-screenshots -D .ci-screenshots
      ```
-   - **Production `main` build & rolling unsigned IPA (`.github/workflows/build-tvos.yml`)**: Runs `luna-check --remote` and `linux-core-tests` in parallel, conditionally runs `test-tvos` on tvOS Simulator when tvOS UI/host files changed (always on PRs), compiles `Luna` for `generic/platform=tvOS`, and publishes `Luna-unsigned.ipa` to the rolling `latest` GitHub Release for ATVLoadly:
+   - **Production `main` build & rolling unsigned IPA (`.github/workflows/build-tvos.yml`)**: Triggered on `push`/`pull_request` (`main`) or `workflow_dispatch` (`concurrency.group: build-tvos-release`, `cancel-in-progress: false`), runs `luna-check --remote` and `linux-core-tests` in parallel, fans out `test-tvos` (diff-gated; always on PRs) and `build-ipa` onto `xcode-27`, and publishes `Luna-unsigned.ipa` to the rolling `latest` GitHub Release for ATVLoadly:
      ```bash
-     ./ops/bin/luna-check
+     ./ops/bin/luna-check --agent
      git push origin main
      gh run watch
      gh release view latest --json assets,publishedAt
      ```
+   - **Sequential `xcode-27` CI queue rule**: Wait for any active `.github/workflows/build-tvos.yml` run to complete (`gh run list --limit 5` / `gh run watch`) before triggering `.github/workflows/tvos-vision.yml`, and avoid overlapping pushes to the same `agent/**` branch while `tvos-vision.yml` is active (`cancel-in-progress: true` cancels the in-flight run), preventing ~15-minute `xcode-27` macOS runner queues and cancellations.

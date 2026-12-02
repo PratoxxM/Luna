@@ -6,6 +6,11 @@ PROJECT_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "$PROJECT_ROOT"
 
 RUN_REMOTE=0
+AGENT_MODE=0
+if [[ "${AGENT_COMPACT:-0}" == "1" ]]; then
+  AGENT_MODE=1
+fi
+
 for arg in "$@"; do
   case "$arg" in
     --remote)
@@ -14,8 +19,15 @@ for arg in "$@"; do
     --local)
       RUN_REMOTE=0
       ;;
+    --agent)
+      AGENT_MODE=1
+      ;;
+    -h|--help)
+      echo "Usage: $0 [--local|--remote] [--agent]"
+      exit 0
+      ;;
     *)
-      echo "Usage: $0 [--local|--remote]" >&2
+      echo "Usage: $0 [--local|--remote] [--agent]" >&2
       exit 2
       ;;
   esac
@@ -25,7 +37,8 @@ if [[ "${LUNA_CHECK_SKIP_REMOTE:-0}" == "1" ]]; then
   RUN_REMOTE=0
 fi
 
-python3 - "$PROJECT_ROOT" <<'PY'
+run_static_checks() {
+python3 -B - "$PROJECT_ROOT" "$AGENT_MODE" <<'PY'
 import json
 import os
 import pathlib
@@ -33,6 +46,7 @@ import re
 import sys
 
 root = pathlib.Path(sys.argv[1])
+agent_mode = len(sys.argv) > 2 and sys.argv[2] == "1"
 errors = []
 
 SKIP_DIRS = {".git", ".build", ".build-linux", "DerivedData", "SourcePackages", "build", "build-tests", "build-vision", ".ci-screenshots"}
@@ -41,12 +55,12 @@ SCAN_TOP = {"Sources", "Tests", "Packages", "Config", "Resources", "design", "pr
 SCAN_ROOT_FILES = {"Package.swift", "project.yml"}
 
 RETIRED_IDENT_RE = re.compile(
-    r"\bBFF[A-Za-z0-9_]*|[A-Za-z0-9_]*FixesTests\b|\b[A-Za-z0-9_]*ForTesting\b|\bnativeAudioActivatorForTesting\b"
+    r"\b(?:BFF[A-Za-z0-9_]*|[A-Za-z0-9_]*FixesTests|[A-Za-z0-9_]*ForTesting|nativeAudioActivatorForTesting)\b"
 )
 RETIRED_NAME_RE = re.compile(r"FixesTests|^BFF")
 MILESTONE_TEST_RE = re.compile(r"^(?:Etappe\d|Round\d|M\d[A-Z0-9_])")
 PRIVATE_IP_RE = re.compile(
-    r"\b(?:10\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b"
+    r"\b(?:10|100|172|192)\.(?:(?<=10\.)\d{1,3}|(?<=100\.)(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])|(?<=192\.)168|(?<=172\.)(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b"
 )
 NAS_PATH_RE = re.compile(r"/volume[12](?=[^0-9A-Za-z_-]|$)")
 SECRET_LITERAL_RE = re.compile(r"luna_tv_|skogsrudveien|\.ts\.net", re.IGNORECASE)
@@ -55,7 +69,37 @@ IOS_API_RE = re.compile(r"\.navigationBarTitleDisplayMode\b|\bUIScreen\.main\b|\
 COLD_MATERIAL_RE = re.compile(r"\.(?:ultraThinMaterial|thinMaterial|regularMaterial|thickMaterial|ultraThickMaterial)\b")
 DIRECT_SYS_FONT_RE = re.compile(r"Font\.system\s*\(|\.font\(\s*\.system\s*\(")
 
+SWIFT_STRIP_RE = re.compile(
+    r'#"""[\s\S]*?"""#|#"[^\n]*?"#|"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/'
+)
+SWIFT_COMMENTS_ONLY_RE = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/")
+
+
+def _blank_keep_nl(m):
+    s = m.group(0)
+    if s.startswith('#"""') or s.startswith('"""'):
+        return '"""' + ("\n" * s.count("\n")) + '"""'
+    if s.startswith('#"') or s.startswith('"'):
+        return '""'
+    return "\n" * s.count("\n")
+
+
+def strip_swift(src):
+    return SWIFT_STRIP_RE.sub(_blank_keep_nl, src)
+
+
+def strip_swift_comments_only(src):
+    return SWIFT_COMMENTS_ONLY_RE.sub(lambda m: "\n" * m.group(0).count("\n"), src)
+
+
 swift_files_count = 0
+max_swift_loc = 0
+max_swift_file = "-"
+md_files_count = 0
+max_md_loc = 0
+max_md_file = "-"
+all_swift_texts = {}
+stripped_swift = {}
 sources_swift_texts = []
 
 for dirpath, dirnames, filenames in os.walk(root):
@@ -87,26 +131,34 @@ for dirpath, dirnames, filenames in os.walk(root):
 
         ext = os.path.splitext(fname)[1].lower()
         in_scan = (top_dir in SCAN_TOP) or (rel_dir == "." and (fname in SCAN_ROOT_FILES or ext == ".md"))
+        is_swift = ext == ".swift" and (in_code_tree or rel == "Package.swift")
         need_swift = in_code_tree and ext == ".swift"
         need_hygiene = in_scan and rel != "ops/bin/luna-check" and (ext in TEXT_EXTS or fname in {"luna-check", "LICENSE"})
-        if not (need_swift or need_hygiene):
+        if not (is_swift or need_hygiene):
             continue
 
         with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
             content = fh.read()
 
-        if need_swift:
+        if is_swift:
             swift_files_count += 1
             lines = len(content.splitlines())
+            if lines > max_swift_loc:
+                max_swift_loc = lines
+                max_swift_file = rel
             if lines > 700:
                 errors.append(f"LOC  {rel}: {lines} lines exceeds 700 LOC budget")
+            all_swift_texts[rel] = content
+            stripped_swift[rel] = strip_swift(content)
+
+        if need_swift:
             if "Bundle.main.bundleIdentifier" in content:
                 errors.append(f"SIDELOAD {rel}: forbidden Bundle.main.bundleIdentifier reference")
             if RETIRED_IDENT_RE.search(content):
                 errors.append(f"RETIRED {rel}: forbidden legacy/test-closure identifier")
-            if IOS_API_RE.search(content):
+            if ("navigationBarTitleDisplayMode" in content or "UIScreen" in content or "Slider" in content) and IOS_API_RE.search(content):
                 errors.append(f"TVOS_GUARDRAIL {rel}: forbidden iOS-only SwiftUI/UIKit API (.navigationBarTitleDisplayMode / UIScreen.main / Slider)")
-            if COLD_MATERIAL_RE.search(content):
+            if "Material" in content and COLD_MATERIAL_RE.search(content):
                 errors.append(f"TVOS_GUARDRAIL {rel}: forbidden cold system Material blur (.ultraThinMaterial/.regularMaterial/...); use explicit warm Lampelys surfaces")
             if top_dir == "Sources":
                 sources_swift_texts.append((rel, content))
@@ -114,20 +166,30 @@ for dirpath, dirnames, filenames in os.walk(root):
         if need_hygiene:
             if ext == ".md":
                 md_lines = len(content.splitlines())
+                md_files_count += 1
+                if md_lines > max_md_loc:
+                    max_md_loc = md_lines
+                    max_md_file = rel
                 if md_lines > 700:
                     errors.append(f"LOC  {rel}: {md_lines} lines exceeds 700 LOC budget")
             if PRIVATE_IP_RE.search(content):
                 errors.append(f"HYGIENE {rel}: private IP address literal found")
-            if NAS_PATH_RE.search(content):
+            if "/volume" in content and NAS_PATH_RE.search(content):
                 errors.append(f"HYGIENE {rel}: NAS filesystem path found")
-            if SECRET_LITERAL_RE.search(content):
+            low_content = content.lower()
+            if ("luna_tv_" in low_content or "skogsrudveien" in low_content or ".ts.net" in low_content) and SECRET_LITERAL_RE.search(content):
                 errors.append(f"HYGIENE {rel}: internal domain or token prefix found")
-            if RETIRED_BRAND_RE.search(content):
+            if ("mediaos" in low_content or "media-core" in low_content or "media_core" in low_content) and RETIRED_BRAND_RE.search(content):
                 errors.append(f"RETIRED {rel}: retired legacy brand reference found")
 
 map_file = root / "docs/architecture/CODEBASE_MODULE_MAP.md"
-if not map_file.is_file() or not map_file.read_text(encoding="utf-8", errors="replace").strip():
+map_text = ""
+if not map_file.is_file():
     errors.append("DOC_GATE missing or empty docs/architecture/CODEBASE_MODULE_MAP.md")
+else:
+    map_text = map_file.read_text(encoding="utf-8", errors="replace")
+    if not map_text.strip():
+        errors.append("DOC_GATE missing or empty docs/architecture/CODEBASE_MODULE_MAP.md")
 
 xcstrings_path = root / "Resources/Localizable.xcstrings"
 xc_keys = set()
@@ -224,11 +286,12 @@ for rel, text in sources_swift_texts:
     else:
         if DIRECT_SYS_FONT_RE.search(text):
             errors.append(f"TYPO_FLOOR {rel}: direct .system(...) font outside LunaThemeTypography.swift")
-    for i, ln in enumerate(text.splitlines(), 1):
-        if PLURAL_BUG_RE.search(ln):
-            errors.append(f"COPY_GATE {rel}:{i}: hardcoded Norwegian plural interpolation")
-        if "mediefil" in ln and "? \"l\"" in ln:
-            errors.append(f"COPY_GATE {rel}:{i}: inline ternary plural hack")
+    if PLURAL_BUG_RE.search(text) or "mediefil" in text:
+        for i, ln in enumerate(text.splitlines(), 1):
+            if PLURAL_BUG_RE.search(ln):
+                errors.append(f"COPY_GATE {rel}:{i}: hardcoded Norwegian plural interpolation")
+            if "mediefil" in ln and "? \"l\"" in ln:
+                errors.append(f"COPY_GATE {rel}:{i}: inline ternary plural hack")
 
 if typo_sizes_checked < 15:
     errors.append(f"TYPO_FLOOR expected >= 15 typography definitions in LunaThemeTypography.swift, found {typo_sizes_checked}")
@@ -239,42 +302,369 @@ for key in sorted(xc_keys):
     if prefix not in joined_sources:
         errors.append(f"COPY_GATE Resources/Localizable.xcstrings key '{key}' is unused in Sources/")
 
+# Static Gate 1: SPM_PARTITION (100% Sources/ coverage + Linux-safe LunaCore imports)
+all_sources_swift = {r for r in all_swift_texts if r.startswith("Sources/")}
+pkg_no_comments = strip_swift_comments_only(all_swift_texts.get("Package.swift", ""))
+m_excl = re.search(r"exclude:\s*\[(.*?)\]", pkg_no_comments, re.S)
+m_srcs = re.search(r"sources:\s*\[(.*?)\]", pkg_no_comments, re.S)
+GUARDED_IMPORT_RE = re.compile(
+    r"^\s*(?:@_exported\s+)?import\s+(SwiftUI|UIKit|AVFoundation|AVKit|TVUIKit|Network|AetherBridge|AetherEngine)\b"
+)
+
+
+def _expand_pkg_entries(entries, label):
+    out = set()
+    for entry in entries:
+        disk_path = root / "Sources" / entry
+        if not disk_path.exists():
+            errors.append(f"SPM_PARTITION Package.swift {label} entry missing on disk: Sources/{entry}")
+            continue
+        if disk_path.is_dir():
+            prefix = f"Sources/{entry.rstrip('/')}/"
+            matched = {r for r in all_sources_swift if r.startswith(prefix)}
+            if not matched:
+                errors.append(f"SPM_PARTITION Package.swift {label} directory contains no .swift files: Sources/{entry}")
+            out.update(matched)
+        else:
+            out.add(f"Sources/{entry}")
+    return out
+
+
+def _cond_guards_darwin(expr, is_else):
+    if re.search(r"\bos\s*\(\s*Linux\s*\)", expr):
+        return (not is_else) if re.search(r"!\s*os\s*\(\s*Linux\s*\)", expr) else is_else
+    if not is_else:
+        if re.search(r"\bos\s*\(\s*(?:tvOS|iOS|macOS|watchOS|visionOS)\s*\)", expr):
+            return True
+        for mod in re.findall(r"canImport\s*\(\s*([A-Za-z0-9_]+)\s*\)", expr):
+            if mod not in {"FoundationNetworking", "Glibc", "Musl", "Android", "WinSDK"} and not re.search(
+                rf"!\s*canImport\s*\(\s*{re.escape(mod)}\s*\)", expr
+            ):
+                return True
+    return False
+
+
+if not m_excl or not m_srcs:
+    errors.append("SPM_PARTITION Package.swift missing exclude: or sources: array")
+else:
+    excl_set = _expand_pkg_entries(re.findall(r'"([^"]+)"', m_excl.group(1)), "exclude")
+    srcs_set = _expand_pkg_entries(re.findall(r'"([^"]+)"', m_srcs.group(1)), "sources")
+    for rel in sorted(excl_set & srcs_set):
+        errors.append(f"SPM_PARTITION Package.swift exclude/sources overlap: {rel}")
+    for rel in sorted(all_sources_swift - excl_set - srcs_set):
+        errors.append(f"SPM_PARTITION uncovered Swift file not in Package.swift exclude/sources: {rel}")
+    for rel in sorted(srcs_set):
+        cond_stack = []
+        for ln_no, ln in enumerate(stripped_swift.get(rel, "").splitlines(), 1):
+            s_ln = ln.strip()
+            if s_ln.startswith("#if "):
+                cond_stack.append((s_ln[4:].strip(), False))
+            elif s_ln.startswith("#elseif "):
+                if cond_stack:
+                    cond_stack[-1] = (s_ln[8:].strip(), False)
+            elif s_ln == "#else" or s_ln.startswith("#else "):
+                if cond_stack:
+                    cond_stack[-1] = (cond_stack[-1][0], True)
+            elif s_ln == "#endif" or s_ln.startswith("#endif "):
+                if cond_stack:
+                    cond_stack.pop()
+            else:
+                m_imp = GUARDED_IMPORT_RE.match(ln)
+                if m_imp and not any(_cond_guards_darwin(e, neg) for e, neg in cond_stack):
+                    errors.append(
+                        f"SPM_PARTITION {rel}:{ln_no}: unguarded 'import {m_imp.group(1)}' inside LunaCore Package.swift sources"
+                    )
+
+# Static Gate 2: EXT_VISIBILITY (brace-depth-1 + per-file declaration guard)
+TOP_BLOCK_RE = re.compile(
+    r"^\s*(?:@[A-Za-z0-9_]+(?:\([^)]*\))?\s+)*"
+    r"((?:(?:public|internal|private|fileprivate|final|open|package)\s+)*)"
+    r"(class|struct|actor|enum|extension)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+PRIV_MEMBER_RE = re.compile(
+    r"^\s*(?:@[A-Za-z0-9_]+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:static|class|override|mutating|nonmutating|nonisolated|convenience|required|lazy|weak|unowned|final|dynamic)\s+)*"
+    r"(?:private|fileprivate)(?!\s*\(\s*set\s*\))\s+"
+    r"(?:(?:static|class|override|mutating|nonmutating|nonisolated|convenience|required|lazy|weak|unowned|final|dynamic)\s+)*"
+    r"(?:func|var|let)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+ANY_MEMBER_RE = re.compile(
+    r"^\s*(?:@[A-Za-z0-9_]+(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|internal|private|fileprivate|open|package|final|static|class|override|mutating|nonmutating|nonisolated|convenience|required|lazy|weak|unowned|dynamic)\s+)*"
+    r"(?:func|var|let)\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+STDLIB_EXT_NAMES = {"View", "EnvironmentValues", "CodingKeys", "Logger", "String", "Array", "Date", "URL", "Error", "Notification"}
+
+type_to_files_by_dir = {}
+priv_members = {}
+any_members_in_file = {}
+stem_groups_by_dir = {}
+
+for rel, stxt in stripped_swift.items():
+    if not (rel.startswith("Sources/") or rel.startswith("Tests/")):
+        continue
+    d = os.path.dirname(rel)
+    fname = os.path.basename(rel)
+    stem = fname[:-6].split("+", 1)[0]
+    stem_groups_by_dir.setdefault(d, {}).setdefault(stem, set()).add(rel)
+    any_members_in_file[rel] = set()
+
+    depth = 0
+    current_type = None
+    in_type_body = False
+    ext_default_priv = False
+    for ln in stxt.splitlines():
+        depth_before = depth
+        if depth_before == 0:
+            m_top = TOP_BLOCK_RE.match(ln)
+            if m_top:
+                mods, kind, tname = m_top.group(1), m_top.group(2), m_top.group(3)
+                is_priv_mod = bool(re.search(r"\b(?:private|fileprivate)\b", mods))
+                current_type = tname
+                in_type_body = "{" in ln
+                ext_default_priv = (kind == "extension" and is_priv_mod)
+                if not (is_priv_mod and kind != "extension"):
+                    type_to_files_by_dir.setdefault(d, {}).setdefault(tname, set()).add(rel)
+        elif current_type is not None:
+            if not in_type_body and "{" in ln:
+                in_type_body = True
+            if in_type_body and depth_before == 1 and ("func " in ln or "var " in ln or "let " in ln):
+                m_any = ANY_MEMBER_RE.match(ln)
+                if m_any:
+                    ident = m_any.group(1)
+                    any_members_in_file[rel].add(ident)
+                    if PRIV_MEMBER_RE.match(ln) or (
+                        ext_default_priv and not re.search(r"\b(?:public|internal|open|package)\b", ln)
+                    ):
+                        priv_members.setdefault(current_type, {}).setdefault(rel, set()).add(ident)
+
+        depth += ln.count("{") - ln.count("}")
+        if depth < 0:
+            depth = 0
+        if current_type is not None and in_type_body and depth == 0:
+            current_type = None
+            in_type_body = False
+            ext_default_priv = False
+
+ext_families = []
+seen_families = set()
+for d, stems in sorted(stem_groups_by_dir.items()):
+    dir_types = type_to_files_by_dir.get(d, {})
+    for stem, files in sorted(stems.items()):
+        if len(files) > 1 or any("+" in os.path.basename(f) for f in files):
+            fam = set(files) | dir_types.get(stem, set())
+            key = (stem, frozenset(fam))
+            if len(fam) > 1 and key not in seen_families:
+                seen_families.add(key)
+                ext_families.append((stem, sorted(fam)))
+    for tname, tfiles in sorted(dir_types.items()):
+        if tname not in STDLIB_EXT_NAMES and len(tfiles) >= 2:
+            key = (tname, frozenset(tfiles))
+            if key not in seen_families:
+                seen_families.add(key)
+                ext_families.append((tname, sorted(tfiles)))
+
+for fam_name, fam_files in ext_families:
+    fam_privs = priv_members.get(fam_name, {})
+    for rel in fam_files:
+        decl_map = {}
+        for other in fam_files:
+            if other == rel:
+                continue
+            for ident in fam_privs.get(other, ()):
+                decl_map.setdefault(ident, set()).add(os.path.basename(other))
+        if not decl_map:
+            continue
+        local_decls = any_members_in_file.get(rel, set())
+        candidates = {ident: decls for ident, decls in decl_map.items() if ident not in local_decls}
+        if not candidates:
+            continue
+        alt = "|".join(re.escape(i) for i in sorted(candidates))
+        ref_re = re.compile(
+            rf"(?:\bself|\b{re.escape(fam_name)})\.({alt})\b|\b({alt})\s*\("
+        )
+        rel_stxt = stripped_swift[rel]
+        if ref_re.search(rel_stxt):
+            for ln_no, ln in enumerate(rel_stxt.splitlines(), 1):
+                for m_ref in ref_re.finditer(ln):
+                    if m_ref.group(2) and m_ref.start() > 0 and ln[m_ref.start() - 1] == ".":
+                        continue
+                    ident = m_ref.group(1) or m_ref.group(2)
+                    decl_bases = ", ".join(sorted(candidates[ident]))
+                    errors.append(
+                        f"EXT_VISIBILITY {rel}:{ln_no}: references private/fileprivate '{ident}' declared in {decl_bases}"
+                    )
+
+# Static Gate 3: MODULE_MAP_SUITES
+disk_suites = {
+    os.path.splitext(os.path.basename(r))[0]
+    for r in all_swift_texts
+    if r.startswith("Tests/") and r.endswith("Tests.swift")
+}
+map_suites = set(re.findall(r"\b([A-Za-z0-9_]+Tests)\b", map_text)) - {"LunaCoreTests", "LunaTests"}
+for suite in sorted(disk_suites - map_suites):
+    errors.append(f"MODULE_MAP_SUITES test suite '{suite}' on disk is missing from docs/architecture/CODEBASE_MODULE_MAP.md")
+for suite in sorted(map_suites - disk_suites):
+    errors.append(f"MODULE_MAP_SUITES docs/architecture/CODEBASE_MODULE_MAP.md references missing suite '{suite}'")
+
+LUNA_TESTABLE_RE = re.compile(r"@testable\s+import\s+Luna\b(?!Core)")
+LUNACORE_TESTABLE_RE = re.compile(r"@testable\s+import\s+LunaCore\b")
+DARWIN_UI_IMPORT_RE = re.compile(
+    r"^\s*(?:@_exported\s+)?import\s+(SwiftUI|UIKit|AVFoundation|AVKit|TVUIKit|AetherBridge|AetherEngine|CoreGraphics|ImageIO)\b",
+    re.M,
+)
+for rel in sorted(all_swift_texts):
+    stxt = stripped_swift[rel]
+    if rel.startswith("Tests/LunaTests/"):
+        if not LUNA_TESTABLE_RE.search(stxt):
+            errors.append(f"MODULE_MAP_SUITES {rel}: missing '@testable import Luna'")
+        if LUNACORE_TESTABLE_RE.search(stxt):
+            errors.append(f"MODULE_MAP_SUITES {rel}: must import Luna, not '@testable import LunaCore'")
+    elif rel.startswith("Tests/LunaCoreTests/"):
+        if LUNA_TESTABLE_RE.search(stxt):
+            errors.append(f"MODULE_MAP_SUITES {rel}: Linux LunaCoreTests must not '@testable import Luna'")
+        m_dui = DARWIN_UI_IMPORT_RE.search(stxt)
+        if m_dui:
+            errors.append(f"MODULE_MAP_SUITES {rel}: Darwin/UI import '{m_dui.group(1)}' forbidden in LunaCoreTests")
+
+# Static Gate 4: TVOS_SDK_TRAPS & Static Gate 5: CLOCK_LEAF_ISOLATION
+DISPLAY_CRIT_READ_RE = re.compile(r"\.\s*(?:refreshRate|videoDynamicRange)\b(?!\s*:)")
+IOS_ONLY_API_RE = re.compile(
+    r"\b(?:UIImpactFeedbackGenerator|UINotificationFeedbackGenerator|UISelectionFeedbackGenerator|UIPasteboard)\b|\bUIDevice\.current\.orientation\b"
+)
+TVOS_BAD_MODIFIER_RE = re.compile(
+    r"\.statusBarHidden\s*\(|\.navigationBarItems\s*\(|\.pickerStyle\s*\(\s*\.(?:wheel|segmented)\b"
+)
+PLAYER_MENU_RE = re.compile(r"\bMenu\s*(?:\(|\{)")
+
+CLOCK_ALLOWED = {
+    "PlayerBottomBarView.swift",
+    "PlayerTimelineScrubberView.swift",
+    "SubtitleOverlayView.swift",
+    "SeriesFlowOverlays.swift",
+    "PlayerEnginePublishers.swift",
+    "PlayerTransportProtocol.swift",
+}
+TELEM_ALLOWED = {"NerdHUDView.swift", "PlayerEnginePublishers.swift", "PlayerTransportProtocol.swift"}
+CLOCK_REF_RE = re.compile(r"\bPlaybackClock\b|\bclock\.\$|\.\$(?:currentTime|sourceTime|bufferedPosition)\b")
+TELEM_REF_RE = re.compile(r"\.\$liveTelemetry\b")
+
+def _line_no(text, offset):
+    return text.count("\n", 0, offset) + 1
+
+
+for rel in sorted(stripped_swift):
+    stxt = stripped_swift[rel]
+    base = os.path.basename(rel)
+    is_source = rel.startswith("Sources/")
+    is_player = rel.startswith("Sources/Features/Player/")
+    if "refreshRate" in stxt or "videoDynamicRange" in stxt:
+        for m in DISPLAY_CRIT_READ_RE.finditer(stxt):
+            errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: forbidden AVDisplayCriteria getter read (.refreshRate / .videoDynamicRange)")
+    if "UI" in stxt:
+        for m in IOS_ONLY_API_RE.finditer(stxt):
+            errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: forbidden iOS-only UIKit/feedback/pasteboard/orientation API")
+    if "statusBarHidden" in stxt or "navigationBarItems" in stxt or "pickerStyle" in stxt:
+        for m in TVOS_BAD_MODIFIER_RE.finditer(stxt):
+            errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: forbidden iOS-only SwiftUI modifier (.statusBarHidden / .navigationBarItems / .pickerStyle(.wheel|.segmented))")
+    if is_player and "Menu" in stxt:
+        for m in PLAYER_MENU_RE.finditer(stxt):
+            errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: SwiftUI Menu forbidden in tvOS 26 Player overlays")
+    if is_source and base not in CLOCK_ALLOWED and ("PlaybackClock" in stxt or "$" in stxt):
+        for m in CLOCK_REF_RE.finditer(stxt):
+            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: PlaybackClock / clock.$ observation restricted to approved leaf files")
+    if is_source and base not in TELEM_ALLOWED and "$liveTelemetry" in stxt:
+        for m in TELEM_REF_RE.finditer(stxt):
+            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: .$liveTelemetry observation restricted to NerdHUDView")
+
+# Static Gate 6: AETHER_VERSION_PARITY
+bridge_pkg_txt = strip_swift_comments_only(all_swift_texts.get("Packages/AetherBridge/Package.swift", ""))
+exports_txt = strip_swift_comments_only(all_swift_texts.get("Packages/AetherBridge/Sources/AetherBridge/Exports.swift", ""))
+aether_doc_path = root / "docs/aether-engine-api.md"
+aether_doc_txt = aether_doc_path.read_text(encoding="utf-8", errors="replace") if aether_doc_path.is_file() else ""
+
+m_pkg_ver = re.search(r'exact:\s*"(\d+\.\d+\.\d+)"', bridge_pkg_txt)
+m_exp_ver = re.search(r'pinnedAetherEngineVersion\s*=\s*"(\d+\.\d+\.\d+)"', exports_txt)
+m_doc_hdr = re.search(r"^#\s*AetherEngine\s*\(`(\d+\.\d+\.\d+)`\)", aether_doc_txt, re.M)
+if not (m_pkg_ver and m_exp_ver and m_doc_hdr):
+    errors.append("AETHER_VERSION_PARITY missing AetherEngine version pin in Package.swift, Exports.swift, or docs/aether-engine-api.md")
+else:
+    vers = {
+        "Packages/AetherBridge/Package.swift": m_pkg_ver.group(1),
+        "Exports.swift": m_exp_ver.group(1),
+        "docs/aether-engine-api.md(header)": m_doc_hdr.group(1),
+    }
+    m_doc_exact = re.search(r'exact:\s*"(\d+\.\d+\.\d+)"', aether_doc_txt)
+    m_doc_pin = re.search(r'pinnedAetherEngineVersion\s*=\s*"(\d+\.\d+\.\d+)"', aether_doc_txt)
+    if m_doc_exact:
+        vers["docs/aether-engine-api.md(exact)"] = m_doc_exact.group(1)
+    if m_doc_pin:
+        vers["docs/aether-engine-api.md(pinned)"] = m_doc_pin.group(1)
+    if len(set(vers.values())) != 1:
+        detail = ", ".join(f"{k}={v}" for k, v in vers.items())
+        errors.append(f"AETHER_VERSION_PARITY version mismatch: {detail}")
+
 if errors:
     print("LUNA-CHECK FAILED:", file=sys.stderr)
     for err in errors:
         print(f"  - {err}", file=sys.stderr)
     sys.exit(1)
 
-print(f"  [OK] Permissions (0755/0644), <= 700 LOC ({swift_files_count} .swift files), sideload, typography (>= 22 pt), copy & public hygiene checks passed")
+if agent_mode:
+    print(
+        f"files={swift_files_count} maxSwift={max_swift_loc}/700 ({os.path.basename(max_swift_file)}) "
+        f"maxMd={max_md_loc}/700 ({os.path.basename(max_md_file)}) | gates=6/6"
+    )
+else:
+    print(
+        f"  [OK] Permissions (0755/0644), <= 700 LOC ({swift_files_count} .swift max {max_swift_loc}, "
+        f"{md_files_count} .md max {max_md_loc}), 6 static gates, sideload, typography (>= 22 pt), copy & public hygiene checks passed"
+    )
 PY
+}
 
-python3 -B "$SCRIPT_DIR/luna-design-tokens" --check
+if [[ "$AGENT_MODE" -eq 1 ]]; then
+  PY_OUT="$(run_static_checks)"
+  TOKENS_OUT="$(python3 -B "$SCRIPT_DIR/luna-design-tokens" --check 2>&1)" || {
+    printf '%s\n' "$TOKENS_OUT" >&2
+    exit 1
+  }
+  TOKEN_SHA="$(printf '%s\n' "$TOKENS_OUT" | sed -n 's/.*sha256=\([0-9a-f]\{6,\}\).*/\1/p' | head -n1)"
+  TOKEN_SHA="${TOKEN_SHA:-ok}"
+else
+  run_static_checks
+  python3 -B "$SCRIPT_DIR/luna-design-tokens" --check
+fi
 
+REMOTE_STATUS=""
 if [[ "$RUN_REMOTE" -eq 1 ]] && command -v git >/dev/null 2>&1 && git -C "$PROJECT_ROOT" remote get-url origin >/dev/null 2>&1; then
   REMOTE_TAGS=""
+  LS_CMD=(git -C "$PROJECT_ROOT" ls-remote --tags origin)
   if command -v timeout >/dev/null 2>&1; then
-    if REMOTE_TAGS="$(GIT_TERMINAL_PROMPT=0 timeout 8 git -C "$PROJECT_ROOT" ls-remote --tags origin 2>/dev/null)"; then
-      if printf '%s\n' "$REMOTE_TAGS" | grep -q 'refs/tags/nas/'; then
-        echo "LUNA-CHECK FAILED: remote origin contains forbidden nas/* tag(s)!" >&2
-        printf '%s\n' "$REMOTE_TAGS" | grep 'refs/tags/nas/' >&2
-        exit 1
-      fi
+    LS_CMD=(timeout 8 "${LS_CMD[@]}")
+  fi
+  if REMOTE_TAGS="$(GIT_TERMINAL_PROMPT=0 "${LS_CMD[@]}" 2>/dev/null)"; then
+    if printf '%s\n' "$REMOTE_TAGS" | grep -q 'refs/tags/nas/'; then
+      echo "LUNA-CHECK FAILED: remote origin contains forbidden nas/* tag(s)!" >&2
+      printf '%s\n' "$REMOTE_TAGS" | grep 'refs/tags/nas/' >&2
+      exit 1
+    fi
+    REMOTE_STATUS="remote=ok"
+    if [[ "$AGENT_MODE" -eq 0 ]]; then
       echo "  [OK] origin remote tags contain zero nas/* tags"
-    else
-      echo "  [WARN] Could not reach origin to verify remote tags; local tag hygiene only" >&2
     fi
   else
-    if REMOTE_TAGS="$(GIT_TERMINAL_PROMPT=0 git -C "$PROJECT_ROOT" ls-remote --tags origin 2>/dev/null)"; then
-      if printf '%s\n' "$REMOTE_TAGS" | grep -q 'refs/tags/nas/'; then
-        echo "LUNA-CHECK FAILED: remote origin contains forbidden nas/* tag(s)!" >&2
-        printf '%s\n' "$REMOTE_TAGS" | grep 'refs/tags/nas/' >&2
-        exit 1
-      fi
-      echo "  [OK] origin remote tags contain zero nas/* tags"
-    else
-      echo "  [WARN] Could not reach origin to verify remote tags; local tag hygiene only" >&2
-    fi
+    REMOTE_STATUS="remote=warn"
+    echo "  [WARN] Could not reach origin to verify remote tags; local tag hygiene only" >&2
   fi
 fi
 
-echo "==> Luna luna-check bestått."
+if [[ "$AGENT_MODE" -eq 1 ]]; then
+  MODE_LBL="local"
+  [[ "$RUN_REMOTE" -eq 1 ]] && MODE_LBL="remote"
+  EXTRA=""
+  [[ -n "$REMOTE_STATUS" ]] && EXTRA=" | ${REMOTE_STATUS}"
+  printf '[OK] luna-check (%s): %s | tokens=%s%s\n' "$MODE_LBL" "$PY_OUT" "$TOKEN_SHA" "$EXTRA"
+else
+  echo "==> Luna luna-check bestått."
+fi
