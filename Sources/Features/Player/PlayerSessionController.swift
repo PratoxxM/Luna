@@ -13,6 +13,9 @@ final class PlayerSessionController {
     var fatalError: String? {
         didSet {
             if fatalError != nil {
+                skipDisplaySwitchWaitForContinuousNextEpisode = false
+                stopStallWatchdog()
+                isAutomaticFailoverInProgress = false
                 cancelFirstFrameFallbackWatchdog()
                 releaseOutgoingPictureIfHeld()
             }
@@ -24,6 +27,7 @@ final class PlayerSessionController {
     private(set) var alternativesSessionId: String?
     var isLoadingAlternatives: Bool = false
     var isSwitchingSource: Bool = false
+    var isAutomaticFailoverInProgress: Bool = false
     var isReplacingSourceItem: Bool = false
     var isHoldingOutgoingPicture: Bool = false
     var hasFirstFrameReadyForDisplay: Bool = false {
@@ -71,6 +75,10 @@ final class PlayerSessionController {
     @ObservationIgnored private var inFlightOutgoingPictureHoldCount: Int = 0
     @ObservationIgnored private var hasUnclaimedTransportHold: Bool = false
     @ObservationIgnored var activeSwitchGeneration: UInt64 = 0
+    @ObservationIgnored var skipDisplaySwitchWaitForContinuousNextEpisode: Bool = false
+    @ObservationIgnored var failoverPolicy = PlaybackFailoverPolicy()
+    @ObservationIgnored var stallWatchdogTask: Task<Void, Never>?
+    @ObservationIgnored var failoverTask: Task<Void, Never>?
     @ObservationIgnored var onUnauthorized: (() -> Void)?
 
     init(
@@ -89,6 +97,10 @@ final class PlayerSessionController {
     func markAlternativesLoaded(forSessionId sessionId: String) { alternativesSessionId = sessionId }
     var isTeardownCompleted: Bool { didTeardown }
 
+    private var effectiveIsAwaitingDisplaySwitch: Bool {
+        skipDisplaySwitchWaitForContinuousNextEpisode ? false : isAwaitingDisplaySwitch
+    }
+
     var isPictureReadyForReveal: Bool {
         PlaybackCurtainWatchdog.isPictureReadyForReveal(
             hasFatalError: fatalError != nil,
@@ -98,7 +110,7 @@ final class PlayerSessionController {
             needsForegroundVideoRestore: transport.needsForegroundVideoRestore,
             firstFrameFallbackUnlocked: firstFrameFallbackUnlocked,
             hasFirstFrameReadyForDisplay: hasFirstFrameReadyForDisplay,
-            isAwaitingDisplaySwitch: isAwaitingDisplaySwitch,
+            isAwaitingDisplaySwitch: effectiveIsAwaitingDisplaySwitch,
             isReplacingSourceItem: isReplacingSourceItem,
             isHoldingOutgoingPicture: isHoldingOutgoingPicture
         )
@@ -164,8 +176,18 @@ final class PlayerSessionController {
     }
 
     func evaluateOutgoingPictureRelease() {
-        if hasFirstFrameReadyForDisplay && !isAwaitingDisplaySwitch && !isReplacingSourceItem {
+        let awaitingDisplaySwitch = effectiveIsAwaitingDisplaySwitch
+        if hasFirstFrameReadyForDisplay && !awaitingDisplaySwitch && !isReplacingSourceItem {
             cancelFirstFrameFallbackWatchdog()
+        }
+        let transitionRevealed = !isResolving && !isReplacingSourceItem && !isSwitchingSource &&
+            (firstFrameFallbackUnlocked || (hasFirstFrameReadyForDisplay && !awaitingDisplaySwitch))
+        if skipDisplaySwitchWaitForContinuousNextEpisode &&
+            (transitionRevealed || (host?.restoreController.isRestoringFromBackground == true) || fatalError != nil) {
+            skipDisplaySwitchWaitForContinuousNextEpisode = false
+            if transitionRevealed && isAwaitingDisplaySwitch {
+                isAwaitingDisplaySwitch = false
+            }
         }
         guard isHoldingOutgoingPicture else { return }
         if fatalError != nil {
@@ -173,7 +195,7 @@ final class PlayerSessionController {
             return
         }
         guard !isReplacingSourceItem else { return }
-        if firstFrameFallbackUnlocked || (hasFirstFrameReadyForDisplay && !isAwaitingDisplaySwitch) {
+        if firstFrameFallbackUnlocked || (hasFirstFrameReadyForDisplay && !awaitingDisplaySwitch) {
             releaseOutgoingPictureIfHeld()
         }
     }
@@ -229,9 +251,11 @@ final class PlayerSessionController {
         host.trackController.resetForNewLaunch(itemId: request.itemId)
         host.restoreController.lastForegroundPlaybackWasPlaying = false
         activeSwitchGeneration &+= 1
+        resetFailoverState()
         cancelFirstFrameFallbackWatchdog()
         isSwitchingSource = false
         isReplacingSourceItem = false
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
         releaseOutgoingPictureIfHeld()
         embeddedFontRegistry.clearAndUnregisterAll()
         host.scrubController.clearServerTrickplayCache()
@@ -287,11 +311,15 @@ final class PlayerSessionController {
         pendingInflightPrepareTask = nil
         pendingInflightPrepareToken = nil
         let handoff = host.qosReporter.consumePrewarmForNextEpisode(itemId: next.itemId)
-        pendingHandedOverSessionId = handoff.matchedSessionId
+        let matchedSessionId = handoff.matchedSessionId ?? handoff.preparedSession?.sessionId
+        pendingHandedOverSessionId = matchedSessionId
         if let nextTok = handoff.streamToken, nextTok.count >= 8 {
-            if handoff.matchedSessionId != nil {
+            if matchedSessionId != nil {
                 if let oldTok = registeredStreamToken, oldTok.count >= 8, oldTok != nextTok {
                     EngineLog.unregisterSecret(oldTok)
+                }
+                if !handoff.secretRegistered && registeredStreamToken != nextTok {
+                    _ = EngineLog.registerSecret(nextTok)
                 }
                 registeredStreamToken = nextTok
             } else {
@@ -302,9 +330,22 @@ final class PlayerSessionController {
         switchSourceTask = nil
         activeSwitchGeneration &+= 1
         let switchGeneration = activeSwitchGeneration
+        resetFailoverState()
         cancelFirstFrameFallbackWatchdog()
         isSwitchingSource = false
         isReplacingSourceItem = false
+        let forceBaseLayer = (comfort.dualLayerOverride == .forceOff) || (comfort.roomProfileLock == .stua)
+        skipDisplaySwitchWaitForContinuousNextEpisode = handoff.preparedSession.map {
+            NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
+                outgoingDynamicRange: host.qosReporter.currentNextEpisodeDynamicRange(
+                    outgoingSession: current,
+                    forceBaseLayerOnly: forceBaseLayer
+                ),
+                outgoingFrameRate: host.qosReporter.sourceVideoFrameRate ?? current.tracks?.video?.frameRate,
+                incomingSession: $0,
+                forceDolbyVisionBaseLayerOnly: forceBaseLayer
+            )
+        } ?? false
         host.qosReporter.cancelHeartbeatOnly()
         host.qosReporter.resetTelemetryForSession()
         embeddedFontRegistry.clearAndUnregisterAll()
@@ -317,7 +358,9 @@ final class PlayerSessionController {
         let req = PlaybackLaunchRequest(
             itemId: next.itemId, title: cleanNextTitle, seriesTitle: seriesName,
             season: next.season, episode: next.episode, startPositionSeconds: 0,
-            prepareToken: handoff.matchedSessionId,
+            prepareToken: matchedSessionId,
+            preparedSession: handoff.preparedSession,
+            preparedStreamSecretRegistered: matchedSessionId != nil && handoff.secretRegistered,
             backdropUrl: next.stillUrl ?? current.item.backdropUrl, logoUrl: current.item.logoUrl
         )
         currentRequest = req
@@ -350,7 +393,7 @@ final class PlayerSessionController {
             )
         }
 
-        if handoff.matchedSessionId != nil {
+        if matchedSessionId != nil {
             transport.pause()
             resolveTask = Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -407,10 +450,12 @@ final class PlayerSessionController {
         guard let host, let streamURL = client.buildAbsoluteURL(session.stream.url) else {
             throw LunaCoreError.invalidURL(session.stream.url)
         }
+        if !isSpeculativeWarmMountInFlight {
+            skipDisplaySwitchWaitForContinuousNextEpisode = false
+        }
         PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
         host.restoreController.cancelPendingPausedRestoreResume()
-        host.scrubController.cancelPendingScrubCommit()
-        host.scrubController.cancelRingHoldTask()
+        host.scrubController.cancelAllSeekTasks()
         host.restoreController.needsNativeAudioActivationAfterPausedRestore = false
         try Task.checkCancellation()
 
@@ -507,6 +552,8 @@ final class PlayerSessionController {
         isLoadingAlternatives = false
         cancelFirstFrameFallbackWatchdog()
         nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
+        failoverTask?.cancel(); failoverTask = nil
+        stopStallWatchdog()
     }
 
     func captureStopSnapshot() -> PendingStopSnapshot {
@@ -541,9 +588,11 @@ final class PlayerSessionController {
         guard let host, !didTeardown, !isDismissing else { return }
         isDismissing = true
         activeSwitchGeneration &+= 1
+        resetFailoverState()
         cancelFirstFrameFallbackWatchdog()
         isSwitchingSource = false
         isReplacingSourceItem = false
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
         releaseOutgoingPictureIfHeld()
         embeddedFontRegistry.clearAndUnregisterAll()
         host.cancelAllSessionTasks()
@@ -572,9 +621,11 @@ final class PlayerSessionController {
         guard let host, !didTeardown else { return }
         didTeardown = true
         activeSwitchGeneration &+= 1
+        resetFailoverState()
         cancelFirstFrameFallbackWatchdog()
         isSwitchingSource = false
         isReplacingSourceItem = false
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
         releaseOutgoingPictureIfHeld()
         embeddedFontRegistry.clearAndUnregisterAll()
         host.cancelAllSessionTasks()

@@ -109,6 +109,7 @@ let package = Package(
                 "Core/Playback/EmbeddedFontNamePolicy.swift",
                 "Core/Playback/OriginalLanguageTrackSelector.swift",
                 "Core/Playback/PlaybackCoreAbstractions.swift",
+                "Core/Playback/PlaybackFailoverPolicy.swift",
                 "Core/Playback/PlaybackSessionPolicy.swift",
                 "Core/Playback/PlaybackStopReceipt.swift",
                 "Core/Playback/PlaybackSubtitleSyncActionPolicy.swift",

@@ -43,6 +43,13 @@ public enum PlayerTimelinePolicy: Sendable {
         return clampedBucket(seconds / 10.0)
     }
 
+    /// Clamps seek targets safely to `[0, max(0, durationSeconds - 0.5)]` when duration is known.
+    public static func clampedSeekTarget(_ rawSeconds: Double, durationSeconds: Double) -> Double {
+        let nonNegative = rawSeconds.isFinite ? max(0, rawSeconds) : 0
+        guard durationSeconds.isFinite, durationSeconds > 0 else { return nonNegative }
+        return min(nonNegative, max(0, durationSeconds - 0.5))
+    }
+
     /// Formats the wall-clock completion label as `Slutter kl. HH:mm` (explicit 24-hour colon
     /// format independent of host locale) whenever `durationSeconds > 30`.
     public static func formatFinishTimeText(

@@ -104,7 +104,7 @@ final class PlayerRestoreController {
     func resetTransientTransitionState() {
         PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
         cancelPendingPausedRestoreResume()
-        host?.scrubController.cancelPendingScrubCommit()
+        host?.scrubController.cancelAllSeekTasks()
         host?.sessionController.cancelFirstFrameFallbackWatchdog()
         host?.sessionController.releaseOutgoingPictureIfHeld()
         foregroundRestoreTask?.cancel()
@@ -221,7 +221,7 @@ final class PlayerRestoreController {
         } else if phase == .inactive || phase == .background {
             if phase == .background {
                 cancelPendingPausedRestoreResume()
-                host.scrubController.cancelPendingScrubCommit()
+                host.scrubController.cancelAllSeekTasks()
             }
             if isForegroundActive,
                !isRestoringFromBackground,
@@ -253,7 +253,7 @@ final class PlayerRestoreController {
 
         PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
         cancelPendingPausedRestoreResume()
-        host.scrubController.cancelPendingScrubCommit()
+        host.scrubController.cancelAllSeekTasks()
         let wasPlayingBeforeBackground = lastForegroundPlaybackWasPlaying
         let savedResumePosition = max(0, transport.currentTime)
         userDesiredPlayingDuringRestore = nil
@@ -314,9 +314,7 @@ final class PlayerRestoreController {
                 if let extSubs { options.externalSubtitles = extSubs }
             }
             guard !Task.isCancelled, !host.sessionController.isTeardownCompleted else { return }
-            if host.trackController.subtitleDelayMs != 0 {
-                transport.setSoftwareSubtitleDelay(host.trackController.subtitleDelaySeconds)
-            }
+            host.trackController.syncSoftwareSubtitleDelayToTransport()
 
             needsNativeAudioActivationAfterPausedRestore = false
             let initialShouldPlay = Self.resolvedPostRestorePlayingIntent(

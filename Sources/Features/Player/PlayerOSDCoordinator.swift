@@ -69,7 +69,11 @@ final class PlayerOSDCoordinator {
         viewModel: PlayerViewModel
     ) -> (message: String, tone: LunaToastTone, showsSpinner: Bool)? {
         if viewModel.isSwitchingSource {
-            return ("Bytter utgave…", .ok, true)
+            return (
+                viewModel.isAutomaticFailoverInProgress ? "Bytter til reservekilde…" : "Bytter utgave…",
+                .ok,
+                true
+            )
         }
         switch viewModel.playbackPhase {
         case .rebuffering, .stalled:

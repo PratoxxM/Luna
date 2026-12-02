@@ -67,6 +67,16 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
         XCTAssertEqual(PlayerTimelinePolicy.resolveExitAction(hasActiveQuickPanel: false, isScrubbing: false, hasSeriesPrompt: false, isHUDResting: false, isQuickActionsModeActive: true, showBottomBar: true, isPlaying: false), .releaseQuickActionsFocus(hideBottomBar: false))
         XCTAssertEqual(PlayerTimelinePolicy.resolveExitAction(hasActiveQuickPanel: false, isScrubbing: false, hasSeriesPrompt: false, isHUDResting: false, isQuickActionsModeActive: false, showBottomBar: true, isPlaying: true), .hideBottomBar)
         XCTAssertEqual(PlayerTimelinePolicy.resolveExitAction(hasActiveQuickPanel: false, isScrubbing: false, hasSeriesPrompt: false, isHUDResting: false, isQuickActionsModeActive: false, showBottomBar: true, isPlaying: false), .closePlayer)
+
+        // Seek target clamping (negative/NaN/upper duration - 0.5/short/unknown duration)
+        XCTAssertEqual(PlayerTimelinePolicy.clampedSeekTarget(-25, durationSeconds: 3600), 0)
+        XCTAssertEqual(PlayerTimelinePolicy.clampedSeekTarget(.nan, durationSeconds: 3600), 0)
+        XCTAssertEqual(PlayerTimelinePolicy.clampedSeekTarget(.infinity, durationSeconds: 3600), 0)
+        XCTAssertEqual(PlayerTimelinePolicy.clampedSeekTarget(120, durationSeconds: 3600), 120)
+        XCTAssertEqual(PlayerTimelinePolicy.clampedSeekTarget(3600, durationSeconds: 3600), 3599.5, accuracy: 0.0001)
+        XCTAssertEqual(PlayerTimelinePolicy.clampedSeekTarget(9999, durationSeconds: 3600), 3599.5, accuracy: 0.0001)
+        XCTAssertEqual(PlayerTimelinePolicy.clampedSeekTarget(5, durationSeconds: 0.3), 0)
+        XCTAssertEqual(PlayerTimelinePolicy.clampedSeekTarget(180, durationSeconds: 0), 180)
     }
 
     // MARK: - RemoteScrubMath Activation, 3-Zone Curve, Reversal & Ring Hold

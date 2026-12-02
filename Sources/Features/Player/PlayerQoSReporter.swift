@@ -38,6 +38,8 @@ final class PlayerQoSReporter {
     @ObservationIgnored var prewarmedNextEpisodeItemId: String?
     @ObservationIgnored var prewarmedNextEpisodeSessionId: String?
     @ObservationIgnored var prewarmedNextEpisodeStreamToken: String?
+    @ObservationIgnored var prewarmedNextEpisodeSession: TvPlaybackSession?
+    @ObservationIgnored var prewarmedNextEpisodeSecretRegistered: Bool = false
     @ObservationIgnored var lastObservedPhase: PlaybackPhase = .idle
     @ObservationIgnored var lastReportedServerState: String?
     @ObservationIgnored var lastTelemetrySnapshot: LiveTelemetry?
@@ -126,6 +128,43 @@ final class PlayerQoSReporter {
 
     var canSwitchToHDR10BaseLayer: Bool {
         (suggestsHDR10BaseLayer || isProfile7FELActive) && comfort.dualLayerOverride != .forceOff
+    }
+
+    func currentNextEpisodeDynamicRange(
+        outgoingSession: TvPlaybackSession?,
+        forceBaseLayerOnly: Bool
+    ) -> NextEpisodeDynamicRange? {
+        if videoRoute != .none {
+            switch videoFormat {
+            case .sdr: return .sdr
+            case .hdr10, .hdr10Plus: return .hdr10
+            case .hlg: return .hlg
+            case .dolbyVision: return .dolbyVision
+            }
+        }
+        guard let outgoingSession else { return nil }
+        return NextEpisodeDisplayContinuityPolicy.resolvedDynamicRange(
+            for: outgoingSession,
+            forceDolbyVisionBaseLayerOnly: forceBaseLayerOnly
+        )
+    }
+
+    nonisolated static func nextEpisodePrewarmBudget(
+        prewarmInfo: TvNextEpisodePrewarmInfo,
+        fallbackCandidate: TvCandidateInfo?,
+        availableMemoryBytes: UInt64 = DeviceHardwareCapabilities.availableMemoryBytes()
+    ) -> Int {
+        let effectiveSource = prewarmInfo.source
+            ?? prewarmInfo.playbackSession?.selectedCandidate.source
+            ?? fallbackCandidate?.source
+        let effectiveTier = prewarmInfo.tier
+            ?? prewarmInfo.playbackSession?.selectedCandidate.tier
+            ?? fallbackCandidate?.tier
+        return PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(
+            source: effectiveSource,
+            tier: effectiveTier,
+            availableMemoryBytes: availableMemoryBytes
+        )
     }
 
     /// Evaluates 1 Hz engine diagnostics inside `@ObservationIgnored` storage and flips
@@ -247,7 +286,7 @@ final class PlayerQoSReporter {
         } catch {}
     }
 
-    private func handleNextEpisodePrewarm(_ prewarmInfo: TvNextEpisodePrewarmInfo, client: LunaCoreClient) {
+    func handleNextEpisodePrewarm(_ prewarmInfo: TvNextEpisodePrewarmInfo, client: LunaCoreClient) {
         guard !Task.isCancelled,
               let host,
               !host.sessionController.isDismissing,
@@ -265,26 +304,43 @@ final class PlayerQoSReporter {
                 heartbeatIntervalSeconds: cur.heartbeatIntervalSeconds, nextEpisode: fallbackNext
             )
         }
-        if prewarmInfo.canClientPrewarmBytes == true,
-           let relPath = prewarmInfo.streamUrl,
-           let streamURL = client.buildAbsoluteURL(relPath),
-           prewarmedNextEpisodeURL != streamURL {
-            prewarmedNextEpisodeURL = streamURL
-            prewarmedNextEpisodeItemId = prewarmInfo.itemId ?? prewarmInfo.nextEpisode?.itemId ?? host.sessionController.activeSession?.nextEpisode?.itemId
-            prewarmedNextEpisodeSessionId = prewarmInfo.sessionId
-            if let tok = prewarmInfo.streamToken, tok.count >= 8 {
-                if prewarmedNextEpisodeStreamToken != tok {
-                    if let oldTok = prewarmedNextEpisodeStreamToken, oldTok.count >= 8 {
+        let resolvedSessionId = prewarmInfo.sessionId ?? prewarmInfo.playbackSession?.sessionId
+        let resolvedItemId = prewarmInfo.itemId
+            ?? prewarmInfo.playbackSession?.item.itemId
+            ?? prewarmInfo.nextEpisode?.itemId
+            ?? host.sessionController.activeSession?.nextEpisode?.itemId
+        if resolvedSessionId != nil || prewarmInfo.playbackSession != nil || (prewarmInfo.canClientPrewarmBytes == true && prewarmInfo.streamUrl != nil) {
+            if let sid = resolvedSessionId {
+                if prewarmedNextEpisodeSessionId != sid {
+                    prewarmedNextEpisodeSession = nil
+                }
+                prewarmedNextEpisodeSessionId = sid
+            }
+            if let resolvedItemId {
+                prewarmedNextEpisodeItemId = resolvedItemId
+            }
+            if let session = prewarmInfo.playbackSession {
+                prewarmedNextEpisodeSession = session
+            }
+            if let tok = prewarmInfo.streamToken ?? prewarmInfo.playbackSession?.streamToken, tok.count >= 8 {
+                if prewarmedNextEpisodeStreamToken != tok || !prewarmedNextEpisodeSecretRegistered {
+                    if let oldTok = prewarmedNextEpisodeStreamToken, oldTok.count >= 8, oldTok != tok, prewarmedNextEpisodeSecretRegistered {
                         EngineLog.unregisterSecret(oldTok)
                     }
                     _ = EngineLog.registerSecret(tok)
                     prewarmedNextEpisodeStreamToken = tok
+                    prewarmedNextEpisodeSecretRegistered = true
                 }
             }
-            let cand = host.sessionController.activeSession?.selectedCandidate
-            let prewarmBudget = PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(
-                source: cand?.source,
-                tier: cand?.tier
+        }
+        if prewarmInfo.canClientPrewarmBytes == true,
+           let relPath = prewarmInfo.streamUrl ?? prewarmInfo.playbackSession?.stream.url,
+           let streamURL = client.buildAbsoluteURL(relPath),
+           prewarmedNextEpisodeURL != streamURL {
+            prewarmedNextEpisodeURL = streamURL
+            let prewarmBudget = Self.nextEpisodePrewarmBudget(
+                prewarmInfo: prewarmInfo,
+                fallbackCandidate: host.sessionController.activeSession?.selectedCandidate
             )
             if prewarmBudget > 0 {
                 let headers = client.streamHTTPHeaders(for: streamURL)
@@ -326,25 +382,36 @@ final class PlayerQoSReporter {
         }
     }
 
-    func consumePrewarmForNextEpisode(itemId: String) -> (matchedSessionId: String?, streamToken: String?) {
-        let matched = prewarmedNextEpisodeItemId == itemId ? prewarmedNextEpisodeSessionId : nil
+    func consumePrewarmForNextEpisode(
+        itemId: String
+    ) -> (matchedSessionId: String?, streamToken: String?, preparedSession: TvPlaybackSession?, secretRegistered: Bool) {
+        let isMatch = prewarmedNextEpisodeItemId == itemId
+        let matched = isMatch ? (prewarmedNextEpisodeSessionId ?? prewarmedNextEpisodeSession?.sessionId) : nil
+        let prepared = isMatch ? prewarmedNextEpisodeSession : nil
         let token = prewarmedNextEpisodeStreamToken
+        let secretRegistered = isMatch && prewarmedNextEpisodeSecretRegistered && (token?.count ?? 0) >= 8
         nextEpisodePrewarmTask?.cancel(); nextEpisodePrewarmTask = nil
         prewarmedNextEpisodeURL = nil
         prewarmedNextEpisodeItemId = nil
         prewarmedNextEpisodeSessionId = nil
         prewarmedNextEpisodeStreamToken = nil
-        return (matched, token)
+        prewarmedNextEpisodeSession = nil
+        prewarmedNextEpisodeSecretRegistered = false
+        return (matched, token, prepared, secretRegistered)
     }
 
     func unregisterPrewarmSecretOnTeardown() {
+        nextEpisodePrewarmTask?.cancel()
+        nextEpisodePrewarmTask = nil
         if let nextTok = prewarmedNextEpisodeStreamToken, nextTok.count >= 8 {
             EngineLog.unregisterSecret(nextTok)
-            prewarmedNextEpisodeStreamToken = nil
         }
+        prewarmedNextEpisodeStreamToken = nil
+        prewarmedNextEpisodeSecretRegistered = false
         prewarmedNextEpisodeURL = nil
         prewarmedNextEpisodeItemId = nil
         prewarmedNextEpisodeSessionId = nil
+        prewarmedNextEpisodeSession = nil
     }
 
     func showRemoteCommandToast(_ message: String) {

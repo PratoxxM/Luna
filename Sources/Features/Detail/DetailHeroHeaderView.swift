@@ -28,7 +28,7 @@ struct DetailHeroHeaderView: View {
         let landscapeURL = client?.resolveArtworkURL(item.backdropUrl ?? item.cardBackdropUrl, target: .hero4K)
         let fallbackPosterURL = landscapeURL == nil ? client?.resolveArtworkURL(item.posterUrl, target: .poster2x) : nil
         let isMovie = (item.mediaType == "movie")
-        let formatBadges = Array(displayedBadges.prefix(3))
+        let formatBadges = Array(displayedBadges.prefix(4))
         let originalTitleLine = Self.distinctOriginalTitle(for: item)
         let ratingsLine = Self.detailRatingsLine(for: item)
         let taglineText = item.tagline?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -41,6 +41,7 @@ struct DetailHeroHeaderView: View {
                     .font(LunaTheme.Font.heroSerif)
                     .foregroundStyle(LunaTheme.linen)
                     .lineLimit(2)
+                    .truncationMode(.tail)
                     .frame(maxWidth: 920, alignment: .leading)
 
                 if let originalTitleLine {
@@ -48,6 +49,8 @@ struct DetailHeroHeaderView: View {
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.muted)
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 920, alignment: .leading)
                 }
             }
 
@@ -58,6 +61,7 @@ struct DetailHeroHeaderView: View {
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.moonlight)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                 }
 
                 if item.watched {
@@ -75,14 +79,18 @@ struct DetailHeroHeaderView: View {
                             .foregroundStyle(LunaTheme.moonlight)
                     }
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
+            .frame(maxWidth: 920, alignment: .leading)
 
             if let ratingsLine {
                 Text(ratingsLine)
                     .font(LunaTheme.Font.caption.monospacedDigit())
                     .foregroundStyle(LunaTheme.muted)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 920, alignment: .leading)
             }
 
             // Single calm format summary line with subtle storage tier dot (only NVMe / archive)
@@ -95,7 +103,9 @@ struct DetailHeroHeaderView: View {
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.muted)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                 }
+                .frame(maxWidth: 920, alignment: .leading)
             }
 
             if let taglineText, !taglineText.isEmpty {
@@ -104,6 +114,7 @@ struct DetailHeroHeaderView: View {
                     .foregroundStyle(LunaTheme.linen.opacity(0.88))
                     .italic()
                     .lineLimit(1)
+                    .truncationMode(.tail)
                     .frame(maxWidth: 920, alignment: .leading)
             }
 
@@ -114,6 +125,7 @@ struct DetailHeroHeaderView: View {
                     .foregroundStyle(LunaTheme.moonlight)
                     .lineSpacing(4)
                     .lineLimit(isMovie ? 3 : 2)
+                    .truncationMode(.tail)
                     .frame(maxWidth: 920, alignment: .leading)
             }
 
@@ -122,6 +134,8 @@ struct DetailHeroHeaderView: View {
                     .font(LunaTheme.Font.caption.monospacedDigit())
                     .foregroundStyle(LunaTheme.moonlight)
                     .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 920, alignment: .leading)
             }
 
             // Action row: Play (primary) + Utgave + Huskeliste + ⋯
@@ -347,7 +361,7 @@ struct DetailHeroHeaderView: View {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, seen.insert(trimmed.lowercased()).inserted else { continue }
             result.append(trimmed)
-            if result.count >= 3 { break }
+            if result.count >= 4 { break }
         }
         return result
     }

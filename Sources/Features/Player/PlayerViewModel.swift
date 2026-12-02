@@ -80,6 +80,7 @@ final class PlayerViewModel {
     var alternativesSessionId: String? { sessionController.alternativesSessionId }
     var isLoadingAlternatives: Bool { get { sessionController.isLoadingAlternatives } set { sessionController.isLoadingAlternatives = newValue } }
     var isSwitchingSource: Bool { get { sessionController.isSwitchingSource } set { sessionController.isSwitchingSource = newValue } }
+    var isAutomaticFailoverInProgress: Bool { sessionController.isAutomaticFailoverInProgress }
     var hasFirstFrameReadyForDisplay: Bool { get { sessionController.hasFirstFrameReadyForDisplay } set { sessionController.hasFirstFrameReadyForDisplay = newValue } }
     var isAwaitingDisplaySwitch: Bool { get { sessionController.isAwaitingDisplaySwitch } set { sessionController.isAwaitingDisplaySwitch = newValue } }
     var firstFrameFallbackUnlocked: Bool { get { sessionController.firstFrameFallbackUnlocked } set { sessionController.firstFrameFallbackUnlocked = newValue } }
@@ -159,6 +160,9 @@ final class PlayerViewModel {
     var previewPlayheadOverrideSeconds: Double? { get { scrubController.previewPlayheadOverrideSeconds } set { scrubController.previewPlayheadOverrideSeconds = newValue } }
     var coalescedSeekDelta: Double { get { scrubController.coalescedSeekDelta } set { scrubController.coalescedSeekDelta = newValue } }
     var coalescedSeekPreviewTarget: Double? { get { scrubController.coalescedSeekPreviewTarget } set { scrubController.coalescedSeekPreviewTarget = newValue } }
+    var activeSeekTargetSeconds: Double? { scrubController.activeSeekTargetSeconds }
+    var seekGeneration: UInt64 { scrubController.seekGeneration }
+    var hasInFlightSeek: Bool { scrubController.hasInFlightSeek }
     var isScrubbing: Bool { get { scrubController.isScrubbing } set { scrubController.isScrubbing = newValue } }
     var scrubState: PlayerScrubState { scrubController.scrubState }
     var scrubCommitTask: Task<Void, Never>? { scrubController.scrubCommitTask }

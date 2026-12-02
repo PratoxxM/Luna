@@ -198,22 +198,55 @@ extension LunaCoreClient {
         )
     }
 
+    public func switchPlaybackSource(
+        sessionId: String,
+        candidateId: String? = nil,
+        positionSeconds: Double,
+        mode: String? = nil,
+        failedCandidateId: String? = nil,
+        excludeCandidateIds: [String]? = nil,
+        reason: String? = nil
+    ) async throws -> TvSwitchResponse {
+        struct SwitchBody: Encodable, Sendable {
+            let candidateId: String?
+            let positionSeconds: Double
+            let mode: String?
+            let failedCandidateId: String?
+            let excludeCandidateIds: [String]?
+            let reason: String?
+        }
+        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        return try await sendJSONWithMappedError(
+            method: "POST",
+            path: "/api/tv/v2/playback/\(encoded)/switch",
+            body: SwitchBody(
+                candidateId: candidateId,
+                positionSeconds: positionSeconds,
+                mode: mode,
+                failedCandidateId: failedCandidateId,
+                excludeCandidateIds: excludeCandidateIds,
+                reason: reason
+            ),
+            mapError: { status, code, message in
+                PlaybackFailoverPolicy.friendlySwitchErrorMessage(
+                    statusCode: status,
+                    code: code,
+                    serverMessage: message
+                )
+            }
+        )
+    }
+
     public func switchCandidate(
         sessionId: String,
         candidateId: String,
         positionSeconds: Double
     ) async throws -> TvPlaybackSession {
-        struct SwitchBody: Encodable, Sendable {
-            let candidateId: String
-            let positionSeconds: Double
-        }
-        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
-        let res: TvSwitchResponse = try await sendJSON(
-            method: "POST",
-            path: "/api/tv/v2/playback/\(encoded)/switch",
-            body: SwitchBody(candidateId: candidateId, positionSeconds: positionSeconds)
-        )
-        return res.playbackSession
+        try await switchPlaybackSource(
+            sessionId: sessionId,
+            candidateId: candidateId,
+            positionSeconds: positionSeconds
+        ).playbackSession
     }
 
     public func searchAndAttachSubtitles(

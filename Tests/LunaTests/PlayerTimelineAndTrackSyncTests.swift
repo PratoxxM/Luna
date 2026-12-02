@@ -1,6 +1,7 @@
 import AetherBridge
 import CoreGraphics
 import Foundation
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Luna
@@ -461,5 +462,138 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         let bitmap = await vm.trackController.performAutoAlignActiveSubtitle()
         XCTAssertFalse(bitmap)
         XCTAssertEqual(vm.trackController.subtitleActionStatusMessage, "Bildebaserte undertekster (PGS/DVD/DVB) støttes ikke for auto-synk")
+    }
+
+    // MARK: - Surgical Seek Serialization, Clamping, Delay Reset 0 & HDR Subtitle Calibration
+
+    @MainActor
+    func testSurgicalSeekSerializationClampDelayResetZeroAndHDRSubtitleCalibration() async throws {
+        let scope = try IsolatedDefaultsScope(prefix: "luna.v1.test.surgicalseek")
+        let engineScope = try SharedTestEngineScope(configured: false)
+        defer {
+            engineScope.stop()
+            scope.cleanup()
+        }
+
+        let seekGate = TestStepGate()
+        let seekLog = TestLockedBox<[String]>([])
+        let transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120)
+        transport.onSeek = { target, _ in
+            await seekGate.wait(label: "seek(\(Int((target * 10).rounded())))", log: seekLog)
+        }
+
+        let vm = PlayerViewModel(
+            engine: engineScope.engine, comfort: ComfortPreferences(defaults: scope.defaults),
+            transport: transport, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false
+        )
+        vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-seek-1")
+        vm.isResolving = false
+        vm.durationSeconds = 3600
+
+        // 1. activeSeekTargetSeconds, seekGeneration, upper clamp (duration - 0.5) & post-seek delay sync
+        vm.trackController.applyAndPersistSubtitleDelayMs(300)
+        let gen0 = vm.seekGeneration
+        vm.seekToPosition(5000, exact: true)
+        await seekGate.waitUntilStarted()
+        XCTAssertEqual(vm.seekGeneration, gen0 + 1)
+        XCTAssertEqual(try XCTUnwrap(vm.activeSeekTargetSeconds), 3599.5, accuracy: 0.001)
+        XCTAssertTrue(vm.hasInFlightSeek)
+        XCTAssertTrue(SubtitleOverlayView.shouldSuppressCueUpdate(activeTrackID: nil, sourceTime: 3599.5, activeSeekTargetSeconds: nil))
+        XCTAssertTrue(SubtitleOverlayView.shouldSuppressCueUpdate(activeTrackID: 10, sourceTime: 120, activeSeekTargetSeconds: vm.activeSeekTargetSeconds))
+        XCTAssertFalse(SubtitleOverlayView.shouldSuppressCueUpdate(activeTrackID: 10, sourceTime: 3599.5, activeSeekTargetSeconds: vm.activeSeekTargetSeconds))
+
+        await seekGate.finish()
+        await vm.chapterSeekTask?.value
+        XCTAssertNil(vm.activeSeekTargetSeconds)
+        XCTAssertFalse(vm.hasInFlightSeek)
+        XCTAssertEqual(try XCTUnwrap(transport.lastSubtitleDelaySeconds), 0.3, accuracy: 0.0001)
+
+        // 2. Delay reset to 0 syncs deterministically after seek & live reload (no != 0 guard)
+        vm.trackController.resetSubtitleDelay()
+        XCTAssertEqual(try XCTUnwrap(transport.lastSubtitleDelaySeconds), 0.0, accuracy: 0.0001)
+        XCTAssertEqual(SubtitleOverlayView.effectiveSubtitleTime(sourceTime: 45.0, subtitleDelaySeconds: 0.0), 45.0, accuracy: 0.0001)
+        transport.setSoftwareSubtitleDelay(0.9)
+        await seekGate.reset()
+        vm.seekToPosition(100, exact: false)
+        await seekGate.waitUntilStarted()
+        await seekGate.finish()
+        await vm.chapterSeekTask?.value
+        XCTAssertEqual(try XCTUnwrap(transport.lastSubtitleDelaySeconds), 0.0, accuracy: 0.0001)
+        transport.setSoftwareSubtitleDelay(0.9)
+        await vm.trackController.performLiveEngineOptionsReload()
+        XCTAssertEqual(try XCTUnwrap(transport.lastSubtitleDelaySeconds), 0.0, accuracy: 0.0001)
+
+        // 3. Competing coalesceRelativeSeek cancelled by seekToPosition
+        transport.onSeek = nil
+        vm.coalesceRelativeSeek(delta: 20)
+        XCTAssertNotNil(vm.coalescedSeekTask)
+        vm.seekToPosition(600, exact: true)
+        XCTAssertNil(vm.coalescedSeekTask)
+        await vm.chapterSeekTask?.value
+        XCTAssertEqual(transport.currentTime, 600, accuracy: 0.01)
+
+        // 3b. Coalesced seek interrupting an in-flight seek preserves activeSeekTargetSeconds
+        //     when the cancelled prior task resumes before the 150 ms debounce fires.
+        await seekGate.reset()
+        transport.onSeek = { target, _ in
+            await seekGate.wait(label: "interrupt(\(Int(target)))", log: seekLog)
+        }
+        vm.seekToPosition(700, exact: true)
+        await seekGate.waitUntilStarted()
+        vm.coalesceRelativeSeek(delta: 30)
+        XCTAssertNil(vm.chapterSeekTask)
+        XCTAssertEqual(try XCTUnwrap(vm.activeSeekTargetSeconds), 730, accuracy: 0.01)
+        transport.onSeek = nil
+        await seekGate.finish()
+        await Task.yield()
+        XCTAssertEqual(try XCTUnwrap(vm.activeSeekTargetSeconds), 730, accuracy: 0.01)
+        XCTAssertTrue(vm.hasInFlightSeek)
+        for _ in 0..<40 where vm.activeSeekTargetSeconds != nil {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(vm.activeSeekTargetSeconds)
+        XCTAssertEqual(transport.currentTime, 730, accuracy: 0.01)
+
+        // 3c. coalescedSeekTask early-return cleanup & restore background/foreground cancelAllSeekTasks
+        vm.coalesceRelativeSeek(delta: 20)
+        vm.isResolving = true
+        await vm.coalescedSeekTask?.value
+        XCTAssertNil(vm.coalescedSeekTask)
+        XCTAssertNil(vm.activeSeekTargetSeconds)
+        XCTAssertNil(vm.coalescedSeekPreviewTarget)
+        XCTAssertEqual(vm.coalescedSeekDelta, 0, accuracy: 0.001)
+        XCTAssertFalse(vm.hasInFlightSeek)
+        vm.isResolving = false
+
+        vm.coalesceRelativeSeek(delta: 20)
+        XCTAssertNotNil(vm.coalescedSeekTask)
+        vm.restoreController.handleScenePhaseChange(.background)
+        XCTAssertNil(vm.coalescedSeekTask)
+        XCTAssertNil(vm.activeSeekTargetSeconds)
+        XCTAssertFalse(vm.hasInFlightSeek)
+
+        vm.restoreController.isForegroundActive = true
+        transport.needsForegroundVideoRestore = true
+        vm.coalesceRelativeSeek(delta: 15)
+        XCTAssertNotNil(vm.coalescedSeekTask)
+        vm.restoreController.attemptForegroundRecoveryIfNeeded()
+        XCTAssertNil(vm.coalescedSeekTask)
+        XCTAssertNil(vm.activeSeekTargetSeconds)
+        vm.restoreController.cancelTasks()
+
+        // 4. Calibrated HDR/Dolby Vision paper-white alpha == 1.0 & strictly decreasing luminance
+        XCTAssertEqual(SubtitleDynamicRangeMode(videoFormat: .sdr), .sdr)
+        XCTAssertEqual(SubtitleDynamicRangeMode(videoFormat: .hdr10Plus), .hdr10)
+        XCTAssertEqual(SubtitleDynamicRangeMode(videoFormat: .hlg), .hdr10)
+        XCTAssertEqual(SubtitleDynamicRangeMode(videoFormat: .dolbyVision), .dolbyVision)
+        let dvColor = UIColor(HDRSubtitlePreset.warm75.foregroundColor(for: .dolbyVision))
+        let hdrColor = UIColor(HDRSubtitlePreset.warm75.foregroundColor(for: .hdr10))
+        var dr: CGFloat = 0, dg: CGFloat = 0, db: CGFloat = 0, da: CGFloat = 0
+        var hr: CGFloat = 0, hg: CGFloat = 0, hb: CGFloat = 0, ha: CGFloat = 0
+        XCTAssertTrue(dvColor.getRed(&dr, green: &dg, blue: &db, alpha: &da))
+        XCTAssertTrue(hdrColor.getRed(&hr, green: &hg, blue: &hb, alpha: &ha))
+        XCTAssertTrue(dr >= dg && dg >= db && dr < hr)
+        XCTAssertEqual(da, 1.0, accuracy: 0.001)
+        XCTAssertEqual(ha, 1.0, accuracy: 0.001)
     }
 }

@@ -1,19 +1,40 @@
 import SwiftUI
 import AetherBridge
 
+public extension SubtitleDynamicRangeMode {
+    init(videoFormat: VideoFormat) {
+        switch videoFormat {
+        case .sdr:
+            self = .sdr
+        case .hdr10, .hdr10Plus, .hlg:
+            self = .hdr10
+        case .dolbyVision:
+            self = .dolbyVision
+        }
+    }
+}
+
 public extension HDRSubtitlePreset {
-    /// Applies warm Lampelys subtitle dimming identically across SDR, HDR10, HDR10+, and Dolby Vision
-    /// without raw `#FFFFFF` glare.
-    func foregroundColor(isHDR _: Bool = true) -> Color {
-        let c = rgbComponents
-        return Color(red: c.r, green: c.g, blue: c.b)
+    /// Applies calibrated warm Lampelys paper-white RGB dimming (`1.0×` SDR, `0.88×` HDR10/HDR10+/HLG,
+    /// `0.78×` Dolby Vision) while preserving full glyph opacity (`alpha = 1.0`).
+    func foregroundColor(for rangeMode: SubtitleDynamicRangeMode) -> Color {
+        let c = paperWhiteComponents(for: rangeMode)
+        return Color(red: c.r, green: c.g, blue: c.b, opacity: 1.0)
+    }
+
+    func foregroundColor(isHDR: Bool = true) -> Color {
+        foregroundColor(for: isHDR ? .hdr10 : .sdr)
     }
 
     /// GPU `.colorMultiply` tint for PGS/DVB bitmap cues:
     /// multiplying black outline pixels `(0, 0, 0, α)` yields `(0, 0, 0, α)` (100 % jet black),
-    /// while bright white glyph fills `(1, 1, 1, α)` dim smoothly to warm white across SDR and HDR.
+    /// while bright white glyph fills `(1, 1, 1, α)` dim smoothly to range-calibrated paper-white.
+    func bitmapMultiplyColor(for rangeMode: SubtitleDynamicRangeMode) -> Color {
+        foregroundColor(for: rangeMode)
+    }
+
     func bitmapMultiplyColor(isHDR: Bool = true) -> Color {
-        foregroundColor(isHDR: isHDR)
+        bitmapMultiplyColor(for: isHDR ? .hdr10 : .sdr)
     }
 }
 

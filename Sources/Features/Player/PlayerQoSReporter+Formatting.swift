@@ -10,11 +10,54 @@ extension PlayerQoSReporter {
         if let metalBadge = activeMetalFXBadge {
             return metalBadge
         }
-        if let quality = host?.sessionController.activeSession?.selectedCandidate.humanQualitySummary,
-           !quality.isEmpty {
-            return quality
+        guard let session = host?.sessionController.activeSession else {
+            return nil
         }
-        return nil
+        let tracks = host?.trackController.audioTracks ?? []
+        let activeIdx = host?.trackController.activeAudioTrackIndex
+        let activeTrack = tracks.first(where: { $0.id == activeIdx })
+        let hasActiveTrackOrStereo = (activeTrack != nil || comfort.speakerLayoutOverride == .stereo)
+        return Self.qualitySummaryBadge(
+            candidate: session.selectedCandidate,
+            fallbackVideoBadge: videoRoute != .none ? videoFormatBadge : nil,
+            resolvedAudioBadge: hasActiveTrackOrStereo ? audioFormatBadge : nil,
+            humanAudioSummary: session.selectedCandidate.humanAudioSummary,
+            effectiveSpeakerLayout: effectiveSpeakerLayoutLabel(isDTSX: activeTrack?.isDTSX == true)
+        )
+    }
+
+    nonisolated static func qualitySummaryBadge(
+        candidate: TvCandidateInfo,
+        fallbackVideoBadge: String?,
+        resolvedAudioBadge: String?,
+        humanAudioSummary: String?,
+        effectiveSpeakerLayout: String
+    ) -> String? {
+        let trimmedVideo = candidate.humanVideoSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let videoPart = !trimmedVideo.isEmpty ? trimmedVideo : (fallbackVideoBadge ?? "")
+        let cleanLayout = effectiveSpeakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let audioPart: String?
+        if let resolvedAudioBadge, !resolvedAudioBadge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            audioPart = resolvedAudioBadge
+        } else if cleanLayout == "2.0" || cleanLayout == "Stereo 2.0" {
+            audioPart = "Stereo 2.0"
+        } else if let rawAudio = humanAudioSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !rawAudio.isEmpty {
+            if rawAudio.localizedCaseInsensitiveContains("atmos") {
+                audioPart = cleanLayout.isEmpty ? rawAudio : "\(cleanLayout) Atmos"
+            } else if rawAudio.localizedCaseInsensitiveContains("dts:x") || rawAudio.localizedCaseInsensitiveContains("dtsx") {
+                audioPart = cleanLayout.isEmpty ? rawAudio : "\(cleanLayout) DTS:X"
+            } else {
+                audioPart = rawAudio
+            }
+        } else {
+            audioPart = nil
+        }
+
+        let parts = [videoPart, audioPart]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     var activeMetalFXBadge: String? {
@@ -102,28 +145,50 @@ extension PlayerQoSReporter {
     }
 
     var audioFormatBadge: String {
-        if comfort.speakerLayoutOverride == .stereo {
-            return "Stereo 2.0"
-        }
         let tracks = host?.trackController.audioTracks ?? []
         let activeIdx = host?.trackController.activeAudioTrackIndex
         let activeTrack = tracks.first(where: { $0.id == activeIdx })
         let configuredLayout = effectiveSpeakerLayoutLabel(isDTSX: activeTrack?.isDTSX == true)
-        if let activeTrack {
-            if activeTrack.isAtmos { return "\(configuredLayout) Atmos" }
-            if activeTrack.isDTSX { return "\(configuredLayout) DTS:X" }
-            let codecUpper = activeTrack.codec.uppercased()
+        return Self.audioFormatSummary(
+            speakerLayoutOverride: comfort.speakerLayoutOverride,
+            configuredLayout: configuredLayout,
+            isAtmos: activeTrack?.isAtmos,
+            isDTSX: activeTrack?.isDTSX,
+            codec: activeTrack?.codec,
+            profile: activeTrack?.profile,
+            channelLayout: activeTrack?.channelLayout,
+            audioDelivery: audioDelivery
+        )
+    }
+
+    nonisolated static func audioFormatSummary(
+        speakerLayoutOverride: SpeakerLayoutOverrideMode,
+        configuredLayout: String,
+        isAtmos: Bool?,
+        isDTSX: Bool?,
+        codec: String?,
+        profile: String?,
+        channelLayout: String?,
+        audioDelivery: AudioDelivery
+    ) -> String {
+        if speakerLayoutOverride == .stereo || configuredLayout == "2.0" {
+            return "Stereo 2.0"
+        }
+        if let codec {
+            if isAtmos == true { return "\(configuredLayout) Atmos" }
+            if isDTSX == true { return "\(configuredLayout) DTS:X" }
+            let codecUpper = codec.uppercased()
             if codecUpper.contains("TRUEHD") {
-                return "TrueHD \(activeTrack.channelLayout ?? "7.1")"
+                return "TrueHD \(channelLayout ?? "7.1")"
             }
             if codecUpper.contains("DTS") || codecUpper.contains("DCA") {
-                return "\(activeTrack.profile ?? "DTS-HD") \(activeTrack.channelLayout ?? "")"
+                return "\(profile ?? "DTS-HD") \(channelLayout ?? "")"
                     .trimmingCharacters(in: .whitespaces)
             }
             if audioDelivery == .bridged {
-                return "LPCM \(activeTrack.channelLayout ?? "")".trimmingCharacters(in: .whitespaces)
+                return "LPCM \(channelLayout ?? "")".trimmingCharacters(in: .whitespaces)
             }
-            return "\(codecUpper) \(activeTrack.channelLayout ?? "")".trimmingCharacters(in: .whitespaces)
+            return "\(codecUpper) \(channelLayout ?? "")".trimmingCharacters(in: .whitespaces)
         }
         return configuredLayout
     }

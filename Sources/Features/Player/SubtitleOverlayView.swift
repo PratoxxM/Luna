@@ -10,6 +10,8 @@ struct SubtitleOverlayView: View {
     let comfort: ComfortPreferences
     var fontRegistry: EmbeddedFontRegistry? = nil
     var subtitleDelaySeconds: Double = 0
+    var seekGeneration: UInt64 = 0
+    var activeSeekTargetSeconds: Double? = nil
     var isBottomBarVisible: Bool = false
     var isQuickPanelOpen: Bool = false
     var isNerdHUDVisible: Bool = false
@@ -33,7 +35,7 @@ struct SubtitleOverlayView: View {
 
         GeometryReader { geo in
             if !isNativeSubtitleActive {
-                let isHDR = (videoFormat != .sdr)
+                let rangeMode = SubtitleDynamicRangeMode(videoFormat: videoFormat)
                 let partitioned = Self.partitionVisibleCues(
                     visibleCues,
                     relocateToTop: placement.relocateToTop,
@@ -44,23 +46,35 @@ struct SubtitleOverlayView: View {
                     Color.clear
 
                     ForEach(partitioned.bitmap) { cue in
-                        renderBitmapCue(cue, containerSize: geo.size, isHDR: isHDR, placement: placement)
+                        renderBitmapCue(cue, containerSize: geo.size, rangeMode: rangeMode, placement: placement)
                     }
 
                     if !partitioned.top.isEmpty {
-                        stackedTextSlot(partitioned.top, verticalSlot: .top, isHDR: isHDR, placement: placement)
+                        stackedTextSlot(partitioned.top, verticalSlot: .top, rangeMode: rangeMode, placement: placement)
                     }
                     if !partitioned.center.isEmpty {
-                        stackedTextSlot(partitioned.center, verticalSlot: .center, isHDR: isHDR, placement: placement)
+                        stackedTextSlot(partitioned.center, verticalSlot: .center, rangeMode: rangeMode, placement: placement)
                     }
                     if !partitioned.bottom.isEmpty {
-                        stackedTextSlot(partitioned.bottom, verticalSlot: .bottom, isHDR: isHDR, placement: placement)
+                        stackedTextSlot(partitioned.bottom, verticalSlot: .bottom, rangeMode: rangeMode, placement: placement)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
         .allowsHitTesting(false)
+        .onAppear {
+            clockBox.lastSourceTime = engine.clock.sourceTime
+            tracks = engine.subtitleTracks
+            activeTrackID = engine.activeSubtitleTrackIndex
+            videoFormat = engine.videoFormat
+            if !engine.subtitleCues.isEmpty {
+                clockBox.cues = engine.subtitleCues
+                clockBox.index = SubtitleCueIndex(engine.subtitleCues, startTime: \.startTime, endTime: \.endTime)
+                clockBox.lastActiveIndices = []
+                recomputeVisibleCues(at: clockBox.lastSourceTime, cueSource: engine.subtitleCues)
+            }
+        }
         .onReceive(engine.clock.$sourceTime) { time in
             clockBox.lastSourceTime = time
             recomputeVisibleCues(at: time)
@@ -79,6 +93,14 @@ struct SubtitleOverlayView: View {
         .onReceive(engine.$activeSubtitleTrackIndex) { nextID in
             if activeTrackID != nextID {
                 activeTrackID = nextID
+                clockBox.lastActiveIndices = []
+                if nextID == nil {
+                    if !visibleCues.isEmpty {
+                        visibleCues = []
+                    }
+                } else {
+                    recomputeVisibleCues(at: clockBox.lastSourceTime)
+                }
             }
         }
         .onReceive(engine.$videoFormat) { nextFormat in
@@ -89,12 +111,60 @@ struct SubtitleOverlayView: View {
         .onChange(of: subtitleDelaySeconds) { _, _ in
             recomputeVisibleCues(at: clockBox.lastSourceTime)
         }
+        .onChange(of: seekGeneration) { _, _ in
+            clockBox.lastActiveIndices = []
+            if !visibleCues.isEmpty {
+                visibleCues = []
+            }
+        }
+        .onChange(of: activeSeekTargetSeconds) { _, newTarget in
+            if newTarget == nil {
+                clockBox.lastSourceTime = engine.clock.sourceTime
+                clockBox.lastActiveIndices = []
+                recomputeVisibleCues(at: clockBox.lastSourceTime)
+            }
+        }
+    }
+
+    nonisolated static func effectiveSubtitleTime(
+        sourceTime: Double,
+        subtitleDelaySeconds: Double
+    ) -> Double {
+        sourceTime - subtitleDelaySeconds
+    }
+
+    nonisolated static func shouldSuppressCueUpdate(
+        activeTrackID: Int?,
+        sourceTime: Double,
+        activeSeekTargetSeconds: Double?
+    ) -> Bool {
+        guard activeTrackID != nil else { return true }
+        if let target = activeSeekTargetSeconds,
+           sourceTime.isFinite,
+           target.isFinite,
+           abs(sourceTime - target) > 1.0 {
+            return true
+        }
+        return false
     }
 
     private func recomputeVisibleCues(at sourceTime: Double, cueSource: [SubtitleCue]? = nil) {
+        if Self.shouldSuppressCueUpdate(
+            activeTrackID: activeTrackID,
+            sourceTime: sourceTime,
+            activeSeekTargetSeconds: activeSeekTargetSeconds
+        ) {
+            clockBox.lastActiveIndices = []
+            if !visibleCues.isEmpty {
+                visibleCues = []
+            }
+            return
+        }
         let activeCues = cueSource ?? clockBox.cues
-        let delay = subtitleDelaySeconds != 0 ? subtitleDelaySeconds : engine.softwareSubtitleDelaySeconds
-        let effectiveTime = sourceTime - delay
+        let effectiveTime = Self.effectiveSubtitleTime(
+            sourceTime: sourceTime,
+            subtitleDelaySeconds: subtitleDelaySeconds
+        )
         let matchedIndices = clockBox.index.activeOriginalIndices(at: effectiveTime)
         if cueSource == nil && matchedIndices == clockBox.lastActiveIndices {
             return
@@ -230,7 +300,7 @@ struct SubtitleOverlayView: View {
     private func stackedTextSlot(
         _ slotCues: [SubtitleCue],
         verticalSlot: VerticalSlot,
-        isHDR: Bool,
+        rangeMode: SubtitleDynamicRangeMode,
         placement: SubtitleOverlayLayout.VerticalPlacement
     ) -> some View {
         let alignment: Alignment = {
@@ -243,7 +313,7 @@ struct SubtitleOverlayView: View {
 
         return VStack(spacing: 8) {
             ForEach(slotCues) { cue in
-                renderTextCue(cue, isHDR: isHDR)
+                renderTextCue(cue, rangeMode: rangeMode)
             }
         }
         .padding(.leading, verticalSlot == .top ? placement.leadingInset : 120)
@@ -255,7 +325,7 @@ struct SubtitleOverlayView: View {
     }
 
     @ViewBuilder
-    private func renderTextCue(_ cue: SubtitleCue, isHDR: Bool) -> some View {
+    private func renderTextCue(_ cue: SubtitleCue, rangeMode: SubtitleDynamicRangeMode) -> some View {
         let pointSize = comfort.subtitleFontSize.pointSize
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
 
@@ -264,13 +334,13 @@ struct SubtitleOverlayView: View {
             styledTextBox(
                 content: Text(plain)
                     .font(LunaTheme.Font.subtitleCue(size: pointSize))
-                    .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(isHDR: isHDR)),
+                    .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)),
                 boxAlpha: boxAlpha
             )
 
         case .richText(let runs):
             styledTextBox(
-                content: Text(buildAttributedString(from: runs, pointSize: pointSize, isHDR: isHDR)),
+                content: Text(buildAttributedString(from: runs, pointSize: pointSize, rangeMode: rangeMode)),
                 boxAlpha: boxAlpha
             )
 
@@ -283,7 +353,7 @@ struct SubtitleOverlayView: View {
                 styledTextBox(
                     content: Text(ocrText)
                         .font(LunaTheme.Font.subtitleCue(size: pointSize))
-                        .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(isHDR: isHDR)),
+                        .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)),
                     boxAlpha: boxAlpha
                 )
             } else {
@@ -296,7 +366,7 @@ struct SubtitleOverlayView: View {
     private func renderBitmapCue(
         _ cue: SubtitleCue,
         containerSize: CGSize,
-        isHDR: Bool,
+        rangeMode: SubtitleDynamicRangeMode,
         placement: SubtitleOverlayLayout.VerticalPlacement
     ) -> some View {
         if case .image(let bitmap) = cue.body {
@@ -315,7 +385,7 @@ struct SubtitleOverlayView: View {
             Image(decorative: bitmap.cgImage, scale: 1.0)
                 .resizable()
                 .interpolation(.high)
-                .colorMultiply(comfort.hdrSubtitlePreset.bitmapMultiplyColor(isHDR: isHDR))
+                .colorMultiply(comfort.hdrSubtitlePreset.bitmapMultiplyColor(for: rangeMode))
                 .frame(width: max(1, adjusted.width), height: max(1, adjusted.height))
                 .position(x: adjusted.midX, y: adjusted.midY)
                 .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: placement)
@@ -373,11 +443,11 @@ struct SubtitleOverlayView: View {
     private func buildAttributedString(
         from runs: [SubtitleTextRun],
         pointSize: CGFloat,
-        isHDR: Bool
+        rangeMode: SubtitleDynamicRangeMode
     ) -> AttributedString {
         _ = fontRegistry?.registrationRevision
         var result = AttributedString()
-        let mult = comfort.hdrSubtitlePreset.rgbComponents
+        let mult = comfort.hdrSubtitlePreset.paperWhiteComponents(for: rangeMode)
 
         for run in runs {
             var part = AttributedString(run.text)
@@ -393,10 +463,11 @@ struct SubtitleOverlayView: View {
                 part.foregroundColor = Color(
                     red: (Double(c.r) / 255.0) * mult.r,
                     green: (Double(c.g) / 255.0) * mult.g,
-                    blue: (Double(c.b) / 255.0) * mult.b
+                    blue: (Double(c.b) / 255.0) * mult.b,
+                    opacity: 1.0
                 )
             } else {
-                part.foregroundColor = comfort.hdrSubtitlePreset.foregroundColor(isHDR: isHDR)
+                part.foregroundColor = comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)
             }
 
             if run.isUnderlined {

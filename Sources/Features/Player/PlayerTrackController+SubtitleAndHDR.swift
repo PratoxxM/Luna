@@ -9,6 +9,7 @@ extension PlayerTrackController {
     }
 
     func togglePreferNorwegianAudio() {
+        clearPendingTrackIntent()
         let next = !preferNorwegianAudio
         preferNorwegianAudio = next
         if let itemId = host?.sessionController.activeSession?.item.itemId ?? host?.sessionController.currentRequest?.itemId {
@@ -300,9 +301,7 @@ extension PlayerTrackController {
                 return
             }
             host.qosReporter.resetDolbyVisionFallback()
-            if subtitleDelayMs != 0 {
-                transport.setSoftwareSubtitleDelay(self.subtitleDelaySeconds)
-            }
+            syncSoftwareSubtitleDelayToTransport()
             host.qosReporter.showTransientBanner(LunaCopy.switchToHDR10BaseLayerTitle)
         } catch where LunaCoreError.isCancellation(error) || Task.isCancelled {
             if expectedGeneration == nil || hdrBaseLayerSwitchGeneration == expectedGeneration {
@@ -328,6 +327,9 @@ extension PlayerTrackController {
     }
 
     private func reloadExternalSubtitlesInPlace(session: TvPlaybackSession, client: LunaCoreClient) async throws {
+        if pendingTrackIntentAppliedAudio {
+            clearPendingTrackIntent()
+        }
         let extTracks = PlayerEngineConfigurator.externalSubtitleTracks(for: session, client: client)
         let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
             comfort: comfort,
@@ -344,9 +346,7 @@ extension PlayerTrackController {
             PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)
         }
         try Task.checkCancellation()
-        if subtitleDelayMs != 0 {
-            transport.setSoftwareSubtitleDelay(self.subtitleDelaySeconds)
-        }
+        syncSoftwareSubtitleDelayToTransport()
     }
 
     private func updatingSessionTracks(
@@ -414,32 +414,118 @@ extension PlayerTrackController {
         )
     }
 
-    func applyResolvedTrackIntent(_ intent: PlaybackTrackIntent) {
-        let liveAudio = transport.audioTrackDescriptors
-        let currentAudioID = transport.activeAudioTrackIndex ?? activeAudioTrackIndex
-        let liveSubtitles = transport.subtitleTrackDescriptors
-        let resolution = intent.resolve(
-            audioTracks: liveAudio, currentActiveAudioID: currentAudioID,
-            subtitleTracks: liveSubtitles, smartNordicRuleEnabled: comfort.smartNordicSubtitleRule
+    func clearPendingTrackIntent() {
+        pendingTrackIntent = nil
+        pendingTrackIntentAppliedAudio = false
+        pendingTrackIntentAppliedSubtitle = false
+        pendingTrackIntentSawSubtitlePublish = false
+    }
+
+    func updatePendingTrackIntentSubtitleDelay(_ delayMs: Int) {
+        guard let existing = pendingTrackIntent else { return }
+        pendingTrackIntent = PlaybackTrackIntent(
+            audioIntent: existing.audioIntent,
+            subtitleIntent: existing.subtitleIntent,
+            subtitleDelayMs: delayMs,
+            audioDelayMs: existing.audioDelayMs
         )
-        if let targetAudioID = resolution.selectedAudioTrackID {
-            if currentAudioID != targetAudioID { transport.selectAudioTrack(index: targetAudioID) }
-            activeAudioTrackIndex = targetAudioID
-        }
-        switch resolution.subtitleResolution {
-        case .clear:
-            transport.clearSubtitle()
-            activeSubtitleTrackIndex = nil
-        case .select(let targetSubID):
-            if (transport.activeSubtitleTrackIndex ?? activeSubtitleTrackIndex) != targetSubID {
-                transport.selectSubtitleTrack(index: targetSubID)
-            }
-            activeSubtitleTrackIndex = targetSubID
-        case .keepCurrent:
-            activeSubtitleTrackIndex = transport.activeSubtitleTrackIndex ?? activeSubtitleTrackIndex
-        }
-        userManuallySelectedSubtitle = resolution.preserveManualSubtitleLock
-        subtitleDelayMs = intent.subtitleDelayMs
+    }
+
+    func syncSoftwareSubtitleDelayToTransport() {
         transport.setSoftwareSubtitleDelay(subtitleDelaySeconds)
+    }
+
+    func applyResolvedTrackIntent(_ intent: PlaybackTrackIntent) {
+        pendingTrackIntent = intent
+        pendingTrackIntentAppliedAudio = false
+        pendingTrackIntentAppliedSubtitle = false
+        pendingTrackIntentSawSubtitlePublish = false
+        _ = reapplyPendingTrackIntentIfNeeded()
+    }
+
+    @discardableResult
+    func reapplyPendingTrackIntentIfNeeded(subtitleTracksPublished: Bool = false) -> Bool {
+        guard let intent = pendingTrackIntent else { return false }
+        if subtitleTracksPublished {
+            pendingTrackIntentSawSubtitlePublish = true
+        }
+        let subtitleStreamReported = subtitleTracksPublished || pendingTrackIntentSawSubtitlePublish
+        let liveAudio = !transport.audioTrackDescriptors.isEmpty
+            ? transport.audioTrackDescriptors
+            : audioTracks.map(PlaybackAudioTrackDescriptor.init(track:))
+        let currentAudioID = transport.activeAudioTrackIndex ?? activeAudioTrackIndex
+        let liveSubtitles = !transport.subtitleTrackDescriptors.isEmpty
+            ? transport.subtitleTrackDescriptors
+            : subtitleTracks.map(SmartTrackDescriptor.init(track:))
+
+        subtitleDelayMs = intent.subtitleDelayMs
+        syncSoftwareSubtitleDelayToTransport()
+
+        let resolution = intent.resolve(
+            audioTracks: liveAudio,
+            currentActiveAudioID: currentAudioID,
+            subtitleTracks: liveSubtitles,
+            smartNordicRuleEnabled: comfort.smartNordicSubtitleRule
+        )
+
+        if !liveAudio.isEmpty {
+            if let targetAudioID = resolution.selectedAudioTrackID {
+                if currentAudioID != targetAudioID {
+                    transport.selectAudioTrack(index: targetAudioID)
+                }
+                activeAudioTrackIndex = targetAudioID
+            }
+            pendingTrackIntentAppliedAudio = true
+        }
+
+        if intent.subtitleIntent == .off {
+            if (transport.activeSubtitleTrackIndex ?? activeSubtitleTrackIndex) != nil {
+                transport.clearSubtitle()
+            }
+            activeSubtitleTrackIndex = nil
+            userManuallySelectedSubtitle = true
+            if !liveSubtitles.isEmpty || (subtitleStreamReported && pendingTrackIntentAppliedAudio) {
+                pendingTrackIntentAppliedSubtitle = true
+            }
+        } else if !liveSubtitles.isEmpty {
+            switch resolution.subtitleResolution {
+            case .clear:
+                if (transport.activeSubtitleTrackIndex ?? activeSubtitleTrackIndex) != nil {
+                    transport.clearSubtitle()
+                }
+                activeSubtitleTrackIndex = nil
+            case .select(let targetSubID):
+                if (transport.activeSubtitleTrackIndex ?? activeSubtitleTrackIndex) != targetSubID {
+                    transport.selectSubtitleTrack(index: targetSubID)
+                }
+                activeSubtitleTrackIndex = targetSubID
+            case .keepCurrent:
+                activeSubtitleTrackIndex = transport.activeSubtitleTrackIndex ?? activeSubtitleTrackIndex
+            }
+            userManuallySelectedSubtitle = resolution.preserveManualSubtitleLock
+
+            let isExplicitOrDirectMatch: Bool = {
+                if resolution.preserveManualSubtitleLock { return true }
+                if case .matching = intent.subtitleIntent {
+                    if case .select = resolution.subtitleResolution { return true }
+                }
+                return false
+            }()
+            if !liveAudio.isEmpty || isExplicitOrDirectMatch {
+                pendingTrackIntentAppliedSubtitle = true
+            }
+        } else {
+            if case .matching(_, _, _, let wasExplicit) = intent.subtitleIntent {
+                userManuallySelectedSubtitle = wasExplicit
+            }
+            if subtitleStreamReported && pendingTrackIntentAppliedAudio {
+                pendingTrackIntentAppliedSubtitle = true
+            }
+        }
+
+        if pendingTrackIntentAppliedAudio && pendingTrackIntentAppliedSubtitle {
+            clearPendingTrackIntent()
+        }
+        return true
     }
 }

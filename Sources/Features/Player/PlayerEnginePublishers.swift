@@ -32,80 +32,16 @@ extension PlayerViewModel {
         engine.$playbackPhase
             .sink { [weak self] phase in
                 guard let self else { return }
-                let previousPhase = self.qosReporter.lastObservedPhase
-                self.qosReporter.lastObservedPhase = phase
-                if self.qosReporter.playbackPhase != phase {
-                    self.qosReporter.playbackPhase = phase
-                }
-                let isTransientTransition = self.sessionController.isResolving
-                    || self.sessionController.isSwitchingSource
-                    || self.sessionController.isReplacingSourceItem
-                    || self.restoreController.isRestoringFromBackground
-                    || self.sessionController.isDismissing
-                    || self.sessionController.isTeardownCompleted
-                self.qosReporter.recordPlaybackPhaseTransition(
-                    from: previousPhase,
-                    to: phase,
-                    isTransientTransition: isTransientTransition
+                self.sessionController.handleObservedPlaybackPhaseChange(
+                    phase,
+                    errorInfo: self.engine.errorInfo
                 )
-                self.restoreController.updateIdleTimer(for: phase)
-                if self.restoreController.isForegroundActive,
-                   !self.restoreController.isRestoringFromBackground,
-                   !self.sessionController.isResolving,
-                   !self.sessionController.isSwitchingSource,
-                   !self.transport.needsForegroundVideoRestore {
-                    self.restoreController.lastForegroundPlaybackWasPlaying = PlayerRestoreController.isActiveTransportIntent(
-                        playbackPhase: phase,
-                        engineState: self.transport.state
-                    )
-                }
-                if case .error(let errMsg) = phase {
-                    guard !self.restoreController.isRestoringFromBackground,
-                          !self.sessionController.isSpeculativeWarmMountInFlight else { return }
-                    self.qosReporter.cancelHeartbeatOnly()
-                    self.sessionController.isResolving = false
-                    self.sessionController.isSwitchingSource = false
-                    if self.sessionController.fatalError == nil {
-                        self.sessionController.fatalError = PlayerEngineConfigurator.friendlyEngineErrorMessage(
-                            rawMessage: errMsg,
-                            errorInfo: self.engine.errorInfo
-                        )
-                    }
-                    Task { @MainActor [weak self] in
-                        guard let self, !self.sessionController.isDismissing, !self.sessionController.isTeardownCompleted else { return }
-                        await self.qosReporter.sendHeartbeatOnce(overrideState: "stopped")
-                    }
-                } else if phase == .paused || phase == .ended {
-                    guard !self.restoreController.isRestoringFromBackground,
-                          !self.sessionController.isDismissing,
-                          !self.sessionController.isTeardownCompleted else { return }
-                    Task { @MainActor [weak self] in
-                        guard let self, !self.sessionController.isDismissing, !self.sessionController.isTeardownCompleted else { return }
-                        await self.qosReporter.sendHeartbeatOnce(
-                            overrideState: phase == .ended ? "stopped" : "paused",
-                            completed: phase == .ended
-                        )
-                    }
-                } else if phase == .playing, previousPhase != .playing {
-                    guard !self.restoreController.isRestoringFromBackground,
-                          !self.sessionController.isDismissing,
-                          !self.sessionController.isTeardownCompleted else { return }
-                    if self.restoreController.needsNativeAudioActivationAfterPausedRestore {
-                        self.restoreController.needsNativeAudioActivationAfterPausedRestore = false
-                        let videoRoute = self.transport.videoRoute
-                        let activator = self.audioActivator
-                        Task {
-                            await activator.activateNativePlaybackIfNeeded(videoRoute: videoRoute)
-                        }
-                    }
-                    if self.qosReporter.lastReportedServerState != nil,
-                       self.qosReporter.lastReportedServerState != "playing" {
-                        Task { @MainActor [weak self] in
-                            guard let self, !self.sessionController.isDismissing, !self.sessionController.isTeardownCompleted else { return }
-                            await self.qosReporter.sendHeartbeatOnce(overrideState: "playing")
-                        }
-                    }
-                }
+            }
+            .store(in: &cancellables)
+
+        engine.clock.$currentTime
+            .sink { [weak self] time in
+                self?.sessionController.observePlaybackClockTick(time)
             }
             .store(in: &cancellables)
 
@@ -154,14 +90,7 @@ extension PlayerViewModel {
 
         engine.$audioTracks
             .sink { [weak self] tracks in
-                guard let self else { return }
-                if self.trackController.audioTracks != tracks {
-                    self.trackController.audioTracks = tracks
-                }
-                if self.comfort.smartNordicSubtitleRule && !self.sessionController.isSwitchingSource &&
-                    !self.trackController.userManuallySelectedSubtitle && !self.trackController.subtitleTracks.isEmpty {
-                    self.trackController.applySmartSubtitleRule()
-                }
+                self?.handlePublishedAudioTracks(tracks)
             }
             .store(in: &cancellables)
         engine.$activeAudioTrackIndex
@@ -173,14 +102,7 @@ extension PlayerViewModel {
 
         engine.$subtitleTracks
             .sink { [weak self] tracks in
-                guard let self else { return }
-                if self.trackController.subtitleTracks != tracks {
-                    self.trackController.subtitleTracks = tracks
-                }
-                if self.comfort.smartNordicSubtitleRule && !self.sessionController.isSwitchingSource &&
-                    !self.trackController.userManuallySelectedSubtitle && !tracks.isEmpty {
-                    self.trackController.applySmartSubtitleRule()
-                }
+                self?.handlePublishedSubtitleTracks(tracks)
             }
             .store(in: &cancellables)
         engine.$activeSubtitleTrackIndex
@@ -214,5 +136,35 @@ extension PlayerViewModel {
                 }
             }
             .store(in: &cancellables)
+    }
+
+    func handlePublishedAudioTracks(_ tracks: [TrackInfo]) {
+        if trackController.audioTracks != tracks {
+            trackController.audioTracks = tracks
+        }
+        if trackController.reapplyPendingTrackIntentIfNeeded() {
+            return
+        }
+        if comfort.smartNordicSubtitleRule &&
+            !sessionController.isSwitchingSource &&
+            !trackController.userManuallySelectedSubtitle &&
+            !trackController.subtitleTracks.isEmpty {
+            trackController.applySmartSubtitleRule()
+        }
+    }
+
+    func handlePublishedSubtitleTracks(_ tracks: [TrackInfo]) {
+        if trackController.subtitleTracks != tracks {
+            trackController.subtitleTracks = tracks
+        }
+        if trackController.reapplyPendingTrackIntentIfNeeded(subtitleTracksPublished: true) {
+            return
+        }
+        if comfort.smartNordicSubtitleRule &&
+            !sessionController.isSwitchingSource &&
+            !trackController.userManuallySelectedSubtitle &&
+            !tracks.isEmpty {
+            trackController.applySmartSubtitleRule()
+        }
     }
 }

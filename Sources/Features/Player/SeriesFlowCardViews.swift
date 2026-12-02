@@ -137,13 +137,15 @@ struct SeriesNextEpisodeCardView: View {
                         .font(LunaTheme.Font.caption.monospacedDigit())
                         .foregroundStyle(LunaTheme.muted)
                         .lineLimit(1)
+                        .truncationMode(.tail)
 
                     if let cleanTitle, !cleanTitle.isEmpty {
                         Text(cleanTitle)
                             .font(LunaTheme.Font.cardTitle)
                             .foregroundStyle(LunaTheme.linen)
-                            .lineLimit(trimmedStillPath != nil ? 2 : 1)
+                            .lineLimit(2)
                             .truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

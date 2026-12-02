@@ -38,8 +38,14 @@
     stua: 'Låst til Stua · HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)',
     kjellerstua: 'Låst til Kjellerstua · HDMI: Dolby Vision · Aktiv: Kjellerstua (7.1.4)'
   };
+  const roomParam = (params.get('room') || '').toLowerCase();
+  const activeRoom = roomParam === 'stua' || roomParam === 'kjellerstua' ? roomParam : 'auto';
+  const stressMode = params.get('stress') === '1';
+  const nextOverlayMode = params.get('next') === '1';
+  const showNextStill = params.get('still') !== '0';
+
   const comfortState = {
-    roomProfileLock: 'auto',
+    roomProfileLock: activeRoom,
     lowResUpscaleMode: 'auto',
     upscalesFullHDVideo: true,
     showNerdHUD: false
@@ -640,7 +646,133 @@
     }
   });
 
+  function applyDel4StressStates() {
+    const isStua = comfortState.roomProfileLock === 'stua';
+    if (stressMode) {
+      const detailTitle = document.getElementById('detail-title');
+      const detailOriginal = document.getElementById('detail-original-title');
+      const detailMetaText = document.getElementById('detail-meta-text');
+      const detailFormatText = document.getElementById('detail-format-text');
+      const detailNextCue = document.getElementById('detail-next-cue');
+      const detailOverview = document.getElementById('detail-overview');
+      const episodesRow = document.getElementById('detail-episodes-row');
+
+      if (detailTitle) {
+        detailTitle.textContent = 'Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge og det forsvunne fyrtårnet';
+      }
+      if (detailOriginal) {
+        detailOriginal.hidden = false;
+        detailOriginal.textContent = 'Tales of the Arctic Archipelago and the Vanished Lighthouse';
+      }
+      if (detailMetaText) {
+        detailMetaText.textContent = '2024 · Drama, Spenning, Dokumentar · 8 sesonger · ★ 8,6 · Ny episode 14. des';
+      }
+      if (detailFormatText) {
+        detailFormatText.textContent = isStua
+          ? '4K · HDR10+ · Atmos · 5.1.2'
+          : '4K · Dolby Vision · Atmos · 7.1';
+      }
+      if (detailOverview) {
+        detailOverview.textContent = 'Langt nordpå samler fiskere og forskere spor etter gamle sjøkart og uforklarlige lysfenomener over sundet gjennom mørketiden.';
+      }
+      if (detailNextCue) {
+        detailNextCue.hidden = false;
+        detailNextCue.textContent = 'Neste episode: S4 · E9 · Gjensynet ved den frosne bryggen i Øygarden · 58 min';
+      }
+      if (episodesRow) {
+        const stressEpisodes = [
+          {
+            badge: 'Neste',
+            art: 'art-navy',
+            title: 'E09 · Gjensynet ved den frosne bryggen i Øygarden',
+            runtime: '58 min',
+            overview: 'Etter uværet oppdager mannskapet gamle loggbøker på loftet som knytter fyrvokteren til forliset i Vesterålen.'
+          },
+          {
+            badge: '',
+            art: 'art-teal',
+            title: 'E10 · På gjensyn før vinterstormen legger is på sundet',
+            runtime: '62 min',
+            overview: 'Astrid og Jørgen krysser fjorden i mørket for å sikre måledataene før isen stenger leia for resten av året.'
+          },
+          {
+            badge: '',
+            art: 'art-aubergine',
+            title: 'E11 · Grålysning over skjærgården og fyrtårnets hemmelighet',
+            runtime: '55 min',
+            overview: 'Nye opptak fra havbunnen avslører hvorfor signalene fra bøyen plutselig stanset midt på natten.'
+          }
+        ];
+        episodesRow.innerHTML = stressEpisodes.map((ep) => `
+          <div class="episode-slot">
+            <article class="backdrop-card episode-card ${ep.art}" data-focusable="true" data-action="open-player" data-label="${ep.title}">
+              <div class="card-shade"></div>
+              ${ep.badge ? `<div class="card-top-badges"><span class="badge">${ep.badge}</span></div>` : ''}
+            </article>
+            <div class="episode-header-row">
+              <div class="episode-title">${ep.title}</div>
+              <div class="episode-runtime">${ep.runtime}</div>
+            </div>
+            <div class="episode-overview">${ep.overview}</div>
+          </div>
+        `).join('');
+      }
+
+      const playerSeries = document.getElementById('player-series-line');
+      const playerTitle = document.getElementById('player-episode-title');
+      const playerEndsAt = document.getElementById('player-ends-at');
+      const playerCue = document.getElementById('player-subtitle-cue');
+      if (playerSeries) {
+        playerSeries.textContent = 'Fortellinger om den blåfjellgrønne øygruppen · S4 E9 · Kapittel 3: Tilbakekomsten til fyrtårnet på ytterste skjær';
+      }
+      if (playerTitle) {
+        playerTitle.textContent = '⏸ Gjensynet ved den frosne bryggen på ytterste øy i Vesterålen om høsten';
+      }
+      if (playerEndsAt) {
+        playerEndsAt.textContent = isStua
+          ? '4K HDR10+ · 5.1.2 Atmos · Slutter kl. 23:18'
+          : '4K Dolby Vision P7 FEL · 7.1.4 Atmos · Slutter kl. 23:18';
+      }
+      if (playerCue) {
+        playerCue.innerHTML = '– Vi blir på øya til første ferge går over fjorden i grålysningen,<br>for ingen slipper over skjæret før uværet har lagt seg.';
+      }
+    }
+
+    const nextCard = document.getElementById('player-next-episode-card');
+    const playerCue = document.getElementById('player-subtitle-cue');
+    if (nextCard) {
+      if (nextOverlayMode) {
+        nextCard.classList.add('is-open');
+        nextCard.setAttribute('aria-hidden', 'false');
+        nextCard.innerHTML = `
+          <div class="next-episode-card-body">
+            ${showNextStill ? '<div class="next-episode-still art-navy"></div>' : ''}
+            <div class="next-episode-text">
+              <div class="next-episode-kicker">Neste episode · S4 E10</div>
+              <div class="next-episode-title">På gjensyn i Øygarden før vinterstormen legger is på sundet</div>
+            </div>
+          </div>
+          <div class="next-episode-actions">
+            <button class="pill-btn primary-action next-episode-play-btn" data-focusable="true" data-label="Spill nå"><span class="play-glyph">▶</span> Spill nå · 8 s</button>
+            <button class="pill-btn" data-focusable="true" data-label="Skjul">Skjul</button>
+          </div>
+        `;
+        if (playerCue && !activeQuickPanel) {
+          playerCue.classList.add('is-above-next');
+        }
+      } else {
+        nextCard.classList.remove('is-open');
+        nextCard.setAttribute('aria-hidden', 'true');
+        nextCard.innerHTML = '';
+        if (playerCue) {
+          playerCue.classList.remove('is-above-next');
+        }
+      }
+    }
+  }
+
   document.body.classList.add('is-bootstrapping');
+  applyDel4StressStates();
   syncSettingsComfortUI();
   const initialPanel = params.get('panel');
   const shouldOpenInitialPanel = currentScreen === 'player' && !!initialPanel && !!getQuickPanelSpec(initialPanel);

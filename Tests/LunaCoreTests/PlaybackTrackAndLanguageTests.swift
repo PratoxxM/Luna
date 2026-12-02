@@ -184,12 +184,28 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(PlaybackSyncTimingPolicy.stepAudioDelayMs(from: Int.max, deltaMs: Int.max), 2_000)
         XCTAssertEqual(PlaybackSyncTimingPolicy.stepAudioDelayMs(from: Int.min, deltaMs: Int.min), -2_000)
 
-        // Warm Kveldslys RGB < 1.0 peak & QuickPanel tabs
+        // Warm Kveldslys RGB < 1.0 peak, calibrated SDR/HDR10/Dolby Vision luminance & QuickPanel tabs
+        XCTAssertEqual(SubtitleDynamicRangeMode.sdr.luminanceScale, 1.00, accuracy: 0.0001)
+        XCTAssertEqual(SubtitleDynamicRangeMode.hdr10.luminanceScale, 0.88, accuracy: 0.0001)
+        XCTAssertEqual(SubtitleDynamicRangeMode.dolbyVision.luminanceScale, 0.78, accuracy: 0.0001)
+
         var previousRed = 1.0
         for preset in HDRSubtitlePreset.allCases {
             let rgb = preset.rgbComponents
             XCTAssertTrue(rgb.r < 1.0 && rgb.r >= rgb.g && rgb.g >= rgb.b && rgb.r < previousRed)
             previousRed = rgb.r
+
+            let sdr = preset.paperWhiteComponents(for: .sdr)
+            let hdr10 = preset.paperWhiteComponents(for: .hdr10)
+            let dv = preset.paperWhiteComponents(for: .dolbyVision)
+            XCTAssertEqual(sdr.r, rgb.r, accuracy: 0.0001)
+            XCTAssertEqual(hdr10.r, rgb.r * 0.88, accuracy: 0.0001)
+            XCTAssertEqual(dv.r, rgb.r * 0.78, accuracy: 0.0001)
+            XCTAssertEqual(preset.hdrRGB.r, hdr10.r, accuracy: 0.0001)
+            XCTAssertTrue(dv.r < hdr10.r && hdr10.r < sdr.r)
+            XCTAssertTrue(dv.g < hdr10.g && hdr10.g < sdr.g)
+            XCTAssertTrue(dv.b < hdr10.b && hdr10.b < sdr.b)
+            XCTAssertTrue(dv.r >= dv.g && dv.g >= dv.b && dv.b > 0)
         }
         XCTAssertEqual(PlayerQuickPanelTab.source.panelHeaderTitle, "Velg utgave")
         XCTAssertEqual(PlayerQuickPanelTab.visibleTabs(hasChapters: false), [.subtitles, .audio, .source, .picture])

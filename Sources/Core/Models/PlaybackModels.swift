@@ -469,10 +469,30 @@ public struct TvNextEpisodePrewarmInfo: Codable, Equatable, Sendable {
     public let streamUrl: String?
     public let canClientPrewarmBytes: Bool?
     public let nextEpisode: TvNextEpisodeSummary?
+    public let source: String?
+    public let tier: String?
+    public let playbackSession: TvPlaybackSession?
 
-    public init(itemId: String? = nil, sessionId: String? = nil, streamToken: String? = nil, streamUrl: String? = nil, canClientPrewarmBytes: Bool? = nil, nextEpisode: TvNextEpisodeSummary? = nil) {
-        self.itemId = itemId; self.sessionId = sessionId; self.streamToken = streamToken
-        self.streamUrl = streamUrl; self.canClientPrewarmBytes = canClientPrewarmBytes; self.nextEpisode = nextEpisode
+    public init(
+        itemId: String? = nil,
+        sessionId: String? = nil,
+        streamToken: String? = nil,
+        streamUrl: String? = nil,
+        canClientPrewarmBytes: Bool? = nil,
+        nextEpisode: TvNextEpisodeSummary? = nil,
+        source: String? = nil,
+        tier: String? = nil,
+        playbackSession: TvPlaybackSession? = nil
+    ) {
+        self.itemId = itemId
+        self.sessionId = sessionId
+        self.streamToken = streamToken
+        self.streamUrl = streamUrl
+        self.canClientPrewarmBytes = canClientPrewarmBytes
+        self.nextEpisode = nextEpisode
+        self.source = source
+        self.tier = tier
+        self.playbackSession = playbackSession
     }
 }
 

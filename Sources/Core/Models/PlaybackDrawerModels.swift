@@ -54,8 +54,30 @@ public enum HDRSubtitlePreset: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    public func paperWhiteComponents(
+        for rangeMode: SubtitleDynamicRangeMode
+    ) -> (r: Double, g: Double, b: Double) {
+        let base = rgbComponents
+        let scale = rangeMode.luminanceScale
+        return (base.r * scale, base.g * scale, base.b * scale)
+    }
+
     public var hdrRGB: (r: Double, g: Double, b: Double) {
-        rgbComponents
+        paperWhiteComponents(for: .hdr10)
+    }
+}
+
+public enum SubtitleDynamicRangeMode: String, CaseIterable, Equatable, Hashable, Sendable {
+    case sdr
+    case hdr10
+    case dolbyVision
+
+    public var luminanceScale: Double {
+        switch self {
+        case .sdr: return 1.00
+        case .hdr10: return 0.88
+        case .dolbyVision: return 0.78
+        }
     }
 }
 

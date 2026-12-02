@@ -153,7 +153,9 @@ extension PlayerSessionController {
             )
         }
         startupState.resolveHeadline = prepSession.selectedCandidate.displayHeadline
-        startupState.resolveStageLabel = "Tilpasser skjerm og starter avspilling…"
+        startupState.resolveStageLabel = skipDisplaySwitchWaitForContinuousNextEpisode
+            ? "Starter neste episode…"
+            : "Tilpasser skjerm og starter avspilling…"
         startupState.resolvePercent = 95
 
         let promoteTask = Task {
@@ -180,7 +182,12 @@ extension PlayerSessionController {
             isSpeculativeWarmMountInFlight = false
             fatalError = nil
             isResolving = false
+            isReplacingSourceItem = false
+            if skipDisplaySwitchWaitForContinuousNextEpisode && isAwaitingDisplaySwitch {
+                isAwaitingDisplaySwitch = false
+            }
             armFirstFrameFallbackWatchdog()
+            evaluateOutgoingPictureRelease()
             host.qosReporter.startHeartbeatLoop()
 
             if let (status, startRes) = try? await withTaskCancellationHandler(
@@ -204,49 +211,22 @@ extension PlayerSessionController {
                         activeSession = promoted
                         host.trackController.rebuildMergedChapters()
                     } else {
+                        skipDisplaySwitchWaitForContinuousNextEpisode = false
                         let promotedIntent = host.trackController.captureCurrentTrackIntent()
                         isSwitchingSource = true
+                        isAutomaticFailoverInProgress = false
                         activeSwitchGeneration &+= 1
                         let switchGeneration = activeSwitchGeneration
-                        var holdToken: UInt64?
-                        var handoffHoldToFirstFrameGate = false
-                        defer {
-                            if !handoffHoldToFirstFrameGate {
-                                releaseOutgoingPicture(ifMatching: holdToken)
-                                if activeSwitchGeneration == switchGeneration {
-                                    isReplacingSourceItem = false
-                                    isSwitchingSource = false
-                                }
-                            }
-                        }
-
-                        cancelFirstFrameFallbackWatchdog()
-                        holdToken = await beginOutgoingPictureHold()
-                        try Task.checkCancellation()
-                        guard !isDismissing, !isTeardownCompleted else { throw CancellationError() }
-
-                        cancelFirstFrameFallbackWatchdog()
-                        isReplacingSourceItem = true
-                        hasFirstFrameReadyForDisplay = false
-                        firstFrameFallbackUnlocked = false
-                        embeddedFontRegistry.clearAndUnregisterAll()
-                        host.scrubController.clearServerTrickplayCache()
-                        transport.prepareForItemReplacement()
-                        transport.discardSessionCaches(preservePrewarmedSources: true)
                         let livePos = max(0, transport.currentTime)
                         didAttemptEngineLoad = true
-                        try await mountSessionInEngine(
+                        try await mountSwitchedSession(
                             promoted,
                             client: client,
                             overrideStartPosition: livePos > 0.5 ? livePos : (request.startPositionSeconds ?? promoted.stream.startPositionSeconds),
                             autoplay: autoplay,
-                            trackIntent: promotedIntent
+                            trackIntent: promotedIntent,
+                            switchGeneration: switchGeneration
                         )
-                        handoffHoldToFirstFrameGate = true
-                        isReplacingSourceItem = false
-                        isSwitchingSource = false
-                        armFirstFrameFallbackWatchdog()
-                        evaluateOutgoingPictureRelease()
                     }
                 }
             }
@@ -255,9 +235,11 @@ extension PlayerSessionController {
             }
         } catch where LunaCoreError.isCancellation(error) {
             isSpeculativeWarmMountInFlight = false
+            skipDisplaySwitchWaitForContinuousNextEpisode = false
             promoteTask.cancel()
         } catch {
             isSpeculativeWarmMountInFlight = false
+            skipDisplaySwitchWaitForContinuousNextEpisode = false
             fatalError = nil
             try Task.checkCancellation()
             guard !isTeardownCompleted, !isDismissing else { return }
@@ -298,6 +280,7 @@ extension PlayerSessionController {
         didAttemptEngineLoad: inout Bool
     ) async throws {
         guard let host else { return }
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
         pendingHandedOverSessionId = resolvedSession.sessionId
         pendingInflightPrepareTask = nil
         pendingInflightPrepareToken = nil
@@ -431,22 +414,16 @@ extension PlayerSessionController {
         await task.value
     }
 
-    func switchSource(to candidateId: String) async {
-        guard let host, let client = activeClient, let session = activeSession else {
-            isSwitchingSource = false
-            return
-        }
-        host.trackController.flushPendingAudioDelayCommitIfNeeded()
-        let capturedIntent = host.trackController.captureCurrentTrackIntent()
-        host.scrubController.resetScrubStateOnSessionChange()
-        host.scrubController.clearServerTrickplayCache()
-        let currentPos = max(0, transport.currentTime)
-        isSwitchingSource = true
-        activeSwitchGeneration &+= 1
-        let switchGeneration = activeSwitchGeneration
-        startupState.resolveStageLabel = "Bytter utgave sømløst på samme tidskode…"
-        startupState.resolvePercent = 70
-
+    func mountSwitchedSession(
+        _ targetSession: TvPlaybackSession,
+        client: LunaCoreClient,
+        overrideStartPosition: Double?,
+        autoplay: Bool = true,
+        trackIntent: PlaybackTrackIntent,
+        switchGeneration: UInt64,
+        resetsSwitchingFlagsOnError: Bool = true
+    ) async throws {
+        guard let host else { return }
         var holdToken: UInt64?
         var handoffHoldToFirstFrameGate = false
         defer {
@@ -454,8 +431,71 @@ extension PlayerSessionController {
                 releaseOutgoingPicture(ifMatching: holdToken)
                 if activeSwitchGeneration == switchGeneration {
                     isReplacingSourceItem = false
-                    isSwitchingSource = false
+                    if resetsSwitchingFlagsOnError {
+                        isSwitchingSource = false
+                        isAutomaticFailoverInProgress = false
+                    }
                 }
+            }
+        }
+
+        cancelFirstFrameFallbackWatchdog()
+        holdToken = await beginOutgoingPictureHold()
+        try Task.checkCancellation()
+        guard !isDismissing, !didTeardown, activeSwitchGeneration == switchGeneration else {
+            throw CancellationError()
+        }
+
+        cancelFirstFrameFallbackWatchdog()
+        isReplacingSourceItem = true
+        hasFirstFrameReadyForDisplay = false
+        firstFrameFallbackUnlocked = false
+        embeddedFontRegistry.clearAndUnregisterAll()
+        host.scrubController.clearServerTrickplayCache()
+        transport.prepareForItemReplacement()
+        transport.discardSessionCaches(preservePrewarmedSources: true)
+        try await mountSessionInEngine(
+            targetSession,
+            client: client,
+            overrideStartPosition: overrideStartPosition,
+            autoplay: autoplay,
+            trackIntent: trackIntent
+        )
+        handoffHoldToFirstFrameGate = true
+        isReplacingSourceItem = false
+        isSwitchingSource = false
+        isAutomaticFailoverInProgress = false
+        armFirstFrameFallbackWatchdog()
+        evaluateOutgoingPictureRelease()
+        scheduleAlternativesPrefetch()
+    }
+
+    func switchSource(to candidateId: String) async {
+        guard let host, let client = activeClient, let session = activeSession else {
+            isSwitchingSource = false
+            isAutomaticFailoverInProgress = false
+            return
+        }
+        host.trackController.flushPendingAudioDelayCommitIfNeeded()
+        let capturedIntent = host.trackController.captureCurrentTrackIntent()
+        host.scrubController.cancelAllSeekTasks()
+        host.scrubController.resetScrubStateOnSessionChange()
+        host.scrubController.clearServerTrickplayCache()
+        let currentPos = max(0, transport.currentTime)
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
+        isSwitchingSource = true
+        isAutomaticFailoverInProgress = false
+        activeSwitchGeneration &+= 1
+        let switchGeneration = activeSwitchGeneration
+        startupState.resolveStageLabel = "Bytter utgave sømløst på samme tidskode…"
+        startupState.resolvePercent = 70
+
+        var didEnterMount = false
+        defer {
+            if !didEnterMount, activeSwitchGeneration == switchGeneration {
+                isReplacingSourceItem = false
+                isSwitchingSource = false
+                isAutomaticFailoverInProgress = false
             }
         }
 
@@ -466,32 +506,18 @@ extension PlayerSessionController {
                 positionSeconds: currentPos
             )
             try Task.checkCancellation()
-            guard !isDismissing, !didTeardown else { throw CancellationError() }
-
-            cancelFirstFrameFallbackWatchdog()
-            holdToken = await beginOutgoingPictureHold()
-            try Task.checkCancellation()
-            guard !isDismissing, !didTeardown else { throw CancellationError() }
-
-            cancelFirstFrameFallbackWatchdog()
-            isReplacingSourceItem = true
-            hasFirstFrameReadyForDisplay = false
-            firstFrameFallbackUnlocked = false
-            embeddedFontRegistry.clearAndUnregisterAll()
-            transport.prepareForItemReplacement()
-            transport.discardSessionCaches(preservePrewarmedSources: true)
-            try await mountSessionInEngine(
+            guard !isDismissing, !didTeardown, activeSwitchGeneration == switchGeneration else {
+                throw CancellationError()
+            }
+            didEnterMount = true
+            try await mountSwitchedSession(
                 updatedSession,
                 client: client,
                 overrideStartPosition: updatedSession.stream.startPositionSeconds ?? currentPos,
-                trackIntent: capturedIntent
+                trackIntent: capturedIntent,
+                switchGeneration: switchGeneration
             )
-            handoffHoldToFirstFrameGate = true
-            isReplacingSourceItem = false
-            isSwitchingSource = false
-            armFirstFrameFallbackWatchdog()
-            evaluateOutgoingPictureRelease()
-            scheduleAlternativesPrefetch()
+            failoverPolicy.reset()
         } catch LunaCoreError.unauthorized {
             onUnauthorized?()
         } catch {
@@ -512,51 +538,26 @@ extension PlayerSessionController {
         guard let host, !isSwitchingSource, !isResolving, !isDismissing, !didTeardown else { return }
         host.trackController.flushPendingAudioDelayCommitIfNeeded()
         let capturedIntent = host.trackController.captureCurrentTrackIntent()
+        host.scrubController.cancelAllSeekTasks()
         host.scrubController.resetScrubStateOnSessionChange()
         host.scrubController.clearServerTrickplayCache()
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
         isSwitchingSource = true
+        isAutomaticFailoverInProgress = false
         activeSwitchGeneration &+= 1
         let switchGeneration = activeSwitchGeneration
         startupState.resolveStageLabel = "Bytter utgave valgt fra iPhone…"
         startupState.resolvePercent = 75
 
-        var holdToken: UInt64?
-        var handoffHoldToFirstFrameGate = false
-        defer {
-            if !handoffHoldToFirstFrameGate {
-                releaseOutgoingPicture(ifMatching: holdToken)
-                if activeSwitchGeneration == switchGeneration {
-                    isReplacingSourceItem = false
-                    isSwitchingSource = false
-                }
-            }
-        }
-
         do {
-            cancelFirstFrameFallbackWatchdog()
-            holdToken = await beginOutgoingPictureHold()
-            try Task.checkCancellation()
-            guard !isDismissing, !didTeardown else { throw CancellationError() }
-
-            cancelFirstFrameFallbackWatchdog()
-            isReplacingSourceItem = true
-            hasFirstFrameReadyForDisplay = false
-            firstFrameFallbackUnlocked = false
-            embeddedFontRegistry.clearAndUnregisterAll()
-            transport.prepareForItemReplacement()
-            transport.discardSessionCaches(preservePrewarmedSources: true)
-            try await mountSessionInEngine(
+            try await mountSwitchedSession(
                 switchedSession,
                 client: client,
                 overrideStartPosition: switchedSession.stream.startPositionSeconds ?? fallbackPosition,
-                trackIntent: capturedIntent
+                trackIntent: capturedIntent,
+                switchGeneration: switchGeneration
             )
-            handoffHoldToFirstFrameGate = true
-            isReplacingSourceItem = false
-            isSwitchingSource = false
-            armFirstFrameFallbackWatchdog()
-            evaluateOutgoingPictureRelease()
-            scheduleAlternativesPrefetch()
+            failoverPolicy.reset()
         } catch {
             guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
             let msg = PlayerEngineConfigurator.friendlyEngineFailure(

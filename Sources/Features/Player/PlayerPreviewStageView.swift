@@ -9,6 +9,7 @@ struct PlayerPreviewCinemaStageView: View {
     let activeQuickPanel: PlayerQuickPanelTab?
     let isBottomBarShown: Bool
     let isQuickPanelOpen: Bool
+    var rangeMode: SubtitleDynamicRangeMode = .dolbyVision
     var isNerdHUDVisible: Bool = false
     var activeSeriesOverlay: ActiveSeriesOverlayKind = .none
     var isScrubbing: Bool = false
@@ -24,7 +25,7 @@ struct PlayerPreviewCinemaStageView: View {
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
         let cueText = Text(Self.previewTwoLineCue)
             .font(LunaTheme.Font.subtitleCue(size: comfort.subtitleFontSize.pointSize))
-            .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(isHDR: true))
+            .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode))
             .multilineTextAlignment(.center)
 
         ZStack {

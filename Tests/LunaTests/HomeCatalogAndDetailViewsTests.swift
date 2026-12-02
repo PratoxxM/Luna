@@ -182,6 +182,56 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.detailRatingsLine(for: richSeries), "RT 97 % · MC 83 · IMDb 340k stemmer")
         XCTAssertEqual(DetailHeroHeaderView.nextEpisodeCue(for: richSeries), "Neste episode: S2 · E4 · Woe's Hollow · 53 min")
 
+        // 4 atomic AV badges + long Norwegian ÆØÅ title / overview / runtime resilience (Del 4)
+        let kjellerstuaBadgesSeries = TvItemDetail(
+            itemId: "series:tmdb:95397", mediaType: "series", ids: TvMediaIds(tmdb: 95397),
+            title: "Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge og det forsvunne fyrtårnet",
+            originalTitle: "Tales of the Arctic Archipelago and the Vanished Lighthouse",
+            tagline: "Når tåken legger seg over sundet på yttersiden av Vesterålen",
+            overviewNo: "Langt nordpå samler fiskere og forskere spor etter gamle sjøkart og uforklarlige lysfenomener.",
+            year: 2024, genres: ["Drama", "Spenning"],
+            badges: ["På NVMe", "4K", "Dolby Vision", "Atmos", "7.1", "HEVC"],
+            inWatchlist: true, watched: true,
+            nextEpisode: TvNextEpisodeSummary(
+                itemId: "episode:tmdb:95397:s4:e9", season: 4, episode: 9,
+                title: "Gjensynet ved den frosne bryggen i Øygarden", runtimeSeconds: 3420
+            )
+        )
+        XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: kjellerstuaBadgesSeries), ["4K", "Dolby Vision", "Atmos", "7.1"])
+        let stuaBadgesSeries = TvItemDetail(
+            itemId: "series:tmdb:95398", mediaType: "series", ids: TvMediaIds(tmdb: 95398),
+            title: "Øygarden", badges: ["4K", "HDR10+", "Atmos", "5.1.2", "I Arkiv"],
+            inWatchlist: false, watched: false
+        )
+        XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: stuaBadgesSeries), ["4K", "HDR10+", "Atmos", "5.1.2"])
+        XCTAssertEqual(
+            DetailHeroHeaderView.nextEpisodeCue(for: kjellerstuaBadgesSeries),
+            "Neste episode: S4 · E9 · Gjensynet ved den frosne bryggen i Øygarden · 57 min"
+        )
+        let longHero = DetailHeroHeaderView(
+            item: kjellerstuaBadgesSeries,
+            client: nil,
+            primaryPlayTitle: "Fortsett S4 · E9",
+            focusNamespace: Namespace().wrappedValue,
+            onPlay: {},
+            onToggleWatchlist: {}
+        )
+        let longEpisodeCard = EpisodeCardView(
+            episode: TvEpisodeCard(
+                itemId: "episode:tmdb:95397:s4:e9", seasonNumber: 4, episodeNumber: 9,
+                title: "Gjensynet ved den frosne bryggen i Øygarden",
+                overview: "Etter uværet oppdager mannskapet gamle loggbøker på loftet som knytter fyrvokteren til forliset i Vesterålen.",
+                runtimeSeconds: 3420, watched: false
+            ),
+            seriesTitle: kjellerstuaBadgesSeries.title,
+            client: nil,
+            onPlay: {},
+            onPickSource: {},
+            onToggleWatched: {}
+        )
+        XCTAssertEqual(longHero.item.itemId, kjellerstuaBadgesSeries.itemId)
+        XCTAssertEqual(longEpisodeCard.episode.formattedRuntime, "57 min")
+
         // DetailMoreSheetView & DetailOverviewSheetView
         let localMovie = makeDetail(mediaType: "movie", monitored: false, availability: TvAvailabilityInfo(state: "instant", tier: "nvme"))
         let remoteMovie = makeDetail(mediaType: "movie", monitored: true, availability: TvAvailabilityInfo(state: "remote", tier: "vfs"))

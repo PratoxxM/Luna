@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import XCTest
 @testable import LunaCore
 
@@ -221,5 +224,169 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         var types: [String] = []
         for try await evt in mockSocket.events() { types.append(evt.type) }
         XCTAssertEqual(types, ["resolve.progress", "resolve.ready"])
+    }
+
+    // MARK: - PlaybackFailoverPolicy & Failover Switch HTTP Contract
+
+    func testPlaybackFailoverPolicyClassificationWatchdogAndSwitchClient() async throws {
+        let recoverable: [PlaybackErrorCategory] = [
+            .sourceOpenFailed, .sourceRefused, .sourceFabricatesRanges,
+            .noPlayableTrackWithinBudget, .vodSourceFailed, .sourceRateLimited,
+        ]
+        for category in recoverable {
+            XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: category))
+        }
+        let nonRecoverable: [PlaybackErrorCategory] = [
+            .sourceCertificateRejected, .audioBridgeProducedNoOutput, .storageExhausted,
+        ]
+        for category in nonRecoverable {
+            XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: category))
+        }
+
+        XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, underlyingCode: 503))
+        XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, underlyingCode: -1001))
+        XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, ffmpegErrorCode: -5, rawMessage: "read error"))
+        XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, rawMessage: "Connection reset by peer"))
+        XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(
+            category: .unknown,
+            underlyingCode: 503,
+            ffmpegErrorCode: -5,
+            rawMessage: "Audio lossless stream HTTP 503 timed out"
+        ))
+        XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(
+            category: .unknown,
+            underlyingCode: nil,
+            ffmpegErrorCode: -5,
+            rawMessage: "Audio lossless stream HTTP 503 timed out"
+        ))
+        XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(
+            category: .unknown,
+            underlyingCode: 503,
+            ffmpegErrorCode: -5,
+            rawMessage: "SSL metadata hint"
+        ))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(
+            category: .unknown,
+            underlyingCode: -1202,
+            ffmpegErrorCode: -5,
+            rawMessage: "HTTP 503 timed out"
+        ))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, rawMessage: "Audio lossless stream error"))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, rawMessage: "Orange buffer"))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, ffmpegErrorCode: -5, rawMessage: "SSL handshake failed"))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, ffmpegErrorCode: -5, rawMessage: "Disk space exhausted"))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, underlyingCode: -1009))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, underlyingCode: -1202))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, rawMessage: "TLS certificate untrusted"))
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, rawMessage: "No space left on device"))
+        XCTAssertEqual(PlaybackFailoverPolicy.serverReason(for: .vodSourceFailed), "vod_source_failed")
+        XCTAssertEqual(PlaybackFailoverPolicy.serverReason(forWatchdog: .stalled), "stall_timeout")
+        XCTAssertEqual(PlaybackFailoverPolicy.serverReason(forWatchdog: .rebuffering), "rebuffering_timeout")
+
+        var policy = PlaybackFailoverPolicy()
+        XCTAssertTrue(policy.canAttemptAutomaticFailover)
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 120, nowSeconds: 10.0, isBlocked: false))
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 120, nowSeconds: 19.9, isBlocked: false))
+        XCTAssertEqual(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 120.01, nowSeconds: 20.0, isBlocked: false), .stalled)
+
+        // Clock progression resets stall anchor; blocked state clears anchor
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .rebuffering, clockSeconds: 120, nowSeconds: 30.0, isBlocked: false))
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .rebuffering, clockSeconds: 121, nowSeconds: 43.5, isBlocked: false))
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .rebuffering, clockSeconds: 121, nowSeconds: 57.4, isBlocked: false))
+        XCTAssertEqual(policy.evaluateStallWatchdog(kind: .rebuffering, clockSeconds: 121, nowSeconds: 57.6, isBlocked: false), .rebuffering)
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 121, nowSeconds: 70.0, isBlocked: true))
+        XCTAssertNil(policy.stallStartedAtSeconds)
+
+        // Rebuffering -> stalled without clock progression keeps earliest anchor (10 s total)
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .rebuffering, clockSeconds: 200, nowSeconds: 100.0, isBlocked: false))
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 200, nowSeconds: 107.0, isBlocked: false))
+        XCTAssertEqual(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 200, nowSeconds: 110.0, isBlocked: false), .stalled)
+
+        XCTAssertEqual(policy.registerAttempt(failedCandidateId: "cand-1"), ["cand-1"])
+        policy.recordExcludedCandidateIds(["cand-1", "cand-srv-1", " "])
+        XCTAssertEqual(policy.triedCandidateIds, ["cand-1", "cand-srv-1"])
+        XCTAssertTrue(policy.canAttemptAutomaticFailover)
+        XCTAssertEqual(policy.registerAttempt(failedCandidateId: "cand-2"), ["cand-1", "cand-srv-1", "cand-2"])
+        XCTAssertFalse(policy.canAttemptAutomaticFailover)
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 300, nowSeconds: 400.0, isBlocked: false))
+        policy.reset()
+        XCTAssertTrue(policy.canAttemptAutomaticFailover)
+        XCTAssertTrue(policy.triedCandidateIds.isEmpty)
+
+        // TvSwitchResponse + TvFailoverInfo decoding & LunaCoreClient.switchPlaybackSource
+        let host = "failover-client-\(UUID().uuidString.lowercased()).local"
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+        let modeBox = CoreLockedBox("success")
+        let capturedBodies = CoreLockedBox<[Data]>([])
+        let switchJSONPayload = Data(
+            #"{"ok":true,"playbackSession":{"sessionId":"sess-fo-1","streamToken":"tok-fo-12345678","roomName":"Stua","hardwareProfile":"hdr10-512","item":{"itemId":"movie:tmdb:550","mediaType":"movie","ids":{"tmdb":550},"title":"Fight Club"},"selectedCandidate":{"candidateId":"cand-2","displayHeadline":"4K HDR10","releaseTitle":"Rel.2","source":"infinidysk","tier":"vfs"},"stream":{"url":"/api/tv/v2/stream/sess-fo-1/tok-fo-12345678/video.mkv"},"aetherConfig":{"preferDualLayerDolbyVision":false,"dolbyVisionHandling":"automatic","matchContentEnabled":true,"audioBridgeMode":"lossless"}},"failoverInfo":{"mode":"failover","reason":"vod_source_failed","failedCandidateId":"cand-1","excludedCandidateIds":["cand-1"],"selectedCandidateId":"cand-2","blacklistedCandidateId":"cand-1"}}"#
+                .utf8
+        )
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            capturedBodies.withLock { $0.append(LunaCoreMockURLProtocol.bodyData(for: req)) }
+            switch modeBox.get() {
+            case "conflict":
+                return (
+                    try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)),
+                    Data(#"{"ok":false,"code":"no_failover_candidate","error":"No compatible candidate"}"#.utf8)
+                )
+            case "unavailable":
+                return (
+                    try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)),
+                    Data(#"{"ok":false,"code":"no_failover_candidate"}"#.utf8)
+                )
+            default:
+                return (
+                    try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)),
+                    switchJSONPayload
+                )
+            }
+        }
+
+        let client = LunaCoreMockURLProtocol.makeClient(host: host)
+        let response = try await client.switchPlaybackSource(
+            sessionId: "sess-fo-1",
+            candidateId: nil,
+            positionSeconds: 1842.5,
+            mode: "failover",
+            failedCandidateId: "cand-1",
+            excludeCandidateIds: ["cand-1"],
+            reason: "vod_source_failed"
+        )
+        XCTAssertEqual(response.playbackSession.selectedCandidate.candidateId, "cand-2")
+        XCTAssertEqual(response.failoverInfo?.mode, "failover")
+        XCTAssertEqual(response.failoverInfo?.blacklistedCandidateId, "cand-1")
+
+        let reqJSON = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try XCTUnwrap(capturedBodies.get().first)) as? [String: Any]
+        )
+        XCTAssertNil(reqJSON["candidateId"])
+        XCTAssertEqual(reqJSON["mode"] as? String, "failover")
+        XCTAssertEqual(reqJSON["failedCandidateId"] as? String, "cand-1")
+        XCTAssertEqual(reqJSON["excludeCandidateIds"] as? [String], ["cand-1"])
+        XCTAssertEqual(reqJSON["reason"] as? String, "vod_source_failed")
+        XCTAssertEqual(try XCTUnwrap(reqJSON["positionSeconds"] as? Double), 1842.5, accuracy: 0.01)
+
+        // Backwards-compatible switchCandidate
+        _ = try await client.switchCandidate(sessionId: "sess-fo-1", candidateId: "cand-2", positionSeconds: 100)
+        let compatJSON = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try XCTUnwrap(capturedBodies.get().last)) as? [String: Any]
+        )
+        XCTAssertEqual(compatJSON["candidateId"] as? String, "cand-2")
+        XCTAssertNil(compatJSON["mode"])
+
+        for mode in ["conflict", "unavailable"] {
+            modeBox.set(mode)
+            do {
+                _ = try await client.switchPlaybackSource(
+                    sessionId: "sess-fo-1", positionSeconds: 100, mode: "failover",
+                    failedCandidateId: "cand-2", excludeCandidateIds: ["cand-1", "cand-2"], reason: "stall_timeout"
+                )
+                XCTFail("Expected no_failover_candidate error")
+            } catch {
+                XCTAssertTrue(PlaybackFailoverPolicy.isNoFailoverCandidateError(error))
+            }
+        }
     }
 }

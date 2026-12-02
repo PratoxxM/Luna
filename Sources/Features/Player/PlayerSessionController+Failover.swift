@@ -1,0 +1,394 @@
+import Foundation
+import AetherBridge
+
+extension PlayerSessionController {
+    func resetFailoverState() {
+        stopStallWatchdog()
+        failoverTask?.cancel()
+        failoverTask = nil
+        failoverPolicy.reset()
+        isAutomaticFailoverInProgress = false
+    }
+
+    func stopStallWatchdog() {
+        stallWatchdogTask?.cancel()
+        stallWatchdogTask = nil
+    }
+
+    var isStallWatchdogBlocked: Bool {
+        guard let host else { return true }
+        if activeSession == nil || activeClient == nil || fatalError != nil { return true }
+        if isDismissing || didTeardown { return true }
+        if host.qosReporter.playbackPhase == .paused || transport.state == .paused { return true }
+        if host.scrubController.isScrubbing || host.scrubController.hasInFlightSeek { return true }
+        if isResolving || isSwitchingSource || isReplacingSourceItem || isSpeculativeWarmMountInFlight { return true }
+        if host.restoreController.isRestoringFromBackground || host.restoreController.pausedRestoreResumeTask != nil { return true }
+        if host.trackController.hasInFlightReload { return true }
+        return false
+    }
+
+    func handleObservedPlaybackPhaseChange(
+        _ phase: PlaybackPhase,
+        errorInfo: PlaybackErrorInfo?
+    ) {
+        guard let host else { return }
+        let previousPhase = host.qosReporter.lastObservedPhase
+        host.qosReporter.lastObservedPhase = phase
+        if host.qosReporter.playbackPhase != phase {
+            host.qosReporter.playbackPhase = phase
+        }
+        let isTransientTransition = isResolving
+            || isSwitchingSource
+            || isReplacingSourceItem
+            || host.restoreController.isRestoringFromBackground
+            || isDismissing
+            || didTeardown
+        host.qosReporter.recordPlaybackPhaseTransition(
+            from: previousPhase,
+            to: phase,
+            isTransientTransition: isTransientTransition
+        )
+        host.restoreController.updateIdleTimer(for: phase)
+        if host.restoreController.isForegroundActive,
+           !host.restoreController.isRestoringFromBackground,
+           !isResolving,
+           !isSwitchingSource,
+           !transport.needsForegroundVideoRestore {
+            host.restoreController.lastForegroundPlaybackWasPlaying = PlayerRestoreController.isActiveTransportIntent(
+                playbackPhase: phase,
+                engineState: transport.state
+            )
+        }
+
+        switch phase {
+        case .error(let errMsg):
+            stopStallWatchdog()
+            failoverPolicy.clearWatchdog()
+            guard !host.restoreController.isRestoringFromBackground,
+                  !isSpeculativeWarmMountInFlight,
+                  !isSwitchingSource,
+                  !isReplacingSourceItem else {
+                return
+            }
+            let category = errorInfo.map { PlayerEngineConfigurator.errorCategory(for: $0.kind) } ?? .unknown
+            let rawMessage = errorInfo?.message ?? errMsg
+            let friendlyMessage = PlayerEngineConfigurator.friendlyEngineErrorMessage(
+                rawMessage: errMsg,
+                errorInfo: errorInfo
+            )
+            if !isResolving,
+               activeSession != nil,
+               activeClient != nil,
+               fatalError == nil,
+               !isDismissing,
+               !didTeardown,
+               failoverPolicy.canAttemptAutomaticFailover,
+               PlaybackFailoverPolicy.isRecoverableMidStreamError(
+                   category: category,
+                   underlyingCode: errorInfo?.underlyingCode,
+                   ffmpegErrorCode: errorInfo?.ffmpegErrorCode,
+                   rawMessage: rawMessage
+               ) {
+                triggerAutomaticFailover(
+                    reason: PlaybackFailoverPolicy.serverReason(for: category),
+                    fallbackErrorMessage: friendlyMessage
+                )
+                return
+            }
+
+            host.qosReporter.cancelHeartbeatOnly()
+            isResolving = false
+            isSwitchingSource = false
+            isAutomaticFailoverInProgress = false
+            if fatalError == nil {
+                fatalError = friendlyMessage
+            }
+            Task { @MainActor [weak self] in
+                guard let self, !self.isDismissing, !self.didTeardown else { return }
+                await self.host?.qosReporter.sendHeartbeatOnce(overrideState: "stopped")
+            }
+
+        case .stalled, .rebuffering:
+            evaluateAndManageStallWatchdog(phase: phase)
+
+        case .paused, .ended:
+            failoverPolicy.clearWatchdog()
+            stopStallWatchdog()
+            guard !host.restoreController.isRestoringFromBackground,
+                  !isDismissing,
+                  !didTeardown else { return }
+            Task { @MainActor [weak self] in
+                guard let self, !self.isDismissing, !self.didTeardown else { return }
+                await self.host?.qosReporter.sendHeartbeatOnce(
+                    overrideState: phase == .ended ? "stopped" : "paused",
+                    completed: phase == .ended
+                )
+            }
+
+        case .playing:
+            failoverPolicy.clearWatchdog()
+            stopStallWatchdog()
+            guard previousPhase != .playing,
+                  !host.restoreController.isRestoringFromBackground,
+                  !isDismissing,
+                  !didTeardown else { return }
+            if host.restoreController.needsNativeAudioActivationAfterPausedRestore {
+                host.restoreController.needsNativeAudioActivationAfterPausedRestore = false
+                let videoRoute = transport.videoRoute
+                let activator = audioActivator
+                Task {
+                    await activator.activateNativePlaybackIfNeeded(videoRoute: videoRoute)
+                }
+            }
+            if host.qosReporter.lastReportedServerState != nil,
+               host.qosReporter.lastReportedServerState != "playing" {
+                Task { @MainActor [weak self] in
+                    guard let self, !self.isDismissing, !self.didTeardown else { return }
+                    await self.host?.qosReporter.sendHeartbeatOnce(overrideState: "playing")
+                }
+            }
+
+        case .idle, .loading, .seeking:
+            failoverPolicy.clearWatchdog()
+            stopStallWatchdog()
+        }
+    }
+
+    func observePlaybackClockTick(_ currentTime: Double) {
+        guard let host else { return }
+        switch host.qosReporter.playbackPhase {
+        case .stalled, .rebuffering:
+            _ = evaluateStallWatchdog(
+                atNowSeconds: ProcessInfo.processInfo.systemUptime,
+                clockSeconds: currentTime
+            )
+        default:
+            break
+        }
+    }
+
+    private func evaluateAndManageStallWatchdog(phase: PlaybackPhase) {
+        let triggered = evaluateStallWatchdog(
+            atNowSeconds: ProcessInfo.processInfo.systemUptime,
+            clockSeconds: transport.currentTime
+        )
+        guard triggered == nil else { return }
+        if !isStallWatchdogBlocked && failoverPolicy.canAttemptAutomaticFailover {
+            startStallWatchdogIfNeeded()
+        } else {
+            stopStallWatchdog()
+        }
+    }
+
+    @discardableResult
+    func evaluateStallWatchdog(
+        atNowSeconds nowSeconds: Double = ProcessInfo.processInfo.systemUptime,
+        clockSeconds: Double? = nil
+    ) -> PlaybackStallWatchdogKind? {
+        guard let host else { return nil }
+        let kind: PlaybackStallWatchdogKind = switch host.qosReporter.playbackPhase {
+        case .stalled: .stalled
+        case .rebuffering: .rebuffering
+        default: .none
+        }
+        let triggered = failoverPolicy.evaluateStallWatchdog(
+            kind: kind,
+            clockSeconds: clockSeconds ?? transport.currentTime,
+            nowSeconds: nowSeconds,
+            isBlocked: isStallWatchdogBlocked
+        )
+        if let triggered {
+            triggerAutomaticFailover(
+                reason: PlaybackFailoverPolicy.serverReason(forWatchdog: triggered),
+                fallbackErrorMessage: "Avspillingen stoppet opp under strømming. Prøv en annen utgave."
+            )
+        }
+        return triggered
+    }
+
+    func startStallWatchdogIfNeeded() {
+        guard stallWatchdogTask == nil,
+              !isStallWatchdogBlocked,
+              failoverPolicy.canAttemptAutomaticFailover else {
+            return
+        }
+        stallWatchdogTask = Task { @MainActor [weak self] in
+            defer { self?.stallWatchdogTask = nil }
+            while let self, !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let host = self.host else { break }
+                let phase = host.qosReporter.playbackPhase
+                switch phase {
+                case .stalled, .rebuffering:
+                    break
+                default:
+                    self.failoverPolicy.clearWatchdog()
+                    return
+                }
+                if self.evaluateStallWatchdog(
+                    atNowSeconds: ProcessInfo.processInfo.systemUptime,
+                    clockSeconds: self.transport.currentTime
+                ) != nil {
+                    return
+                }
+            }
+        }
+    }
+
+    private func triggerAutomaticFailover(reason: String, fallbackErrorMessage: String) {
+        stopStallWatchdog()
+        failoverPolicy.clearWatchdog()
+        isSwitchingSource = true
+        isAutomaticFailoverInProgress = true
+        failoverTask?.cancel()
+        failoverTask = Task { @MainActor [weak self] in
+            await self?.attemptAutomaticStreamFailover(
+                reason: reason,
+                fallbackErrorMessage: fallbackErrorMessage
+            )
+        }
+    }
+
+    func attemptAutomaticStreamFailover(
+        reason: String,
+        fallbackErrorMessage: String
+    ) async {
+        guard !Task.isCancelled else { return }
+        guard let host, let client = activeClient, var currentSession = activeSession,
+              !isDismissing, !didTeardown else {
+            isSwitchingSource = false
+            isAutomaticFailoverInProgress = false
+            failoverTask = nil
+            return
+        }
+
+        let scrubTarget = host.scrubController.isScrubbing ? host.scrubController.scrubState.targetSeconds : nil
+        let rawFrozenPosition = host.scrubController.activeSeekTargetSeconds ?? scrubTarget ?? transport.currentTime
+        let frozenPosition = max(0, rawFrozenPosition.isFinite ? rawFrozenPosition : 0)
+
+        host.trackController.flushPendingAudioDelayCommitIfNeeded()
+        let capturedIntent = host.trackController.captureCurrentTrackIntent()
+        host.scrubController.cancelAllSeekTasks()
+        host.scrubController.resetScrubStateOnSessionChange()
+        host.scrubController.clearServerTrickplayCache()
+
+        let shouldAutoplay = (transport.state != .paused && host.qosReporter.playbackPhase != .paused)
+        skipDisplaySwitchWaitForContinuousNextEpisode = false
+        isSwitchingSource = true
+        isAutomaticFailoverInProgress = true
+        activeSwitchGeneration &+= 1
+        let switchGeneration = activeSwitchGeneration
+        startupState.resolveStageLabel = "Bytter til reservekilde…"
+        startupState.resolvePercent = 70
+
+        defer {
+            if activeSwitchGeneration == switchGeneration {
+                isReplacingSourceItem = false
+                isSwitchingSource = false
+                isAutomaticFailoverInProgress = false
+                failoverTask = nil
+            }
+        }
+
+        var terminalErrorMessage = fallbackErrorMessage
+
+        while failoverPolicy.canAttemptAutomaticFailover {
+            guard !Task.isCancelled, !isDismissing, !didTeardown,
+                  activeSwitchGeneration == switchGeneration else {
+                return
+            }
+
+            let failedCandidateId = currentSession.selectedCandidate.candidateId
+            let excludeIds = failoverPolicy.registerAttempt(failedCandidateId: failedCandidateId)
+
+            do {
+                let switchResponse = try await client.switchPlaybackSource(
+                    sessionId: currentSession.sessionId,
+                    candidateId: nil,
+                    positionSeconds: frozenPosition,
+                    mode: "failover",
+                    failedCandidateId: failedCandidateId,
+                    excludeCandidateIds: excludeIds,
+                    reason: reason
+                )
+                if let info = switchResponse.failoverInfo {
+                    var excluded = info.excludedCandidateIds ?? []
+                    if let blacklisted = info.blacklistedCandidateId {
+                        excluded.append(blacklisted)
+                    }
+                    failoverPolicy.recordExcludedCandidateIds(excluded)
+                }
+                try Task.checkCancellation()
+                guard !isDismissing, !didTeardown, activeSwitchGeneration == switchGeneration else {
+                    throw CancellationError()
+                }
+
+                currentSession = switchResponse.playbackSession
+                let targetPosition = switchResponse.playbackSession.stream.startPositionSeconds ?? frozenPosition
+                do {
+                    try await mountSwitchedSession(
+                        switchResponse.playbackSession,
+                        client: client,
+                        overrideStartPosition: targetPosition,
+                        autoplay: shouldAutoplay,
+                        trackIntent: capturedIntent,
+                        switchGeneration: switchGeneration,
+                        resetsSwitchingFlagsOnError: false
+                    )
+                    return
+                } catch where LunaCoreError.isCancellation(error) {
+                    return
+                } catch {
+                    guard !Task.isCancelled, !isDismissing, !didTeardown,
+                          activeSwitchGeneration == switchGeneration else {
+                        return
+                    }
+                    let mountErrInfo = engine.errorInfo
+                    let mountCategory = mountErrInfo.map { PlayerEngineConfigurator.errorCategory(for: $0.kind) } ?? .unknown
+                    let underlyingCode = mountErrInfo?.underlyingCode ?? (error as? URLError)?.errorCode
+                    terminalErrorMessage = PlayerEngineConfigurator.friendlyEngineFailure(
+                        error,
+                        engineErrorInfo: mountErrInfo
+                    )
+                    let canRetry = PlaybackFailoverPolicy.isRecoverableMidStreamError(
+                        category: mountCategory,
+                        underlyingCode: underlyingCode,
+                        ffmpegErrorCode: mountErrInfo?.ffmpegErrorCode,
+                        rawMessage: mountErrInfo?.message ?? error.localizedDescription
+                    )
+                    if !canRetry || !failoverPolicy.canAttemptAutomaticFailover {
+                        break
+                    }
+                }
+            } catch where LunaCoreError.isCancellation(error) {
+                return
+            } catch LunaCoreError.unauthorized {
+                guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
+                onUnauthorized?()
+                return
+            } catch {
+                guard !Task.isCancelled, !isDismissing, !didTeardown,
+                      activeSwitchGeneration == switchGeneration else {
+                    return
+                }
+                terminalErrorMessage = LunaCopy.friendlyErrorMessage(error, fallback: fallbackErrorMessage)
+                break
+            }
+        }
+
+        guard !Task.isCancelled, !isDismissing, !didTeardown,
+              activeSwitchGeneration == switchGeneration else {
+            return
+        }
+        stopStallWatchdog()
+        failoverPolicy.clearWatchdog()
+        host.qosReporter.cancelHeartbeatOnly()
+        isResolving = false
+        isSwitchingSource = false
+        isAutomaticFailoverInProgress = false
+        if fatalError == nil {
+            fatalError = terminalErrorMessage
+        }
+        await host.qosReporter.sendHeartbeatOnce(overrideState: "stopped")
+    }
+}

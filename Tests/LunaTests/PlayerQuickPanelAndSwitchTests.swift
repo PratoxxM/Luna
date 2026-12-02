@@ -1,5 +1,7 @@
 import AetherBridge
 import Foundation
+import SwiftUI
+import UIKit
 import XCTest
 @testable import Luna
 
@@ -172,7 +174,21 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertNil(osd.activeQuickPanel)
         XCTAssertEqual(osd.requestedBottomBarAction, .panel(.picture))
         for preset in HDRSubtitlePreset.allCases {
-            XCTAssertEqual(preset.foregroundColor(isHDR: false), preset.foregroundColor(isHDR: true))
+            XCTAssertNotEqual(preset.foregroundColor(isHDR: false), preset.foregroundColor(isHDR: true))
+            let sdr = UIColor(preset.foregroundColor(for: .sdr))
+            let hdr10 = UIColor(preset.foregroundColor(for: .hdr10))
+            let dv = UIColor(preset.foregroundColor(for: .dolbyVision))
+            var sr: CGFloat = 0, sg: CGFloat = 0, sb: CGFloat = 0, sa: CGFloat = 0
+            var hr: CGFloat = 0, hg: CGFloat = 0, hb: CGFloat = 0, ha: CGFloat = 0
+            var dr: CGFloat = 0, dg: CGFloat = 0, db: CGFloat = 0, da: CGFloat = 0
+            XCTAssertTrue(sdr.getRed(&sr, green: &sg, blue: &sb, alpha: &sa))
+            XCTAssertTrue(hdr10.getRed(&hr, green: &hg, blue: &hb, alpha: &ha))
+            XCTAssertTrue(dv.getRed(&dr, green: &dg, blue: &db, alpha: &da))
+            XCTAssertLessThan(dr, hr)
+            XCTAssertLessThan(hr, sr)
+            XCTAssertEqual(sa, 1.0, accuracy: 0.001)
+            XCTAssertEqual(ha, 1.0, accuracy: 0.001)
+            XCTAssertEqual(da, 1.0, accuracy: 0.001)
         }
 
         // 2. Original language audio + "Norsk tale" toggle + sofa search-and-attach + auto-align + HDR10 base-layer
@@ -184,8 +200,16 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(vm.activeAudioTrackIndex, 0)
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 11)
 
+        // Ensure stale pendingTrackIntent (from a 0-subtitle stream after audio applied) does not hijack searchAndAttachSubtitles
+        vm.trackController.pendingTrackIntent = PlaybackTrackIntent(
+            audioIntent: .automatic, subtitleIntent: .off, subtitleDelayMs: 900, audioDelayMs: 0
+        )
+        vm.trackController.pendingTrackIntentAppliedAudio = true
+        vm.trackController.pendingTrackIntentAppliedSubtitle = false
+
         let attached = await vm.trackController.performSearchAndAttachSubtitles()
         XCTAssertTrue(attached)
+        XCTAssertNil(vm.trackController.pendingTrackIntent)
         XCTAssertEqual(transport.reloadCallCount, 1)
         XCTAssertEqual(vm.subtitleDelayMs, 200)
 
@@ -347,5 +371,224 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertNil(tokA); XCTAssertNil(tokB)
         XCTAssertFalse(overlapVM.sessionController.isHoldingOutgoingPicture)
         XCTAssertEqual(overlapTransport.releaseOutgoingPictureCallCount, 1)
+    }
+
+    // MARK: - Automatic Mid-Stream Failover, Stall Watchdog Immunity & Async Track Intent
+
+    @MainActor
+    func testAutomaticMidStreamFailoverWatchdogImmunityExhaustionAndAsyncTrackIntent() async throws {
+        let host = "failover-player-\(UUID().uuidString.lowercased()).local"
+        let scope = try IsolatedDefaultsScope(prefix: "luna.v1.test.failover")
+        let engineScope = try SharedTestEngineScope()
+        defer {
+            MockURLProtocol.unregister(host: host)
+            engineScope.stop()
+            scope.cleanup()
+        }
+
+        let switchGate = TestStepGate()
+        let switchLog = TestLockedBox<[String]>([])
+        let switchBodies = TestLockedBox<[Data]>([])
+        let heartbeats = TestLockedBox<[String]>([])
+        let serverMode = TestLockedBox("failover_ok")
+
+        let cand2Session = PlayerTestFixtures.makeMovieSession(
+            sessionId: "sess-fo-1", candidateId: "cand-2", headline: "4K HDR10 Reserve"
+        )
+        let cand2Data = try JSONSerialization.data(withJSONObject: [
+            "ok": true,
+            "playbackSession": try PlayerTestFixtures.sessionJSONObject(cand2Session),
+            "failoverInfo": [
+                "mode": "failover",
+                "reason": "playback_error",
+                "failedCandidateId": "cand-1",
+                "excludedCandidateIds": ["cand-1"],
+                "selectedCandidateId": "cand-2",
+                "blacklistedCandidateId": "cand-1",
+            ],
+        ])
+
+        MockURLProtocol.registerAsync(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path.hasSuffix("/switch") {
+                switchBodies.withLock { $0.append(MockURLProtocol.bodyData(for: req)) }
+                let mode = serverMode.withLock { $0 }
+                if mode == "gate_ok" {
+                    await switchGate.wait(label: "switch", log: switchLog)
+                }
+                if mode == "conflict" {
+                    return (
+                        try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 409, httpVersion: nil, headerFields: nil)),
+                        Data(#"{"ok":false,"code":"no_failover_candidate","error":"Ingen reservekilde"}"#.utf8)
+                    )
+                }
+                return (
+                    try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)),
+                    cand2Data
+                )
+            }
+            if url.path.hasSuffix("/heartbeat") {
+                heartbeats.withLock { $0.append(String(data: MockURLProtocol.bodyData(for: req), encoding: .utf8) ?? "") }
+            }
+            return (
+                try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)),
+                Data(#"{"ok":true,"sessionId":"sess-fo-1","state":"playing"}"#.utf8)
+            )
+        }
+
+        let comfort = ComfortPreferences(defaults: scope.defaults)
+        let client = try MockURLProtocol.makeClient(host: host)
+        let transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .software, currentTime: 420)
+        transport.audioTrackDescriptors = [
+            PlaybackAudioTrackDescriptor(id: 0, name: "English", codec: "eac3", language: "eng", channels: 6),
+            PlaybackAudioTrackDescriptor(id: 1, name: "Japanese", codec: "truehd", language: "jpn", channels: 8),
+        ]
+        transport.activeAudioTrackIndex = 1
+        transport.subtitleTrackDescriptors = [
+            SmartTrackDescriptor(id: 10, name: "English", codec: "srt", language: "eng"),
+            SmartTrackDescriptor(id: 11, name: "Norsk", codec: "srt", language: "nob"),
+        ]
+        transport.activeSubtitleTrackIndex = 11
+
+        let vm = PlayerViewModel(
+            engine: engineScope.engine, comfort: comfort, transport: transport,
+            audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false
+        )
+        vm.activeClient = client
+        vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-fo-1", candidateId: "cand-1")
+        vm.isResolving = false
+        vm.hasFirstFrameReadyForDisplay = true
+        vm.durationSeconds = 3600
+        vm.selectAudioTrack(1)
+        vm.selectSubtitleManually(11)
+        vm.trackController.applyAndPersistSubtitleDelayMs(250)
+
+        // 1. Recoverable .error freezes activeSeekTargetSeconds + TrackIntent and shows failover pill
+        serverMode.withLock { $0 = "gate_ok" }
+        vm.seekToPosition(905, exact: true)
+        transport.onLoadStream = { _, _, _ in
+            transport.audioTrackDescriptors = []
+            transport.subtitleTrackDescriptors = []
+            transport.activeAudioTrackIndex = nil
+            transport.activeSubtitleTrackIndex = nil
+        }
+        vm.sessionController.handleObservedPlaybackPhaseChange(.error("HTTP 503 Service Unavailable"), errorInfo: nil)
+        await switchGate.waitUntilStarted()
+        let osd = PlayerOSDCoordinator()
+        XCTAssertTrue(vm.isSwitchingSource && vm.isAutomaticFailoverInProgress)
+        XCTAssertEqual(osd.activeTopStatusToast(viewModel: vm)?.message, "Bytter til reservekilde…")
+        await switchGate.finish()
+        await vm.sessionController.failoverTask?.value
+
+        XCTAssertNil(vm.fatalError)
+        XCTAssertFalse(vm.isSwitchingSource || vm.isAutomaticFailoverInProgress)
+        XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-2")
+        XCTAssertEqual(try XCTUnwrap(transport.lastLoadedStartPosition), 905, accuracy: 0.01)
+        let foJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(switchBodies.withLock { $0.first })) as? [String: Any])
+        XCTAssertEqual(foJSON["mode"] as? String, "failover")
+        XCTAssertEqual(foJSON["failedCandidateId"] as? String, "cand-1")
+        XCTAssertEqual(foJSON["excludeCandidateIds"] as? [String], ["cand-1"])
+
+        // 2. Async track publication restores pendingTrackIntent BEFORE smart rule overrides it
+        transport.audioTrackDescriptors = [
+            PlaybackAudioTrackDescriptor(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6),
+            PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6),
+        ]
+        vm.handlePublishedAudioTracks([
+            TrackInfo(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6, isDefault: true),
+            TrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: false),
+        ])
+        XCTAssertEqual(vm.activeAudioTrackIndex, 4)
+        XCTAssertNotNil(vm.trackController.pendingTrackIntent)
+
+        transport.subtitleTrackDescriptors = [
+            SmartTrackDescriptor(id: 20, name: "English", codec: "srt", language: "eng"),
+            SmartTrackDescriptor(id: 21, name: "Norsk", codec: "srt", language: "nob"),
+        ]
+        vm.handlePublishedSubtitleTracks([
+            TrackInfo(id: 20, name: "English", codec: "srt", language: "eng", channels: 0, isDefault: false),
+            TrackInfo(id: 21, name: "Norsk", codec: "srt", language: "nob", channels: 0, isDefault: false),
+        ])
+        XCTAssertEqual(vm.activeSubtitleTrackIndex, 21)
+        XCTAssertEqual(try XCTUnwrap(transport.lastSubtitleDelaySeconds), 0.25, accuracy: 0.0001)
+        XCTAssertNil(vm.trackController.pendingTrackIntent)
+
+        // 2b. 0-subtitle stream clears pendingTrackIntent regardless of audio vs empty $subtitleTracks order
+        transport.audioTrackDescriptors = []
+        transport.subtitleTrackDescriptors = []
+        transport.activeAudioTrackIndex = nil
+        transport.activeSubtitleTrackIndex = nil
+        vm.trackController.audioTracks = []
+        vm.trackController.subtitleTracks = []
+        vm.trackController.applyResolvedTrackIntent(
+            PlaybackTrackIntent(
+                audioIntent: .matching(languageCode: "jpn", isCommentary: false, prefersObjectAudio: false, preferredChannels: 6),
+                subtitleIntent: .off,
+                subtitleDelayMs: 100,
+                audioDelayMs: 0
+            )
+        )
+        transport.audioTrackDescriptors = [
+            PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6),
+        ]
+        vm.handlePublishedAudioTracks([
+            TrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: true),
+        ])
+        XCTAssertNotNil(vm.trackController.pendingTrackIntent)
+        vm.handlePublishedSubtitleTracks([])
+        XCTAssertNil(vm.trackController.pendingTrackIntent)
+
+        transport.audioTrackDescriptors = []
+        vm.trackController.audioTracks = []
+        vm.trackController.applyResolvedTrackIntent(
+            PlaybackTrackIntent(
+                audioIntent: .matching(languageCode: "jpn", isCommentary: false, prefersObjectAudio: false, preferredChannels: 6),
+                subtitleIntent: .off,
+                subtitleDelayMs: 100,
+                audioDelayMs: 0
+            )
+        )
+        vm.handlePublishedSubtitleTracks([])
+        XCTAssertNotNil(vm.trackController.pendingTrackIntent)
+        transport.audioTrackDescriptors = [
+            PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6),
+        ]
+        vm.handlePublishedAudioTracks([
+            TrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: true),
+        ])
+        XCTAssertNil(vm.trackController.pendingTrackIntent)
+
+        // 3. Stall watchdog immunity: paused, scrubbing, in-flight seek, restoring -> NEVER triggers
+        vm.playbackPhase = .paused
+        transport.state = .paused
+        XCTAssertNil(vm.sessionController.evaluateStallWatchdog(atNowSeconds: 100, clockSeconds: 905))
+        XCTAssertNil(vm.sessionController.evaluateStallWatchdog(atNowSeconds: 130, clockSeconds: 905))
+
+        transport.state = .playing
+        vm.playbackPhase = .stalled(reconnecting: false)
+        vm.isScrubbing = true
+        XCTAssertNil(vm.sessionController.evaluateStallWatchdog(atNowSeconds: 140, clockSeconds: 905))
+        vm.isScrubbing = false
+        vm.isRestoringFromBackground = true
+        XCTAssertNil(vm.sessionController.evaluateStallWatchdog(atNowSeconds: 160, clockSeconds: 905))
+        vm.isRestoringFromBackground = false
+
+        // 4. Playing stall >= 10 s without clock progress triggers attempt #2 -> 409 exhausts cleanly to fatalError
+        serverMode.withLock { $0 = "conflict" }
+        XCTAssertNil(vm.sessionController.evaluateStallWatchdog(atNowSeconds: 200, clockSeconds: 905))
+        XCTAssertEqual(vm.sessionController.evaluateStallWatchdog(atNowSeconds: 210.5, clockSeconds: 905), .stalled)
+        await vm.sessionController.failoverTask?.value
+        XCTAssertNotNil(vm.fatalError)
+        XCTAssertNotNil(vm.activeSession)
+        XCTAssertFalse(vm.isSwitchingSource || vm.isAutomaticFailoverInProgress)
+        XCTAssertTrue(heartbeats.withLock { $0.contains { $0.contains("\"stopped\"") } })
+
+        // 5. Non-recoverable certificate error goes straight to fatalError without /switch
+        let switchCountBeforeFatal = switchBodies.withLock { $0.count }
+        vm.sessionController.resetFailoverState()
+        vm.fatalError = nil
+        vm.sessionController.handleObservedPlaybackPhaseChange(.error("TLS certificate untrusted"), errorInfo: nil)
+        XCTAssertNotNil(vm.fatalError)
+        XCTAssertEqual(switchBodies.withLock { $0.count }, switchCountBeforeFatal)
     }
 }

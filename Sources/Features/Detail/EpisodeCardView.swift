@@ -116,6 +116,7 @@ struct EpisodeCardView: View {
                     .font(LunaTheme.Font.cardTitle)
                     .foregroundStyle(LunaTheme.cardTitleColor())
                     .lineLimit(1)
+                    .truncationMode(.tail)
 
                 Spacer(minLength: 6)
 
@@ -123,6 +124,9 @@ struct EpisodeCardView: View {
                     Text(runtime)
                         .font(LunaTheme.Font.caption.monospacedDigit())
                         .foregroundStyle(LunaTheme.muted)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .layoutPriority(1)
                 }
             }
             .frame(width: cardWidth)
@@ -131,7 +135,8 @@ struct EpisodeCardView: View {
                 .font(LunaTheme.Font.caption)
                 .foregroundStyle(LunaTheme.muted)
                 .lineLimit(2)
-                .frame(width: cardWidth, height: 58, alignment: .topLeading)
+                .truncationMode(.tail)
+                .frame(width: cardWidth, height: 64, alignment: .topLeading)
                 .lunaFocusCaptionReveal(isVisible: isFocused && !overviewText.isEmpty, isFocused: isFocused)
         }
     }

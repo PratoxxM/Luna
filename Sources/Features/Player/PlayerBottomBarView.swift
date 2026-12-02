@@ -72,6 +72,7 @@ struct PlayerBottomBarView: View {
                                     .font(LunaTheme.Font.subtitle)
                                     .foregroundStyle(LunaTheme.moonlight)
                                     .lineLimit(1)
+                                    .truncationMode(.tail)
 
                                 if !viewModel.chapters.isEmpty && !isScrubbing {
                                     ActiveChapterLabelLeafView(
@@ -89,6 +90,7 @@ struct PlayerBottomBarView: View {
                                 Image(systemName: "pause.fill")
                                     .font(LunaTheme.Font.subtitle)
                                     .foregroundStyle(LunaTheme.pauseWarmLine)
+                                    .fixedSize()
                             }
 
                             Text(titles.titleLine)
@@ -108,6 +110,8 @@ struct PlayerBottomBarView: View {
                         duration: duration,
                         qualitySummary: viewModel.qosReporter.liveQualitySummaryBadge
                     )
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
                     .allowsHitTesting(false)
                 }
                 .opacity(hideHeaderForOverlay ? 0 : 1)
@@ -286,6 +290,7 @@ private struct EndsAtLeafView: View {
                     .font(LunaTheme.Font.caption.monospacedDigit())
                     .foregroundStyle(LunaTheme.moonlight.opacity(0.82))
                     .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
         .onAppear {

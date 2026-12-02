@@ -12,6 +12,8 @@ final class PlayerScrubController {
     var previewPlayheadOverrideSeconds: Double?
     var coalescedSeekDelta: Double = 0
     var coalescedSeekPreviewTarget: Double?
+    var activeSeekTargetSeconds: Double?
+    var seekGeneration: UInt64 = 0
     var isScrubbing: Bool = false
     let scrubState = PlayerScrubState()
 
@@ -48,6 +50,17 @@ final class PlayerScrubController {
         self.host = host
     }
 
+    var hasInFlightSeek: Bool {
+        scrubCommitTask != nil ||
+            chapterSeekTask != nil ||
+            ringHoldLoopTask != nil ||
+            (coalescedSeekTask != nil && activeSeekTargetSeconds != nil)
+    }
+
+    nonisolated static func clampedSeekTarget(_ rawSeconds: Double, durationSeconds: Double) -> Double {
+        PlayerTimelinePolicy.clampedSeekTarget(rawSeconds, durationSeconds: durationSeconds)
+    }
+
     func cancelRingHoldTask() {
         ringHoldLoopTask?.cancel()
         ringHoldLoopTask = nil
@@ -55,8 +68,29 @@ final class PlayerScrubController {
 
     func cancelPendingScrubCommit() {
         scrubCommitToken &+= 1
+        if scrubCommitTask != nil {
+            activeSeekTargetSeconds = nil
+        }
         scrubCommitTask?.cancel()
         scrubCommitTask = nil
+    }
+
+    func cancelAllSeekTasks(preserveCoalescedPreview: Bool = false) {
+        let hadSeekState = hasInFlightSeek || activeSeekTargetSeconds != nil
+        cancelPendingScrubCommit()
+        cancelRingHoldTask()
+        chapterSeekTask?.cancel()
+        chapterSeekTask = nil
+        coalescedSeekTask?.cancel()
+        coalescedSeekTask = nil
+        if !preserveCoalescedPreview {
+            coalescedSeekDelta = 0
+            coalescedSeekPreviewTarget = nil
+            activeSeekTargetSeconds = nil
+            if hadSeekState {
+                seekGeneration &+= 1
+            }
+        }
     }
 
     private func canFinishScrubCommit(expectedToken: UInt64, expectedSessionId: String?) -> Bool {
@@ -80,7 +114,7 @@ final class PlayerScrubController {
             return
         }
         host.restoreController.cancelPendingPausedRestoreResume()
-        cancelPendingScrubCommit()
+        cancelAllSeekTasks()
         if !isScrubbing {
             let origin = max(0, transport.currentTime)
             wasPlayingBeforeScrub = (host.qosReporter.playbackPhase == .playing)
@@ -181,7 +215,7 @@ final class PlayerScrubController {
         ringHoldLoopTask?.cancel()
         ringHoldLoopTask = nil
         guard isScrubbing else { return }
-        cancelPendingScrubCommit()
+        cancelAllSeekTasks()
         let origin = scrubState.originSeconds
         let shouldResume = wasPlayingBeforeScrub
         scrubState.targetSeconds = origin
@@ -196,14 +230,29 @@ final class PlayerScrubController {
     private func performScrubSeekCommit(target: Double, exact: Bool, shouldPlayAfterSeek: Bool) {
         guard let host else { return }
         host.restoreController.cancelPendingPausedRestoreResume()
-        cancelPendingScrubCommit()
+        cancelAllSeekTasks()
+        let clampedTarget = Self.clampedSeekTarget(
+            target,
+            durationSeconds: host.sessionController.effectiveDurationSeconds
+        )
         scrubCommitToken &+= 1
         let commitToken = scrubCommitToken
         let expectedSessionId = host.sessionController.activeSession?.sessionId
+        seekGeneration &+= 1
+        let expectedSeekGen = seekGeneration
+        activeSeekTargetSeconds = clampedTarget
 
         scrubCommitTask = Task { @MainActor [weak self] in
             guard let self, let host = self.host else { return }
-            await self.transport.seek(to: target, exact: exact)
+            await self.transport.seek(to: clampedTarget, exact: exact)
+            if !Task.isCancelled && self.seekGeneration == expectedSeekGen {
+                self.activeSeekTargetSeconds = nil
+            }
+            if !Task.isCancelled,
+               self.seekGeneration == expectedSeekGen,
+               !host.sessionController.isTeardownCompleted {
+                host.trackController.syncSoftwareSubtitleDelayToTransport()
+            }
             guard self.canFinishScrubCommit(expectedToken: commitToken, expectedSessionId: expectedSessionId) else {
                 if self.scrubCommitToken == commitToken {
                     self.scrubCommitTask = nil
@@ -447,28 +496,56 @@ final class PlayerScrubController {
     }
 
     func coalesceRelativeSeek(delta: Double) {
-        guard let host, !host.sessionController.isResolving else { return }
+        guard let host,
+              !host.sessionController.isResolving,
+              !host.sessionController.isSwitchingSource,
+              !host.sessionController.isTeardownCompleted else { return }
         let dur = host.sessionController.effectiveDurationSeconds
         let base = coalescedSeekPreviewTarget ?? max(0, transport.currentTime)
         let accumulatedDelta = coalescedSeekDelta + delta
-        let rawTarget = max(0, base + delta)
-        let clampedTarget = dur > 1 ? min(dur - 0.5, rawTarget) : rawTarget
+        let clampedTarget = Self.clampedSeekTarget(base + delta, durationSeconds: dur)
 
+        cancelAllSeekTasks(preserveCoalescedPreview: true)
         coalescedSeekDelta = accumulatedDelta
         coalescedSeekPreviewTarget = clampedTarget
+        activeSeekTargetSeconds = clampedTarget
 
-        chapterSeekTask?.cancel()
-        chapterSeekTask = nil
-        coalescedSeekTask?.cancel()
         coalescedSeekTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: PlayerViewModel.relativeSeekDebounceNs)
             guard !Task.isCancelled, let self else { return }
-            let finalTarget = self.coalescedSeekPreviewTarget ?? max(0, self.transport.currentTime)
+            guard let host = self.host,
+                  !host.sessionController.isResolving,
+                  !host.sessionController.isSwitchingSource,
+                  !host.sessionController.isTeardownCompleted else {
+                self.coalescedSeekTask = nil
+                self.coalescedSeekDelta = 0
+                self.coalescedSeekPreviewTarget = nil
+                self.activeSeekTargetSeconds = nil
+                return
+            }
+            let finalTarget = Self.clampedSeekTarget(
+                self.coalescedSeekPreviewTarget ?? max(0, self.transport.currentTime),
+                durationSeconds: host.sessionController.effectiveDurationSeconds
+            )
+            self.seekGeneration &+= 1
+            let expectedSeekGen = self.seekGeneration
+            self.activeSeekTargetSeconds = finalTarget
             await self.transport.seek(to: finalTarget, exact: false)
+            if !Task.isCancelled && self.seekGeneration == expectedSeekGen {
+                self.activeSeekTargetSeconds = nil
+            }
+            if !Task.isCancelled,
+               self.seekGeneration == expectedSeekGen,
+               !host.sessionController.isTeardownCompleted {
+                host.trackController.syncSoftwareSubtitleDelayToTransport()
+            }
             try? await Task.sleep(nanoseconds: 450_000_000)
             guard !Task.isCancelled else { return }
             self.coalescedSeekDelta = 0
             self.coalescedSeekPreviewTarget = nil
+            if self.seekGeneration == expectedSeekGen {
+                self.coalescedSeekTask = nil
+            }
         }
     }
 
@@ -477,26 +554,36 @@ final class PlayerScrubController {
     }
 
     func seekToPosition(_ rawTargetSeconds: Double, exact: Bool = true) {
-        guard let host, !host.sessionController.isResolving else { return }
-        coalescedSeekTask?.cancel()
-        coalescedSeekTask = nil
-        coalescedSeekDelta = 0
-        coalescedSeekPreviewTarget = nil
-        chapterSeekTask?.cancel()
-        let targetSeconds = max(0, rawTargetSeconds)
+        guard let host,
+              !host.sessionController.isResolving,
+              !host.sessionController.isSwitchingSource,
+              !host.sessionController.isTeardownCompleted else { return }
+        cancelAllSeekTasks()
+        let targetSeconds = Self.clampedSeekTarget(
+            rawTargetSeconds,
+            durationSeconds: host.sessionController.effectiveDurationSeconds
+        )
+        seekGeneration &+= 1
+        let expectedSeekGen = seekGeneration
+        activeSeekTargetSeconds = targetSeconds
         chapterSeekTask = Task { @MainActor [weak self] in
-            guard !Task.isCancelled, let self else { return }
+            guard !Task.isCancelled, let self, let host = self.host else { return }
             await self.transport.seek(to: targetSeconds, exact: exact)
-            if !Task.isCancelled {
+            if !Task.isCancelled && self.seekGeneration == expectedSeekGen {
+                self.activeSeekTargetSeconds = nil
+            }
+            if !Task.isCancelled,
+               self.seekGeneration == expectedSeekGen,
+               !host.sessionController.isTeardownCompleted {
+                host.trackController.syncSoftwareSubtitleDelayToTransport()
+            }
+            if !Task.isCancelled && self.seekGeneration == expectedSeekGen {
                 self.chapterSeekTask = nil
             }
         }
     }
 
     func cancelTasks() {
-        cancelPendingScrubCommit()
-        cancelRingHoldTask()
-        coalescedSeekTask?.cancel(); coalescedSeekTask = nil
-        chapterSeekTask?.cancel(); chapterSeekTask = nil
+        cancelAllSeekTasks()
     }
 }

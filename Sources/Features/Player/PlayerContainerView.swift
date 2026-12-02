@@ -101,6 +101,7 @@ struct PlayerContainerView: View {
                     activeQuickPanel: osd.activeQuickPanel,
                     isBottomBarShown: isBottomBarShown,
                     isQuickPanelOpen: isQuickPanelOpen,
+                    rangeMode: SubtitleDynamicRangeMode(videoFormat: viewModel.videoFormat),
                     isNerdHUDVisible: isNerdHUDVisible,
                     activeSeriesOverlay: effectiveSeriesOverlay,
                     isScrubbing: viewModel.isScrubbing
@@ -121,6 +122,8 @@ struct PlayerContainerView: View {
                     comfort: comfort,
                     fontRegistry: viewModel.sessionController.embeddedFontRegistry,
                     subtitleDelaySeconds: viewModel.subtitleDelaySeconds,
+                    seekGeneration: viewModel.seekGeneration,
+                    activeSeekTargetSeconds: viewModel.activeSeekTargetSeconds,
                     isBottomBarVisible: isBottomBarShown,
                     isQuickPanelOpen: isQuickPanelOpen,
                     isNerdHUDVisible: isNerdHUDVisible,

@@ -446,12 +446,54 @@ public struct TvAlternativesResponse: Codable, Equatable, Sendable {
     }
 }
 
+public struct TvFailoverInfo: Codable, Equatable, Sendable {
+    public let mode: String?
+    public let reason: String?
+    public let failedCandidateId: String?
+    public let excludedCandidateIds: [String]?
+    public let selectedCandidateId: String?
+    public let blacklistedCandidateId: String?
+
+    public init(
+        mode: String? = nil,
+        reason: String? = nil,
+        failedCandidateId: String? = nil,
+        excludedCandidateIds: [String]? = nil,
+        selectedCandidateId: String? = nil,
+        blacklistedCandidateId: String? = nil
+    ) {
+        self.mode = mode
+        self.reason = reason
+        self.failedCandidateId = failedCandidateId
+        self.excludedCandidateIds = excludedCandidateIds
+        self.selectedCandidateId = selectedCandidateId
+        self.blacklistedCandidateId = blacklistedCandidateId
+    }
+}
+
 public struct TvSwitchResponse: Codable, Equatable, Sendable {
     public let ok: Bool
     public let playbackSession: TvPlaybackSession
+    public let failoverInfo: TvFailoverInfo?
 
-    public init(ok: Bool, playbackSession: TvPlaybackSession) {
+    public init(
+        ok: Bool = true,
+        playbackSession: TvPlaybackSession,
+        failoverInfo: TvFailoverInfo? = nil
+    ) {
         self.ok = ok
         self.playbackSession = playbackSession
+        self.failoverInfo = failoverInfo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case ok, playbackSession, failoverInfo
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.ok = (try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? true
+        self.playbackSession = try c.decode(TvPlaybackSession.self, forKey: .playbackSession)
+        self.failoverInfo = try c.decodeIfPresent(TvFailoverInfo.self, forKey: .failoverInfo)
     }
 }

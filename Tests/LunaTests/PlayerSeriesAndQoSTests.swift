@@ -305,6 +305,254 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.path))
     }
 
+    // MARK: - Del 1 Next-Episode 0-RTT Prewarm Handoff & Del 4 4K Quality Formatting
+
+    @MainActor
+    func testNextEpisodeZeroRTTPrewarmHandoffAndDel4RoomQualityFormatting() async throws {
+        let host = "next-0rtt-\(UUID().uuidString.lowercased()).local"
+        let scope = try IsolatedDefaultsScope(prefix: "luna.v1.test.m2")
+        let engineScope = try SharedTestEngineScope()
+        defer {
+            MockURLProtocol.unregister(host: host)
+            ArtworkPipeline.shared.exitPlaybackMemoryMode()
+            engineScope.stop()
+            scope.cleanup()
+        }
+
+        let nextEpSummary = TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s2:e4", season: 2, episode: 4, title: "Woe's Hollow")
+        func makeHDRNextSession(sessionId: String, itemId: String, episode: Int, fps: Double?) -> TvPlaybackSession {
+            TvPlaybackSession(
+                sessionId: sessionId,
+                streamToken: "tok_next_0rtt_secret_1234",
+                roomName: "Stua",
+                hardwareProfile: "hdr10-512",
+                item: TvPlaybackItemContext(
+                    itemId: itemId, mediaType: "episode", ids: TvMediaIds(tmdb: 95396),
+                    title: "Gjensynet ved den frosne bryggen i Øygarden",
+                    seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen",
+                    season: 2, episode: episode, runtimeSeconds: 3200
+                ),
+                selectedCandidate: TvCandidateInfo(
+                    candidateId: "cand-ep-\(episode)", displayHeadline: "4K HDR10+", releaseTitle: "Series.2160p",
+                    source: "infinidysk", tier: "vfs", resolution: "2160p", videoRangeType: "HDR10Plus",
+                    dvProfile: nil, dvEnhancementLayer: nil, audioCodec: "TrueHD Atmos",
+                    sizeBytes: nil, tvScore: 1100, isActive: true, explanationChips: nil,
+                    releaseGroup: nil, isNorwegian: false
+                ),
+                stream: TvStreamEndpoint(url: "/api/tv/v2/stream/\(sessionId)/tok_next_0rtt_secret_1234/video.mkv", canClientPrewarmBytes: false),
+                tracks: TvSessionTracks(
+                    probeConfidence: "high",
+                    video: TvSessionVideoTrack(streamIndex: 0, codec: "hevc", width: 3840, height: 2160, frameRate: fps, videoRangeType: "HDR10Plus", hdr10Plus: true)
+                ),
+                aetherConfig: TvAetherConfig(
+                    preferDualLayerDolbyVision: false, dolbyVisionHandling: "baseLayerOnly",
+                    matchContentEnabled: true, audioBridgeMode: "lossless"
+                )
+            )
+        }
+
+        let resolveGate = TestStepGate()
+        let resolveLog = TestLockedBox<[String]>([])
+        let resolvePrepareTokens = TestLockedBox<[String?]>([])
+        let warmEp4Session = makeHDRNextSession(
+            sessionId: "sess-ep4-warm", itemId: nextEpSummary.itemId, episode: 4, fps: 24.0
+        )
+        let resolveSuccessData = try JSONSerialization.data(withJSONObject: [
+            "ok": true,
+            "status": "ready",
+            "resolveId": "res-ep4-warm",
+            "playbackSession": try PlayerTestFixtures.sessionJSONObject(warmEp4Session),
+        ])
+        MockURLProtocol.registerAsync(host: host) { request in
+            let url = try XCTUnwrap(request.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/api/tv/v2/playback/resolve" {
+                let bodyObj = try? JSONSerialization.jsonObject(with: MockURLProtocol.bodyData(for: request)) as? [String: Any]
+                let token = bodyObj?["prepareToken"] as? String
+                resolvePrepareTokens.withLock { $0.append(token) }
+                await resolveGate.wait(label: "resolve", log: resolveLog)
+                return (resp, resolveSuccessData)
+            }
+            return (resp, Data(#"{"ok":true,"state":"playing"}"#.utf8))
+        }
+
+        let comfort = ComfortPreferences(defaults: scope.defaults)
+        let transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 3000)
+        let vm = PlayerViewModel(
+            engine: engineScope.engine, comfort: comfort, transport: transport,
+            audioActivator: MockNativeAudioActivator { _ in },
+            preferenceStore: PlaybackPreferenceStore(suiteName: scope.suiteName), bindOnInit: false
+        )
+        let client = try MockURLProtocol.makeClient(host: host)
+        vm.activeClient = client
+
+        let currentEp = makeHDRNextSession(sessionId: "sess-ep3", itemId: "episode:tmdb:95396:s2:e3", episode: 3, fps: 23.976)
+        vm.activeSession = currentEp
+        vm.isResolving = false
+        vm.qosReporter.videoRoute = .loopback
+        vm.qosReporter.videoFormat = .hdr10Plus
+        vm.qosReporter.sourceVideoFrameRate = 23.976
+
+        // 1. Prewarm budget uses next episode source/tier (32 MiB NVMe vs 16 MiB VFS)
+        let nvmePrewarm = TvNextEpisodePrewarmInfo(
+            itemId: nextEpSummary.itemId, sessionId: "sess-ep4-warm",
+            streamToken: "tok_next_0rtt_secret_1234",
+            streamUrl: "/api/tv/v2/stream/sess-ep4-warm/tok_next_0rtt_secret_1234/video.mkv",
+            canClientPrewarmBytes: false, nextEpisode: nextEpSummary,
+            source: "nvme", tier: "nvme"
+        )
+        let vfsPrewarm = TvNextEpisodePrewarmInfo(
+            itemId: nextEpSummary.itemId, sessionId: "sess-ep4-warm",
+            streamToken: "tok_next_0rtt_secret_1234",
+            streamUrl: "/api/tv/v2/stream/sess-ep4-warm/tok_next_0rtt_secret_1234/video.mkv",
+            canClientPrewarmBytes: false, nextEpisode: nextEpSummary,
+            source: "infinidysk", tier: "vfs",
+            playbackSession: makeHDRNextSession(sessionId: "sess-ep4-warm", itemId: nextEpSummary.itemId, episode: 4, fps: 24.0)
+        )
+        XCTAssertEqual(
+            PlayerQoSReporter.nextEpisodePrewarmBudget(
+                prewarmInfo: nvmePrewarm, fallbackCandidate: currentEp.selectedCandidate, availableMemoryBytes: 2_000 * 1_048_576
+            ),
+            32 * 1024 * 1024
+        )
+        XCTAssertEqual(
+            PlayerQoSReporter.nextEpisodePrewarmBudget(
+                prewarmInfo: vfsPrewarm, fallbackCandidate: nil, availableMemoryBytes: 2_000 * 1_048_576
+            ),
+            16 * 1024 * 1024
+        )
+
+        // 2. handleNextEpisodePrewarm updates playbackSession on second heartbeat even when canClientPrewarmBytes == false
+        vm.qosReporter.handleNextEpisodePrewarm(nvmePrewarm, client: client)
+        XCTAssertEqual(vm.qosReporter.prewarmedNextEpisodeSessionId, "sess-ep4-warm")
+        XCTAssertTrue(vm.qosReporter.prewarmedNextEpisodeSecretRegistered)
+        XCTAssertNil(vm.qosReporter.prewarmedNextEpisodeSession)
+
+        vm.qosReporter.handleNextEpisodePrewarm(vfsPrewarm, client: client)
+        XCTAssertEqual(vm.qosReporter.prewarmedNextEpisodeSession?.sessionId, "sess-ep4-warm")
+        XCTAssertEqual(vm.qosReporter.prewarmedNextEpisodeSession?.tracks?.video?.frameRate, 24.0)
+
+        let mismatch = vm.qosReporter.consumePrewarmForNextEpisode(itemId: "episode:other")
+        XCTAssertNil(mismatch.matchedSessionId)
+        XCTAssertNil(mismatch.preparedSession)
+        XCTAssertFalse(mismatch.secretRegistered)
+
+        // 3. Re-arm & test unregisterPrewarmSecretOnTeardown
+        vm.qosReporter.handleNextEpisodePrewarm(vfsPrewarm, client: client)
+        vm.qosReporter.unregisterPrewarmSecretOnTeardown()
+        XCTAssertNil(vm.qosReporter.prewarmedNextEpisodeSession)
+        XCTAssertNil(vm.qosReporter.prewarmedNextEpisodeSessionId)
+        XCTAssertFalse(vm.qosReporter.prewarmedNextEpisodeSecretRegistered)
+
+        // 4. Warm 0-RTT playNextEpisode mounts immediately while /resolve is gated & clears continuity flag on reveal
+        vm.qosReporter.handleNextEpisodePrewarm(vfsPrewarm, client: client)
+        vm.sessionController.isAwaitingDisplaySwitch = true
+        vm.sessionController.hasFirstFrameReadyForDisplay = true
+        let mounted = expectation(description: "0-RTT next episode mounts")
+        transport.onLoadStream = { _, _, _ in mounted.fulfill() }
+        vm.playNextEpisode(nextEpSummary)
+        await fulfillment(of: [mounted], timeout: 2.0)
+
+        for _ in 0..<200 {
+            if vm.activeSession?.sessionId == "sess-ep4-warm",
+               !vm.sessionController.isResolving,
+               !vm.sessionController.isReplacingSourceItem {
+                break
+            }
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: 1_000_000)
+        }
+        await resolveGate.waitUntilStarted()
+
+        XCTAssertEqual(vm.activeSession?.sessionId, "sess-ep4-warm")
+        XCTAssertFalse(vm.sessionController.isResolving)
+        XCTAssertFalse(vm.sessionController.isReplacingSourceItem)
+        XCTAssertFalse(vm.sessionController.isAwaitingDisplaySwitch)
+        XCTAssertTrue(vm.sessionController.isPictureReadyForReveal)
+        XCTAssertTrue(vm.sessionController.skipDisplaySwitchWaitForContinuousNextEpisode)
+        XCTAssertEqual(transport.lastDiscardPreservePrewarmedSources, true)
+        XCTAssertEqual(resolvePrepareTokens.withLock { $0 }, ["sess-ep4-warm"])
+        XCTAssertEqual(resolveLog.withLock { $0 }, ["resolve_start"])
+
+        await resolveGate.finish()
+        await vm.sessionController.resolveTask?.value
+
+        XCTAssertEqual(vm.activeSession?.sessionId, "sess-ep4-warm")
+        XCTAssertNil(vm.sessionController.fatalError)
+        XCTAssertEqual(resolveLog.withLock { $0 }, ["resolve_start", "resolve_end"])
+
+        vm.sessionController.hasFirstFrameReadyForDisplay = true
+        XCTAssertFalse(vm.sessionController.skipDisplaySwitchWaitForContinuousNextEpisode)
+        XCTAssertFalse(vm.sessionController.isHoldingOutgoingPicture)
+        XCTAssertTrue(vm.sessionController.isPictureReadyForReveal)
+        vm.sessionController.isAwaitingDisplaySwitch = true
+        XCTAssertFalse(vm.sessionController.isPictureReadyForReveal)
+        vm.sessionController.isAwaitingDisplaySwitch = false
+
+        // 5. Del 4 room-adapted quality summaries, stereo 2.0 guard, and 4K view construction
+        comfort.roomProfileLock = .stua
+        comfort.speakerLayoutOverride = .auto
+        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K HDR10+ · 5.1.2 Atmos")
+
+        let dvFelSession = PlayerTestFixtures.makeMovieSession(
+            roomName: "Kjellerstua", hardwareProfile: "dv-fel-714",
+            headline: "4K Dolby Vision P7 FEL TrueHD Atmos", videoRangeType: "DolbyVision",
+            dvProfile: 7, dvEnhancementLayer: "FEL"
+        )
+        vm.activeSession = dvFelSession
+        comfort.roomProfileLock = .kjellerstua
+        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K Dolby Vision P7 FEL · 7.1.4 Atmos")
+
+        comfort.speakerLayoutOverride = .stereo
+        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K Dolby Vision P7 FEL · Stereo 2.0")
+        XCTAssertEqual(
+            PlayerQoSReporter.audioFormatSummary(
+                speakerLayoutOverride: .auto, configuredLayout: "2.0",
+                isAtmos: true, isDTSX: false, codec: "eac3", profile: nil, channelLayout: "5.1", audioDelivery: .bridged
+            ),
+            "Stereo 2.0"
+        )
+        XCTAssertEqual(
+            PlayerQoSReporter.audioFormatSummary(
+                speakerLayoutOverride: .auto, configuredLayout: "7.1.4",
+                isAtmos: false, isDTSX: false, codec: "truehd", profile: nil, channelLayout: "7.1", audioDelivery: .bridged
+            ),
+            "TrueHD 7.1"
+        )
+        XCTAssertEqual(
+            PlayerQoSReporter.metalFXBadgeLabel(
+                sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: nil, lowResUpscaleMode: .auto
+            ),
+            "1080p → 4K MetalFX"
+        )
+
+        let bottomBar = PlayerBottomBarView(
+            viewModel: vm,
+            fallbackRequest: PlaybackLaunchRequest(
+                itemId: currentEp.item.itemId,
+                title: "Gjensynet ved den frosne bryggen på ytterste øy i Vesterålen om høsten",
+                seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge",
+                season: 4, episode: 9
+            )
+        )
+        let nextCard = SeriesNextEpisodeCardView(
+            next: TvNextEpisodeSummary(
+                itemId: "episode:tmdb:95396:s4:e10", season: 4, episode: 10,
+                title: "På gjensyn i Øygarden før vinterstormen legger is på sundet", stillUrl: nil
+            ),
+            seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen",
+            client: nil,
+            autoPlayEnabled: true,
+            remainingCountdownSeconds: 8,
+            focusBinding: FocusState<SeriesPromptControl?>().projectedValue,
+            onPlayNow: {},
+            onDismiss: {}
+        )
+        XCTAssertEqual(bottomBar.fallbackRequest.season, 4)
+        XCTAssertEqual(nextCard.next.episode, 10)
+        vm.sessionController.teardownAndStop()
+    }
+
     // MARK: - Minimal Valid SFNT TrueType Generator
 
     private static func appendBE16(_ data: inout Data, _ value: UInt16) {

@@ -55,6 +55,14 @@ final class PlayerTrackController {
     @ObservationIgnored var hdrBaseLayerPreSwitchOverride: DualLayerOverrideMode?
     @ObservationIgnored var subtitleActionTask: Task<Void, Never>?
     @ObservationIgnored var subtitleActionGeneration: UInt64 = 0
+    @ObservationIgnored var pendingTrackIntent: PlaybackTrackIntent?
+    @ObservationIgnored var pendingTrackIntentAppliedAudio: Bool = false
+    @ObservationIgnored var pendingTrackIntentAppliedSubtitle: Bool = false
+    @ObservationIgnored var pendingTrackIntentSawSubtitlePublish: Bool = false
+
+    var hasInFlightReload: Bool {
+        upscaleReloadTask != nil || hdrBaseLayerSwitchTask != nil || subtitleActionTask != nil
+    }
 
     init(
         engine: AetherEngine,
@@ -87,12 +95,14 @@ final class PlayerTrackController {
         userManuallySelectedSubtitle = false
         didApplyInitialSmartRule = false
         subtitleActionStatusMessage = nil
+        clearPendingTrackIntent()
     }
 
     func resetFlagsForResolve() {
         userManuallySelectedSubtitle = false
         didApplyInitialSmartRule = false
         subtitleActionStatusMessage = nil
+        clearPendingTrackIntent()
     }
 
     @discardableResult
@@ -139,6 +149,7 @@ final class PlayerTrackController {
         _ = takeAndCancelPendingUpscaleReloadTask()
         _ = takeAndCancelPendingHDRSwitchTask()
         _ = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: true)
+        clearPendingTrackIntent()
         isWirelessAudioRouteActive = PlayerAudioSessionCoordinator.currentOutputUsesWirelessCompensation()
         isBinauralAudioRouteActive = PlayerAudioSessionCoordinator.currentOutputUsesBinauralAudio()
         let initialAudioDelayMs = comfort.audioDelayMs
@@ -192,9 +203,14 @@ final class PlayerTrackController {
 
         if let trackIntent {
             didApplyInitialSmartRule = true
-            applyResolvedTrackIntent(trackIntent)
+            pendingTrackIntent = trackIntent
+            pendingTrackIntentAppliedAudio = false
+            pendingTrackIntentAppliedSubtitle = false
+            pendingTrackIntentSawSubtitlePublish = false
+            _ = reapplyPendingTrackIntentIfNeeded()
             return
         }
+        clearPendingTrackIntent()
 
         let candidateId = session.selectedCandidate.candidateId
         let initialSubDelay = PlaybackSessionPolicy.resolvedInitialSubtitleDelayMs(
@@ -226,6 +242,7 @@ final class PlayerTrackController {
     }
 
     func selectAudioTrack(_ index: Int) {
+        clearPendingTrackIntent()
         activeAudioTrackIndex = index
         guard previewAudioOptions.isEmpty else { return }
         transport.selectAudioTrack(index: index)
@@ -350,6 +367,7 @@ final class PlayerTrackController {
     }
 
     func selectSubtitleManually(_ index: Int) {
+        clearPendingTrackIntent()
         userManuallySelectedSubtitle = true
         activeSubtitleTrackIndex = index
         guard previewSubtitleOptions.isEmpty else { return }
@@ -357,6 +375,7 @@ final class PlayerTrackController {
     }
 
     func clearSubtitleManually() {
+        clearPendingTrackIntent()
         userManuallySelectedSubtitle = true
         activeSubtitleTrackIndex = nil
         guard previewSubtitleOptions.isEmpty else { return }
@@ -384,10 +403,11 @@ final class PlayerTrackController {
     func applyAndPersistSubtitleDelayMs(_ delayMs: Int) {
         let clamped = PlaybackSyncTimingPolicy.clampSubtitleDelayMs(delayMs)
         subtitleDelayMs = clamped
+        updatePendingTrackIntentSubtitleDelay(clamped)
         if let candidateId = host?.sessionController.activeSession?.selectedCandidate.candidateId {
             preferenceStore.setSubtitleDelayMs(clamped, forCandidateId: candidateId)
         }
-        transport.setSoftwareSubtitleDelay(subtitleDelaySeconds)
+        syncSoftwareSubtitleDelayToTransport()
     }
 
     func applySmartSubtitleRule() {
@@ -536,7 +556,7 @@ final class PlayerTrackController {
             }
             guard !Task.isCancelled,
                   expectedGeneration == nil || upscaleReloadGeneration == expectedGeneration else { return }
-            if subtitleDelayMs != 0 { transport.setSoftwareSubtitleDelay(subtitleDelaySeconds) }
+            syncSoftwareSubtitleDelayToTransport()
         } catch where LunaCoreError.isCancellation(error) || Task.isCancelled {
             return
         } catch {
@@ -594,5 +614,6 @@ final class PlayerTrackController {
         _ = takeAndCancelPendingUpscaleReloadTask()
         _ = takeAndCancelPendingHDRSwitchTask()
         _ = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: true)
+        clearPendingTrackIntent()
     }
 }

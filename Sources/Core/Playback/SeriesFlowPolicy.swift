@@ -260,3 +260,86 @@ public struct NextEpisodeCountdownState: Equatable, Sendable {
         return false
     }
 }
+
+public enum NextEpisodeDynamicRange: String, Equatable, Sendable {
+    case sdr
+    case hdr10
+    case hlg
+    case dolbyVision
+}
+
+/// Pure HDMI display-mode continuity rule for 0-RTT episode transitions (`±0.05 fps`
+/// and matching dynamic range bypasses redundant display-switch curtain waiting).
+public enum NextEpisodeDisplayContinuityPolicy: Sendable {
+    public static let maxFrameRateDeltaFPS: Double = 0.05
+    private static let frameRateComparisonEpsilonFPS: Double = 1e-6
+
+    public static func dynamicRange(
+        videoRangeType: String?,
+        dvProfile: Int?,
+        hdr10Plus: Bool? = nil,
+        dolbyVisionBaseLayerOnly: Bool = false
+    ) -> NextEpisodeDynamicRange? {
+        let raw = (videoRangeType ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if dvProfile != nil || raw.contains("dv") || raw.contains("dolby") || raw.contains("dovi") {
+            if dolbyVisionBaseLayerOnly && dvProfile != 5 {
+                return .hdr10
+            }
+            return .dolbyVision
+        }
+        if hdr10Plus == true || raw.contains("hdr10") || raw.contains("pq") || raw == "hdr" {
+            return .hdr10
+        }
+        if raw.contains("hlg") {
+            return .hlg
+        }
+        if raw == "sdr" {
+            return .sdr
+        }
+        return nil
+    }
+
+    public static func resolvedDynamicRange(
+        for session: TvPlaybackSession,
+        forceDolbyVisionBaseLayerOnly: Bool = false
+    ) -> NextEpisodeDynamicRange? {
+        let baseLayerOnly = forceDolbyVisionBaseLayerOnly
+            || session.aetherConfig.dolbyVisionHandling == "baseLayerOnly"
+            || session.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue
+        if let video = session.tracks?.video,
+           let fromTrack = dynamicRange(
+               videoRangeType: video.videoRangeType,
+               dvProfile: video.dvProfile,
+               hdr10Plus: video.hdr10Plus,
+               dolbyVisionBaseLayerOnly: baseLayerOnly
+           ) {
+            return fromTrack
+        }
+        return dynamicRange(
+            videoRangeType: session.selectedCandidate.videoRangeType,
+            dvProfile: session.selectedCandidate.dvProfile,
+            hdr10Plus: nil,
+            dolbyVisionBaseLayerOnly: baseLayerOnly
+        )
+    }
+
+    public static func shouldPreserveDisplayMode(
+        outgoingDynamicRange: NextEpisodeDynamicRange?,
+        outgoingFrameRate: Double?,
+        incomingSession: TvPlaybackSession,
+        forceDolbyVisionBaseLayerOnly: Bool = false
+    ) -> Bool {
+        guard let outRange = outgoingDynamicRange,
+              let outFps = outgoingFrameRate,
+              outFps.isFinite, outFps > 0,
+              let inRange = resolvedDynamicRange(
+                  for: incomingSession,
+                  forceDolbyVisionBaseLayerOnly: forceDolbyVisionBaseLayerOnly
+              ),
+              let inFps = incomingSession.tracks?.video?.frameRate,
+              inFps.isFinite, inFps > 0 else {
+            return false
+        }
+        return outRange == inRange && abs(outFps - inFps) <= maxFrameRateDeltaFPS + frameRateComparisonEpsilonFPS
+    }
+}
