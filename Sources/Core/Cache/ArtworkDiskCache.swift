@@ -292,11 +292,6 @@ public final class ThreadSafeLRUMemoryCache<Value: Sendable>: Sendable {
 internal typealias ThreadSafeImageMemoryCache = ThreadSafeLRUMemoryCache<CGImage>
 
 extension ThreadSafeLRUMemoryCache where Value == CGImage {
-    func setObject(_ image: CGImage, forKey key: String, cost: Int? = nil, subjectKey: String? = nil) {
-        let resolvedCost = cost ?? max(1, image.bytesPerRow * image.height)
-        insert(image, forKey: key, subjectKey: subjectKey, cost: resolvedCost, qualityRank: image.width)
-    }
-
     func insert(_ image: CGImage, forKey key: String, subjectKey: String? = nil) {
         let resolvedCost = max(1, image.bytesPerRow * image.height)
         insert(image, forKey: key, subjectKey: subjectKey, cost: resolvedCost, qualityRank: image.width)

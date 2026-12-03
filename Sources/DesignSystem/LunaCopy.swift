@@ -84,7 +84,6 @@ public enum LunaCopy: Sendable {
     public static let libraryListsSectionTitle = "Lister"
     public static let emptyCustomListsHeadline = "Ingen egne lister ennå"
     public static let norwegianAudioTitle = "Norsk tale"
-    public static let originalLanguageTitle = "Originalspråk"
     public static let fetchSubtitlesTitle = "Hent undertekst…"
     public static let autoAlignSubtitlesTitle = "Synk automatisk"
     public static let skipToPostCreditsTitle = "Hopp til etter rulletekst"
@@ -103,21 +102,6 @@ public enum LunaCopy: Sendable {
     public static let subtitlesAlignFailedStatus = "Kunne ikke synkronisere"
     public static let hdr10FallbackRecommendedSubtitle = "Mistede bilder oppdaget på P7 FEL — anbefalt for jevnere flyt"
     public static let hdr10FallbackHintSubtitle = "Deaktiver Dolby Vision P7 FEL for jevnere avspilling"
-
-    public nonisolated static func listsPillTitle(_ count: Int) -> String {
-        let clamped = max(0, count)
-        #if canImport(Darwin)
-        let resolved = String(
-            localized: "lists_pill_count \(Int64(clamped))",
-            bundle: .main,
-            locale: norwegianLocale
-        )
-        if !resolved.contains("%lld"), !resolved.contains("lists_pill_count") {
-            return resolved
-        }
-        #endif
-        return "Lister · \(clamped)"
-    }
 
     public nonisolated static func mediaFilesCount(_ count: Int) -> String {
         localizedCount(

@@ -10,10 +10,6 @@ public final class ComfortPreferences {
         PlaybackSyncTimingPolicy.clampAudioDelayMs(rawMs)
     }
 
-    public static func formatAudioDelayMs(_ ms: Int) -> String {
-        ms == 0 ? "0 ms" : String(format: "%+d ms", ms)
-    }
-
     public static func displayAudioDelayMs(_ ms: Int) -> String {
         PlaybackSyncTimingPolicy.formatSignedDelayMs(ms)
     }

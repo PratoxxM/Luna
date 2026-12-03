@@ -7,16 +7,6 @@ import AetherBridge
 struct NerdHUDView: View {
     static let cardWidth: CGFloat = 740
     static let keyColumnWidth: CGFloat = 208
-    static let standardRowKeys: [String] = [
-        "Video",
-        "HDR / Rute",
-        "Dekoder",
-        "Skalering",
-        "Lydkjede",
-        "Bitrate",
-        "Nett / Buffer",
-        "Utgave / Minne",
-    ]
 
     let engine: AetherEngine
     let viewModel: PlayerViewModel

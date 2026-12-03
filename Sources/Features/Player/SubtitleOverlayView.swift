@@ -69,62 +69,43 @@ struct SubtitleOverlayView: View {
             tracks = engine.subtitleTracks
             activeTrackID = engine.activeSubtitleTrackIndex
             videoFormat = engine.videoFormat
-            if !engine.subtitleCues.isEmpty {
-                clockBox.cues = engine.subtitleCues
-                clockBox.index = SubtitleCueIndex(engine.subtitleCues, startTime: \.startTime, endTime: \.endTime)
-                clockBox.lastActiveIndices = []
-                recomputeVisibleCues(at: clockBox.lastSourceTime, cueSource: engine.subtitleCues)
-            }
+            if !engine.subtitleCues.isEmpty { installCues(engine.subtitleCues) }
         }
         .onReceive(engine.clock.$sourceTime) { time in
             clockBox.lastSourceTime = time
             recomputeVisibleCues(at: time)
         }
-        .onReceive(engine.$subtitleCues) { nextCues in
-            clockBox.cues = nextCues
-            clockBox.index = SubtitleCueIndex(nextCues, startTime: \.startTime, endTime: \.endTime)
-            clockBox.lastActiveIndices = []
-            recomputeVisibleCues(at: clockBox.lastSourceTime, cueSource: nextCues)
-        }
-        .onReceive(engine.$subtitleTracks) { nextTracks in
-            if tracks != nextTracks {
-                tracks = nextTracks
-            }
-        }
+        .onReceive(engine.$subtitleCues) { installCues($0) }
+        .onReceive(engine.$subtitleTracks) { if tracks != $0 { tracks = $0 } }
         .onReceive(engine.$activeSubtitleTrackIndex) { nextID in
-            if activeTrackID != nextID {
-                activeTrackID = nextID
-                clockBox.lastActiveIndices = []
-                if nextID == nil {
-                    if !visibleCues.isEmpty {
-                        visibleCues = []
-                    }
-                } else {
-                    recomputeVisibleCues(at: clockBox.lastSourceTime)
-                }
-            }
-        }
-        .onReceive(engine.$videoFormat) { nextFormat in
-            if videoFormat != nextFormat {
-                videoFormat = nextFormat
-            }
-        }
-        .onChange(of: subtitleDelaySeconds) { _, _ in
-            recomputeVisibleCues(at: clockBox.lastSourceTime)
-        }
-        .onChange(of: seekGeneration) { _, _ in
+            guard activeTrackID != nextID else { return }
+            activeTrackID = nextID
             clockBox.lastActiveIndices = []
-            if !visibleCues.isEmpty {
-                visibleCues = []
-            }
-        }
-        .onChange(of: activeSeekTargetSeconds) { _, newTarget in
-            if newTarget == nil {
-                clockBox.lastSourceTime = engine.clock.sourceTime
-                clockBox.lastActiveIndices = []
+            if nextID == nil {
+                if !visibleCues.isEmpty { visibleCues = [] }
+            } else {
                 recomputeVisibleCues(at: clockBox.lastSourceTime)
             }
         }
+        .onReceive(engine.$videoFormat) { if videoFormat != $0 { videoFormat = $0 } }
+        .onChange(of: subtitleDelaySeconds) { _, _ in recomputeVisibleCues(at: clockBox.lastSourceTime) }
+        .onChange(of: seekGeneration) { _, _ in
+            clockBox.lastActiveIndices = []
+            if !visibleCues.isEmpty { visibleCues = [] }
+        }
+        .onChange(of: activeSeekTargetSeconds) { _, newTarget in
+            guard newTarget == nil else { return }
+            clockBox.lastSourceTime = engine.clock.sourceTime
+            clockBox.lastActiveIndices = []
+            recomputeVisibleCues(at: clockBox.lastSourceTime)
+        }
+    }
+
+    private func installCues(_ nextCues: [SubtitleCue]) {
+        clockBox.cues = nextCues
+        clockBox.index = SubtitleCueIndex(nextCues, startTime: \.startTime, endTime: \.endTime)
+        clockBox.lastActiveIndices = []
+        recomputeVisibleCues(at: clockBox.lastSourceTime, cueSource: nextCues)
     }
 
     nonisolated static func effectiveSubtitleTime(
@@ -188,15 +169,6 @@ struct SubtitleOverlayView: View {
 
     private var usesBitmapSubtitleOCR: Bool {
         comfort.effectiveRecognizesBitmapSubtitleText()
-    }
-
-    nonisolated static func isTextCue(_ cue: SubtitleCue) -> Bool {
-        switch cue.body {
-        case .text, .richText:
-            return true
-        case .image:
-            return false
-        }
     }
 
     nonisolated static func resolveOCRCuePlacement(
@@ -283,16 +255,9 @@ struct SubtitleOverlayView: View {
                 continue
             }
             switch slot {
-            case .top:
-                top.append(cue)
-            case .center:
-                center.append(cue)
-            case .bottom:
-                if relocateToTop {
-                    top.append(cue)
-                } else {
-                    bottom.append(cue)
-                }
+            case .top: top.append(cue)
+            case .center: center.append(cue)
+            case .bottom: if relocateToTop { top.append(cue) } else { bottom.append(cue) }
             }
         }
         return (top, center, bottom, bitmap)
@@ -304,14 +269,7 @@ struct SubtitleOverlayView: View {
         rangeMode: SubtitleDynamicRangeMode,
         placement: SubtitleOverlayLayout.VerticalPlacement
     ) -> some View {
-        let alignment: Alignment = {
-            switch verticalSlot {
-            case .top: return .top
-            case .center: return .center
-            case .bottom: return .bottom
-            }
-        }()
-
+        let alignment: Alignment = verticalSlot == .top ? .top : (verticalSlot == .center ? .center : .bottom)
         return VStack(spacing: 8) {
             ForEach(slotCues) { cue in
                 renderTextCue(cue, rangeMode: rangeMode)
@@ -327,50 +285,21 @@ struct SubtitleOverlayView: View {
 
     @ViewBuilder
     private func renderTextCue(_ cue: SubtitleCue, rangeMode: SubtitleDynamicRangeMode) -> some View {
-        let pointSize = comfort.subtitleFontSize.pointSize
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
-        let applyOutline = (boxAlpha == 0)
-
         switch cue.body {
         case .text(let plain):
-            Self.styledCueContainer(
-                attributedText: Self.makePlainNSAttributedString(
-                    plain,
-                    pointSize: pointSize,
-                    preset: comfort.hdrSubtitlePreset,
-                    rangeMode: rangeMode,
-                    applyOutline: applyOutline
-                ),
-                boxAlpha: boxAlpha
-            )
-
+            Self.makeStyledPlainCue(plain, comfort: comfort, rangeMode: rangeMode)
         case .richText(let runs):
             Self.styledCueContainer(
                 attributedText: buildRichNSAttributedString(
-                    from: runs,
-                    pointSize: pointSize,
-                    rangeMode: rangeMode,
-                    applyOutline: applyOutline
+                    from: runs, pointSize: comfort.subtitleFontSize.pointSize,
+                    rangeMode: rangeMode, applyOutline: boxAlpha == 0
                 ),
                 boxAlpha: boxAlpha
             )
-
         case .image(let bitmap):
-            if let ocrText = Self.resolvedOCRText(
-                for: cue,
-                bitmap: bitmap,
-                useBitmapOCR: usesBitmapSubtitleOCR
-            ) {
-                Self.styledCueContainer(
-                    attributedText: Self.makePlainNSAttributedString(
-                        ocrText,
-                        pointSize: pointSize,
-                        preset: comfort.hdrSubtitlePreset,
-                        rangeMode: rangeMode,
-                        applyOutline: applyOutline
-                    ),
-                    boxAlpha: boxAlpha
-                )
+            if let ocrText = Self.resolvedOCRText(for: cue, bitmap: bitmap, useBitmapOCR: usesBitmapSubtitleOCR) {
+                Self.makeStyledPlainCue(ocrText, comfort: comfort, rangeMode: rangeMode)
             } else {
                 EmptyView()
             }
@@ -439,14 +368,20 @@ struct SubtitleOverlayView: View {
         comfort: ComfortPreferences,
         rangeMode: SubtitleDynamicRangeMode
     ) -> some View {
+        makeStyledPlainCue(text, comfort: comfort, rangeMode: rangeMode)
+    }
+
+    @ViewBuilder
+    private static func makeStyledPlainCue(
+        _ text: String,
+        comfort: ComfortPreferences,
+        rangeMode: SubtitleDynamicRangeMode
+    ) -> some View {
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
         styledCueContainer(
             attributedText: makePlainNSAttributedString(
-                text,
-                pointSize: comfort.subtitleFontSize.pointSize,
-                preset: comfort.hdrSubtitlePreset,
-                rangeMode: rangeMode,
-                applyOutline: boxAlpha == 0
+                text, pointSize: comfort.subtitleFontSize.pointSize,
+                preset: comfort.hdrSubtitlePreset, rangeMode: rangeMode, applyOutline: boxAlpha == 0
             ),
             boxAlpha: boxAlpha
         )
@@ -480,6 +415,12 @@ struct SubtitleOverlayView: View {
         return style
     }
 
+    private static func applyOutlineAttributes(to attrs: inout [NSAttributedString.Key: Any], shadow: NSShadow? = nil) {
+        attrs[.strokeColor] = UIColor.black.withAlphaComponent(0.95)
+        attrs[.strokeWidth] = NSNumber(value: -2.6)
+        attrs[.shadow] = shadow ?? subtitleDropShadow()
+    }
+
     private static func subtitleDropShadow() -> NSShadow {
         let shadow = NSShadow()
         shadow.shadowColor = UIColor.black.withAlphaComponent(0.92)
@@ -498,11 +439,7 @@ struct SubtitleOverlayView: View {
             .foregroundColor: UIColor(red: mult.r, green: mult.g, blue: mult.b, alpha: 1.0),
             .paragraphStyle: subtitleParagraphStyle(),
         ]
-        if applyOutline {
-            attrs[.strokeColor] = UIColor.black.withAlphaComponent(0.95)
-            attrs[.strokeWidth] = NSNumber(value: -2.6)
-            attrs[.shadow] = subtitleDropShadow()
-        }
+        if applyOutline { applyOutlineAttributes(to: &attrs) }
         return NSAttributedString(string: text, attributes: attrs)
     }
 
@@ -532,11 +469,7 @@ struct SubtitleOverlayView: View {
                 .foregroundColor: fgColor,
                 .paragraphStyle: paragraph,
             ]
-            if applyOutline {
-                attrs[.strokeColor] = UIColor.black.withAlphaComponent(0.95)
-                attrs[.strokeWidth] = NSNumber(value: -2.6)
-                if let shadow { attrs[.shadow] = shadow }
-            }
+            if applyOutline { Self.applyOutlineAttributes(to: &attrs, shadow: shadow) }
             if run.isUnderlined { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
             if run.isStruckThrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             result.append(NSAttributedString(string: run.text, attributes: attrs))

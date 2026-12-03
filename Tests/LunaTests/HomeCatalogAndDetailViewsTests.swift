@@ -182,7 +182,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.detailRatingsLine(for: richSeries), "RT 97 % · MC 83 · IMDb 340k stemmer")
         XCTAssertEqual(DetailHeroHeaderView.nextEpisodeCue(for: richSeries), "Neste episode: S2 · E4 · Woe's Hollow · 53 min")
 
-        // 4 atomic AV badges + long Norwegian ÆØÅ title / overview / runtime resilience (Del 4)
+        // 4 atomic AV badges + long Norwegian ÆØÅ title / overview / runtime resilience
         let kjellerstuaBadgesSeries = TvItemDetail(
             itemId: "series:tmdb:95397", mediaType: "series", ids: TvMediaIds(tmdb: 95397),
             title: "Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge og det forsvunne fyrtårnet",

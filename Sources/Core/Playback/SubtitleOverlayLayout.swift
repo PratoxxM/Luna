@@ -21,7 +21,6 @@ public struct SubtitleLayoutRect: Equatable, Sendable {
 
     public var minX: Double { x }
     public var minY: Double { y }
-    public var maxX: Double { x + width }
     public var maxY: Double { y + height }
 
     public func intersects(_ other: SubtitleLayoutRect) -> Bool {
@@ -253,32 +252,6 @@ public struct SubtitleCueIndex: Sendable {
         }
         var result = activeEntryIndices.map { entries[$0].originalIndex }
         result.sort()
-        return result
-    }
-
-    public func queryOriginalIndices(at effectiveTime: Double) -> [Int] {
-        guard effectiveTime.isFinite, !entries.isEmpty else {
-            return []
-        }
-        let upper = upperBound(for: effectiveTime)
-        guard upper > 0 else { return [] }
-        var result: [Int] = []
-        var i = upper - 1
-        while true {
-            if prefixMaxEnd[i] <= effectiveTime {
-                break
-            }
-            if entries[i].endTime > effectiveTime {
-                result.append(entries[i].originalIndex)
-            }
-            if i == 0 {
-                break
-            }
-            i -= 1
-        }
-        if result.count > 1 {
-            result.sort()
-        }
         return result
     }
 

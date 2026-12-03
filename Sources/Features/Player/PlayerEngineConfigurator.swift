@@ -477,10 +477,6 @@ enum PlayerEngineConfigurator {
         options.upscalesFullHDVideo = policy.upscalesFullHDVideo
     }
 
-    nonisolated static func applyLowResUpscaleMode(_ mode: LowResUpscaleMode, to options: inout LoadOptions) {
-        applyUpscaleSettings(lowResMode: mode, upscalesFullHDVideo: false, to: &options)
-    }
-
     nonisolated static func mapSpeakerLayout(_ raw: String?) -> SpatialSpeakerLayout {
         switch raw {
         case "5.1.2": return .l512

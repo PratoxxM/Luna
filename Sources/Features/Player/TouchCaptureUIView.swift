@@ -285,10 +285,6 @@ final class TouchCaptureUIView: UIView, UIGestureRecognizerDelegate {
         abortRingHoldWithoutCallback()
     }
 
-    var hasActiveOrPendingRingPress: Bool {
-        activeRingDirection != nil || didEnterRingHold || ringHoldTask != nil
-    }
-
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var passthrough = Set<UIPress>()
 

@@ -6,69 +6,42 @@ import XCTest
 @testable import LunaCore
 
 final class ModelDecodingAndContractsTests: XCTestCase {
+    private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        try JSONDecoder().decode(type, from: Data(json.utf8))
+    }
+
     // MARK: - Home, Tonight, Front-Page Cards & Availability
 
     func testDecodeHomeResponseTonightHandoffAndFrontPageCardFormatting() throws {
         let json = #"""
         {
-          "ok": true,
-          "layout": "rows_first",
-          "layoutMode": "evening_4_row",
-          "roomName": "Kjellerstua",
-          "hardwareProfile": "dv-fel-714",
-          "equipmentLabel": "LG OLED · Dolby Vision · 7.1.4",
-          "atmosphere": "cinema",
+          "ok": true, "layout": "rows_first", "layoutMode": "evening_4_row",
+          "roomName": "Kjellerstua", "hardwareProfile": "dv-fel-714",
+          "equipmentLabel": "LG OLED · Dolby Vision · 7.1.4", "atmosphere": "cinema",
           "tonight": {
-            "ok": true,
-            "reason": "next_episode",
-            "reasonLabel": "Neste klare episode",
+            "ok": true, "reason": "next_episode", "reasonLabel": "Neste klare episode",
             "preparedFromPhone": {
-              "itemId": "series:tmdb:95396",
-              "mediaType": "series",
-              "ids": { "tmdb": 95396 },
-              "title": "Severance",
-              "origin": "phone",
-              "originLabel": "Fra iPhone",
-              "preparedSessionId": "prep-phone-42",
-              "availability": {
-                "state": "instant",
-                "tier": "ssd",
-                "benefitLabel": "Starter umiddelbart"
-              },
+              "itemId": "series:tmdb:95396", "mediaType": "series", "ids": { "tmdb": 95396 },
+              "title": "Severance", "origin": "phone", "originLabel": "Fra iPhone", "preparedSessionId": "prep-phone-42",
+              "availability": { "state": "instant", "tier": "ssd", "benefitLabel": "Starter umiddelbart" },
               "directPlayTarget": {
-                "itemId": "episode:tmdb:95396:s2:e4",
-                "mediaType": "episode",
-                "season": 2,
-                "episode": 4,
-                "startPositionSeconds": 1390,
-                "mode": "resume",
-                "prepareToken": "prep-phone-42"
+                "itemId": "episode:tmdb:95396:s2:e4", "mediaType": "episode",
+                "season": 2, "episode": 4, "startPositionSeconds": 1390, "mode": "resume", "prepareToken": "prep-phone-42"
               }
             }
           },
-          "rows": [
-            {
-              "rowId": "continue_watching",
-              "title": "Fortsett å se",
-              "rowStyle": "landscape",
-              "hasMore": false,
-              "items": [
-                {
-                  "itemId": "tmdb:movie:550",
-                  "mediaType": "movie",
-                  "ids": { "tmdb": 550, "imdb": "tt0137523" },
-                  "title": "Eksempelfilm",
-                  "year": 2024,
-                  "availability": { "state": "instant", "tier": "vfs" },
-                  "progress": { "positionSeconds": 1200, "durationSeconds": 7200, "percent": 16.6, "watched": false }
-                }
-              ]
-            }
-          ]
+          "rows": [{
+            "rowId": "continue_watching", "title": "Fortsett å se", "rowStyle": "landscape", "hasMore": false,
+            "items": [{
+              "itemId": "tmdb:movie:550", "mediaType": "movie", "ids": { "tmdb": 550, "imdb": "tt0137523" },
+              "title": "Eksempelfilm", "year": 2024, "availability": { "state": "instant", "tier": "vfs" },
+              "progress": { "positionSeconds": 1200, "durationSeconds": 7200, "percent": 16.6, "watched": false }
+            }]
+          }]
         }
         """#
 
-        let decoded = try JSONDecoder().decode(TvHomeResponse.self, from: Data(json.utf8))
+        let decoded = try decode(TvHomeResponse.self, json)
         XCTAssertTrue(decoded.ok)
         XCTAssertEqual(decoded.layout, "rows_first")
         XCTAssertEqual(decoded.atmosphere, "cinema")
@@ -92,76 +65,43 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         // Front-page continue & upcoming subtitle formatting
         let genericContinue = TvMediaCard(
-            itemId: "series:tmdb:100",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 100),
-            title: "Kompani Lauritzen",
-            episodeCode: "S05E13",
-            episodeTitle: "Episode 13",
-            nextUp: TvNextUpPointer(season: 5, episode: 13)
+            itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Kompani Lauritzen",
+            episodeCode: "S05E13", episodeTitle: "Episode 13", nextUp: TvNextUpPointer(season: 5, episode: 13)
         )
         XCTAssertNil(genericContinue.nonGenericEpisodeTitle)
         XCTAssertEqual(genericContinue.cleanContinueSubtitle, "Neste · S5 · E13")
 
         let namedContinue = TvMediaCard(
-            itemId: "series:tmdb:103",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 103),
-            title: "Kompani Lauritzen",
-            episodeCode: "S05E13",
-            episodeTitle: "Finaleuke",
-            nextUp: TvNextUpPointer(season: 5, episode: 13)
+            itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen",
+            episodeCode: "S05E13", episodeTitle: "Finaleuke", nextUp: TvNextUpPointer(season: 5, episode: 13)
         )
         XCTAssertEqual(namedContinue.cleanContinueSubtitle, "Neste · S5 · E13 · Finaleuke")
 
         let inProgressSeries = TvMediaCard(
-            itemId: "series:tmdb:104",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 104),
-            title: "Luksusfellen",
-            episodeCode: "S28E05",
-            episodeTitle: "Episode 5",
-            nextUp: TvNextUpPointer(season: 28, episode: 5),
+            itemId: "series:tmdb:104", mediaType: "series", ids: TvMediaIds(tmdb: 104), title: "Luksusfellen",
+            episodeCode: "S28E05", episodeTitle: "Episode 5", nextUp: TvNextUpPointer(season: 28, episode: 5),
             progress: TvWatchProgress(positionSeconds: 900, durationSeconds: 2700, percent: 33.3, season: 28, episode: 5, watched: false)
         )
         XCTAssertEqual(inProgressSeries.cleanContinueSubtitle, "S28 · E5 · 30 min igjen")
 
         let upcomingGeneric = TvMediaCard(
-            itemId: "series:tmdb:105",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 105),
-            title: "Dexter: Resurrection",
-            daysUntil: 2,
-            episodeCode: "S02E03",
-            episodeTitle: "Episode 3",
-            airDateBadge: "På søndag · S02E03",
-            nextUp: TvNextUpPointer(season: 2, episode: 3)
+            itemId: "series:tmdb:105", mediaType: "series", ids: TvMediaIds(tmdb: 105), title: "Dexter: Resurrection",
+            daysUntil: 2, episodeCode: "S02E03", episodeTitle: "Episode 3", airDateBadge: "På søndag · S02E03", nextUp: TvNextUpPointer(season: 2, episode: 3)
         )
         XCTAssertEqual(upcomingGeneric.upcomingPillText, "På søndag")
         XCTAssertFalse(upcomingGeneric.isUrgentUpcoming)
         XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "Sesong 2 · Episode 3")
 
         let upcomingUrgent = TvMediaCard(
-            itemId: "series:tmdb:106",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 106),
-            title: "Dexter: Resurrection",
-            daysUntil: 1,
-            episodeCode: "S02E06",
-            episodeTitle: "Finaleuke",
-            airDateBadge: "I morgen · S02E06",
-            nextUp: TvNextUpPointer(season: 2, episode: 6)
+            itemId: "series:tmdb:106", mediaType: "series", ids: TvMediaIds(tmdb: 106), title: "Dexter: Resurrection",
+            daysUntil: 1, episodeCode: "S02E06", episodeTitle: "Finaleuke", airDateBadge: "I morgen · S02E06", nextUp: TvNextUpPointer(season: 2, episode: 6)
         )
         XCTAssertEqual(upcomingUrgent.upcomingPillText, "I morgen")
         XCTAssertTrue(upcomingUrgent.isUrgentUpcoming)
         XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2 · E6 · Finaleuke")
 
         let specialUpcoming = TvMediaCard(
-            itemId: "series:tmdb:100",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 100),
-            title: "Show",
-            nextUp: TvNextUpPointer(season: 0, episode: 2)
+            itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Show", nextUp: TvNextUpPointer(season: 0, episode: 2)
         )
         XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "Spesialer · Episode 2")
     }
@@ -171,40 +111,21 @@ final class ModelDecodingAndContractsTests: XCTestCase {
     func testDecodeItemDetailHeartbeatLibraryAlternativesAndDeleteModels() throws {
         let detailJSON = #"""
         {
-          "itemId": "series:tmdb:95396",
-          "mediaType": "series",
-          "ids": { "tmdb": 95396, "imdb": "tt11280740" },
-          "title": "Severance",
-          "originalTitle": "Severance",
-          "tagline": "We're all different people.",
-          "overview": "Fallback overview",
-          "overviewNo": "Norsk beskrivelse først",
-          "overviewEn": "English overview",
-          "voteAverage": 8.3,
-          "imdbRating": 8.7,
-          "imdbVotes": 340000,
-          "rottenTomatoesScore": 97,
-          "metacriticScore": 83,
+          "itemId": "series:tmdb:95396", "mediaType": "series", "ids": { "tmdb": 95396, "imdb": "tt11280740" },
+          "title": "Severance", "originalTitle": "Severance", "tagline": "We're all different people.",
+          "overview": "Fallback overview", "overviewNo": "Norsk beskrivelse først", "overviewEn": "English overview",
+          "voteAverage": 8.3, "imdbRating": 8.7, "imdbVotes": 340000, "rottenTomatoesScore": 97, "metacriticScore": 83,
           "cast": ["Adam Scott"],
           "castMembers": [
             { "name": "Adam Scott", "character": "Mark Scout", "profileUrl": "/img/adam.jpg" },
             { "name": "Britt Lower", "character": "Helly Riggs", "profileUrl": null }
           ],
-          "inWatchlist": true,
-          "watched": false,
-          "monitored": true,
-          "monitorMode": "all",
+          "inWatchlist": true, "watched": false, "monitored": true, "monitorMode": "all",
           "nextUp": { "season": 1, "episode": 1 },
-          "nextEpisode": {
-            "itemId": "episode:tmdb:95396:s1:e2",
-            "season": 1,
-            "episode": 2,
-            "title": "Half Loop",
-            "runtimeSeconds": 3300
-          }
+          "nextEpisode": { "itemId": "episode:tmdb:95396:s1:e2", "season": 1, "episode": 2, "title": "Half Loop", "runtimeSeconds": 3300 }
         }
         """#
-        let detail = try JSONDecoder().decode(TvItemDetail.self, from: Data(detailJSON.utf8))
+        let detail = try decode(TvItemDetail.self, detailJSON)
         XCTAssertEqual(detail.preferredOverview, "Norsk beskrivelse først")
         XCTAssertTrue(detail.inWatchlist)
         XCTAssertTrue(detail.isMonitoredFlag)
@@ -220,68 +141,52 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         let hbJSON = #"""
         {
-          "ok": true,
-          "sessionId": "tvs_active",
-          "state": "playing",
+          "ok": true, "sessionId": "tvs_active", "state": "playing",
           "nextEpisodePrewarm": {
-            "itemId": "episode:tmdb:95396:s1:e2",
-            "sessionId": "tvs_next85",
-            "streamToken": "0123456789abcdef0123456789abcdef",
-            "streamUrl": "/api/tv/v2/stream/tvs_next85/sig/Severance.S01E02.mkv",
+            "itemId": "episode:tmdb:95396:s1:e2", "sessionId": "tvs_next85",
+            "streamToken": "0123456789abcdef0123456789abcdef", "streamUrl": "/api/tv/v2/stream/tvs_next85/sig/Severance.S01E02.mkv",
             "canClientPrewarmBytes": true,
             "nextEpisode": { "itemId": "episode:tmdb:95396:s1:e2", "season": 1, "episode": 2, "title": "Half Loop" }
           }
         }
         """#
-        let hb = try JSONDecoder().decode(TvHeartbeatResponse.self, from: Data(hbJSON.utf8))
+        let hb = try decode(TvHeartbeatResponse.self, hbJSON)
         XCTAssertEqual(hb.nextEpisodePrewarm?.sessionId, "tvs_next85")
         XCTAssertEqual(hb.nextEpisodePrewarm?.canClientPrewarmBytes, true)
         XCTAssertEqual(hb.nextEpisodePrewarm?.nextEpisode?.title, "Half Loop")
 
-        let nextCmd = try JSONDecoder().decode(TvPendingCommand.self, from: Data(#"{"type":"next_episode","issuedAt":"2026-11-19T19:00:00Z"}"#.utf8))
-        let subsCmd = try JSONDecoder().decode(TvPendingCommand.self, from: Data(#"{"type":"subtitles_on","language":"no"}"#.utf8))
+        let nextCmd = try decode(TvPendingCommand.self, #"{"type":"next_episode","issuedAt":"2026-11-19T19:00:00Z"}"#)
+        let subsCmd = try decode(TvPendingCommand.self, #"{"type":"subtitles_on","language":"no"}"#)
         XCTAssertEqual(nextCmd.type, "next_episode")
         XCTAssertEqual(subsCmd.language, "no")
 
-        let libJSON = #"""
-        {"ok":true,"section":"lists","counts":{"watchlist":2,"localTotal":396,"localMovies":312,"localSeries":84,"nvme":350,"archive":46,"vfs":0,"customListsCount":1},"watchlist":[],"localItems":[],"customLists":[{"id":"custom:nordic","name":"Nordisk","itemCount":5,"browsePath":"/api/tv/v2/rows/custom:nordic"}]}
-        """#
-        let lib = try JSONDecoder().decode(TvLibraryResponse.self, from: Data(libJSON.utf8))
+        let libJSON = #"{"ok":true,"section":"lists","counts":{"watchlist":2,"localTotal":396,"localMovies":312,"localSeries":84,"nvme":350,"archive":46,"vfs":0,"customListsCount":1},"watchlist":[],"localItems":[],"customLists":[{"id":"custom:nordic","name":"Nordisk","itemCount":5,"browsePath":"/api/tv/v2/rows/custom:nordic"}]}"#
+        let lib = try decode(TvLibraryResponse.self, libJSON)
         XCTAssertEqual(lib.counts.localMovies, 312)
         XCTAssertEqual(lib.counts.localSeries, 84)
         XCTAssertEqual(lib.counts.resolvedCustomListsCount, 1)
         XCTAssertEqual(lib.resolvedCustomLists.first?.name, "Nordisk")
 
-        let altNullSession = try JSONDecoder().decode(
-            TvAlternativesResponse.self,
-            from: Data(#"{"ok":true,"sessionId":null,"roomName":"Stua","hardwareProfile":"hdr10-512","activeCandidateId":"cand-1","alternatives":[]}"#.utf8)
-        )
+        let altNullSession = try decode(TvAlternativesResponse.self, #"{"ok":true,"sessionId":null,"roomName":"Stua","hardwareProfile":"hdr10-512","activeCandidateId":"cand-1","alternatives":[]}"#)
         XCTAssertEqual(altNullSession.sessionId, "")
         XCTAssertEqual(altNullSession.activeCandidateId, "cand-1")
 
-        let unassigned = try JSONDecoder().decode(
-            TvPairedDeviceInfo.self,
-            from: Data(#"{"deviceId":"d1","deviceName":"TV","roomName":"Stua","roomUnassigned":true,"hardwareProfile":"hdr10-512"}"#.utf8)
-        )
+        let unassigned = try decode(TvPairedDeviceInfo.self, #"{"deviceId":"d1","deviceName":"TV","roomName":"Stua","roomUnassigned":true,"hardwareProfile":"hdr10-512"}"#)
         XCTAssertEqual(unassigned.roomUnassigned, true)
 
-        let rowPage = try JSONDecoder().decode(
-            TvRowPageResponse.self,
-            from: Data(#"{"ok":true,"rowId":"custom:mine-pagaende-serier","sourceKind":"active_series","title":"Mine pågående serier","offset":0,"limit":36,"hasMore":false,"items":[]}"#.utf8)
-        )
+        let rowPage = try decode(TvRowPageResponse.self, #"{"ok":true,"rowId":"custom:mine-pagaende-serier","sourceKind":"active_series","title":"Mine pågående serier","offset":0,"limit":36,"hasMore":false,"items":[]}"#)
         XCTAssertEqual(rowPage.sourceKind, "active_series")
 
         // Delete preflight & target headings
         let preflightJSON = #"""
         {
-          "checkedAt": "2026-11-18T00:10:00Z",
-          "preflightId": "pf_abc123456789",
+          "checkedAt": "2026-11-18T00:10:00Z", "preflightId": "pf_abc123456789",
           "target": { "kind": "series", "scope": "season", "season": 2, "title": "Severance", "monitored": true, "canRemoveFromLibrary": false },
           "files": { "count": 10, "logicalBytes": 53687091200, "physicalBytes": 53687091200, "ssdBytes": 53687091200, "archiveBytes": 0, "vfsCount": 0 },
           "blockers": [{ "code": "active_playback", "message": "Opptatt i Stua", "sessionId": "sess-9", "roomName": "Stua" }]
         }
         """#
-        let preflight = try JSONDecoder().decode(TvDeletePreflightResponse.self, from: Data(preflightJSON.utf8))
+        let preflight = try decode(TvDeletePreflightResponse.self, preflightJSON)
         XCTAssertEqual(preflight.preflightId, "pf_abc123456789")
         XCTAssertEqual(preflight.files.freedDisplayBytes, 53_687_091_200)
         XCTAssertEqual(TvDeleteFilesSummary.formatGigabytesOrMegabytes(bytes: preflight.files.freedDisplayBytes), "50,00 GB")
@@ -300,30 +205,16 @@ final class ModelDecodingAndContractsTests: XCTestCase {
     func testCandidateBadgesHardwareRoutingSessionTracksAndExtremeNumericBounds() throws {
         let sessionJSON = #"""
         {
-          "sessionId": "sess-1",
-          "streamToken": "stream-placeholder-token",
-          "roomName": "Kjellerstua",
-          "hardwareProfile": "dv-fel-714",
+          "sessionId": "sess-1", "streamToken": "stream-placeholder-token", "roomName": "Kjellerstua", "hardwareProfile": "dv-fel-714",
           "item": { "itemId": "tmdb:movie:550", "mediaType": "movie", "ids": { "tmdb": 550 }, "title": "Eksempelfilm" },
           "selectedCandidate": {
-            "candidateId": "cand-1",
-            "displayHeadline": "4K Remux DV FEL",
-            "releaseTitle": "Eksempelfilm.2024.2160p.UHD.BluRay.REMUX",
-            "source": "nvme",
-            "tier": "nvme",
-            "resolution": "2160p",
-            "videoCodec": "hevc",
-            "dvProfile": 7,
-            "dvEnhancementLayer": "fel",
-            "audioCodec": "TrueHD Atmos",
-            "sizeBytes": 53687091200,
-            "explanationChips": ["På NVMe", "Dolby Vision"],
-            "releaseGroup": "FraMeSToR"
+            "candidateId": "cand-1", "displayHeadline": "4K Remux DV FEL", "releaseTitle": "Eksempelfilm.2024.2160p.UHD.BluRay.REMUX",
+            "source": "nvme", "tier": "nvme", "resolution": "2160p", "videoCodec": "hevc", "dvProfile": 7, "dvEnhancementLayer": "fel",
+            "audioCodec": "TrueHD Atmos", "sizeBytes": 53687091200, "explanationChips": ["På NVMe", "Dolby Vision"], "releaseGroup": "FraMeSToR"
           },
           "stream": { "url": "/api/tv/v2/streams/sess-1/master", "supportsByteRanges": true, "canClientPrewarmBytes": true },
           "tracks": {
-            "probeConfidence": "cached_ffprobe",
-            "subtitleDelayMs": 0,
+            "probeConfidence": "cached_ffprobe", "subtitleDelayMs": 0,
             "video": { "streamIndex": 0, "codec": "hevc", "width": 3840, "height": 2160, "frameRate": 23.976, "videoRangeType": "HDR10Plus", "hdr10Plus": true },
             "audio": [{ "streamIndex": 1, "codec": "truehd", "spatialFormat": "DolbyAtmos", "channels": 8, "channelLayout": "7.1", "language": "eng", "displayTitle": "Atmos", "isDefault": true }],
             "embeddedSubtitles": [{ "streamIndex": 2, "codec": "subrip", "language": "nob", "displayTitle": "Norsk", "isForced": false, "isDefault": true }]
@@ -331,7 +222,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
           "aetherConfig": { "preferDualLayerDolbyVision": true, "dolbyVisionHandling": "fel", "matchContentEnabled": true, "audioBridgeMode": "objectAudio" }
         }
         """#
-        let session = try JSONDecoder().decode(TvPlaybackSession.self, from: Data(sessionJSON.utf8))
+        let session = try decode(TvPlaybackSession.self, sessionJSON)
         XCTAssertEqual(session.stream.canClientPrewarmBytes, true)
         XCTAssertEqual(session.tracks?.video?.hdr10Plus, true)
         XCTAssertEqual(session.tracks?.audio?.first?.spatialFormat, "DolbyAtmos")
@@ -343,23 +234,11 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         // L5: richRowSubtitle deduplicates title format tokens ("DV" / "Dolby Vision" / "TrueHD Atmos") while keeping unique chips
         let l5Candidate = TvCandidateInfo(
-            candidateId: "cand-l5",
-            displayHeadline: "4K DV P7 FEL TrueHD Atmos",
-            releaseTitle: "Eksempelfilm.2024.2160p.UHD.BluRay.REMUX",
-            source: "nvme",
-            tier: "nvme",
-            resolution: "2160p",
-            videoRangeType: "DolbyVision",
-            dvProfile: 7,
-            dvEnhancementLayer: "fel",
-            audioCodec: "TrueHD Atmos",
-            sizeBytes: 53_687_091_200,
-            tvScore: 1000,
-            isActive: true,
+            candidateId: "cand-l5", displayHeadline: "4K DV P7 FEL TrueHD Atmos", releaseTitle: "Eksempelfilm.2024.2160p.UHD.BluRay.REMUX",
+            source: "nvme", tier: "nvme", resolution: "2160p", videoRangeType: "DolbyVision", dvProfile: 7, dvEnhancementLayer: "fel",
+            audioCodec: "TrueHD Atmos", sizeBytes: 53_687_091_200, tvScore: 1000, isActive: true,
             explanationChips: ["På NVMe", "DV P7 FEL", "Dolby Vision", "TrueHD Atmos", "Norsk tekst"],
-            releaseGroup: "FraMeSToR",
-            isNorwegian: false,
-            videoCodec: "hevc"
+            releaseGroup: "FraMeSToR", isNorwegian: false, videoCodec: "hevc"
         )
         let detailSubtitle = l5Candidate.richRowSubtitle(isRecommended: true, activeLabel: "Spilles nå", compactForQuickPanel: false)
         XCTAssertTrue(detailSubtitle.contains("FraMeSToR"))
@@ -387,7 +266,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
           { "candidateId": "n6", "source": "ssd", "tier": "nvme", "resolution": "2160p", "videoRangeType": "HDR10Plus", "videoCodec": "vp9", "audioCodec": "EAC3", "channels": 6, "tvScore": "980" }
         ]
         """#
-        let cands = try JSONDecoder().decode([TvCandidateInfo].self, from: Data(tiersJSON.utf8))
+        let cands = try decode([TvCandidateInfo].self, tiersJSON)
         XCTAssertEqual(cands[0].sourceBadgeLabel, "Strømmes ved start")
         XCTAssertEqual(cands[1].sourceBadgeLabel, "Strømmes ved start")
         XCTAssertEqual(cands[2].sourceBadgeLabel, "Arkiv-strøm (HTTPS)")
@@ -406,7 +285,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         // Out-of-range finite Doubles in decodeFlexInt & formatters never trap
         for rawNum in ["1e30", "-1e30", "9223372036854775808.0"] {
             let payload = #"{"candidateId":"cand-extreme","source":"nvme","dvProfile":\#(rawNum),"sizeBytes":\#(rawNum),"tvScore":\#(rawNum),"channels":\#(rawNum)}"#
-            let extremeCand = try JSONDecoder().decode(TvCandidateInfo.self, from: Data(payload.utf8))
+            let extremeCand = try decode(TvCandidateInfo.self, payload)
             XCTAssertNil(extremeCand.dvProfile)
             XCTAssertNil(extremeCand.sizeBytes)
             XCTAssertNil(extremeCand.tvScore)
@@ -483,78 +362,38 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         }
 
         // Backward-compatible TvDeviceCapabilities & TvDeviceOverrides JSON contracts + LunaCopy room summaries
-        let legacyCaps = try? JSONDecoder().decode(TvDeviceCapabilities.self, from: Data(#"{"supportsHardwareAv1":true,"physicalMemoryGB":8}"#.utf8))
+        let legacyCaps = try? decode(TvDeviceCapabilities.self, #"{"supportsHardwareAv1":true,"physicalMemoryGB":8}"#)
         XCTAssertEqual(legacyCaps?.supportsHardwareAv1, true)
         XCTAssertEqual(legacyCaps?.physicalMemoryGB, 8)
         XCTAssertNil(legacyCaps?.supportsDolbyVision)
         XCTAssertNil(legacyCaps?.maxAudioChannels)
 
-        let fullCapsJSON = #"""
-        {"supportsHardwareAv1":true,"physicalMemoryGB":8,"supportsHdr":true,"supportsDolbyVision":false,"supportsHdr10":true,"supportsHdr10Plus":true,"supportsHlg":true,"supportsAtmos":true,"maxAudioChannels":6}
-        """#
-        let fullCaps = try? JSONDecoder().decode(TvDeviceCapabilities.self, from: Data(fullCapsJSON.utf8))
+        let fullCapsJSON = #"{"supportsHardwareAv1":true,"physicalMemoryGB":8,"supportsHdr":true,"supportsDolbyVision":false,"supportsHdr10":true,"supportsHdr10Plus":true,"supportsHlg":true,"supportsAtmos":true,"maxAudioChannels":6}"#
+        let fullCaps = try? decode(TvDeviceCapabilities.self, fullCapsJSON)
         XCTAssertEqual(fullCaps?.supportsHdr, true)
         XCTAssertEqual(fullCaps?.supportsDolbyVision, false)
         XCTAssertEqual(fullCaps?.supportsHdr10Plus, true)
         XCTAssertEqual(fullCaps?.supportsAtmos, true)
         XCTAssertEqual(fullCaps?.maxAudioChannels, 6)
 
-        let legacyOverrides = try? JSONDecoder().decode(TvDeviceOverrides.self, from: Data(#"{"audioEnhancement":"reference"}"#.utf8))
+        let legacyOverrides = try? decode(TvDeviceOverrides.self, #"{"audioEnhancement":"reference"}"#)
         XCTAssertNil(legacyOverrides?.roomProfileLock)
-        let lockOverrides = try? JSONDecoder().decode(TvDeviceOverrides.self, from: Data(#"{"roomProfileLock":"stua"}"#.utf8))
+        let lockOverrides = try? decode(TvDeviceOverrides.self, #"{"roomProfileLock":"stua"}"#)
         XCTAssertEqual(lockOverrides?.roomProfileLock, "stua")
 
-        XCTAssertEqual(
-            LunaCopy.roomProfileStatusSubtitle(
-                lockMode: .auto,
-                supportsDolbyVision: false,
-                supportsHDR10: true,
-                supportsHLG: true,
-                activeRoomName: "Stua",
-                speakerLayout: "5.1.2"
-            ),
-            "HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)"
-        )
-        XCTAssertEqual(
-            LunaCopy.roomProfileStatusSubtitle(
-                lockMode: .kjellerstua,
-                supportsDolbyVision: true,
-                supportsHDR10: true,
-                supportsHLG: true,
-                activeRoomName: "Kjellerstua",
-                speakerLayout: "7.1.4"
-            ),
-            "Låst til Kjellerstua · HDMI: Dolby Vision · Aktiv: Kjellerstua (7.1.4)"
-        )
-        XCTAssertEqual(
-            LunaCopy.a19HardwareSummary(physicalMemoryGB: 8, supportsHardwareAV1: true),
-            "Apple TV 4K (A19) · 8 GB RAM · Maskinvare-AV1"
-        )
-        XCTAssertEqual(
-            LunaCopy.activeAVChainSummary(
-                roomName: "Stua",
-                hardwareProfile: "hdr10-512",
-                speakerLayout: "5.1.2",
-                supportsDolbyVision: false,
-                supportsHDR10: true,
-                supportsAtmos: true,
-                maxAudioChannels: 6
-            ),
-            "Stua (hdr10-512) · 5.1.2 · HDR10+ · Atmos (6 kan.)"
-        )
-        XCTAssertEqual(
-            LunaCopy.activeAVChainSummary(
-                roomName: "Stua",
-                hardwareProfile: "hdr10-512",
-                speakerLayout: "5.1.2",
-                supportsDolbyVision: false,
-                supportsHDR10: false,
-                supportsHLG: true,
-                supportsAtmos: false,
-                maxAudioChannels: 2
-            ),
-            "Stua (hdr10-512) · 5.1.2 · HLG · 2 kan."
-        )
+        XCTAssertEqual(LunaCopy.roomProfileStatusSubtitle(
+            lockMode: .auto, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true, activeRoomName: "Stua", speakerLayout: "5.1.2"
+        ), "HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)")
+        XCTAssertEqual(LunaCopy.roomProfileStatusSubtitle(
+            lockMode: .kjellerstua, supportsDolbyVision: true, supportsHDR10: true, supportsHLG: true, activeRoomName: "Kjellerstua", speakerLayout: "7.1.4"
+        ), "Låst til Kjellerstua · HDMI: Dolby Vision · Aktiv: Kjellerstua (7.1.4)")
+        XCTAssertEqual(LunaCopy.a19HardwareSummary(physicalMemoryGB: 8, supportsHardwareAV1: true), "Apple TV 4K (A19) · 8 GB RAM · Maskinvare-AV1")
+        XCTAssertEqual(LunaCopy.activeAVChainSummary(
+            roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: true, supportsAtmos: true, maxAudioChannels: 6
+        ), "Stua (hdr10-512) · 5.1.2 · HDR10+ · Atmos (6 kan.)")
+        XCTAssertEqual(LunaCopy.activeAVChainSummary(
+            roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: false, supportsHLG: true, supportsAtmos: false, maxAudioChannels: 2
+        ), "Stua (hdr10-512) · 5.1.2 · HLG · 2 kan.")
 
         // L9: LowResUpscaleMode.shortDescription has no trailing period
         for mode in LowResUpscaleMode.allCases {
@@ -567,39 +406,29 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
     func testCrossRepoLunaCore7AndAether778Contracts() async throws {
         // 1. TvSubtitleAutoAlignResponse.embeddedTrack decoding (present vs omitted)
-        let alignWithEmbedded = try JSONDecoder().decode(
+        let alignWithEmbedded = try decode(
             TvSubtitleAutoAlignResponse.self,
-            from: Data(#"{"ok":true,"sessionId":"s1","applied":true,"offsetMs":420,"subtitleDelayMs":420,"embeddedTrack":{"streamIndex":2,"codec":"subrip","language":"nob"}}"#.utf8)
+            #"{"ok":true,"sessionId":"s1","applied":true,"offsetMs":420,"subtitleDelayMs":420,"embeddedTrack":{"streamIndex":2,"codec":"subrip","language":"nob"}}"#
         )
         XCTAssertEqual(alignWithEmbedded.embeddedTrack?.streamIndex, 2)
         XCTAssertEqual(alignWithEmbedded.embeddedTrack?.codec, "subrip")
         XCTAssertEqual(alignWithEmbedded.embeddedTrack?.language, "nob")
 
-        let alignWithoutEmbedded = try JSONDecoder().decode(
-            TvSubtitleAutoAlignResponse.self,
-            from: Data(#"{"ok":true,"sessionId":"s1","applied":false,"offsetMs":0,"subtitleDelayMs":0}"#.utf8)
-        )
+        let alignWithoutEmbedded = try decode(TvSubtitleAutoAlignResponse.self, #"{"ok":true,"sessionId":"s1","applied":false,"offsetMs":0,"subtitleDelayMs":0}"#)
         XCTAssertNil(alignWithoutEmbedded.embeddedTrack)
 
         // 2. TvPlaybackSession decodes null or omitted roomName/hardwareProfile to ""
-        let sessionNullRoomJSON = #"""
-        {"sessionId":"s-null","streamToken":"tok-12345678","roomName":null,"hardwareProfile":null,"item":{"itemId":"m:1","mediaType":"movie","ids":{"tmdb":1},"title":"T"},"selectedCandidate":{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme"},"stream":{"url":"/api/tv/v2/stream/s-null/tok/v.mkv"},"aetherConfig":{"preferDualLayerDolbyVision":false,"dolbyVisionHandling":"automatic","matchContentEnabled":true,"audioBridgeMode":"lossless"}}
-        """#
-        let sessionOmittedRoomJSON = #"""
-        {"sessionId":"s-omit","streamToken":"tok-12345678","item":{"itemId":"m:1","mediaType":"movie","ids":{"tmdb":1},"title":"T"},"selectedCandidate":{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme"},"stream":{"url":"/api/tv/v2/stream/s-omit/tok/v.mkv"},"aetherConfig":{"preferDualLayerDolbyVision":false,"dolbyVisionHandling":"automatic","matchContentEnabled":true,"audioBridgeMode":"lossless"}}
-        """#
-        let decodedNull = try JSONDecoder().decode(TvPlaybackSession.self, from: Data(sessionNullRoomJSON.utf8))
-        let decodedOmitted = try JSONDecoder().decode(TvPlaybackSession.self, from: Data(sessionOmittedRoomJSON.utf8))
+        let sessionNullRoomJSON = #"{"sessionId":"s-null","streamToken":"tok-12345678","roomName":null,"hardwareProfile":null,"item":{"itemId":"m:1","mediaType":"movie","ids":{"tmdb":1},"title":"T"},"selectedCandidate":{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme"},"stream":{"url":"/api/tv/v2/stream/s-null/tok/v.mkv"},"aetherConfig":{"preferDualLayerDolbyVision":false,"dolbyVisionHandling":"automatic","matchContentEnabled":true,"audioBridgeMode":"lossless"}}"#
+        let sessionOmittedRoomJSON = #"{"sessionId":"s-omit","streamToken":"tok-12345678","item":{"itemId":"m:1","mediaType":"movie","ids":{"tmdb":1},"title":"T"},"selectedCandidate":{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme"},"stream":{"url":"/api/tv/v2/stream/s-omit/tok/v.mkv"},"aetherConfig":{"preferDualLayerDolbyVision":false,"dolbyVisionHandling":"automatic","matchContentEnabled":true,"audioBridgeMode":"lossless"}}"#
+        let decodedNull = try decode(TvPlaybackSession.self, sessionNullRoomJSON)
+        let decodedOmitted = try decode(TvPlaybackSession.self, sessionOmittedRoomJSON)
         XCTAssertEqual(decodedNull.roomName, "")
         XCTAssertEqual(decodedNull.hardwareProfile, "")
         XCTAssertEqual(decodedOmitted.roomName, "")
         XCTAssertEqual(decodedOmitted.hardwareProfile, "")
 
         // 3. /api/tv/v2/ws/playback/ route + 304 / 410 HTTP contracts
-        let resolveStart = try JSONDecoder().decode(
-            TvResolveStartResponse.self,
-            from: Data(#"{"ok":true,"resolveId":"res-778","wsPath":"/api/tv/v2/ws/playback/res-778"}"#.utf8)
-        )
+        let resolveStart = try decode(TvResolveStartResponse.self, #"{"ok":true,"resolveId":"res-778","wsPath":"/api/tv/v2/ws/playback/res-778"}"#)
         let baseURL = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920"))
         XCTAssertEqual(
             PlaybackResolveSocket.makeWebSocketURL(baseURL: baseURL, wsPath: try XCTUnwrap(resolveStart.wsPath))?.absoluteString,

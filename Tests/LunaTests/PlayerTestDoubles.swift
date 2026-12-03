@@ -345,6 +345,13 @@ enum PlayerTestFixtures {
         episode: Int = 3,
         runtimeSeconds: Double? = 3180,
         candidateId: String = "cand-ep-1",
+        releaseTitle: String = "Severance.2160p",
+        source: String = "nvme",
+        tier: String? = "nvme",
+        audioCodec: String = "Atmos",
+        canClientPrewarmBytes: Bool? = nil,
+        tracks: TvSessionTracks? = nil,
+        dolbyVisionHandling: String = "automatic",
         nextEpisode: TvNextEpisodeSummary? = nil
     ) -> TvPlaybackSession {
         TvPlaybackSession(
@@ -358,14 +365,18 @@ enum PlayerTestFixtures {
                 runtimeSeconds: runtimeSeconds
             ),
             selectedCandidate: TvCandidateInfo(
-                candidateId: candidateId, displayHeadline: "4K HDR10+", releaseTitle: "Severance.2160p",
-                source: "nvme", tier: "nvme", resolution: "2160p", videoRangeType: "HDR10Plus",
-                dvProfile: nil, dvEnhancementLayer: nil, audioCodec: "Atmos", sizeBytes: nil,
+                candidateId: candidateId, displayHeadline: "4K HDR10+", releaseTitle: releaseTitle,
+                source: source, tier: tier, resolution: "2160p", videoRangeType: "HDR10Plus",
+                dvProfile: nil, dvEnhancementLayer: nil, audioCodec: audioCodec, sizeBytes: nil,
                 tvScore: 1100, isActive: true, explanationChips: nil, releaseGroup: nil, isNorwegian: false
             ),
-            stream: TvStreamEndpoint(url: "/api/tv/v2/stream/\(sessionId)/\(streamToken)/video.mkv"),
+            stream: TvStreamEndpoint(
+                url: "/api/tv/v2/stream/\(sessionId)/\(streamToken)/video.mkv",
+                canClientPrewarmBytes: canClientPrewarmBytes
+            ),
+            tracks: tracks,
             aetherConfig: TvAetherConfig(
-                preferDualLayerDolbyVision: false, dolbyVisionHandling: "automatic",
+                preferDualLayerDolbyVision: false, dolbyVisionHandling: dolbyVisionHandling,
                 matchContentEnabled: true, audioBridgeMode: "lossless"
             ),
             nextEpisode: nextEpisode

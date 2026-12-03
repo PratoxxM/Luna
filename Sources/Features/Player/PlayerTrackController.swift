@@ -184,18 +184,7 @@ final class PlayerTrackController {
             audioDelayMs = initialAudioDelayMs
         }
         if binauralChanged {
-            let effectiveLayout = resolvedEffectiveSpeakerLayout
-            let effectiveBinaural = AudioBinauralPolicy.effectiveBinauralFlag(
-                isBinauralRouteActive: currentBinauralRoute,
-                effectiveSpeakerLayout: effectiveLayout
-            )
-            transport.setAudioShaping(
-                comfort.buildAudioShaping(
-                    enhancement: audioEnhancement,
-                    binaural: effectiveBinaural,
-                    effectiveSpeakerLayoutOverride: effectiveLayout
-                )
-            )
+            applyCurrentAudioShaping()
         }
 
         if !engine.audioTracks.isEmpty || transport.audioTrackDescriptors.isEmpty {
@@ -220,22 +209,17 @@ final class PlayerTrackController {
         clearPendingTrackIntent()
 
         let candidateId = session.selectedCandidate.candidateId
-        let initialSubDelay = PlaybackSessionPolicy.resolvedInitialSubtitleDelayMs(
-            candidateId: candidateId,
-            sessionDelayMs: session.subtitleDelayMs,
-            tracksDelayMs: session.tracks?.subtitleDelayMs,
-            preferenceStore: preferenceStore
+        subtitleDelayMs = PlaybackSessionPolicy.resolvedInitialSubtitleDelayMs(
+            candidateId: candidateId, sessionDelayMs: session.subtitleDelayMs,
+            tracksDelayMs: session.tracks?.subtitleDelayMs, preferenceStore: preferenceStore
         )
-        subtitleDelayMs = initialSubDelay
         transport.setSoftwareSubtitleDelay(subtitleDelaySeconds)
 
         let audioDescriptors = effectiveAudioDescriptors()
         if !audioDescriptors.isEmpty,
            let preferredAudio = OriginalLanguageTrackSelector.selectPreferredAudioTrack(
-               in: audioDescriptors,
-               originalLanguage: session.item.originalLanguage,
-               preferNorwegianAudio: preferNorwegianAudio,
-               effectiveSpeakerLayout: resolvedEffectiveSpeakerLayout
+               in: audioDescriptors, originalLanguage: session.item.originalLanguage,
+               preferNorwegianAudio: preferNorwegianAudio, effectiveSpeakerLayout: resolvedEffectiveSpeakerLayout
            ),
            preferredAudio.id != activeAudioTrackIndex {
             activeAudioTrackIndex = preferredAudio.id
@@ -270,13 +254,33 @@ final class PlayerTrackController {
 
     func resetAudioDelay() { applyAudioDelayMs(0, debounceEngineCommit: false) }
 
+    private var canCommitLiveTrackAdjustment: Bool {
+        guard let host else { return false }
+        let sc = host.sessionController
+        return !sc.isResolving && !sc.isSwitchingSource && !sc.isDismissing && !sc.isTeardownCompleted
+    }
+
+    private func applyCurrentAudioShaping() {
+        let effectiveLayout = resolvedEffectiveSpeakerLayout
+        let effectiveBinaural = AudioBinauralPolicy.effectiveBinauralFlag(
+            isBinauralRouteActive: isBinauralAudioRouteActive,
+            effectiveSpeakerLayout: effectiveLayout
+        )
+        transport.setAudioShaping(
+            comfort.buildAudioShaping(
+                enhancement: audioEnhancement,
+                binaural: effectiveBinaural,
+                effectiveSpeakerLayoutOverride: effectiveLayout
+            )
+        )
+    }
+
     private func applyAudioDelayMs(_ targetMs: Int, debounceEngineCommit: Bool) {
         let clamped = ComfortPreferences.clampAudioDelayMs(targetMs)
         audioDelayMs = clamped
         comfort.audioDelayMs = clamped
         audioDelayCommitTask?.cancel(); audioDelayCommitTask = nil
-        guard let host, !host.sessionController.isResolving, !host.sessionController.isSwitchingSource,
-              !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else {
+        guard canCommitLiveTrackAdjustment else {
             hasPendingAudioDelayCommit = false
             return
         }
@@ -298,10 +302,7 @@ final class PlayerTrackController {
         audioDelayCommitTask?.cancel(); audioDelayCommitTask = nil
         guard hasPendingAudioDelayCommit else { return }
         hasPendingAudioDelayCommit = false
-        guard let host, !host.sessionController.isResolving, !host.sessionController.isSwitchingSource,
-              !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else {
-            return
-        }
+        guard canCommitLiveTrackAdjustment else { return }
         transport.setAudioDelay(effectiveAudioDelaySecondsForActiveRoute())
     }
 
@@ -313,36 +314,17 @@ final class PlayerTrackController {
         guard wirelessChanged || binauralChanged else { return }
         isWirelessAudioRouteActive = nextWireless
         isBinauralAudioRouteActive = nextBinaural
-        guard let host, !host.sessionController.isResolving, !host.sessionController.isSwitchingSource,
-              !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else {
-            return
-        }
+        guard canCommitLiveTrackAdjustment else { return }
         if wirelessChanged {
             audioDelayCommitTask?.cancel(); audioDelayCommitTask = nil
             hasPendingAudioDelayCommit = false
             transport.setAudioDelay(effectiveAudioDelaySecondsForActiveRoute())
         }
-        if binauralChanged {
-            let effectiveLayout = resolvedEffectiveSpeakerLayout
-            let effectiveBinaural = AudioBinauralPolicy.effectiveBinauralFlag(
-                isBinauralRouteActive: nextBinaural,
-                effectiveSpeakerLayout: effectiveLayout
-            )
-            transport.setAudioShaping(
-                comfort.buildAudioShaping(
-                    enhancement: audioEnhancement,
-                    binaural: effectiveBinaural,
-                    effectiveSpeakerLayoutOverride: effectiveLayout
-                )
-            )
-        }
+        if binauralChanged { applyCurrentAudioShaping() }
     }
 
     func handleSystemCaptionRequest(_ request: SystemCaptionRequest) {
-        guard let host, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted,
-              !host.sessionController.isResolving, !host.sessionController.isSwitchingSource else {
-            return
-        }
+        guard canCommitLiveTrackAdjustment else { return }
         if subtitleTracks.isEmpty, !engine.subtitleTracks.isEmpty { subtitleTracks = engine.subtitleTracks }
         let descriptors = !transport.subtitleTrackDescriptors.isEmpty
             ? transport.subtitleTrackDescriptors
@@ -359,18 +341,7 @@ final class PlayerTrackController {
     func setAudioEnhancement(_ mode: AudioEnhancementMode) {
         audioEnhancement = mode
         if comfort.audioEnhancement != mode { comfort.audioEnhancement = mode }
-        let effectiveLayout = resolvedEffectiveSpeakerLayout
-        let effectiveBinaural = AudioBinauralPolicy.effectiveBinauralFlag(
-            isBinauralRouteActive: isBinauralAudioRouteActive,
-            effectiveSpeakerLayout: effectiveLayout
-        )
-        transport.setAudioShaping(
-            comfort.buildAudioShaping(
-                enhancement: mode,
-                binaural: effectiveBinaural,
-                effectiveSpeakerLayoutOverride: effectiveLayout
-            )
-        )
+        applyCurrentAudioShaping()
     }
 
     func selectSubtitleManually(_ index: Int) {
@@ -462,8 +433,7 @@ final class PlayerTrackController {
         PlayerEngineConfigurator.resolvedEffectiveSpeakerLayout(
             comfortSpeakerLayoutOverride: comfort.speakerLayoutOverride,
             comfortEffectiveSpeakerLayout: comfort.effectiveSpeakerLayout,
-            roomProfileLock: comfort.roomProfileLock,
-            session: host?.sessionController.activeSession,
+            roomProfileLock: comfort.roomProfileLock, session: host?.sessionController.activeSession,
             displayCapabilities: AetherEngine.displayCapabilities,
             deviceCapabilities: PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities()
         )
@@ -487,18 +457,7 @@ final class PlayerTrackController {
     func setSpeakerLayoutLive(_ targetMode: SpeakerLayoutOverrideMode) {
         guard comfort.speakerLayoutOverride != targetMode else { return }
         comfort.speakerLayoutOverride = targetMode
-        let effectiveLayout = resolvedEffectiveSpeakerLayout
-        let effectiveBinaural = AudioBinauralPolicy.effectiveBinauralFlag(
-            isBinauralRouteActive: isBinauralAudioRouteActive,
-            effectiveSpeakerLayout: effectiveLayout
-        )
-        transport.setAudioShaping(
-            comfort.buildAudioShaping(
-                enhancement: audioEnhancement,
-                binaural: effectiveBinaural,
-                effectiveSpeakerLayoutOverride: effectiveLayout
-            )
-        )
+        applyCurrentAudioShaping()
         scheduleLiveEngineOptionsReload()
     }
 
@@ -515,9 +474,7 @@ final class PlayerTrackController {
     }
 
     private func scheduleLiveEngineOptionsReload() {
-        guard let host, !host.sessionController.isResolving, !host.sessionController.isSwitchingSource,
-              !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted,
-              previewAudioOptions.isEmpty else { return }
+        guard canCommitLiveTrackAdjustment, previewAudioOptions.isEmpty else { return }
         let priorHDRTask = takeAndCancelPendingHDRSwitchTask()
         let priorSubtitleTask = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: true)
         let priorUpscaleTask = takeAndCancelPendingUpscaleReloadTask()
@@ -538,17 +495,15 @@ final class PlayerTrackController {
     internal func performLiveEngineOptionsReload(expectedGeneration: UInt64? = nil) async {
         guard !Task.isCancelled,
               expectedGeneration == nil || upscaleReloadGeneration == expectedGeneration,
-              let host, !host.sessionController.isResolving, !host.sessionController.isSwitchingSource,
+              canCommitLiveTrackAdjustment,
+              let host,
               !host.restoreController.isRestoringFromBackground,
-              !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted,
               previewAudioOptions.isEmpty else { return }
         let session = host.sessionController.activeSession
         let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
-            comfort: comfort,
-            audioEnhancement: audioEnhancement,
+            comfort: comfort, audioEnhancement: audioEnhancement,
             audioDelaySeconds: effectiveAudioDelaySecondsForActiveRoute(),
-            binauralAudioActive: isBinauralAudioRouteActive,
-            session: session
+            binauralAudioActive: isBinauralAudioRouteActive, session: session
         )
         let client = host.sessionController.activeClient
         let extSubs: [ExternalSubtitleTrack]? = (session != nil && client != nil)
@@ -561,19 +516,15 @@ final class PlayerTrackController {
                 PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)
                 if let extSubs { options.externalSubtitles = extSubs }
             }
-            guard !Task.isCancelled,
-                  expectedGeneration == nil || upscaleReloadGeneration == expectedGeneration else { return }
+            guard !Task.isCancelled, expectedGeneration == nil || upscaleReloadGeneration == expectedGeneration else { return }
             syncSoftwareSubtitleDelayToTransport()
         } catch where LunaCoreError.isCancellation(error) || Task.isCancelled {
             return
         } catch {
-            guard !Task.isCancelled,
-                  expectedGeneration == nil || upscaleReloadGeneration == expectedGeneration else { return }
+            guard !Task.isCancelled, expectedGeneration == nil || upscaleReloadGeneration == expectedGeneration else { return }
             host.qosReporter.showTransientBanner(
                 PlayerResolvePipeline.friendlyEngineFailure(
-                    error,
-                    engineErrorInfo: engine.errorInfo,
-                    fallback: "Kunne ikke oppdatere avspillingsinnstillinger."
+                    error, engineErrorInfo: engine.errorInfo, fallback: "Kunne ikke oppdatere avspillingsinnstillinger."
                 )
             )
         }

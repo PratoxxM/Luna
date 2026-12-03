@@ -46,7 +46,6 @@ public enum ConditionalHTTPResult<Payload: Decodable & Sendable>: Sendable {
 }
 
 public typealias HomeConditionalResult = ConditionalHTTPResult<TvHomeResponse>
-public typealias LibraryConditionalResult = ConditionalHTTPResult<TvLibraryResponse>
 
 public struct LunaCoreClient: Sendable {
     public let baseURL: URL

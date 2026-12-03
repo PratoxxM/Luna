@@ -237,10 +237,6 @@ extension TvCandidateInfo {
         return Self.softwareOnlyCodecs.contains(codec)
     }
 
-    public var isLikelyLowResolutionSDRForUpscale: Bool {
-        isLikelyFullHDSDRForUpscale || isLikelySub1080pSDRForUpscale
-    }
-
     public var isLikelyFullHDSDRForUpscale: Bool {
         guard isLikelySDRForUpscale else { return false }
         let res = (resolution ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

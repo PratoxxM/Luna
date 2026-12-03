@@ -110,8 +110,7 @@ public enum LunaTheme {
     public static let tierNvme = LunaTokens.Tier.nvme
     public static let tierArchive = LunaTokens.Tier.archive
 
-    /// Base warm cream border tint (`#FFF4E6`) used at 10–18% opacity for 1 pt matte hairlines.
-    public static let warmBorderBase = Color(red: 255.0 / 255.0, green: 244.0 / 255.0, blue: 230.0 / 255.0)
+    /// Warm cream border tokens (`#FFF4E6`) used at 10–18% opacity for 1 pt matte hairlines.
     public static let warmBorderSubtle = LunaTokens.Edge.top1
     public static let warmBorder = LunaTokens.Edge.top2
     public static let warmBorderStrong = LunaTokens.Edge.top3

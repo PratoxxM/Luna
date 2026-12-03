@@ -21,23 +21,12 @@ extension PlayerSessionController {
             startupState.resolvePercent = 16
             startupState.resolveHeadline = nil
         }
-        let initialHeavyStream = PlayerEngineConfigurator.isLikelyHeavySoftwareSession(
-            request.preparedSession,
-            dualLayerOverride: comfort.dualLayerOverride,
-            lowResUpscaleMode: comfort.lowResUpscaleMode,
-            upscalesFullHDVideo: comfort.upscalesFullHDVideo
-        )
+        let initialHeavyStream = isHeavySoftwareStream(request.preparedSession)
         ArtworkPipeline.shared.enterPlaybackMemoryMode(
             isHeavySoftwareStream: initialHeavyStream,
-            preservedURLs: PlayerResolvePipeline.curtainPreservedURLs(
-                request: request,
-                session: request.preparedSession,
-                client: client
-            )
+            preservedURLs: PlayerResolvePipeline.curtainPreservedURLs(request: request, session: request.preparedSession, client: client)
         )
-        if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken) {
-            UIApplication.shared.isIdleTimerDisabled = true
-        }
+        setIdleTimerIfOwner(true)
 
         var didAttemptEngineLoad = false
         do {
@@ -47,11 +36,8 @@ extension PlayerSessionController {
             if effectivePreparedSession == nil, request.candidateId == nil, let inflightPrep = pendingInflightPrepareTask {
                 startupState.resolveStageLabel = "Fullfører klargjort strøm…"
                 startupState.resolvePercent = 68
-                let prepResult = await withTaskCancellationHandler {
-                    await inflightPrep.value
-                } onCancel: { inflightPrep.cancel() }
-                pendingInflightPrepareTask = nil
-                pendingInflightPrepareToken = nil
+                let prepResult = await withTaskCancellationHandler { await inflightPrep.value } onCancel: { inflightPrep.cancel() }
+                pendingInflightPrepareTask = nil; pendingInflightPrepareToken = nil
                 try Task.checkCancellation()
                 guard !isTeardownCompleted, !isDismissing else { throw CancellationError() }
                 if let prepResult, let readySession = prepResult.playbackSession {
@@ -64,54 +50,29 @@ extension PlayerSessionController {
             if let prepSession = effectivePreparedSession,
                PlayerResolvePipeline.canDirectMountPreparedSession(request, candidateSession: prepSession) {
                 try await performWarmDirectMount(
-                    prepSession,
-                    prepareToken: effectivePrepareToken,
-                    request: request,
-                    client: client,
-                    autoplay: autoplay,
-                    alreadyHadPreparedSession: request.preparedSession != nil,
-                    initialHeavyStream: initialHeavyStream,
-                    didAttemptEngineLoad: &didAttemptEngineLoad
+                    prepSession, prepareToken: effectivePrepareToken, request: request, client: client,
+                    autoplay: autoplay, alreadyHadPreparedSession: request.preparedSession != nil,
+                    initialHeavyStream: initialHeavyStream, didAttemptEngineLoad: &didAttemptEngineLoad
                 )
                 return
             }
 
             let (status, startRes) = try await client.resolvePlayback(
-                itemId: request.itemId,
-                title: request.apiTitle,
-                seriesTitle: request.seriesTitle,
-                startPositionSeconds: request.startPositionSeconds,
-                candidateId: request.candidateId,
+                itemId: request.itemId, title: request.apiTitle, seriesTitle: request.seriesTitle,
+                startPositionSeconds: request.startPositionSeconds, candidateId: request.candidateId,
                 prepareToken: effectivePrepareToken
             )
-            let resolved = try await PlayerResolvePipeline.extractResolvedSession(
-                status: status,
-                startRes: startRes,
-                client: client,
-                onResolveIdChanged: { [weak self] resolveId in
-                    self?.activeResolveId = resolveId
-                    if resolveId != nil {
-                        self?.releaseOutgoingPictureIfHeld()
-                    }
-                },
-                onProgress: { [weak self] in self?.applyResolveProgressEvent($0) }
-            )
+            let resolved = try await extractResolvedSession(status: status, startRes: startRes, client: client)
             try await finishColdMount(
-                resolved,
-                request: request,
-                client: client,
-                autoplay: autoplay,
-                initialHeavyStream: initialHeavyStream,
-                didAttemptEngineLoad: &didAttemptEngineLoad
+                resolved, request: request, client: client, autoplay: autoplay,
+                initialHeavyStream: initialHeavyStream, didAttemptEngineLoad: &didAttemptEngineLoad
             )
         } catch where LunaCoreError.isCancellation(error) {
             return
         } catch LunaCoreError.unauthorized {
             guard !Task.isCancelled, !isTeardownCompleted, !isDismissing else { return }
             isResolving = false
-            if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken) {
-                UIApplication.shared.isIdleTimerDisabled = false
-            }
+            setIdleTimerIfOwner(false)
             onUnauthorized?()
         } catch {
             guard !Task.isCancelled, !isTeardownCompleted, !isDismissing else { return }
@@ -136,13 +97,85 @@ extension PlayerSessionController {
                 return
             }
             isResolving = false
-            if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken) {
-                UIApplication.shared.isIdleTimerDisabled = false
-            }
-            fatalError = PlayerResolvePipeline.friendlyEngineFailure(
-                error,
-                engineErrorInfo: didAttemptEngineLoad ? engine.errorInfo : nil
+            setIdleTimerIfOwner(false)
+            fatalError = PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: didAttemptEngineLoad ? engine.errorInfo : nil)
+        }
+    }
+
+    private func setIdleTimerIfOwner(_ disabled: Bool) {
+        if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken) {
+            UIApplication.shared.isIdleTimerDisabled = disabled
+        }
+    }
+
+    private func completeMountVisualHandoff(host: PlayerViewModel) {
+        fatalError = nil
+        isResolving = false
+        isReplacingSourceItem = false
+        armFirstFrameFallbackWatchdog()
+        evaluateOutgoingPictureRelease()
+        host.qosReporter.startHeartbeatLoop()
+    }
+
+    private func isHeavySoftwareStream(_ session: TvPlaybackSession?) -> Bool {
+        PlayerEngineConfigurator.isLikelyHeavySoftwareSession(
+            session,
+            dualLayerOverride: comfort.dualLayerOverride,
+            lowResUpscaleMode: comfort.lowResUpscaleMode,
+            upscalesFullHDVideo: comfort.upscalesFullHDVideo
+        )
+    }
+
+    private func upgradePlaybackMemoryModeIfNeeded(
+        for session: TvPlaybackSession,
+        request: PlaybackLaunchRequest,
+        client: LunaCoreClient,
+        alreadyHadPreparedSession: Bool,
+        initialHeavyStream: Bool
+    ) -> Bool {
+        let resolvedHeavyStream = isHeavySoftwareStream(session)
+        if PlayerEngineConfigurator.shouldUpgradePlaybackMemoryMode(
+            alreadyHadPreparedSession: alreadyHadPreparedSession,
+            initialHeavyStream: initialHeavyStream,
+            resolvedHeavyStream: resolvedHeavyStream
+        ) {
+            ArtworkPipeline.shared.enterPlaybackMemoryMode(
+                isHeavySoftwareStream: true,
+                preservedURLs: PlayerResolvePipeline.curtainPreservedURLs(request: request, session: session, client: client)
             )
+        }
+        return resolvedHeavyStream
+    }
+
+    private func extractResolvedSession(
+        status: Int,
+        startRes: TvResolveStartResponse,
+        client: LunaCoreClient
+    ) async throws -> TvPlaybackSession {
+        try await PlayerResolvePipeline.extractResolvedSession(
+            status: status,
+            startRes: startRes,
+            client: client,
+            onResolveIdChanged: { [weak self] resolveId in
+                self?.activeResolveId = resolveId
+                if resolveId != nil { self?.releaseOutgoingPictureIfHeld() }
+            },
+            onProgress: { [weak self] in self?.applyResolveProgressEvent($0) }
+        )
+    }
+
+    private func cleanupOrphanedPromotedSession(
+        _ session: TvPlaybackSession,
+        preservingSessionId: String,
+        stopClient: LunaCoreClient
+    ) {
+        if !session.sessionId.isEmpty,
+           session.sessionId != preservingSessionId,
+           session.sessionId != activeSession?.sessionId {
+            PlayerResolvePipeline.stopSessionDetached(sessionId: session.sessionId, client: stopClient)
+        }
+        if session.streamToken.count >= 8, session.streamToken != registeredStreamToken {
+            EngineLog.unregisterSecret(session.streamToken)
         }
     }
 
@@ -158,26 +191,10 @@ extension PlayerSessionController {
     ) async throws {
         guard let host else { return }
         pendingHandedOverSessionId = prepSession.sessionId
-        let warmHeavyStream = PlayerEngineConfigurator.isLikelyHeavySoftwareSession(
-            prepSession,
-            dualLayerOverride: comfort.dualLayerOverride,
-            lowResUpscaleMode: comfort.lowResUpscaleMode,
-            upscalesFullHDVideo: comfort.upscalesFullHDVideo
+        let warmHeavyStream = upgradePlaybackMemoryModeIfNeeded(
+            for: prepSession, request: request, client: client,
+            alreadyHadPreparedSession: alreadyHadPreparedSession, initialHeavyStream: initialHeavyStream
         )
-        if PlayerEngineConfigurator.shouldUpgradePlaybackMemoryMode(
-            alreadyHadPreparedSession: alreadyHadPreparedSession,
-            initialHeavyStream: initialHeavyStream,
-            resolvedHeavyStream: warmHeavyStream
-        ) {
-            ArtworkPipeline.shared.enterPlaybackMemoryMode(
-                isHeavySoftwareStream: true,
-                preservedURLs: PlayerResolvePipeline.curtainPreservedURLs(
-                    request: request,
-                    session: prepSession,
-                    client: client
-                )
-            )
-        }
         startupState.resolveHeadline = prepSession.selectedCandidate.displayHeadline
         startupState.resolveStageLabel = skipDisplaySwitchWaitForContinuousNextEpisode
             ? "Starter neste episode…"
@@ -203,69 +220,29 @@ extension PlayerSessionController {
             isSpeculativeWarmMountInFlight = true
             didAttemptEngineLoad = true
             try await mountSessionInEngine(
-                prepSession,
-                client: client,
+                prepSession, client: client,
                 overrideStartPosition: request.startPositionSeconds ?? prepSession.stream.startPositionSeconds,
                 autoplay: autoplay
             )
             isSpeculativeWarmMountInFlight = false
-            fatalError = nil
-            isResolving = false
-            isReplacingSourceItem = false
-            if skipDisplaySwitchWaitForContinuousNextEpisode && isAwaitingDisplaySwitch {
-                isAwaitingDisplaySwitch = false
-            }
-            armFirstFrameFallbackWatchdog()
-            evaluateOutgoingPictureRelease()
-            host.qosReporter.startHeartbeatLoop()
+            if skipDisplaySwitchWaitForContinuousNextEpisode && isAwaitingDisplaySwitch { isAwaitingDisplaySwitch = false }
+            completeMountVisualHandoff(host: host)
 
             if let (status, startRes) = try? await withTaskCancellationHandler(
-                operation: { try await promoteTask.value },
-                onCancel: { promoteTask.cancel() }
+                operation: { try await promoteTask.value }, onCancel: { promoteTask.cancel() }
             ) {
                 let stopClient = activeClient ?? client
-                if status == 200,
-                   let immediatePromoted = startRes.playbackSession,
+                if status == 200, let immediatePromoted = startRes.playbackSession,
                    (Task.isCancelled || isTeardownCompleted || isDismissing ||
-                    activeSwitchGeneration != warmSwitchGeneration ||
-                    activeSession?.sessionId != prepSession.sessionId) {
-                    if !immediatePromoted.sessionId.isEmpty,
-                       immediatePromoted.sessionId != prepSession.sessionId,
-                       immediatePromoted.sessionId != activeSession?.sessionId {
-                        PlayerResolvePipeline.stopSessionDetached(sessionId: immediatePromoted.sessionId, client: stopClient)
-                    }
-                    if immediatePromoted.streamToken.count >= 8,
-                       immediatePromoted.streamToken != registeredStreamToken {
-                        EngineLog.unregisterSecret(immediatePromoted.streamToken)
-                    }
+                    activeSwitchGeneration != warmSwitchGeneration || activeSession?.sessionId != prepSession.sessionId) {
+                    cleanupOrphanedPromotedSession(immediatePromoted, preservingSessionId: prepSession.sessionId, stopClient: stopClient)
                     return
                 }
                 guard !Task.isCancelled, !isTeardownCompleted, !isDismissing else { return }
-                let promoted = try? await PlayerResolvePipeline.extractResolvedSession(
-                    status: status,
-                    startRes: startRes,
-                    client: client,
-                    onResolveIdChanged: { [weak self] resolveId in
-                        self?.activeResolveId = resolveId
-                        if resolveId != nil {
-                            self?.releaseOutgoingPictureIfHeld()
-                        }
-                    },
-                    onProgress: { [weak self] in self?.applyResolveProgressEvent($0) }
-                )
-                if let promoted {
+                if let promoted = try? await extractResolvedSession(status: status, startRes: startRes, client: client) {
                     guard !Task.isCancelled, !isTeardownCompleted, !isDismissing,
-                          activeSwitchGeneration == warmSwitchGeneration,
-                          activeSession?.sessionId == prepSession.sessionId else {
-                        if !promoted.sessionId.isEmpty,
-                           promoted.sessionId != prepSession.sessionId,
-                           promoted.sessionId != activeSession?.sessionId {
-                            PlayerResolvePipeline.stopSessionDetached(sessionId: promoted.sessionId, client: stopClient)
-                        }
-                        if promoted.streamToken.count >= 8,
-                           promoted.streamToken != registeredStreamToken {
-                            EngineLog.unregisterSecret(promoted.streamToken)
-                        }
+                          activeSwitchGeneration == warmSwitchGeneration, activeSession?.sessionId == prepSession.sessionId else {
+                        cleanupOrphanedPromotedSession(promoted, preservingSessionId: prepSession.sessionId, stopClient: stopClient)
                         return
                     }
                     if promoted.sessionId == prepSession.sessionId {
@@ -274,69 +251,42 @@ extension PlayerSessionController {
                     } else {
                         skipDisplaySwitchWaitForContinuousNextEpisode = false
                         let promotedIntent = host.trackController.captureCurrentTrackIntent()
-                        isSwitchingSource = true
-                        isAutomaticFailoverInProgress = false
+                        isSwitchingSource = true; isAutomaticFailoverInProgress = false
                         activeSwitchGeneration &+= 1
                         let switchGeneration = activeSwitchGeneration
                         promotedSwitchGeneration = switchGeneration
                         let livePos = max(0, transport.currentTime)
-                        didAttemptEngineLoad = true
-                        didAttemptPromotedMount = true
+                        didAttemptEngineLoad = true; didAttemptPromotedMount = true
                         try await mountSwitchedSession(
-                            promoted,
-                            client: client,
+                            promoted, client: client,
                             overrideStartPosition: livePos > 0.5 ? livePos : (request.startPositionSeconds ?? promoted.stream.startPositionSeconds),
-                            autoplay: autoplay,
-                            trackIntent: promotedIntent,
-                            switchGeneration: switchGeneration
+                            autoplay: autoplay, trackIntent: promotedIntent, switchGeneration: switchGeneration
                         )
                     }
                 }
             }
-            if !Task.isCancelled, !isTeardownCompleted, !isDismissing {
-                scheduleAlternativesPrefetch()
-            }
+            if !Task.isCancelled, !isTeardownCompleted, !isDismissing { scheduleAlternativesPrefetch() }
         } catch where LunaCoreError.isCancellation(error) {
-            isSpeculativeWarmMountInFlight = false
-            skipDisplaySwitchWaitForContinuousNextEpisode = false
+            isSpeculativeWarmMountInFlight = false; skipDisplaySwitchWaitForContinuousNextEpisode = false
             promoteTask.cancel()
         } catch {
-            isSpeculativeWarmMountInFlight = false
-            skipDisplaySwitchWaitForContinuousNextEpisode = false
+            isSpeculativeWarmMountInFlight = false; skipDisplaySwitchWaitForContinuousNextEpisode = false
             if didAttemptPromotedMount {
                 try Task.checkCancellation()
-                guard !isTeardownCompleted, !isDismissing,
-                      activeSwitchGeneration == promotedSwitchGeneration else { return }
+                guard !isTeardownCompleted, !isDismissing, activeSwitchGeneration == promotedSwitchGeneration else { return }
                 throw error
             }
             fatalError = nil
             try Task.checkCancellation()
-            guard !isTeardownCompleted, !isDismissing,
-                  activeSwitchGeneration == warmSwitchGeneration else { return }
+            guard !isTeardownCompleted, !isDismissing, activeSwitchGeneration == warmSwitchGeneration else { return }
             didAttemptEngineLoad = false
             let (status, startRes) = try await withTaskCancellationHandler(
-                operation: { try await promoteTask.value },
-                onCancel: { promoteTask.cancel() }
+                operation: { try await promoteTask.value }, onCancel: { promoteTask.cancel() }
             )
-            let fallbackSession = try await PlayerResolvePipeline.extractResolvedSession(
-                status: status,
-                startRes: startRes,
-                client: client,
-                onResolveIdChanged: { [weak self] resolveId in
-                    self?.activeResolveId = resolveId
-                    if resolveId != nil {
-                        self?.releaseOutgoingPictureIfHeld()
-                    }
-                },
-                onProgress: { [weak self] in self?.applyResolveProgressEvent($0) }
-            )
+            let fallbackSession = try await extractResolvedSession(status: status, startRes: startRes, client: client)
             try await finishColdMount(
-                fallbackSession,
-                request: request,
-                client: client,
-                autoplay: autoplay,
-                initialHeavyStream: initialHeavyStream || warmHeavyStream,
-                didAttemptEngineLoad: &didAttemptEngineLoad
+                fallbackSession, request: request, client: client, autoplay: autoplay,
+                initialHeavyStream: initialHeavyStream || warmHeavyStream, didAttemptEngineLoad: &didAttemptEngineLoad
             )
         }
     }
@@ -352,37 +302,19 @@ extension PlayerSessionController {
         guard let host else { return }
         skipDisplaySwitchWaitForContinuousNextEpisode = false
         pendingHandedOverSessionId = resolvedSession.sessionId
-        pendingInflightPrepareTask = nil
-        pendingInflightPrepareToken = nil
+        pendingInflightPrepareTask = nil; pendingInflightPrepareToken = nil
         try Task.checkCancellation()
         guard !isTeardownCompleted, !isDismissing else { throw CancellationError() }
-        let resolvedHeavyStream = PlayerEngineConfigurator.isLikelyHeavySoftwareSession(
-            resolvedSession,
-            dualLayerOverride: comfort.dualLayerOverride,
-            lowResUpscaleMode: comfort.lowResUpscaleMode,
-            upscalesFullHDVideo: comfort.upscalesFullHDVideo
+        _ = upgradePlaybackMemoryModeIfNeeded(
+            for: resolvedSession, request: request, client: client,
+            alreadyHadPreparedSession: false, initialHeavyStream: initialHeavyStream
         )
-        if PlayerEngineConfigurator.shouldUpgradePlaybackMemoryMode(
-            alreadyHadPreparedSession: false,
-            initialHeavyStream: initialHeavyStream,
-            resolvedHeavyStream: resolvedHeavyStream
-        ) {
-            ArtworkPipeline.shared.enterPlaybackMemoryMode(
-                isHeavySoftwareStream: true,
-                preservedURLs: PlayerResolvePipeline.curtainPreservedURLs(
-                    request: request,
-                    session: resolvedSession,
-                    client: client
-                )
-            )
-        }
         startupState.resolveStageLabel = "Tilpasser skjerm og starter avspilling…"
         startupState.resolvePercent = 95
         didAttemptEngineLoad = true
         do {
             try await mountSessionInEngine(
-                resolvedSession,
-                client: client,
+                resolvedSession, client: client,
                 overrideStartPosition: request.startPositionSeconds ?? resolvedSession.stream.startPositionSeconds,
                 autoplay: autoplay
             )
@@ -391,8 +323,7 @@ extension PlayerSessionController {
                engine.errorInfo?.kind == .dolbyVisionRequiresHardware,
                request.candidateId == nil, failoverPolicy.canAttemptAutomaticFailover {
                 activeSession = resolvedSession
-                isResolving = false
-                isReplacingSourceItem = false
+                isResolving = false; isReplacingSourceItem = false
                 await attemptAutomaticStreamFailover(
                     reason: PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware),
                     fallbackErrorMessage: PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: engine.errorInfo)
@@ -402,12 +333,7 @@ extension PlayerSessionController {
             }
             throw error
         }
-        fatalError = nil
-        isResolving = false
-        isReplacingSourceItem = false
-        armFirstFrameFallbackWatchdog()
-        evaluateOutgoingPictureRelease()
-        host.qosReporter.startHeartbeatLoop()
+        completeMountVisualHandoff(host: host)
         scheduleAlternativesPrefetch()
     }
 
@@ -557,12 +483,11 @@ extension PlayerSessionController {
         scheduleAlternativesPrefetch()
     }
 
-    func switchSource(to candidateId: String) async {
-        guard let host, let client = activeClient, let session = activeSession else {
-            isSwitchingSource = false
-            isAutomaticFailoverInProgress = false
-            return
-        }
+    private func prepareManualSwitch(
+        host: PlayerViewModel,
+        stageLabel: String,
+        percent: Int
+    ) -> (intent: PlaybackTrackIntent, generation: UInt64) {
         resolveTask?.cancel(); resolveTask = nil
         activeResolveId = nil
         host.trackController.flushPendingAudioDelayCommitIfNeeded()
@@ -571,14 +496,36 @@ extension PlayerSessionController {
         host.scrubController.cancelAllSeekTasks()
         host.scrubController.resetScrubStateOnSessionChange()
         host.scrubController.clearServerTrickplayCache()
-        let currentPos = max(0, transport.currentTime)
         skipDisplaySwitchWaitForContinuousNextEpisode = false
         isSwitchingSource = true
         isAutomaticFailoverInProgress = false
         activeSwitchGeneration &+= 1
-        let switchGeneration = activeSwitchGeneration
-        startupState.resolveStageLabel = "Bytter utgave sømløst på samme tidskode…"
-        startupState.resolvePercent = 70
+        startupState.resolveStageLabel = stageLabel
+        startupState.resolvePercent = percent
+        return (capturedIntent, activeSwitchGeneration)
+    }
+
+    private func handleManualSwitchError(_ error: Error, host: PlayerViewModel) {
+        if LunaCoreError.isCancellation(error) { return }
+        guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
+        if case LunaCoreError.unauthorized = error {
+            onUnauthorized?()
+            return
+        }
+        let msg = PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: engine.errorInfo)
+        host.qosReporter.showTransientBanner("Utgavebytte feilet: \(msg)")
+    }
+
+    func switchSource(to candidateId: String) async {
+        guard let host, let client = activeClient, let session = activeSession else {
+            isSwitchingSource = false
+            isAutomaticFailoverInProgress = false
+            return
+        }
+        let currentPos = max(0, transport.currentTime)
+        let (capturedIntent, switchGeneration) = prepareManualSwitch(
+            host: host, stageLabel: "Bytter utgave sømløst på samme tidskode…", percent: 70
+        )
 
         var didEnterMount = false
         defer {
@@ -591,9 +538,7 @@ extension PlayerSessionController {
 
         do {
             let updatedSession = try await client.switchCandidate(
-                sessionId: session.sessionId,
-                candidateId: candidateId,
-                positionSeconds: currentPos
+                sessionId: session.sessionId, candidateId: candidateId, positionSeconds: currentPos
             )
             try Task.checkCancellation()
             guard !isDismissing, !didTeardown, activeSwitchGeneration == switchGeneration else {
@@ -608,18 +553,8 @@ extension PlayerSessionController {
                 switchGeneration: switchGeneration
             )
             failoverPolicy.reset()
-        } catch where LunaCoreError.isCancellation(error) {
-            return
-        } catch LunaCoreError.unauthorized {
-            guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
-            onUnauthorized?()
         } catch {
-            guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
-            let msg = PlayerResolvePipeline.friendlyEngineFailure(
-                error,
-                engineErrorInfo: engine.errorInfo
-            )
-            host.qosReporter.showTransientBanner("Utgavebytte feilet: \(msg)")
+            handleManualSwitchError(error, host: host)
         }
     }
 
@@ -629,22 +564,9 @@ extension PlayerSessionController {
         fallbackPosition: Double
     ) async {
         guard let host, !isSwitchingSource, !isResolving, !isDismissing, !didTeardown else { return }
-        resolveTask?.cancel(); resolveTask = nil
-        activeResolveId = nil
-        host.trackController.flushPendingAudioDelayCommitIfNeeded()
-        let capturedIntent = host.trackController.captureCurrentTrackIntent()
-        host.trackController.cancelTasks()
-        host.scrubController.cancelAllSeekTasks()
-        host.scrubController.resetScrubStateOnSessionChange()
-        host.scrubController.clearServerTrickplayCache()
-        skipDisplaySwitchWaitForContinuousNextEpisode = false
-        isSwitchingSource = true
-        isAutomaticFailoverInProgress = false
-        activeSwitchGeneration &+= 1
-        let switchGeneration = activeSwitchGeneration
-        startupState.resolveStageLabel = "Bytter utgave valgt fra iPhone…"
-        startupState.resolvePercent = 75
-
+        let (capturedIntent, switchGeneration) = prepareManualSwitch(
+            host: host, stageLabel: "Bytter utgave valgt fra iPhone…", percent: 75
+        )
         do {
             try await mountSwitchedSession(
                 switchedSession,
@@ -654,18 +576,8 @@ extension PlayerSessionController {
                 switchGeneration: switchGeneration
             )
             failoverPolicy.reset()
-        } catch where LunaCoreError.isCancellation(error) {
-            return
-        } catch LunaCoreError.unauthorized {
-            guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
-            onUnauthorized?()
         } catch {
-            guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
-            let msg = PlayerResolvePipeline.friendlyEngineFailure(
-                error,
-                engineErrorInfo: engine.errorInfo
-            )
-            host.qosReporter.showTransientBanner("Utgavebytte feilet: \(msg)")
+            handleManualSwitchError(error, host: host)
         }
     }
 }

@@ -2,7 +2,7 @@ import Foundation
 
 /// Pure, Linux-testable Siri Remote scrub calculation and ring-hold state rules.
 ///
-/// Design invariants (`v2.9.0`):
+/// Design invariants:
 ///  - Touch-surface scrubbing activates **only when paused** (`!isPlaying`), preventing accidental
 ///    thumb-rest pauses/seeks during active playback.
 ///  - Suppresses pan activation while `Select` is pressed or within `180 ms` of a discrete click.

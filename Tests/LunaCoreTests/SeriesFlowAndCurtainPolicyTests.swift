@@ -142,7 +142,7 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(PlaybackCurtainWatchdog.effectiveFallbackTimeoutSeconds(isHoldingOutgoingPicture: true, heldPictureFrameWaitSeconds: .nan), 5.0, accuracy: 0.001)
     }
 
-    // MARK: - Next-Episode Prewarm Decoding & HDMI Display Continuity Policy (Del 1)
+    // MARK: - Next-Episode Prewarm Decoding & HDMI Display Continuity Policy
 
     func testNextEpisodePrewarmDecodingAndDisplayContinuityPolicy() throws {
         // 1. Backwards-compatible decoding without source/tier/playbackSession

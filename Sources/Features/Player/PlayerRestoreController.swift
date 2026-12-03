@@ -107,19 +107,10 @@ final class PlayerRestoreController {
 
     func resetTransientTransitionState() {
         PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
-        cancelPendingPausedRestoreResume()
         host?.scrubController.cancelAllSeekTasks()
         host?.sessionController.cancelFirstFrameFallbackWatchdog()
         host?.sessionController.releaseOutgoingPictureIfHeld()
-        foregroundRestoreGeneration &+= 1
-        pendingInterruptedRestoreRetry = nil
-        foregroundRestoreTask?.cancel()
-        foregroundRestoreTask = nil
-        isRestoringFromBackground = false
-        isFallbackRestoreInFlight = false
-        lastBackgroundedAt = nil
-        userDesiredPlayingDuringRestore = nil
-        needsNativeAudioActivationAfterPausedRestore = false
+        cancelTasks()
         host?.trackController.cancelTasks()
     }
 
@@ -132,6 +123,24 @@ final class PlayerRestoreController {
     func activateNativeAudioForPendingResumeIfNeeded() async {
         guard needsNativeAudioActivationAfterPausedRestore else { return }
         await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
+    }
+
+    private var canContinueForegroundRestore: Bool {
+        guard !Task.isCancelled, isForegroundActive, let host else { return false }
+        return !host.sessionController.isDismissing && !host.sessionController.isTeardownCompleted
+    }
+
+    private func currentRestorePlayingIntent(defaultShouldPlay: Bool) -> Bool {
+        Self.resolvedPostRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay, userOverride: userDesiredPlayingDuringRestore)
+    }
+
+    private func recordForegroundPlaybackIntentIfActive() {
+        if isForegroundActive && !transport.needsForegroundVideoRestore {
+            lastForegroundPlaybackWasPlaying = Self.isActiveTransportIntent(
+                playbackPhase: transport.playbackPhase,
+                engineState: transport.state
+            )
+        }
     }
 
     private func beginPausedRestoreResumeWithNativeAudioActivation() {
@@ -152,15 +161,13 @@ final class PlayerRestoreController {
             if self.pausedRestoreResumeToken == resumeToken {
                 self.pausedRestoreResumeTask = nil
             }
-            guard !Task.isCancelled,
+            guard self.canContinueForegroundRestore,
                   self.pausedRestoreResumeToken == resumeToken,
-                  !host.sessionController.isTeardownCompleted,
                   host.sessionController.fatalError == nil,
                   !host.sessionController.isResolving,
                   !host.sessionController.isSwitchingSource,
                   !self.isRestoringFromBackground,
                   !host.scrubController.isScrubbing,
-                  self.isForegroundActive,
                   !self.transport.needsForegroundVideoRestore,
                   host.sessionController.activeSession?.sessionId == expectedSessionId else {
                 return
@@ -169,20 +176,14 @@ final class PlayerRestoreController {
             if self.transport.state == .paused || self.transport.state == .loading {
                 self.transport.play()
             }
-            if self.isForegroundActive && !self.transport.needsForegroundVideoRestore {
-                self.lastForegroundPlaybackWasPlaying = Self.isActiveTransportIntent(
-                    playbackPhase: self.transport.playbackPhase,
-                    engineState: self.transport.state
-                )
-            }
+            self.recordForegroundPlaybackIntentIfActive()
         }
     }
 
     func togglePlayPause() {
         guard let host else { return }
         if isRestoringFromBackground || isFallbackRestoreInFlight {
-            let currentTarget = userDesiredPlayingDuringRestore ?? lastForegroundPlaybackWasPlaying
-            let nextTarget = !currentTarget
+            let nextTarget = !(userDesiredPlayingDuringRestore ?? lastForegroundPlaybackWasPlaying)
             userDesiredPlayingDuringRestore = nextTarget
             lastForegroundPlaybackWasPlaying = nextTarget
             return
@@ -195,31 +196,18 @@ final class PlayerRestoreController {
             }
             return
         }
-        let wasPlaying = Self.isActiveTransportIntent(
-            playbackPhase: transport.playbackPhase,
-            engineState: transport.state
-        )
+        let wasPlaying = Self.isActiveTransportIntent(playbackPhase: transport.playbackPhase, engineState: transport.state)
+        let sc = host.sessionController
         if !transport.needsForegroundVideoRestore,
            host.qosReporter.didObserveEndedSessionOnServer,
-           !host.sessionController.didRenewExpiredSession,
-           !host.sessionController.isResolving,
-           !host.sessionController.isSwitchingSource,
-           !host.sessionController.isDismissing,
-           !host.sessionController.isTeardownCompleted {
+           !sc.didRenewExpiredSession,
+           !sc.isResolving, !sc.isSwitchingSource, !sc.isDismissing, !sc.isTeardownCompleted {
             let resumePos = max(0, transport.currentTime)
-            let candidateId = host.sessionController.activeSession?.selectedCandidate.candidateId
+            let candidateId = sc.activeSession?.selectedCandidate.candidateId
             let targetAutoplay = !wasPlaying
-            if isForegroundActive {
-                lastForegroundPlaybackWasPlaying = targetAutoplay
-            }
-            let sc = host.sessionController
+            if isForegroundActive { lastForegroundPlaybackWasPlaying = targetAutoplay }
             Task { @MainActor [weak sc] in
-                guard let sc,
-                      !sc.isDismissing,
-                      !sc.isTeardownCompleted,
-                      !sc.didRenewExpiredSession else {
-                    return
-                }
+                guard let sc, !sc.isDismissing, !sc.isTeardownCompleted, !sc.didRenewExpiredSession else { return }
                 await sc.renewExpiredSession(
                     atPositionSeconds: resumePos > 0.5 ? resumePos : nil,
                     preferredCandidateId: candidateId,
@@ -236,12 +224,7 @@ final class PlayerRestoreController {
             return
         }
         transport.togglePlayPause()
-        if isForegroundActive && !transport.needsForegroundVideoRestore {
-            lastForegroundPlaybackWasPlaying = Self.isActiveTransportIntent(
-                playbackPhase: transport.playbackPhase,
-                engineState: transport.state
-            )
-        }
+        recordForegroundPlaybackIntentIfActive()
     }
 
     // MARK: - Scene Lifecycle & Foreground Restore
@@ -400,20 +383,12 @@ final class PlayerRestoreController {
         do {
             if backgroundElapsedSeconds >= 120,
                let currentSession = host.sessionController.activeSession {
-                let checkPlaying = Self.resolvedPostRestorePlayingIntent(
-                    defaultShouldPlay: defaultShouldPlay,
-                    userOverride: userDesiredPlayingDuringRestore
-                )
+                let checkPlaying = currentRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay)
                 let alive = await host.qosReporter.sendHeartbeatOnce(
                     overrideState: checkPlaying ? "playing" : "paused",
                     expectedSessionId: currentSession.sessionId
                 )
-                guard !Task.isCancelled,
-                      isForegroundActive,
-                      !host.sessionController.isDismissing,
-                      !host.sessionController.isTeardownCompleted else {
-                    return
-                }
+                guard canContinueForegroundRestore else { return }
                 if !alive && host.qosReporter.didObserveEndedSessionOnServer {
                     throw LunaCoreError.serverMessage(410, "session_ended")
                 }
@@ -428,11 +403,8 @@ final class PlayerRestoreController {
                 binauralAudioActive: host.trackController.isBinauralAudioRouteActive,
                 session: currentSession
             )
-            let extSubs: [ExternalSubtitleTrack]? = if let currentSession,
-                let currentClient = host.sessionController.activeClient {
-                PlayerEngineConfigurator.externalSubtitleTracks(for: currentSession, client: currentClient)
-            } else {
-                nil
+            let extSubs: [ExternalSubtitleTrack]? = currentSession.flatMap { session in
+                host.sessionController.activeClient.map { PlayerEngineConfigurator.externalSubtitleTracks(for: session, client: $0) }
             }
             host.sessionController.cancelFirstFrameFallbackWatchdog()
             host.engine.maximumSubtitleAdvanceSeconds = 0
@@ -442,41 +414,25 @@ final class PlayerRestoreController {
                 PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: currentSession, to: &options)
                 if let extSubs { options.externalSubtitles = extSubs }
             }
-            guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
+            guard canContinueForegroundRestore else { return }
             host.trackController.syncSoftwareSubtitleDelayToTransport()
 
             needsNativeAudioActivationAfterPausedRestore = false
-            let initialShouldPlay = Self.resolvedPostRestorePlayingIntent(
-                defaultShouldPlay: defaultShouldPlay,
-                userOverride: userDesiredPlayingDuringRestore
-            )
-            if Self.shouldActivateNativeAudioDuringRestore(
-                shouldPlay: initialShouldPlay,
-                videoRoute: transport.videoRoute
-            ) {
+            let initialShouldPlay = currentRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay)
+            if Self.shouldActivateNativeAudioDuringRestore(shouldPlay: initialShouldPlay, videoRoute: transport.videoRoute) {
                 await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
-                guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
+                guard canContinueForegroundRestore else { return }
             }
 
-            let finalShouldPlay = Self.resolvedPostRestorePlayingIntent(
-                defaultShouldPlay: defaultShouldPlay,
-                userOverride: userDesiredPlayingDuringRestore
-            )
+            let finalShouldPlay = currentRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay)
             if finalShouldPlay {
-                if Self.shouldActivateNativeAudioDuringRestore(
-                    shouldPlay: true,
-                    videoRoute: transport.videoRoute
-                ) && !initialShouldPlay {
+                if Self.shouldActivateNativeAudioDuringRestore(shouldPlay: true, videoRoute: transport.videoRoute) && !initialShouldPlay {
                     await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
-                    guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
+                    guard canContinueForegroundRestore else { return }
                 }
-                if transport.state != .playing {
-                    transport.play()
-                }
+                if transport.state != .playing { transport.play() }
             } else {
-                if transport.state != .paused {
-                    transport.pause()
-                }
+                if transport.state != .paused { transport.pause() }
                 needsNativeAudioActivationAfterPausedRestore = PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(
                     for: transport.videoRoute
                 )
@@ -492,7 +448,7 @@ final class PlayerRestoreController {
                     overrideState: finalShouldPlay ? "playing" : "paused",
                     expectedSessionId: currentSession?.sessionId
                 )
-                guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
+                guard canContinueForegroundRestore else { return }
                 if host.sessionController.activeSession != nil,
                    !host.sessionController.isResolving,
                    !host.sessionController.isSwitchingSource {
@@ -502,11 +458,8 @@ final class PlayerRestoreController {
         } catch is CancellationError {
             return
         } catch {
-            guard !Task.isCancelled, isForegroundActive, !host.sessionController.isDismissing, !host.sessionController.isTeardownCompleted else { return }
-            let capturedShouldPlay = Self.resolvedPostRestorePlayingIntent(
-                defaultShouldPlay: defaultShouldPlay,
-                userOverride: userDesiredPlayingDuringRestore
-            )
+            guard canContinueForegroundRestore else { return }
+            let capturedShouldPlay = currentRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay)
             let baseReq = host.sessionController.currentRequest
             let fallbackItem = host.sessionController.activeSession?.item
             if let client = host.sessionController.activeClient,
@@ -545,18 +498,12 @@ final class PlayerRestoreController {
                 host.sessionController.resolveTask?.cancel()
                 let fallbackResolveTask = Task { @MainActor [weak host] in
                     guard let host else { return }
-                    await host.sessionController.runResolveAndLoad(
-                        request: retryReq,
-                        client: client,
-                        autoplay: capturedShouldPlay
-                    )
+                    await host.sessionController.runResolveAndLoad(request: retryReq, client: client, autoplay: capturedShouldPlay)
                 }
                 host.sessionController.resolveTask = fallbackResolveTask
                 await withTaskCancellationHandler {
                     await fallbackResolveTask.value
-                } onCancel: {
-                    fallbackResolveTask.cancel()
-                }
+                } onCancel: { fallbackResolveTask.cancel() }
                 guard restoreGeneration == foregroundRestoreGeneration else { return }
                 if Task.isCancelled || !isForegroundActive {
                     host.sessionController.resolveTask = nil
@@ -566,9 +513,7 @@ final class PlayerRestoreController {
                        !host.sessionController.isTeardownCompleted {
                         host.sessionController.isResolving = false
                         pendingInterruptedRestoreRetry = (request: retryReq, autoplay: capturedShouldPlay)
-                        if isForegroundActive {
-                            attemptForegroundRecoveryIfNeeded()
-                        }
+                        if isForegroundActive { attemptForegroundRecoveryIfNeeded() }
                     }
                     return
                 }
