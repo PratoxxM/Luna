@@ -126,6 +126,7 @@ struct CustomRowBrowseView: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .padding(.top, 8)
                     .padding(.horizontal, LunaTheme.horizontalGutter)
                     .focusSection()
 

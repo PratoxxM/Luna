@@ -222,7 +222,7 @@ struct MediaDetailView: View {
         .navigationDestination(item: $selectedCastMember) { member in
             SearchView(initialQuery: member.name, isRootTab: false)
         }
-        .sheet(item: $viewModel.pendingDeleteTarget) { target in
+        .fullScreenCover(item: $viewModel.pendingDeleteTarget) { target in
             DetailDeleteSheetView(
                 target: target,
                 onPrepareBeforePreflight: {
@@ -242,7 +242,7 @@ struct MediaDetailView: View {
             .environment(sessionStore)
             .preferredColorScheme(.dark)
         }
-        .sheet(item: $viewModel.sourcePickerContext) { ctx in
+        .fullScreenCover(item: $viewModel.sourcePickerContext) { ctx in
             SourcePickerSheetView(
                 context: ctx,
                 onSelectCandidate: { picked, reusedToken, createdPreparedSession in
@@ -261,7 +261,7 @@ struct MediaDetailView: View {
             .environment(sessionStore.comfort)
             .preferredColorScheme(.dark)
         }
-        .sheet(isPresented: $viewModel.showMoreSheet, onDismiss: {
+        .fullScreenCover(isPresented: $viewModel.showMoreSheet, onDismiss: {
             let action = pendingMoreAction
             pendingMoreAction = nil
             guard let action else { return }
@@ -315,7 +315,7 @@ struct MediaDetailView: View {
                 .preferredColorScheme(.dark)
             }
         }
-        .sheet(isPresented: $viewModel.showFullOverviewSheet) {
+        .fullScreenCover(isPresented: $viewModel.showFullOverviewSheet) {
             if let detail = viewModel.detail, let overview = detail.preferredOverview {
                 DetailOverviewSheetView(
                     item: detail,

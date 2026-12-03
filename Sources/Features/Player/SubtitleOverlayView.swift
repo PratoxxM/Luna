@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import AetherBridge
 
 /// Leaf subtitle overlay subscribing exclusively to `engine.clock.$sourceTime`
@@ -328,19 +329,32 @@ struct SubtitleOverlayView: View {
     private func renderTextCue(_ cue: SubtitleCue, rangeMode: SubtitleDynamicRangeMode) -> some View {
         let pointSize = comfort.subtitleFontSize.pointSize
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
+        let applyOutline = (boxAlpha == 0)
 
         switch cue.body {
         case .text(let plain):
             styledTextBox(
-                content: Text(plain)
-                    .font(LunaTheme.Font.subtitleCue(size: pointSize))
-                    .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)),
+                content: Text(
+                    strokedPlainAttributedString(
+                        plain,
+                        pointSize: pointSize,
+                        rangeMode: rangeMode,
+                        applyOutline: applyOutline
+                    )
+                ),
                 boxAlpha: boxAlpha
             )
 
         case .richText(let runs):
             styledTextBox(
-                content: Text(buildAttributedString(from: runs, pointSize: pointSize, rangeMode: rangeMode)),
+                content: Text(
+                    buildAttributedString(
+                        from: runs,
+                        pointSize: pointSize,
+                        rangeMode: rangeMode,
+                        applyOutline: applyOutline
+                    )
+                ),
                 boxAlpha: boxAlpha
             )
 
@@ -351,9 +365,14 @@ struct SubtitleOverlayView: View {
                 useBitmapOCR: usesBitmapSubtitleOCR
             ) {
                 styledTextBox(
-                    content: Text(ocrText)
-                        .font(LunaTheme.Font.subtitleCue(size: pointSize))
-                        .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)),
+                    content: Text(
+                        strokedPlainAttributedString(
+                            ocrText,
+                            pointSize: pointSize,
+                            rangeMode: rangeMode,
+                            applyOutline: applyOutline
+                        )
+                    ),
                     boxAlpha: boxAlpha
                 )
             } else {
@@ -413,11 +432,12 @@ struct SubtitleOverlayView: View {
         return .bottom
     }
 
-    /// Single-pass GPU subtitle shadow for calibrated paper-white HDR subtitles on A19 Apple TV 4K
-    /// (preserving 4K DV P7 FEL `.softwareHost` render headroom):
+    /// Single-pass GPU subtitle shadow + CoreText glyph outline for calibrated paper-white HDR subtitles
+    /// on A19 Apple TV 4K (preserving 4K DV P7 FEL `.softwareHost` render headroom):
     /// - When `boxAlpha > 0`, the dark rounded background box provides full contrast with **zero**
     ///   per-glyph offscreen blur passes.
-    /// - When `boxAlpha == 0`, uses a single crisp `radius: 4` drop shadow instead of stacked passes.
+    /// - When `boxAlpha == 0`, uses a 1-pass CoreText outline (`strokeWidth: -2.6`) plus a tight
+    ///   `radius: 2` drop shadow instead of stacked blur passes.
     @ViewBuilder
     private func styledTextBox<Content: View>(
         content: Content,
@@ -435,16 +455,33 @@ struct SubtitleOverlayView: View {
         } else {
             content
                 .multilineTextAlignment(.center)
-                .shadow(color: LunaTheme.pureBlack.opacity(0.95), radius: 4, x: 0, y: 2)
+                .shadow(color: LunaTheme.pureBlack.opacity(0.92), radius: 2, x: 0, y: 1.5)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
         }
     }
 
+    private func strokedPlainAttributedString(
+        _ text: String,
+        pointSize: CGFloat,
+        rangeMode: SubtitleDynamicRangeMode,
+        applyOutline: Bool
+    ) -> AttributedString {
+        var attr = AttributedString(text)
+        attr.font = LunaTheme.Font.subtitleCue(size: pointSize)
+        attr.foregroundColor = comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)
+        if applyOutline {
+            attr.uiKit.strokeColor = UIColor.black.withAlphaComponent(0.92)
+            attr.uiKit.strokeWidth = -2.6
+        }
+        return attr
+    }
+
     private func buildAttributedString(
         from runs: [SubtitleTextRun],
         pointSize: CGFloat,
-        rangeMode: SubtitleDynamicRangeMode
+        rangeMode: SubtitleDynamicRangeMode,
+        applyOutline: Bool
     ) -> AttributedString {
         _ = fontRegistry?.registrationRevision
         var result = AttributedString()
@@ -471,6 +508,10 @@ struct SubtitleOverlayView: View {
                 part.foregroundColor = comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)
             }
 
+            if applyOutline {
+                part.uiKit.strokeColor = UIColor.black.withAlphaComponent(0.92)
+                part.uiKit.strokeWidth = -2.6
+            }
             if run.isUnderlined {
                 part.underlineStyle = .single
             }

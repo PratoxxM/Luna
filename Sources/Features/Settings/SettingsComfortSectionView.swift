@@ -22,7 +22,7 @@ struct SettingsRoomDisplaySectionView: View {
             LunaControlRow(
                 title: "Romprofil",
                 subtitle: roomProfileStatusSubtitle,
-                axis: .vertical
+                axis: .horizontal
             ) {
                 HStack(spacing: 10) {
                     ForEach(RoomProfileLockMode.allCases) { mode in
@@ -77,7 +77,7 @@ struct SettingsRoomDisplaySectionView: View {
             LunaControlRow(
                 title: comfort.speakerLayoutOverride.headerSummary(forAutoLayout: roomAutoSpeakerLayout),
                 subtitle: "Auto tilpasser til rommet · 5.1.2 / 7.1.4 Atmos · Stereo 2.0 for TV-høyttalere",
-                axis: .vertical
+                axis: .horizontal
             ) {
                 HStack(spacing: 10) {
                     ForEach(SpeakerLayoutOverrideMode.allCases) { mode in
@@ -98,7 +98,7 @@ struct SettingsRoomDisplaySectionView: View {
             LunaControlRow(
                 title: "MetalFX 4K-oppskalering",
                 subtitle: comfort.lowResUpscaleMode.shortDescription,
-                axis: .vertical
+                axis: .horizontal
             ) {
                 HStack(spacing: 10) {
                     ForEach(LowResUpscaleMode.allCases) { mode in
@@ -188,7 +188,7 @@ struct SettingsSubtitlesSectionView: View {
         SettingsSectionPanel(title: "Undertekster") {
             LunaControlRow(
                 title: "Kveldslys",
-                subtitle: "\(comfort.hdrSubtitlePreset.settingsDescription) · Gjelder både SDR, HDR og Dolby Vision",
+                subtitle: comfort.hdrSubtitlePreset.settingsDescription,
                 axis: .vertical
             ) {
                 HStack(spacing: 10) {
@@ -268,7 +268,7 @@ struct SettingsPlaybackSectionView: View {
             LunaControlRow(
                 title: "Lydmodus",
                 subtitle: comfort.audioEnhancement.subtitle,
-                axis: .vertical
+                axis: .horizontal
             ) {
                 HStack(spacing: 10) {
                     ForEach(AudioEnhancementMode.allCases) { mode in

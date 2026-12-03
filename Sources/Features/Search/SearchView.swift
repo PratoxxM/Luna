@@ -228,6 +228,7 @@ struct SearchView: View {
                             }
                         }
                         .scrollTargetLayout()
+                        .padding(.top, 8)
                         .padding(.horizontal, LunaTheme.horizontalGutter)
                         .padding(.bottom, 72)
                         .focusSection()

@@ -23,7 +23,7 @@ struct SettingsAdvancedSectionView: View {
         SettingsSectionPanel(title: "Avansert") {
             LunaControlRow(
                 title: "Dolby Vision P7 FEL",
-                axis: .vertical
+                axis: .horizontal
             ) {
                 HStack(spacing: 10) {
                     ForEach(DualLayerOverrideMode.allCases) { mode in

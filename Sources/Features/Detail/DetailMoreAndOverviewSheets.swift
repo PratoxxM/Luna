@@ -289,6 +289,7 @@ private struct OverviewParagraphChunkView: View {
                 RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
                     .fill(isMultiChunk && isFocused ? LunaTheme.surfaceRaised : Color.clear)
             )
+            .lunaFocusSurface(.listRow, isFocused: isMultiChunk && isFocused, cornerRadius: LunaTokens.Radius.chip)
     }
 }
 

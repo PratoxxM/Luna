@@ -471,9 +471,9 @@ public enum LowResUpscaleMode: String, CaseIterable, Identifiable, Sendable {
 
     public var shortDescription: String {
         switch self {
-        case .off: return "Standard tvOS-skalering uten MetalFX."
-        case .auto: return "MetalFX for < 1080p SDR · 4K og HDR urørt."
-        case .animeLineArt: return "Anime4K 2× linjekunst for ≤ 1080p SDR."
+        case .off: return "Standard tvOS-skalering uten MetalFX"
+        case .auto: return "MetalFX for < 1080p SDR · 4K og HDR urørt"
+        case .animeLineArt: return "Anime4K 2× linjekunst for ≤ 1080p SDR"
         }
     }
 

@@ -211,7 +211,7 @@ struct DetailSeasonsSectionView: View {
                 showSeasonPickerSheet = true
             }
         }
-        .sheet(isPresented: $showSeasonPickerSheet) {
+        .fullScreenCover(isPresented: $showSeasonPickerSheet) {
             DetailSeasonPickerSheetView(
                 seriesTitle: detail.title,
                 seasons: displaySeasons,
@@ -244,6 +244,7 @@ struct DetailSeasonPickerSheetView: View {
     nonisolated static let gridColumnCount: Int = 3
     nonisolated static let minimumColumnWidth: CGFloat = 280
     nonisolated static let preferredGridWidth: CGFloat = LunaTokens.Layout.sheetWideW - LunaTokens.Layout.sheetPadding * 2
+    private static let scrollFadeHeight: CGFloat = 28
 
     let seriesTitle: String
     let seasons: [TvSeasonSummary]
@@ -252,6 +253,8 @@ struct DetailSeasonPickerSheetView: View {
     let onClose: () -> Void
 
     @State private var seasonScrollPosition = ScrollPosition(idType: Int.self)
+    @State private var scrollViewportHeight: CGFloat = 0
+    @State private var scrollContentHeight: CGFloat = 0
     @FocusState private var focusedSeasonNumber: Int?
     @Namespace private var seasonGridNamespace
 
@@ -259,6 +262,10 @@ struct DetailSeasonPickerSheetView: View {
         repeating: GridItem(.flexible(minimum: minimumColumnWidth), spacing: 18, alignment: .leading),
         count: gridColumnCount
     )
+
+    private var isScrollable: Bool {
+        scrollViewportHeight > 10 && scrollContentHeight > scrollViewportHeight + 2
+    }
 
     var body: some View {
         LunaSheetContainer(
@@ -287,10 +294,29 @@ struct DetailSeasonPickerSheetView: View {
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.vertical, 4)
+                .padding(.vertical, 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { geo in
+                    geo.size.height
+                } action: { newHeight in
+                    if newHeight > 10, abs(scrollContentHeight - newHeight) > 1 {
+                        scrollContentHeight = newHeight
+                    }
+                }
             }
             .frame(idealWidth: Self.preferredGridWidth, maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { geo in
+                geo.size.height
+            } action: { newHeight in
+                if newHeight > 10, abs(scrollViewportHeight - newHeight) > 1 {
+                    scrollViewportHeight = newHeight
+                }
+            }
+            .optionalSeasonScrollMask(
+                enabled: isScrollable,
+                topHeight: Self.scrollFadeHeight,
+                bottomHeight: Self.scrollFadeHeight
+            )
             .scrollPosition($seasonScrollPosition)
             .onAppear {
                 focusedSeasonNumber = selectedSeasonNumber
@@ -298,6 +324,39 @@ struct DetailSeasonPickerSheetView: View {
             }
             .defaultFocus($focusedSeasonNumber, selectedSeasonNumber, priority: .userInitiated)
             .focusScope(seasonGridNamespace)
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func optionalSeasonScrollMask(
+        enabled: Bool,
+        topHeight: CGFloat,
+        bottomHeight: CGFloat
+    ) -> some View {
+        if enabled {
+            self.mask {
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [.clear, LunaTheme.pureBlack],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: topHeight)
+
+                    LunaTheme.pureBlack
+
+                    LinearGradient(
+                        colors: [LunaTheme.pureBlack, .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: bottomHeight)
+                }
+            }
+        } else {
+            self
         }
     }
 }

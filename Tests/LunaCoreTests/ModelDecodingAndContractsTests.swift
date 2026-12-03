@@ -337,6 +337,39 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(session.selectedCandidate.quickRowMetadata(activeLabel: nil), "På NVMe · HEVC · 50,0 GB")
         XCTAssertEqual(session.selectedCandidate.deduplicatedExplanationChips(excluding: ["på nvme"], maxCount: 2), ["Dolby Vision"])
         XCTAssertTrue(session.selectedCandidate.richRowSubtitle(isRecommended: true, activeLabel: "Spilles nå", compactForQuickPanel: false).contains("FraMeSToR"))
+
+        // L5: richRowSubtitle deduplicates title format tokens ("DV" / "Dolby Vision" / "TrueHD Atmos") while keeping unique chips
+        let l5Candidate = TvCandidateInfo(
+            candidateId: "cand-l5",
+            displayHeadline: "4K DV P7 FEL TrueHD Atmos",
+            releaseTitle: "Eksempelfilm.2024.2160p.UHD.BluRay.REMUX",
+            source: "nvme",
+            tier: "nvme",
+            resolution: "2160p",
+            videoRangeType: "DolbyVision",
+            dvProfile: 7,
+            dvEnhancementLayer: "fel",
+            audioCodec: "TrueHD Atmos",
+            sizeBytes: 53_687_091_200,
+            tvScore: 1000,
+            isActive: true,
+            explanationChips: ["På NVMe", "DV P7 FEL", "Dolby Vision", "TrueHD Atmos", "Norsk tekst"],
+            releaseGroup: "FraMeSToR",
+            isNorwegian: false,
+            videoCodec: "hevc"
+        )
+        let detailSubtitle = l5Candidate.richRowSubtitle(isRecommended: true, activeLabel: "Spilles nå", compactForQuickPanel: false)
+        XCTAssertTrue(detailSubtitle.contains("FraMeSToR"))
+        XCTAssertTrue(detailSubtitle.contains("Norsk tekst"))
+        XCTAssertFalse(detailSubtitle.contains("Dolby Vision"))
+        XCTAssertFalse(detailSubtitle.contains("TrueHD Atmos"))
+        XCTAssertFalse(detailSubtitle.contains("DV P7 FEL"))
+
+        let quickPanelSubtitle = l5Candidate.richRowSubtitle(isRecommended: false, activeLabel: nil, compactForQuickPanel: true)
+        XCTAssertTrue(quickPanelSubtitle.contains("Norsk tekst"))
+        XCTAssertFalse(quickPanelSubtitle.contains("Dolby Vision"))
+        XCTAssertFalse(quickPanelSubtitle.contains("TrueHD Atmos"))
+        XCTAssertFalse(quickPanelSubtitle.contains("DV P7 FEL"))
         XCTAssertTrue(session.selectedCandidate.canCarryDualLayerDolbyVision)
         XCTAssertTrue(session.selectedCandidate.allowsDualLayerDolbyVisionWhenForced)
         XCTAssertFalse(session.selectedCandidate.requiresSoftwareVideoDecode(supportsHardwareAV1: true))
@@ -519,5 +552,11 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             ),
             "Stua (hdr10-512) · 5.1.2 · HLG · 2 kan."
         )
+
+        // L9: LowResUpscaleMode.shortDescription has no trailing period
+        for mode in LowResUpscaleMode.allCases {
+            XCTAssertFalse(mode.shortDescription.isEmpty)
+            XCTAssertFalse(mode.shortDescription.hasSuffix("."))
+        }
     }
 }

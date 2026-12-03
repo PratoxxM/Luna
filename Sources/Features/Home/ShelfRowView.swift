@@ -41,6 +41,29 @@ struct ShelfRowView: View {
         }
     }
 
+    nonisolated static func resolvedHeaderMetaText(
+        isContinue: Bool,
+        firstCard: TvMediaCard?,
+        tonightReasonLabel: String?
+    ) -> String? {
+        guard isContinue,
+              let reason = tonightReasonLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !reason.isEmpty else {
+            return nil
+        }
+        if let firstCard {
+            if firstCard.origin == "phone" || firstCard.origin == "tonight" {
+                return nil
+            }
+            if let originLabel = firstCard.originLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !originLabel.isEmpty,
+               originLabel.caseInsensitiveCompare(reason) == .orderedSame {
+                return nil
+            }
+        }
+        return reason
+    }
+
     var body: some View {
         let isContinue = row.rowStyle == "continue_backdrop" || row.sourceKind == "system_continue"
         let isUpcoming = !isContinue && (
@@ -52,11 +75,16 @@ struct ShelfRowView: View {
         let seeAllHeight = isBackdrop ? LunaTokens.Layout.backdropH : LunaTokens.Layout.posterH
         let seeAllRadius = isBackdrop ? LunaTheme.cardRadius : LunaTheme.posterRadius
         let removeTitle = rowRemoveActionTitle
+        let headerMetaText = Self.resolvedHeaderMetaText(
+            isContinue: isContinue,
+            firstCard: row.items.first,
+            tonightReasonLabel: tonightReasonLabel
+        )
 
         VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
             LunaSectionHeader(
                 title: row.title,
-                metaText: isContinue ? tonightReasonLabel : nil
+                metaText: headerMetaText
             )
             .padding(.horizontal, LunaTheme.horizontalGutter)
 

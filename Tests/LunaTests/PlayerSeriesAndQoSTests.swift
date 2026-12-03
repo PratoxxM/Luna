@@ -39,7 +39,15 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 412, y: 950, width: 130, height: 48), tab: .source), 412, accuracy: 0.1)
         XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 1700, y: 950, width: 120, height: 48), tab: .source), 910, accuracy: 0.1)
         XCTAssertEqual(SeriesSkipPromptPillView.resolvedLabel(for: .postCredits), LunaCopy.skipToPostCreditsTitle)
+        XCTAssertEqual(NerdHUDView.cardWidth, 740)
+        XCTAssertEqual(NerdHUDView.keyColumnWidth, 208)
         XCTAssertEqual(NerdHUDView.formatSessionCacheBytes(2_621_440), "+2,5 MiB RAM-buffer")
+        XCTAssertEqual(NerdHUDView.localizedVideoRouteLabel(.none), "inaktiv")
+        XCTAssertEqual(NerdHUDView.localizedVideoRouteLabel(.loopback), "maskinvare")
+        XCTAssertEqual(NerdHUDView.localizedVideoRouteLabel(.software), "programvare")
+        XCTAssertEqual(NerdHUDView.localizedAudioDeliveryLabel(.none), "inaktiv")
+        XCTAssertEqual(NerdHUDView.localizedAudioDeliveryLabel(.bridged), "lydbro")
+        XCTAssertEqual(PlayerQuickPanelView.maxScrollAreaHeight, 460)
 
         let bottomPos = CGRect(x: 0.25, y: 0.80, width: 0.50, height: 0.10)
         let goodLines = [SubtitleOCRLineInput(text: "Dialoglinje", confidence: 0.90)]

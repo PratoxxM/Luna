@@ -193,6 +193,7 @@ struct CatalogBrowseView: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .padding(.top, 8)
                     .padding(.horizontal, LunaTheme.horizontalGutter)
                     .padding(.bottom, 32)
                     .focusSection()

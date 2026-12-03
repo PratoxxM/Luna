@@ -40,6 +40,12 @@ struct CatalogFilterBarView: View {
                 }
                 .focused($focusedFilterId, equals: "sort-trigger")
 
+                Rectangle()
+                    .fill(LunaTheme.warmBorderStrong)
+                    .frame(width: 1, height: 22)
+                    .padding(.horizontal, 4)
+                    .allowsHitTesting(false)
+
                 LunaPillButton(
                     "Lokalt",
                     systemImage: localOnly ? "checkmark" : nil,
@@ -138,7 +144,7 @@ struct CatalogFilterBarView: View {
                 onMoveDown()
             }
         }
-        .sheet(isPresented: $showSortSheet, onDismiss: {
+        .fullScreenCover(isPresented: $showSortSheet, onDismiss: {
             restoreFocusToSortTrigger()
         }) {
             CatalogSortPickerSheetView(

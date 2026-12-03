@@ -230,7 +230,7 @@ struct HomeView: View {
                 CustomRowBrowseView(title: row.title, pathOrRowId: row.nextPath ?? row.rowId, isOngoingList: isOngoing)
             }
         }
-        .sheet(item: $sourcePickerContext) { ctx in
+        .fullScreenCover(item: $sourcePickerContext) { ctx in
             SourcePickerSheetView(
                 context: ctx,
                 onSelectCandidate: { picked, reusedPrepareToken, createdPreparedSession in

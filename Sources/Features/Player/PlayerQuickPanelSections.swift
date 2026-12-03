@@ -167,6 +167,14 @@ extension PlayerQuickPanelView {
 
     private func chapterSubtitle(_ chapter: PlaybackChapter, isActive: Bool) -> String? {
         if isActive { return "Spilles nå" }
-        return chapter.kind.badgeLabel
+        guard let badge = chapter.kind.badgeLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !badge.isEmpty else {
+            return nil
+        }
+        let cleanTitle = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if badge.compare(cleanTitle, options: .caseInsensitive) == .orderedSame {
+            return nil
+        }
+        return badge
     }
 }

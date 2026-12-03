@@ -111,33 +111,35 @@ struct EpisodeCardView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                Text(displayTitle)
-                    .font(LunaTheme.Font.cardTitle)
-                    .foregroundStyle(LunaTheme.cardTitleColor())
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                Spacer(minLength: 6)
-
-                if let runtime = episode.formattedRuntime {
-                    Text(runtime)
-                        .font(LunaTheme.Font.caption.monospacedDigit())
-                        .foregroundStyle(LunaTheme.muted)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 10) {
+                    Text(displayTitle)
+                        .font(LunaTheme.Font.cardTitle)
+                        .foregroundStyle(LunaTheme.cardTitleColor())
                         .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .layoutPriority(1)
-                }
-            }
-            .frame(width: cardWidth)
+                        .truncationMode(.tail)
 
-            Text(overviewText.isEmpty ? " " : overviewText)
-                .font(LunaTheme.Font.caption)
-                .foregroundStyle(LunaTheme.muted)
-                .lineLimit(2)
-                .truncationMode(.tail)
-                .frame(width: cardWidth, height: 64, alignment: .topLeading)
-                .lunaFocusCaptionReveal(isVisible: isFocused && !overviewText.isEmpty, isFocused: isFocused)
+                    Spacer(minLength: 6)
+
+                    if let runtime = episode.formattedRuntime {
+                        Text(runtime)
+                            .font(LunaTheme.Font.caption.monospacedDigit())
+                            .foregroundStyle(LunaTheme.muted)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .layoutPriority(1)
+                    }
+                }
+                .frame(width: cardWidth)
+
+                Text(overviewText.isEmpty ? " " : overviewText)
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.muted)
+                    .lineLimit(2)
+                    .truncationMode(.tail)
+                    .frame(width: cardWidth, height: 56, alignment: .topLeading)
+                    .lunaFocusCaptionReveal(isVisible: isFocused && !overviewText.isEmpty, isFocused: isFocused)
+            }
         }
     }
 }

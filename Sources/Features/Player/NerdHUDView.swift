@@ -1,12 +1,12 @@
 import SwiftUI
 import AetherBridge
 
-/// Isolated 1 Hz diagnostic HUD (`740 pt` wide, `184 pt` single-line key column)
+/// Isolated 1 Hz diagnostic HUD (`740 pt` wide, `208 pt` single-line key column)
 /// observing `engine.diagnostics.$liveTelemetry` & `$sessionCacheStatus` in a leaf view
 /// so telemetry ticks never re-render the video player shell.
 struct NerdHUDView: View {
     static let cardWidth: CGFloat = 740
-    static let keyColumnWidth: CGFloat = 184
+    static let keyColumnWidth: CGFloat = 208
     static let standardRowKeys: [String] = [
         "Video",
         "HDR / Rute",
@@ -30,6 +30,28 @@ struct NerdHUDView: View {
         return "+\(LunaCopy.formatDecimal(mib)) MiB \(LunaCopy.ramBufferTitle)"
     }
 
+    static func localizedVideoRouteLabel(_ route: VideoRoute) -> String {
+        switch route {
+        case .none: return "inaktiv"
+        case .loopback: return "maskinvare"
+        case .remoteBypass: return "maskinvare (direkte)"
+        case .software: return "programvare"
+        case .audio: return "kun lyd"
+        }
+    }
+
+    static func localizedAudioDeliveryLabel(_ delivery: AudioDelivery) -> String {
+        switch delivery {
+        case .none: return "inaktiv"
+        case .noAudioInSource: return "uten lydspor"
+        case .streamCopy: return "direktestrøm"
+        case .bridged: return "lydbro"
+        case .decoded: return "dekodet PCM"
+        case .droppedNoPipeline: return "uten lydkjede"
+        case .playerManaged: return "avspillerstyrt"
+        }
+    }
+
     static func formatSessionCacheLabel(_ status: SessionCacheStatus) -> String? {
         formatSessionCacheBytes(Int64(clamping: status.currentForwardBytes), isInactive: status == .inactive)
     }
@@ -48,7 +70,7 @@ struct NerdHUDView: View {
             }
 
             hudRow("Video", value: videoSummary)
-            hudRow("HDR / Rute", value: "\(qos.videoFormatBadge) · \(qos.videoRoute.rawValue)")
+            hudRow("HDR / Rute", value: "\(qos.videoFormatBadge) · \(Self.localizedVideoRouteLabel(qos.videoRoute))")
             hudRow("Dekoder", value: decoderSummary)
             hudRow("Skalering", value: upscaleSummary)
             hudRow("Lydkjede", value: audioSummary)
@@ -88,7 +110,7 @@ struct NerdHUDView: View {
         let fpsVal = telemetry?.observedFps ?? qos.sourceVideoFrameRate
         let fps = fpsVal.map {
             String(format: "%.3g fps", locale: Locale(identifier: "en_US_POSIX"), $0).replacingOccurrences(of: ".", with: ",")
-        } ?? "-"
+        } ?? "–"
         return "\(codec) · \(res) @ \(fps)"
     }
 
@@ -182,7 +204,7 @@ struct NerdHUDView: View {
             speakerLayoutOverride: viewModel.comfort.speakerLayoutOverride,
             sessionRoomAutoLayout: qos.sessionRoomAutoLayout,
             audioFormatBadge: qos.audioFormatBadge,
-            audioDecoderLabel: qos.activeAudioDecoder ?? qos.audioDelivery.rawValue,
+            audioDecoderLabel: qos.activeAudioDecoder ?? Self.localizedAudioDeliveryLabel(qos.audioDelivery),
             audioEnhancement: track.audioEnhancement,
             audioDelayMs: track.audioDelayMs,
             binauralStatus: track.binauralStatus
@@ -190,13 +212,13 @@ struct NerdHUDView: View {
     }
 
     private var bitrateSummary: String {
-        let inst = telemetry?.instantBitrateMbps.map { "\(LunaCopy.formatDecimal($0)) Mbps" } ?? "-"
+        let inst = telemetry?.instantBitrateMbps.map { "\(LunaCopy.formatDecimal($0)) Mbps" } ?? "–"
         let avg = telemetry?.averageBitrateMbps.map { "snitt \(LunaCopy.formatDecimal($0)) Mbps" } ?? ""
         return avg.isEmpty ? inst : "\(inst) (\(avg))"
     }
 
     private var bufferAndNetworkSummary: String {
-        let link = telemetry?.networkThroughputMbps.map { String(format: "%.0f Mbps", $0) } ?? "idle"
+        let link = telemetry?.networkThroughputMbps.map { String(format: "%.0f Mbps", $0) } ?? "inaktiv"
         let fwdSeconds: Double = {
             if let f = telemetry?.forwardBufferSeconds {
                 return f
@@ -212,7 +234,7 @@ struct NerdHUDView: View {
             }
             return ""
         }()
-        return "\(link) · \(LunaCopy.formatDecimal(fwdSeconds))s buffer\(winMiB)"
+        return "\(link) · \(LunaCopy.formatDecimal(fwdSeconds)) s buffer\(winMiB)"
     }
 
     private var editionAndMemorySummary: String {
@@ -230,7 +252,7 @@ struct NerdHUDView: View {
                 ?? "Direkte"
         }
         let zeroCopy = session?.stream.zeroCopyMode ?? "206"
-        let rss = telemetry.map { "\($0.rssMb) MB RAM" } ?? "-"
+        let rss = telemetry.map { "\($0.rssMb) MB RAM" } ?? "–"
         let base = "\(tier) (\(zeroCopy)) · \(rss)"
         if let ramBuf = Self.formatSessionCacheLabel(cacheStatus) {
             return "\(base) · \(ramBuf)"

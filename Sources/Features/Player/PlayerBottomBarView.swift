@@ -79,7 +79,8 @@ struct PlayerBottomBarView: View {
                                         viewModel: viewModel,
                                         engine: viewModel.engine,
                                         chapters: viewModel.chapters,
-                                        prefix: "· "
+                                        prefix: "· ",
+                                        suppressMatchingTitle: titles.titleLine
                                     )
                                 }
                             }
@@ -348,6 +349,7 @@ private struct ActiveChapterLabelLeafView: View {
     let engine: AetherEngine
     let chapters: [PlaybackChapter]
     let prefix: String
+    var suppressMatchingTitle: String? = nil
 
     @State private var activeTitle: String?
     @State private var lastTimeBucket: Int = -1
@@ -379,6 +381,11 @@ private struct ActiveChapterLabelLeafView: View {
             lastTimeBucket = PlayerTimelinePolicy.timeBucket(current)
             refreshActiveTitle(for: current)
         }
+        .onChange(of: suppressMatchingTitle) { _, _ in
+            let current = effectiveTimeOverride ?? max(0, engine.currentTime)
+            lastTimeBucket = PlayerTimelinePolicy.timeBucket(current)
+            refreshActiveTitle(for: current)
+        }
         .onChange(of: effectiveTimeOverride) { _, nextOverride in
             let target = nextOverride ?? max(0, engine.currentTime)
             lastTimeBucket = PlayerTimelinePolicy.timeBucket(target)
@@ -394,7 +401,20 @@ private struct ActiveChapterLabelLeafView: View {
     }
 
     private func refreshActiveTitle(for timeSeconds: Double) {
-        let nextTitle = chapters.first(where: { timeSeconds >= $0.startSeconds && timeSeconds < $0.endSeconds })?.title
+        let candidate = chapters.first(where: { timeSeconds >= $0.startSeconds && timeSeconds < $0.endSeconds })?.title
+        let nextTitle: String? = {
+            guard let candidate else { return nil }
+            let trimmedCandidate = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedCandidate.isEmpty else { return nil }
+            if let suppressMatchingTitle {
+                let trimmedSuppressed = suppressMatchingTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmedSuppressed.isEmpty,
+                   trimmedCandidate.compare(trimmedSuppressed, options: .caseInsensitive) == .orderedSame {
+                    return nil
+                }
+            }
+            return candidate
+        }()
         if activeTitle != nextTitle {
             activeTitle = nextTitle
         }

@@ -20,9 +20,9 @@ struct PlayerQuickPanelView: View {
     @State private var contentHeight: CGFloat = 280
     @Namespace var panelFocusNamespace
 
-    private static let topScrollFadeHeight: CGFloat = 12
-    private static let bottomScrollFadeHeight: CGFloat = 14
-    nonisolated static let maxScrollAreaHeight: CGFloat = 376
+    private static let topScrollFadeHeight: CGFloat = 28
+    private static let bottomScrollFadeHeight: CGFloat = 28
+    nonisolated static let maxScrollAreaHeight: CGFloat = 460
 
     private var maxScrollContentHeight: CGFloat {
         Self.maxScrollAreaHeight

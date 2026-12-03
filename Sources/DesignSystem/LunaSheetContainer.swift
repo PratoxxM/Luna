@@ -50,7 +50,7 @@ public struct LunaSheetContainer<Content: View>: View {
 
     public var body: some View {
         ZStack {
-            LunaTheme.canvas.ignoresSafeArea()
+            LunaTheme.canvas.opacity(0.78).ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -89,10 +89,17 @@ public struct LunaSheetContainer<Content: View>: View {
                     .clipped()
             }
             .frame(maxWidth: width.maxWidth, maxHeight: maxHeight, alignment: .topLeading)
-            .lunaCinemaGlassSurface(fill: LunaTokens.Surface.sheet, clipsContent: true)
+            .lunaCinemaGlassSurface(
+                fill: LunaTokens.Surface.sheet,
+                shadowColor: LunaTheme.pureBlack.opacity(0.62),
+                shadowRadius: 28,
+                shadowY: 14,
+                clipsContent: true
+            )
             .padding(.horizontal, LunaTheme.horizontalGutter)
             .padding(.vertical, LunaTokens.Layout.safeBottom)
         }
+        .presentationBackground(.clear)
         .onExitCommand {
             onClose?()
         }

@@ -13,9 +13,9 @@ public struct PosterCardView: View {
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
 
-    public static let shelfCaptionSpacing: CGFloat = 10
+    public static let shelfCaptionSpacing: CGFloat = 18
     public static let shelfCaptionHeight: CGFloat = 52
-    public static let gridCaptionSpacing: CGFloat = 14
+    public static let gridCaptionSpacing: CGFloat = 18
     public static let gridCaptionHeight: CGFloat = 60
 
     @State private var urlMemo = ArtworkURLMemoBox()

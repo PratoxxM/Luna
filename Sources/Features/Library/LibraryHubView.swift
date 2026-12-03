@@ -131,7 +131,7 @@ struct LibraryHubView: View {
                 )
             )
         }
-        .sheet(isPresented: $showSortSheet) {
+        .fullScreenCover(isPresented: $showSortSheet) {
             LibrarySortPickerSheetView(
                 selectedSort: viewModel.selectedSort,
                 onSelectSort: { nextSort in
@@ -153,7 +153,7 @@ struct LibraryHubView: View {
                 subpageVisibility.leaveModal(sortModalToken)
             }
         }
-        .sheet(item: $pendingDeleteTarget) { target in
+        .fullScreenCover(item: $pendingDeleteTarget) { target in
             DetailDeleteSheetView(
                 target: target,
                 onDeleted: { _ in
@@ -324,6 +324,7 @@ struct LibraryHubView: View {
                 }
             }
             .scrollTargetLayout()
+            .padding(.top, 8)
 
             if (viewModel.activeSection == .movies || viewModel.activeSection == .series) && viewModel.isLoadingMoreLocal {
                 HStack {

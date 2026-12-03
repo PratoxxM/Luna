@@ -59,6 +59,8 @@ struct SettingsServerDiagnosticsSectionView: View {
                     title: "Sekundær serveradresse (fallback)",
                     subtitle: sessionStore.fallbackServerURL?.absoluteString ?? "Brukes kun dersom primærserver ikke svarer",
                     leadingSystemImage: "network",
+                    trailingText: sessionStore.fallbackServerURL == nil ? "Ikke satt" : nil,
+                    showsChevron: true,
                     externalIsFocused: fallbackFocus == .row
                 ) {
                     if isEditingFallbackURL {

@@ -397,12 +397,27 @@ public extension TvCandidateInfo {
             parts.append(group)
         }
 
-        let existingTokens = Set(
+        var existingTokens = Set(
             parts.joined(separator: " · ")
                 .components(separatedBy: " · ")
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { !$0.isEmpty }
         )
+        let titleSources = [
+            compactForQuickPanel ? inPlayerQuickRowTitle : quickRowTitle(isRecommended: isRecommended),
+            inPlayerQuickRowTitle,
+            humanVideoSummary,
+            humanAudioSummary ?? "",
+            humanQualitySummary,
+        ]
+        for source in titleSources {
+            for segment in source.components(separatedBy: " · ") {
+                let normalized = segment.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !normalized.isEmpty {
+                    existingTokens.insert(normalized)
+                }
+            }
+        }
         let chips = deduplicatedExplanationChips(
             excluding: existingTokens,
             maxCount: compactForQuickPanel ? 2 : 3
