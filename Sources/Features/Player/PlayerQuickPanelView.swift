@@ -20,9 +20,9 @@ struct PlayerQuickPanelView: View {
     @State private var contentHeight: CGFloat = 280
     @Namespace var panelFocusNamespace
 
-    private static let topScrollFadeHeight: CGFloat = 28
+    private static let topScrollFadeHeight: CGFloat = 20
     private static let bottomScrollFadeHeight: CGFloat = 28
-    nonisolated static let maxScrollAreaHeight: CGFloat = 460
+    nonisolated static let maxScrollAreaHeight: CGFloat = 520
 
     private var maxScrollContentHeight: CGFloat {
         Self.maxScrollAreaHeight
@@ -137,7 +137,7 @@ struct PlayerQuickPanelView: View {
             shadowY: 8
         )
         .padding(.leading, leadingX)
-        .padding(.bottom, 248)
+        .padding(.bottom, 232)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: tab)
         .task(id: "\(tab.rawValue)#\(viewModel.activeSession?.sessionId ?? "")") {
@@ -150,12 +150,13 @@ struct PlayerQuickPanelView: View {
     }
 
     private func panelScrollView(proxy: ScrollViewProxy, maxHeight: CGFloat) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        let isScrollable = contentHeight > maxHeight + 2
+        return ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 4) {
                 panelListContent
             }
-            .padding(.top, Self.topScrollFadeHeight)
-            .padding(.bottom, Self.bottomScrollFadeHeight)
+            .padding(.top, isScrollable ? 16 : 6)
+            .padding(.bottom, isScrollable ? 24 : 6)
             .padding(.horizontal, 6)
             .onGeometryChange(for: CGFloat.self) { geo in
                 geo.size.height

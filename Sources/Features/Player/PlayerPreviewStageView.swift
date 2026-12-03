@@ -22,12 +22,6 @@ struct PlayerPreviewCinemaStageView: View {
             activeSeriesOverlay: activeSeriesOverlay,
             isScrubbing: isScrubbing
         )
-        let boxAlpha = comfort.subtitleBoxOpacity.alpha
-        let cueText = Text(Self.previewTwoLineCue)
-            .font(LunaTheme.Font.subtitleCue(size: comfort.subtitleFontSize.pointSize))
-            .foregroundStyle(comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode))
-            .multilineTextAlignment(.center)
-
         ZStack {
             if let backdropURL = client?.resolveArtworkURL(backdropPath, target: .hero4K) {
                 CachedArtworkView(
@@ -44,22 +38,11 @@ struct PlayerPreviewCinemaStageView: View {
                 if !placement.relocateToTop {
                     Spacer()
                 }
-                Group {
-                    if boxAlpha > 0 {
-                        cueText
-                            .padding(.horizontal, 26)
-                            .padding(.vertical, 10)
-                            .background {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(LunaTheme.pureBlack.opacity(boxAlpha))
-                            }
-                    } else {
-                        cueText
-                            .shadow(color: LunaTheme.pureBlack.opacity(0.95), radius: 4, x: 0, y: 2)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 4)
-                    }
-                }
+                SubtitleOverlayView.previewCueView(
+                    text: Self.previewTwoLineCue,
+                    comfort: comfort,
+                    rangeMode: rangeMode
+                )
                 .padding(.leading, placement.relocateToTop ? placement.leadingInset : 120)
                 .padding(.trailing, placement.relocateToTop ? placement.trailingInset : 120)
                 .padding(.top, placement.relocateToTop ? placement.topInset : 0)

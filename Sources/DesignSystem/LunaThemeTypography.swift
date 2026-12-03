@@ -1,5 +1,6 @@
 import CoreText
 import SwiftUI
+import UIKit
 
 public extension LunaTheme {
     /// Standardized 10-foot tvOS typography scale & UI role tokens (`LunaTheme.Font`).
@@ -255,6 +256,31 @@ public extension LunaTheme {
                     isItalic: isItalic
                 )
             )
+        }
+
+        public static func subtitleCueUIFont(
+            descriptor: CTFontDescriptor? = nil,
+            size pointSize: CGFloat,
+            isBold: Bool = false,
+            isItalic: Bool = false
+        ) -> UIFont {
+            let clampedSize = max(minimumPointSizeFloor, pointSize)
+            if let descriptor {
+                return subtitleCueCTFont(
+                    descriptor: descriptor,
+                    size: clampedSize,
+                    isBold: isBold,
+                    isItalic: isItalic
+                ) as UIFont
+            }
+            let base = UIFont.systemFont(ofSize: clampedSize, weight: isBold ? .bold : .semibold)
+            if isItalic,
+               let italicDescriptor = base.fontDescriptor.withSymbolicTraits(
+                   base.fontDescriptor.symbolicTraits.union(.traitItalic)
+               ) {
+                return UIFont(descriptor: italicDescriptor, size: clampedSize)
+            }
+            return base
         }
     }
 }

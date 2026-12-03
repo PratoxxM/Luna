@@ -47,7 +47,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(NerdHUDView.localizedVideoRouteLabel(.software), "programvare")
         XCTAssertEqual(NerdHUDView.localizedAudioDeliveryLabel(.none), "inaktiv")
         XCTAssertEqual(NerdHUDView.localizedAudioDeliveryLabel(.bridged), "lydbro")
-        XCTAssertEqual(PlayerQuickPanelView.maxScrollAreaHeight, 460)
+        XCTAssertEqual(PlayerQuickPanelView.maxScrollAreaHeight, 520)
 
         let bottomPos = CGRect(x: 0.25, y: 0.80, width: 0.50, height: 0.10)
         let goodLines = [SubtitleOCRLineInput(text: "Dialoglinje", confidence: 0.90)]

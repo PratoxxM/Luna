@@ -244,7 +244,7 @@ struct DetailSeasonPickerSheetView: View {
     nonisolated static let gridColumnCount: Int = 3
     nonisolated static let minimumColumnWidth: CGFloat = 280
     nonisolated static let preferredGridWidth: CGFloat = LunaTokens.Layout.sheetWideW - LunaTokens.Layout.sheetPadding * 2
-    private static let scrollFadeHeight: CGFloat = 28
+    private static let scrollFadeHeight: CGFloat = 36
 
     let seriesTitle: String
     let seasons: [TvSeasonSummary]
@@ -273,7 +273,7 @@ struct DetailSeasonPickerSheetView: View {
             subtitle: seriesTitle,
             trailingMeta: DetailSeasonsSectionView.seasonPickerTrailingMeta(for: seasons),
             width: .wide,
-            maxHeight: 860,
+            maxHeight: 794,
             onClose: onClose
         ) {
             ScrollView(.vertical, showsIndicators: false) {
@@ -294,7 +294,7 @@ struct DetailSeasonPickerSheetView: View {
                     }
                 }
                 .scrollTargetLayout()
-                .padding(.vertical, 16)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { geo in
                     geo.size.height

@@ -333,27 +333,24 @@ struct SubtitleOverlayView: View {
 
         switch cue.body {
         case .text(let plain):
-            styledTextBox(
-                content: Text(
-                    strokedPlainAttributedString(
-                        plain,
-                        pointSize: pointSize,
-                        rangeMode: rangeMode,
-                        applyOutline: applyOutline
-                    )
+            Self.styledCueContainer(
+                attributedText: Self.makePlainNSAttributedString(
+                    plain,
+                    pointSize: pointSize,
+                    preset: comfort.hdrSubtitlePreset,
+                    rangeMode: rangeMode,
+                    applyOutline: applyOutline
                 ),
                 boxAlpha: boxAlpha
             )
 
         case .richText(let runs):
-            styledTextBox(
-                content: Text(
-                    buildAttributedString(
-                        from: runs,
-                        pointSize: pointSize,
-                        rangeMode: rangeMode,
-                        applyOutline: applyOutline
-                    )
+            Self.styledCueContainer(
+                attributedText: buildRichNSAttributedString(
+                    from: runs,
+                    pointSize: pointSize,
+                    rangeMode: rangeMode,
+                    applyOutline: applyOutline
                 ),
                 boxAlpha: boxAlpha
             )
@@ -364,14 +361,13 @@ struct SubtitleOverlayView: View {
                 bitmap: bitmap,
                 useBitmapOCR: usesBitmapSubtitleOCR
             ) {
-                styledTextBox(
-                    content: Text(
-                        strokedPlainAttributedString(
-                            ocrText,
-                            pointSize: pointSize,
-                            rangeMode: rangeMode,
-                            applyOutline: applyOutline
-                        )
+                Self.styledCueContainer(
+                    attributedText: Self.makePlainNSAttributedString(
+                        ocrText,
+                        pointSize: pointSize,
+                        preset: comfort.hdrSubtitlePreset,
+                        rangeMode: rangeMode,
+                        applyOutline: applyOutline
                     ),
                     boxAlpha: boxAlpha
                 )
@@ -432,93 +428,118 @@ struct SubtitleOverlayView: View {
         return .bottom
     }
 
-    /// Single-pass GPU subtitle shadow + CoreText glyph outline for calibrated paper-white HDR subtitles
-    /// on A19 Apple TV 4K (preserving 4K DV P7 FEL `.softwareHost` render headroom):
-    /// - When `boxAlpha > 0`, the dark rounded background box provides full contrast with **zero**
-    ///   per-glyph offscreen blur passes.
-    /// - When `boxAlpha == 0`, uses a 1-pass CoreText outline (`strokeWidth: -2.6`) plus a tight
-    ///   `radius: 2` drop shadow instead of stacked blur passes.
+    /// Single-pass CoreText glyph outline (`strokeWidth: -2.6`) + tight `NSShadow` via UIKit `UILabel`
+    /// for calibrated paper-white HDR subtitles on A19 Apple TV 4K (preserving 4K DV P7 FEL headroom):
+    /// - SwiftUI `Text(AttributedString)` silently drops `UIKitAttributes.strokeWidth`/`strokeColor`;
+    ///   using `UILabel` + `NSAttributedString` draws outline, fill, and shadow in **one** CoreText pass.
+    /// - When `boxAlpha > 0`, the dark rounded background box provides full contrast with zero blur passes.
     @ViewBuilder
-    private func styledTextBox<Content: View>(
-        content: Content,
+    static func previewCueView(
+        text: String,
+        comfort: ComfortPreferences,
+        rangeMode: SubtitleDynamicRangeMode
+    ) -> some View {
+        let boxAlpha = comfort.subtitleBoxOpacity.alpha
+        styledCueContainer(
+            attributedText: makePlainNSAttributedString(
+                text,
+                pointSize: comfort.subtitleFontSize.pointSize,
+                preset: comfort.hdrSubtitlePreset,
+                rangeMode: rangeMode,
+                applyOutline: boxAlpha == 0
+            ),
+            boxAlpha: boxAlpha
+        )
+    }
+
+    @ViewBuilder
+    private static func styledCueContainer(
+        attributedText: NSAttributedString,
         boxAlpha: Double
     ) -> some View {
         if boxAlpha > 0 {
-            content
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 26)
-                .padding(.vertical, 10)
+            SubtitleCueLabelView(attributedText: attributedText)
+                .padding(.horizontal, 22)
+                .padding(.vertical, 6)
                 .background {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .fill(LunaTheme.pureBlack.opacity(boxAlpha))
                 }
         } else {
-            content
-                .multilineTextAlignment(.center)
-                .shadow(color: LunaTheme.pureBlack.opacity(0.92), radius: 2, x: 0, y: 1.5)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 4)
+            SubtitleCueLabelView(attributedText: attributedText)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
         }
     }
 
-    private func strokedPlainAttributedString(
-        _ text: String,
-        pointSize: CGFloat,
-        rangeMode: SubtitleDynamicRangeMode,
-        applyOutline: Bool
-    ) -> AttributedString {
-        var attr = AttributedString(text)
-        attr.font = LunaTheme.Font.subtitleCue(size: pointSize)
-        attr.foregroundColor = comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)
+    private static func subtitleParagraphStyle() -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        style.lineBreakMode = .byWordWrapping
+        style.lineSpacing = 4
+        return style
+    }
+
+    private static func subtitleDropShadow() -> NSShadow {
+        let shadow = NSShadow()
+        shadow.shadowColor = UIColor.black.withAlphaComponent(0.92)
+        shadow.shadowBlurRadius = 2.0
+        shadow.shadowOffset = CGSize(width: 0, height: 1.5)
+        return shadow
+    }
+
+    private static func makePlainNSAttributedString(
+        _ text: String, pointSize: CGFloat, preset: HDRSubtitlePreset,
+        rangeMode: SubtitleDynamicRangeMode, applyOutline: Bool
+    ) -> NSAttributedString {
+        let mult = preset.paperWhiteComponents(for: rangeMode)
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: LunaTheme.Font.subtitleCueUIFont(size: pointSize),
+            .foregroundColor: UIColor(red: mult.r, green: mult.g, blue: mult.b, alpha: 1.0),
+            .paragraphStyle: subtitleParagraphStyle(),
+        ]
         if applyOutline {
-            attr.uiKit.strokeColor = UIColor.black.withAlphaComponent(0.92)
-            attr.uiKit.strokeWidth = -2.6
+            attrs[.strokeColor] = UIColor.black.withAlphaComponent(0.95)
+            attrs[.strokeWidth] = NSNumber(value: -2.6)
+            attrs[.shadow] = subtitleDropShadow()
         }
-        return attr
+        return NSAttributedString(string: text, attributes: attrs)
     }
 
-    private func buildAttributedString(
-        from runs: [SubtitleTextRun],
-        pointSize: CGFloat,
-        rangeMode: SubtitleDynamicRangeMode,
-        applyOutline: Bool
-    ) -> AttributedString {
+    private func buildRichNSAttributedString(
+        from runs: [SubtitleTextRun], pointSize: CGFloat,
+        rangeMode: SubtitleDynamicRangeMode, applyOutline: Bool
+    ) -> NSAttributedString {
         _ = fontRegistry?.registrationRevision
-        var result = AttributedString()
+        let result = NSMutableAttributedString()
         let mult = comfort.hdrSubtitlePreset.paperWhiteComponents(for: rangeMode)
+        let paragraph = Self.subtitleParagraphStyle()
+        let shadow = applyOutline ? Self.subtitleDropShadow() : nil
 
         for run in runs {
-            var part = AttributedString(run.text)
             let descriptor = run.fontName.flatMap { fontRegistry?.descriptor(forFontName: $0) }
-            part.font = LunaTheme.Font.subtitleCue(
-                descriptor: descriptor,
-                size: pointSize,
-                isBold: run.isBold,
-                isItalic: run.isItalic
-            )
-
-            if let c = run.color {
-                part.foregroundColor = Color(
+            let fgColor = run.color.map { c in
+                UIColor(
                     red: (Double(c.r) / 255.0) * mult.r,
                     green: (Double(c.g) / 255.0) * mult.g,
                     blue: (Double(c.b) / 255.0) * mult.b,
-                    opacity: 1.0
+                    alpha: 1.0
                 )
-            } else {
-                part.foregroundColor = comfort.hdrSubtitlePreset.foregroundColor(for: rangeMode)
-            }
+            } ?? UIColor(red: mult.r, green: mult.g, blue: mult.b, alpha: 1.0)
 
+            var attrs: [NSAttributedString.Key: Any] = [
+                .font: LunaTheme.Font.subtitleCueUIFont(descriptor: descriptor, size: pointSize, isBold: run.isBold, isItalic: run.isItalic),
+                .foregroundColor: fgColor,
+                .paragraphStyle: paragraph,
+            ]
             if applyOutline {
-                part.uiKit.strokeColor = UIColor.black.withAlphaComponent(0.92)
-                part.uiKit.strokeWidth = -2.6
+                attrs[.strokeColor] = UIColor.black.withAlphaComponent(0.95)
+                attrs[.strokeWidth] = NSNumber(value: -2.6)
+                if let shadow { attrs[.shadow] = shadow }
             }
-            if run.isUnderlined {
-                part.underlineStyle = .single
-            }
-            if run.isStruckThrough {
-                part.strikethroughStyle = .single
-            }
-            result.append(part)
+            if run.isUnderlined { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+            if run.isStruckThrough { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            result.append(NSAttributedString(string: run.text, attributes: attrs))
         }
         return result
     }
@@ -605,6 +626,43 @@ struct SubtitleOverlayView: View {
             y: midY - height * 0.5,
             width: width,
             height: height
+        )
+    }
+}
+
+@MainActor
+private struct SubtitleCueLabelView: UIViewRepresentable {
+    let attributedText: NSAttributedString
+
+    func makeUIView(context: Context) -> UILabel {
+        let label = UILabel()
+        label.numberOfLines = 0
+        label.backgroundColor = .clear
+        label.clipsToBounds = false
+        label.layer.masksToBounds = false
+        label.lineBreakMode = .byWordWrapping
+        label.textAlignment = .center
+        label.setContentCompressionResistancePriority(.required, for: .vertical)
+        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.setContentHuggingPriority(.required, for: .vertical)
+        label.attributedText = attributedText
+        return label
+    }
+
+    func updateUIView(_ uiView: UILabel, context: Context) {
+        if uiView.attributedText != attributedText {
+            uiView.attributedText = attributedText
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
+        if uiView.attributedText != attributedText { uiView.attributedText = attributedText }
+        let queryWidth = proposal.width.map { max(1, $0 - 8) } ?? CGFloat.greatestFiniteMagnitude
+        let measured = uiView.sizeThatFits(CGSize(width: queryWidth, height: .greatestFiniteMagnitude))
+        let paddedWidth = ceil(measured.width) + 8
+        return CGSize(
+            width: proposal.width.map { min(paddedWidth, $0) } ?? paddedWidth,
+            height: ceil(measured.height) + 8
         )
     }
 }

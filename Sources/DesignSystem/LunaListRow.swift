@@ -345,7 +345,9 @@ private struct LunaListRowLabel: View {
                     .font(LunaTheme.Font.listRowIcon)
                     .foregroundStyle(LunaTheme.amber)
                     .fixedSize()
-            } else if showsChevron {
+            }
+
+            if showsChevron && !isSelected {
                 Image(systemName: "chevron.right")
                     .font(LunaTheme.Font.microChevron)
                     .foregroundStyle(
