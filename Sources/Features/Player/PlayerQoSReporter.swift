@@ -42,6 +42,7 @@ final class PlayerQoSReporter {
     @ObservationIgnored var prewarmedNextEpisodeSecretRegistered: Bool = false
     @ObservationIgnored var lastObservedPhase: PlaybackPhase = .idle
     @ObservationIgnored var lastReportedServerState: String?
+    @ObservationIgnored var didObserveEndedSessionOnServer: Bool = false
     @ObservationIgnored var lastTelemetrySnapshot: LiveTelemetry?
     @ObservationIgnored private var dvFallbackPolicy = DolbyVisionFallbackPolicy()
     @ObservationIgnored private var stallCounter = PlaybackStallCounter()
@@ -86,6 +87,7 @@ final class PlayerQoSReporter {
         if !preserveLastReportedServerState {
             lastReportedServerState = nil
         }
+        didObserveEndedSessionOnServer = false
         lastTelemetrySnapshot = nil
         resetDolbyVisionFallback()
     }
@@ -200,11 +202,12 @@ final class PlayerQoSReporter {
         }
     }
 
+    @discardableResult
     func sendHeartbeatOnce(
         overrideState: String?,
         completed: Bool = false,
         expectedSessionId: String? = nil
-    ) async {
+    ) async -> Bool {
         guard !Task.isCancelled,
               let host,
               !host.sessionController.isDismissing,
@@ -212,7 +215,7 @@ final class PlayerQoSReporter {
               let client = host.sessionController.activeClient,
               let session = host.sessionController.activeSession,
               expectedSessionId == nil || session.sessionId == expectedSessionId else {
-            return
+            return false
         }
         let stateString: String
         if let overrideState {
@@ -264,7 +267,7 @@ final class PlayerQoSReporter {
                   !host.sessionController.isTeardownCompleted,
                   host.sessionController.activeSession?.sessionId == session.sessionId,
                   expectedSessionId == nil || host.sessionController.activeSession?.sessionId == expectedSessionId else {
-                return
+                return false
             }
             lastReportedServerState = stateString
             if let vfs = hb.vfsTelemetry, lastVfsTelemetry != vfs {
@@ -279,17 +282,55 @@ final class PlayerQoSReporter {
                let cmd = hb.pendingCommand {
                 await handleHeartbeatPendingCommand(cmd, client: client, currentPosition: pos)
             }
+            return true
         } catch LunaCoreError.unauthorized {
             guard !Task.isCancelled,
                   !host.sessionController.isDismissing,
                   !host.sessionController.isTeardownCompleted else {
-                return
+                return false
             }
             host.sessionController.onUnauthorized?()
+            return false
         } catch let LunaCoreError.serverMessage(statusCode, _) where statusCode == 410 || statusCode == 404 {
+            let wasCancelled = Task.isCancelled
             heartbeatTask?.cancel()
             heartbeatTask = nil
-        } catch {}
+            guard !wasCancelled,
+                  !host.sessionController.isDismissing,
+                  !host.sessionController.isTeardownCompleted,
+                  host.sessionController.activeSession?.sessionId == session.sessionId else {
+                return false
+            }
+            didObserveEndedSessionOnServer = true
+            let sc = host.sessionController
+            if overrideState != "stopped",
+               !completed,
+               host.restoreController.isForegroundActive,
+               playbackPhase == .playing,
+               !sc.isResolving,
+               !sc.isSwitchingSource,
+               !host.restoreController.isRestoringFromBackground,
+               !sc.didRenewExpiredSession {
+                let resumePos = max(0, transport.currentTime)
+                let candidateId = sc.activeSession?.selectedCandidate.candidateId
+                Task { @MainActor [weak sc] in
+                    guard let sc,
+                          !sc.isDismissing,
+                          !sc.isTeardownCompleted,
+                          !sc.didRenewExpiredSession else {
+                        return
+                    }
+                    await sc.renewExpiredSession(
+                        atPositionSeconds: resumePos > 0.5 ? resumePos : nil,
+                        preferredCandidateId: candidateId,
+                        autoplay: true
+                    )
+                }
+            }
+            return false
+        } catch {
+            return false
+        }
     }
 
     func handleNextEpisodePrewarm(_ prewarmInfo: TvNextEpisodePrewarmInfo, client: LunaCoreClient) {

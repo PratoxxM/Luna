@@ -1,6 +1,6 @@
 # Luna (`v3.0.0`) — Codebase Module Map
 
-Domain-level architecture, dual-target build boundary, `/api/tv/v2` surface mapping, and test layout for **Luna** (`tvOS 26.0`, Swift `6.2`, `AetherEngine 7.76.0`).
+Domain-level architecture, dual-target build boundary, `/api/tv/v2` surface mapping, and test layout for **Luna** (`tvOS 26.0`, Swift `6.2`, `AetherEngine 7.78.0`).
 
 ---
 
@@ -9,7 +9,7 @@ Domain-level architecture, dual-target build boundary, `/api/tv/v2` surface mapp
 | Target | Manifest | Platform | Scope |
 | :--- | :--- | :--- | :--- |
 | **`LunaCore`** | `Package.swift` | Linux (`swift:6.2`) & macOS | Pure-Swift networking, `/api/tv/v2` DTOs, `DiskSWRStore`, `ArtworkDiskCache`, `BlurHashDecoder`, `SideloadSafeStorage`, `ServerSessionCore`, `CatalogShelfIndexer`, `SmartTrackRuleEngine`, pure ViewModels, and playback/timeline/scrub/series policies. Zero `SwiftUI`/`UIKit`/`AVFoundation` dependencies. |
-| **`Luna`** | `project.yml` + `Packages/AetherBridge/` | `tvOS 26.0` (`arm64` & Simulator) | Full Lampelys 10-foot `SwiftUI`/`UIKit` app shell, `NWBrowser` Bonjour discovery, `CoreGraphics`/`ImageIO` `ArtworkPipeline`, `AVAudioSession`/QMS display criteria coordination, and single-instance `@MainActor AetherEngine` (`7.76.0`) playback host. |
+| **`Luna`** | `project.yml` + `Packages/AetherBridge/` | `tvOS 26.0` (`arm64` & Simulator) | Full Lampelys 10-foot `SwiftUI`/`UIKit` app shell, `NWBrowser` Bonjour discovery, `CoreGraphics`/`ImageIO` `ArtworkPipeline`, `AVAudioSession`/QMS display criteria coordination, and single-instance `@MainActor AetherEngine` (`7.78.0`) playback host. |
 
 ---
 
@@ -31,7 +31,7 @@ Domain-level architecture, dual-target build boundary, `/api/tv/v2` surface mapp
 
 ### `Sources/Features/` & `Packages/AetherBridge/` — Screens, ViewModels & Player Host
 - **`Onboarding/`, `Home/`, `Browse/`, `Library/`, `Search/`, `Detail/`, `Settings/`, `Shared/`**: Pure-Swift `@Observable` ViewModels (`PairingViewModel`, `HomeViewModel`, `CatalogBrowseViewModel`, `LibraryViewModel`, `SearchViewModel`, `MediaDetailViewModel`, `DetailPreResolveController`, `SourcePickerViewModel`) paired with focus-isolated tvOS `SwiftUI` views and modal sheets.
-- **`Player/` & `Packages/AetherBridge/`**: Pins `AetherEngine 7.76.0` with 5 audio/Dolby Vision traits (`TrueHDObjectAudio`, `DTSXObjectAudio`, `DualLayerDolbyVision`, `DolbyVisionFelCurves`, `DolbyVisionStillReshaping`) and coordinates playback through `PlayerViewModel` and its controllers (`PlayerSessionController`, `PlayerSessionController+ResolveAndSwitch`, `PlayerSessionController+Failover`, `PlayerResolvePipeline` [WS/HTTP resolve, `captureStopSnapshot`, `prepareForDismissal`, `teardownAndStop`, error/curtain helpers], `PlayerEngineConfigurator`, `PlayerTransportProtocol`, `PlayerEnginePublishers`, `PlayerTrackController`, `PlayerScrubController`, `PlayerRestoreController`, `PlayerQoSReporter`), `PlayerOSDCoordinator`, `PlayerAudioSessionCoordinator`, `PlayerNowPlayingCoordinator`, `PlayerContainerView`, `PlayerContainerOverlayHelpers`, `PlayerFatalErrorOverlayView`, `PlayerTimelineScrubberView`, `ScrubPreviewBubbleView`, `SiriRemoteTouchSurface`, `ResolvingCurtainView`, `PlayerBottomBarView`, `PlayerQuickPanelView`, `SubtitleOverlayView` (single-pass GPU shadow), `EmbeddedFontRegistry`, `SeriesFlowOverlays`, `SeriesFlowCardViews`, and `NerdHUDView`.
+- **`Player/` & `Packages/AetherBridge/`**: Pins `AetherEngine 7.78.0` with 5 audio/Dolby Vision traits (`TrueHDObjectAudio`, `DTSXObjectAudio`, `DualLayerDolbyVision`, `DolbyVisionFelCurves`, `DolbyVisionStillReshaping`) and coordinates playback through `PlayerViewModel` and its controllers (`PlayerSessionController`, `PlayerSessionController+ResolveAndSwitch`, `PlayerSessionController+Failover`, `PlayerResolvePipeline` [WS/HTTP resolve, `captureStopSnapshot`, `prepareForDismissal`, `teardownAndStop`, error/curtain helpers], `PlayerEngineConfigurator`, `PlayerTransportProtocol`, `PlayerEnginePublishers`, `PlayerTrackController`, `PlayerScrubController`, `PlayerRestoreController`, `PlayerQoSReporter`), `PlayerOSDCoordinator`, `PlayerAudioSessionCoordinator`, `PlayerNowPlayingCoordinator`, `PlayerContainerView`, `PlayerContainerOverlayHelpers`, `PlayerFatalErrorOverlayView`, `PlayerTimelineScrubberView`, `ScrubPreviewBubbleView`, `SiriRemoteTouchSurface`, `ResolvingCurtainView`, `PlayerBottomBarView`, `PlayerQuickPanelView`, `SubtitleOverlayView` (single-pass GPU shadow), `EmbeddedFontRegistry`, `SeriesFlowOverlays`, `SeriesFlowCardViews`, and `NerdHUDView`.
 
 ---
 

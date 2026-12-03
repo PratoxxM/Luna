@@ -65,7 +65,10 @@ extension PlayerSessionController {
         case .error(let errMsg):
             stopStallWatchdog()
             failoverPolicy.clearWatchdog()
-            guard !host.restoreController.isRestoringFromBackground,
+            guard !isDismissing,
+                  !didTeardown,
+                  !isResolving,
+                  !host.restoreController.isRestoringFromBackground,
                   !isSpeculativeWarmMountInFlight,
                   !isSwitchingSource,
                   !isReplacingSourceItem else {
@@ -406,6 +409,23 @@ extension PlayerSessionController {
                 guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
                 onUnauthorized?()
                 return
+            } catch let LunaCoreError.serverMessage(statusCode, msg) where (statusCode == 410 || statusCode == 404) && !didRenewExpiredSession {
+                guard !Task.isCancelled, !isDismissing, !didTeardown,
+                      activeSwitchGeneration == switchGeneration else {
+                    return
+                }
+                if await renewExpiredSession(
+                    atPositionSeconds: frozenPosition,
+                    preferredCandidateId: nil,
+                    autoplay: shouldAutoplay
+                ) {
+                    return
+                }
+                terminalErrorMessage = fatalError ?? LunaCopy.friendlyErrorMessage(
+                    LunaCoreError.serverMessage(statusCode, msg),
+                    fallback: fallbackErrorMessage
+                )
+                break
             } catch {
                 guard !Task.isCancelled, !isDismissing, !didTeardown,
                       activeSwitchGeneration == switchGeneration else {
@@ -430,5 +450,80 @@ extension PlayerSessionController {
             fatalError = terminalErrorMessage
         }
         await host.qosReporter.sendHeartbeatOnce(overrideState: "stopped")
+    }
+
+    @discardableResult
+    func renewExpiredSession(
+        atPositionSeconds: Double?,
+        preferredCandidateId: String?,
+        autoplay: Bool
+    ) async -> Bool {
+        guard let host,
+              let client = activeClient,
+              !isDismissing,
+              !didTeardown,
+              !didRenewExpiredSession else {
+            return false
+        }
+        let baseReq = currentRequest
+        let fallbackItem = activeSession?.item
+        guard let itemId = baseReq?.itemId ?? fallbackItem?.itemId else {
+            return false
+        }
+        didRenewExpiredSession = true
+        resolveTask?.cancel()
+        resolveTask = nil
+        activeResolveId = nil
+        host.qosReporter.cancelHeartbeatOnly()
+        stopStallWatchdog()
+        failoverPolicy.clearWatchdog()
+        host.trackController.cancelTasks()
+        host.scrubController.cancelAllSeekTasks()
+        host.scrubController.resetScrubStateOnSessionChange()
+        host.scrubController.clearServerTrickplayCache()
+        embeddedFontRegistry.clearAndUnregisterAll()
+
+        if let oldTok = registeredStreamToken, oldTok.count >= 8 {
+            EngineLog.unregisterSecret(oldTok)
+            registeredStreamToken = nil
+        }
+        activeSession = nil
+        pendingHandedOverSessionId = nil
+        pendingInflightPrepareTask?.cancel()
+        pendingInflightPrepareTask = nil
+        pendingInflightPrepareToken = nil
+        hasFirstFrameReadyForDisplay = false
+        isAwaitingDisplaySwitch = false
+        firstFrameFallbackUnlocked = false
+        transport.prepareForItemReplacement()
+        transport.discardSessionCaches(preservePrewarmedSources: false)
+
+        let renewReq = PlaybackLaunchRequest(
+            itemId: itemId,
+            title: baseReq?.title ?? fallbackItem?.title ?? "",
+            seriesTitle: baseReq?.seriesTitle ?? fallbackItem?.seriesTitle,
+            season: baseReq?.season ?? fallbackItem?.season,
+            episode: baseReq?.episode ?? fallbackItem?.episode,
+            startPositionSeconds: atPositionSeconds ?? baseReq?.startPositionSeconds,
+            candidateId: preferredCandidateId ?? baseReq?.candidateId,
+            prepareToken: nil,
+            preparedSession: nil,
+            backdropUrl: baseReq?.backdropUrl ?? fallbackItem?.backdropUrl,
+            logoUrl: baseReq?.logoUrl ?? fallbackItem?.logoUrl
+        )
+        currentRequest = renewReq
+        isResolving = true
+
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.runResolveAndLoad(request: renewReq, client: client, autoplay: autoplay)
+        }
+        resolveTask = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        return !isDismissing && !didTeardown && fatalError == nil && activeSession != nil
     }
 }

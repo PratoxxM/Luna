@@ -51,7 +51,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
                 }
                 return try respond(200, libraryJSON, headers: ["ETag": "\"etag-lib-v2\""])
             case ("POST", "/api/tv/v2/playback/resolve"):
-                return try respond(202, #"{"ok":true,"status":"resolving","resolveId":"res-99","wsPath":"/api/tv/v2/ws/resolve/res-99"}"#)
+                return try respond(202, #"{"ok":true,"status":"resolving","resolveId":"res-99","wsPath":"/api/tv/v2/ws/playback/res-99"}"#)
             case ("POST", "/api/tv/v2/playback/prepare"):
                 return try respond(200, #"{"ok":true,"prepareToken":"prep-v2","playbackSession":\#(sessionJSON)}"#)
             case ("POST", "/api/tv/v2/playback/heartbeat"):
@@ -113,7 +113,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
         )
         XCTAssertEqual(resolveStatus, 202)
         XCTAssertEqual(resolveStart.resolveId, "res-99")
-        XCTAssertEqual(resolveStart.wsPath, "/api/tv/v2/ws/resolve/res-99")
+        XCTAssertEqual(resolveStart.wsPath, "/api/tv/v2/ws/playback/res-99")
 
         let prep = try await client.preparePlayback(
             itemId: "movie:tmdb:129",

@@ -151,7 +151,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             await gate.waitUntilStarted()
             if triggerTeardown { guardVM.sessionController.teardownAndStop() } else { guardVM.sessionController.prepareForDismissal() }
             await gate.finish()
-            await hbTask.value
+            _ = await hbTask.value
 
             XCTAssertNil(guardVM.qosReporter.prewarmedNextEpisodeStreamToken)
             XCTAssertNil(guardVM.qosReporter.prewarmedNextEpisodeSessionId)
@@ -593,5 +593,97 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             try await Task.sleep(nanoseconds: 5_000_000)
         }
         XCTAssertTrue(stoppedSids.withLock { $0.isSuperset(of: expected) })
+    }
+
+    // MARK: - DV Hardware Cold-Mount Failover, Startup Server Failover & Mid-Stream 410 Renewal
+
+    @MainActor
+    func testColdMountDVFailoverStartupServerFailoverAndMidStream410Renewal() async throws {
+        let badHost = "unreachable-\(UUID().uuidString.lowercased()).local"
+        let goodHost = "failover-ok-\(UUID().uuidString.lowercased()).local"
+        let scope = try IsolatedDefaultsScope(prefix: "luna.v1.test.fo410")
+        let engineScope = try SharedTestEngineScope()
+        defer {
+            MockURLProtocol.unregister(host: badHost)
+            MockURLProtocol.unregister(host: goodHost)
+            ArtworkPipeline.shared.exitPlaybackMemoryMode()
+            engineScope.stop()
+            scope.cleanup()
+        }
+
+        XCTAssertEqual(PlayerResolvePipeline.errorCategory(for: .dolbyVisionRequiresHardware), .dolbyVisionRequiresHardware)
+        XCTAssertEqual(PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware), "dolby_vision_requires_hardware")
+
+        let dvSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-dv-p10", candidateId: "cand-dv-p10", videoRangeType: "DOVI", videoCodec: "av1", dvProfile: 10)
+        let hdrFallback = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hdr-fo", candidateId: "cand-hdr10", videoRangeType: "HDR10", videoCodec: "hevc")
+        let renewed410 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-renewed-410", candidateId: "cand-renewed")
+        let dvSwitchData = try JSONSerialization.data(withJSONObject: ["ok": true, "playbackSession": try PlayerTestFixtures.sessionJSONObject(hdrFallback)])
+        let resolveData = try JSONSerialization.data(withJSONObject: ["ok": true, "status": "ready", "resolveId": "res-410", "playbackSession": try PlayerTestFixtures.sessionJSONObject(renewed410)])
+
+        let switchReasons = TestLockedBox<[String]>([])
+        let switchMode = TestLockedBox("dv_ok")
+        MockURLProtocol.register(host: badHost) { _ in throw URLError(.timedOut) }
+        MockURLProtocol.register(host: goodHost) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path.contains("/switch") {
+                let body = try? JSONSerialization.jsonObject(with: MockURLProtocol.bodyData(for: req)) as? [String: Any]
+                if let r = body?["reason"] as? String { switchReasons.withLock { $0.append(r) } }
+                if switchMode.withLock({ $0 }) == "expired_410" {
+                    return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 410, httpVersion: nil, headerFields: nil)), Data(#"{"error":"session_ended"}"#.utf8))
+                }
+                return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), dvSwitchData)
+            }
+            if url.path == "/api/tv/v2/playback/resolve" {
+                return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), resolveData)
+            }
+            return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data(#"{"ok":true}"#.utf8))
+        }
+
+        let comfort = ComfortPreferences(defaults: scope.defaults)
+        let transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 540)
+        let badClient = try MockURLProtocol.makeClient(host: badHost)
+        let goodClient = try MockURLProtocol.makeClient(host: goodHost)
+        let vm = PlayerViewModel(
+            engine: engineScope.engine, comfort: comfort, transport: transport,
+            audioActivator: MockNativeAudioActivator { _ in },
+            preferenceStore: PlaybackPreferenceStore(suiteName: scope.suiteName), bindOnInit: false
+        )
+
+        // 1. Cold-mount failover reason & fallback mount on .dolbyVisionRequiresHardware
+        vm.activeClient = goodClient
+        vm.activeSession = dvSession
+        vm.isResolving = false
+        await vm.sessionController.attemptAutomaticStreamFailover(
+            reason: PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware),
+            fallbackErrorMessage: PlaybackErrorGuidancePolicy.userMessage(category: .dolbyVisionRequiresHardware, rawMessage: "dv")
+        )
+        XCTAssertEqual(switchReasons.withLock { $0.first }, "dolby_vision_requires_hardware")
+        XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-hdr10")
+        XCTAssertNil(vm.fatalError)
+
+        // 2. Startup server failover via onServerUnreachable strips stale prepareToken and mounts on goodClient
+        var failoverCalls = 0
+        vm.onServerUnreachable = { failoverCalls += 1; return goodClient }
+        vm.start(request: PlaybackLaunchRequest(itemId: "movie:tmdb:693134", title: "Dune: Part Two", prepareToken: "stale-prep-tok"), client: badClient)
+        await vm.sessionController.resolveTask?.value
+        XCTAssertEqual(failoverCalls, 1)
+        XCTAssertEqual(vm.activeClient?.baseURL, goodClient.baseURL)
+        XCTAssertEqual(vm.activeSession?.sessionId, "sess-renewed-410")
+        XCTAssertNil(vm.currentRequest?.prepareToken)
+        XCTAssertNil(vm.fatalError)
+
+        // 3. 410 during mid-stream failover calls renewExpiredSession at frozen position
+        switchMode.withLock { $0 = "expired_410" }
+        vm.sessionController.didRenewExpiredSession = false
+        vm.sessionController.resetFailoverState()
+        transport.currentTime = 540
+        vm.isResolving = false
+        vm.sessionController.handleObservedPlaybackPhaseChange(.error("HTTP 503 Service Unavailable"), errorInfo: nil)
+        await vm.sessionController.failoverTask?.value
+        XCTAssertTrue(vm.sessionController.didRenewExpiredSession)
+        XCTAssertEqual(vm.activeSession?.sessionId, "sess-renewed-410")
+        XCTAssertNil(vm.fatalError)
+        XCTAssertEqual(try XCTUnwrap(transport.lastLoadedStartPosition), 540, accuracy: 0.5)
+        vm.teardownAndStop()
     }
 }

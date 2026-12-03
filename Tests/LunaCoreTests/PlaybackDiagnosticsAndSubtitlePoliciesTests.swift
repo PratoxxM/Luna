@@ -170,6 +170,8 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
             PlaybackErrorGuidancePolicy.userMessage(category: .unknown, rawMessage: "404 Not Found"),
             LunaCopy.friendlyEngineErrorMessage("404 Not Found")
         )
+        let dvGuidance = PlaybackErrorGuidancePolicy.userMessage(category: .dolbyVisionRequiresHardware, rawMessage: "dv")
+        XCTAssertTrue(dvGuidance.contains("Dolby Vision") && dvGuidance.contains("maskinvaredekoding"))
     }
 
     // MARK: - PlaybackResolveSocket
@@ -178,12 +180,12 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         let httpBase = try XCTUnwrap(URL(string: "http://lunacore.local:8090/"))
         let httpsBase = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920"))
         XCTAssertEqual(
-            PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "/api/tv/v2/ws/resolve/abc")?.absoluteString,
-            "ws://lunacore.local:8090/api/tv/v2/ws/resolve/abc"
+            PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "/api/tv/v2/ws/playback/abc")?.absoluteString,
+            "ws://lunacore.local:8090/api/tv/v2/ws/playback/abc"
         )
         XCTAssertEqual(
-            PlaybackResolveSocket.makeWebSocketURL(baseURL: httpsBase, wsPath: "api/tv/v2/ws/resolve/abc?token=1")?.absoluteString,
-            "wss://lunacore.example.test:8920/api/tv/v2/ws/resolve/abc?token=1"
+            PlaybackResolveSocket.makeWebSocketURL(baseURL: httpsBase, wsPath: "api/tv/v2/ws/playback/abc?token=1")?.absoluteString,
+            "wss://lunacore.example.test:8920/api/tv/v2/ws/playback/abc?token=1"
         )
         XCTAssertEqual(
             PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "https://direct.example.test:8920/ws")?.absoluteString,
@@ -192,7 +194,27 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "   "))
         XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "/bad path with spaces"))
         XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "ws://"))
-        XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: try XCTUnwrap(URL(string: "http:///")), wsPath: "/api/tv/v2/ws/resolve/abc"))
+        XCTAssertNil(PlaybackResolveSocket.makeWebSocketURL(baseURL: try XCTUnwrap(URL(string: "http:///")), wsPath: "/api/tv/v2/ws/playback/abc"))
+
+        // effectiveHeaders preserves auth on :8090 <-> :8920 same-host listener pairs and strips cross-origin / rogue ports
+        let rawHeaders = ["Authorization": "Bearer secret-tok", "X-Device-Id": "atv-1", "Accept": "application/json"]
+        let lan8090WS = try XCTUnwrap(PlaybackResolveSocket.makeWebSocketURL(baseURL: httpBase, wsPath: "/api/tv/v2/ws/playback/abc"))
+        let lan8920WSS = try XCTUnwrap(URL(string: "wss://lunacore.local:8920/api/tv/v2/ws/playback/abc"))
+        let lanRoguePortWS = try XCTUnwrap(URL(string: "ws://lunacore.local:9999/api/tv/v2/ws/playback/abc"))
+        let crossOriginWSS = try XCTUnwrap(URL(string: "wss://other.example.test:8920/api/tv/v2/ws/playback/abc"))
+        XCTAssertEqual(PlaybackResolveSocket.effectiveHeaders(for: lan8090WS, baseURL: httpBase, headers: rawHeaders), rawHeaders)
+        XCTAssertEqual(PlaybackResolveSocket.effectiveHeaders(for: lan8920WSS, baseURL: httpBase, headers: rawHeaders), rawHeaders)
+        let httpsLocalBase = try XCTUnwrap(URL(string: "https://lunacore.local:8920"))
+        XCTAssertEqual(PlaybackResolveSocket.effectiveHeaders(for: lan8090WS, baseURL: httpsLocalBase, headers: rawHeaders), rawHeaders)
+        XCTAssertEqual(PlaybackResolveSocket.effectiveHeaders(for: lanRoguePortWS, baseURL: httpBase, headers: rawHeaders), ["Accept": "application/json"])
+        XCTAssertEqual(
+            PlaybackResolveSocket.effectiveHeaders(
+                for: crossOriginWSS,
+                baseURL: httpBase,
+                headers: ["authorization": "Bearer s", "x-device-id": "atv-1", "Accept": "application/json"]
+            ),
+            ["Accept": "application/json"]
+        )
 
         let progressEvt = try PlaybackResolveSocket.decodeEventData(
             Data(#"{"type":"resolve.progress","resolveId":"res-1","stage":"searching","percent":45,"winnerHeadline":"4K Remux"}"#.utf8)
@@ -232,6 +254,7 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         let recoverable: [PlaybackErrorCategory] = [
             .sourceOpenFailed, .sourceRefused, .sourceFabricatesRanges,
             .noPlayableTrackWithinBudget, .vodSourceFailed, .sourceRateLimited,
+            .dolbyVisionRequiresHardware,
         ]
         for category in recoverable {
             XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: category))
@@ -280,6 +303,7 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, rawMessage: "TLS certificate untrusted"))
         XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .unknown, rawMessage: "No space left on device"))
         XCTAssertEqual(PlaybackFailoverPolicy.serverReason(for: .vodSourceFailed), "vod_source_failed")
+        XCTAssertEqual(PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware), "dolby_vision_requires_hardware")
         XCTAssertEqual(PlaybackFailoverPolicy.serverReason(forWatchdog: .stalled), "stall_timeout")
         XCTAssertEqual(PlaybackFailoverPolicy.serverReason(forWatchdog: .rebuffering), "rebuffering_timeout")
 

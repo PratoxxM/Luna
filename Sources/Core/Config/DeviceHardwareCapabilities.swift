@@ -134,7 +134,9 @@ public enum DeviceHardwareCapabilities: Sendable {
     }
 
     public static let supportsHardwareAV1: Bool = {
-        #if canImport(VideoToolbox) && canImport(CoreMedia)
+        #if os(tvOS)
+        return false
+        #elseif canImport(VideoToolbox) && canImport(CoreMedia)
         #if os(macOS)
         VTRegisterSupplementalVideoDecoderIfAvailable(kCMVideoCodecType_AV1)
         #endif

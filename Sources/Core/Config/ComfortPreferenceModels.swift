@@ -414,7 +414,7 @@ public enum AudioEnhancementMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Presisering #1: In `AetherEngine 7.76.0`, any `dialogueGainDB > 0` sets `AudioShaping.isActive = true`,
+    /// Presisering #1: In `AetherEngine 7.78.0`, any `dialogueGainDB > 0` sets `AudioShaping.isActive = true`,
     /// which activates `AudioShapingGraph` (`alimiter` at `-1 dBFS`) and forces PCM bridging instead of
     /// `LoadOptions.objectAudioRendering` (`.render(.l512)` / `.render(.l714)`).
     /// Keep `.reference` at `dialogueGainDB: 0`, `maxChannels: nil`, `usesNightCompressor: false`,

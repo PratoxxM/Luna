@@ -329,6 +329,7 @@ enum PlayerResolvePipeline {
         case .sourceRateLimited: return .sourceRateLimited
         case .audioBridgeProducedNoOutput: return .audioBridgeProducedNoOutput
         case .storageExhausted: return .storageExhausted
+        case .dolbyVisionRequiresHardware: return .dolbyVisionRequiresHardware
         default: return .unknown
         }
     }

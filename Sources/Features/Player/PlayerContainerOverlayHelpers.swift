@@ -307,6 +307,10 @@ extension PlayerContainerView {
             store.unpairDevice()
             onDismiss()
         }
+        viewModel.onServerUnreachable = {
+            guard await store.probeAndFailoverServerURLIfNeeded() else { return nil }
+            return store.makeClient()
+        }
         viewModel.updateInitialScenePhase(scenePhase)
         if isPreviewMode {
             configurePreviewState(client: client)

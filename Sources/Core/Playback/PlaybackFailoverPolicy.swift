@@ -190,7 +190,8 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
              .sourceFabricatesRanges,
              .noPlayableTrackWithinBudget,
              .vodSourceFailed,
-             .sourceRateLimited:
+             .sourceRateLimited,
+             .dolbyVisionRequiresHardware:
             return true
         case .sourceCertificateRejected,
              .audioBridgeProducedNoOutput,
@@ -227,6 +228,7 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
         case .sourceRateLimited: return "source_rate_limited"
         case .audioBridgeProducedNoOutput: return "audio_bridge_no_output"
         case .storageExhausted: return "storage_exhausted"
+        case .dolbyVisionRequiresHardware: return "dolby_vision_requires_hardware"
         case .unknown: return "playback_error"
         }
     }

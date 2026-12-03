@@ -120,6 +120,7 @@ public enum PlaybackErrorCategory: String, CaseIterable, Sendable, Equatable {
     case sourceRateLimited
     case audioBridgeProducedNoOutput
     case storageExhausted
+    case dolbyVisionRequiresHardware
     case unknown
 }
 
@@ -170,6 +171,8 @@ public enum PlaybackErrorGuidancePolicy: Sendable {
             return "Lydmotoren ga ingen lydutgang for dette sporet. Prøv et annet lydspor eller bytt høyttaleroppsett."
         case .storageExhausted:
             return "Lite ledig lagringsplass på Apple TV for videobuffer. Tøm hurtigbuffer i Innstillinger eller prøv en mindre utgave."
+        case .dolbyVisionRequiresHardware:
+            return "Denne Dolby Vision-strømmen krever maskinvaredekoding som ikke støttes på denne Apple TV-en. Velg en annen utgave."
         case .unknown:
             return LunaCopy.friendlyEngineErrorMessage(rawMessage)
         }

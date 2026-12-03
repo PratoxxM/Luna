@@ -14,12 +14,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let host = "warm-memory-\(UUID().uuidString.lowercased()).local"
         let scope = try IsolatedDefaultsScope(prefix: "luna.test.opts")
         let engineScope = try SharedTestEngineScope()
-        defer {
-            MockURLProtocol.unregister(host: host)
-            ArtworkPipeline.shared.exitPlaybackMemoryMode()
-            engineScope.stop()
-            scope.cleanup()
-        }
+        defer { MockURLProtocol.unregister(host: host); ArtworkPipeline.shared.exitPlaybackMemoryMode(); engineScope.stop(); scope.cleanup() }
 
         let engine = engineScope.engine
         XCTAssertFalse(engine.deactivatesAudioSessionOnStop)
@@ -84,16 +79,9 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
         // RoomProfileLockMode overrides EDID & session profile across initial mount and reload snapshots
         let dvFelSession = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-dv-fel-1",
-            roomName: "Kjellerstua",
-            hardwareProfile: "dv-fel-714",
-            videoRangeType: "DOVI",
-            dvProfile: 7,
-            dvEnhancementLayer: "FEL",
-            preferDualLayerDolbyVision: true,
-            foldsDolbyVisionFEL: true,
-            dolbyVisionHandling: "automatic",
-            objectAudioLayout: "7.1.4"
+            sessionId: "sess-dv-fel-1", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714",
+            videoRangeType: "DOVI", dvProfile: 7, dvEnhancementLayer: "FEL",
+            preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true, dolbyVisionHandling: "automatic", objectAudioLayout: "7.1.4"
         )
         let dvPanelCaps = DisplayCapabilities(supportsHDR: true, supportsDolbyVision: true, supportsHDR10: true, supportsHLG: true)
         comfort.roomProfileLock = .stua
@@ -115,11 +103,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         reloadedStuaOpts.dolbyVisionHandling = .automatic
         reloadedStuaOpts.objectAudioRendering = .render(.l714)
         let stuaSnapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
-            comfort: comfort,
-            audioEnhancement: .reference,
-            audioDelaySeconds: 0,
-            session: dvFelSession,
-            displayCapabilities: dvPanelCaps
+            comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0, session: dvFelSession, displayCapabilities: dvPanelCaps
         )
         PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(stuaSnapshot, session: dvFelSession, to: &reloadedStuaOpts)
         XCTAssertFalse(reloadedStuaOpts.preferDualLayerDolbyVision)
@@ -128,16 +112,9 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(reloadedStuaOpts.objectAudioRendering, .render(.l512))
 
         let stuaSessionForKjeller = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-stua-kjeller",
-            roomName: "Stua",
-            hardwareProfile: "hdr10-512",
-            videoRangeType: "DOVI",
-            dvProfile: 7,
-            dvEnhancementLayer: "FEL",
-            preferDualLayerDolbyVision: false,
-            foldsDolbyVisionFEL: false,
-            dolbyVisionHandling: "baseLayerOnly",
-            objectAudioLayout: "5.1.2"
+            sessionId: "sess-stua-kjeller", roomName: "Stua", hardwareProfile: "hdr10-512",
+            videoRangeType: "DOVI", dvProfile: 7, dvEnhancementLayer: "FEL",
+            preferDualLayerDolbyVision: false, foldsDolbyVisionFEL: false, dolbyVisionHandling: "baseLayerOnly", objectAudioLayout: "5.1.2"
         )
         comfort.roomProfileLock = .kjellerstua
         comfort.dualLayerOverride = .auto
@@ -156,11 +133,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         // Transitioning .stua -> .kjellerstua via live reload restores DV dual-layer + FEL + 7.1.4
         var transitionOpts = reloadedStuaOpts
         let kjellerSnapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
-            comfort: comfort,
-            audioEnhancement: .reference,
-            audioDelaySeconds: 0,
-            session: stuaSessionForKjeller,
-            displayCapabilities: hdr10OnlyCaps
+            comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0, session: stuaSessionForKjeller, displayCapabilities: hdr10OnlyCaps
         )
         PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(kjellerSnapshot, session: stuaSessionForKjeller, to: &transitionOpts)
         XCTAssertTrue(transitionOpts.preferDualLayerDolbyVision)
@@ -283,6 +256,9 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(optsLanczos.upscaleScaler, .lanczos)
         XCTAssertTrue(optsLanczos.upscalesFullHDVideo)
         XCTAssertTrue(PlayerViewModel.isLikelyHeavySoftwareSession(sdr1080, dualLayerOverride: .auto, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, supportsHardwareAV1: true))
+        #if os(tvOS)
+        XCTAssertFalse(DeviceHardwareCapabilities.supportsHardwareAV1)
+        #endif
 
         let resolveRespData = try JSONEncoder().encode(
             TvResolveStartResponse(ok: true, resolveId: "res-warm", playbackSession: sdr1080)
@@ -326,11 +302,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let host = "player-abort-\(UUID().uuidString.lowercased()).local"
         let scope = try IsolatedDefaultsScope(prefix: "luna.test.dismiss")
         let engineScope = try SharedTestEngineScope(configured: false)
-        defer {
-            MockURLProtocol.unregister(host: host)
-            engineScope.stop()
-            scope.cleanup()
-        }
+        defer { MockURLProtocol.unregister(host: host); engineScope.stop(); scope.cleanup() }
         let engine = engineScope.engine
         let comfort = ComfortPreferences(defaults: scope.defaults)
 
@@ -380,12 +352,8 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
                 vm.prepareForDismissal()
                 vm.teardownAndStop()
             }
-            XCTAssertNil(weakVM)
-            XCTAssertNil(weakSession)
-            XCTAssertNil(weakTrack)
-            XCTAssertNil(weakScrub)
-            XCTAssertNil(weakRestore)
-            XCTAssertNil(weakQoS)
+            XCTAssertNil(weakVM); XCTAssertNil(weakSession); XCTAssertNil(weakTrack)
+            XCTAssertNil(weakScrub); XCTAssertNil(weakRestore); XCTAssertNil(weakQoS)
         }
 
         // Early Back abort during resolving curtain sends stopped heartbeat + StopReceipt delivery
@@ -436,11 +404,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let host = "warm-promo-\(UUID().uuidString.lowercased()).invalid"
         let scope = try IsolatedDefaultsScope(prefix: "luna.test.hold")
         let engineScope = try SharedTestEngineScope()
-        defer {
-            MockURLProtocol.unregister(host: host)
-            engineScope.stop()
-            scope.cleanup()
-        }
+        defer { MockURLProtocol.unregister(host: host); engineScope.stop(); scope.cleanup() }
         let engine = engineScope.engine
         let comfort = ComfortPreferences(defaults: scope.defaults)
 
@@ -497,11 +461,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let host = "restore-subs-\(UUID().uuidString.lowercased()).invalid"
         let scope = try IsolatedDefaultsScope(prefix: "luna.test.restore")
         let engineScope = try SharedTestEngineScope()
-        defer {
-            MockURLProtocol.unregister(host: host)
-            engineScope.stop()
-            scope.cleanup()
-        }
+        defer { MockURLProtocol.unregister(host: host); engineScope.stop(); scope.cleanup() }
         let engine = engineScope.engine
 
         XCTAssertTrue(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .loopback))
@@ -644,5 +604,54 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         await restoreGate.finish(); await Task.yield()
         XCTAssertFalse(bgTransport.events.contains("play"))
         bgVM.teardownAndStop()
+    }
+
+    @MainActor
+    func testResolvingErrorIsolationFallbackToggleAndLongPause410Renewal() async throws {
+        let host = "restore-410-\(UUID().uuidString.lowercased()).local"
+        let scope = try IsolatedDefaultsScope(prefix: "luna.v1.test.r410")
+        let engineScope = try SharedTestEngineScope()
+        defer { MockURLProtocol.unregister(host: host); engineScope.stop(); scope.cleanup() }
+        let comfort = ComfortPreferences(defaults: scope.defaults), client = try MockURLProtocol.makeClient(host: host)
+        let sOld = PlayerTestFixtures.makeMovieSession(sessionId: "sess-expired")
+        let sNew = PlayerTestFixtures.makeMovieSession(sessionId: "sess-renewed")
+        let resolveData = try JSONSerialization.data(withJSONObject: ["ok": true, "status": "ready", "resolveId": "r-new", "playbackSession": try PlayerTestFixtures.sessionJSONObject(sNew)])
+        let resolveGate = TestStepGate(), gateLog = TestLockedBox<[String]>([])
+        MockURLProtocol.registerAsync(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path == "/api/tv/v2/playback/heartbeat" {
+                let code = String(decoding: MockURLProtocol.bodyData(for: req), as: UTF8.self).contains("sess-expired") ? 410 : 200
+                return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)), Data(#"{"error":"session_ended"}"#.utf8))
+            }
+            if url.path == "/api/tv/v2/playback/resolve" {
+                await resolveGate.wait(label: "resolve", log: gateLog)
+                return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), resolveData)
+            }
+            return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data(#"{"ok":true}"#.utf8))
+        }
+
+        // 1. .error during isResolving (502 on stop()) is ignored; 2. Play/Pause preserved during isFallbackRestoreInFlight
+        let fbT = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 240, needsForegroundVideoRestore: true)
+        fbT.onReloadAtCurrentPosition = { _ in throw URLError(.cannotConnectToHost) }
+        let fbVM = PlayerViewModel(engine: engineScope.engine, comfort: comfort, transport: fbT, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        fbVM.activeClient = client; fbVM.activeSession = sOld; fbVM.isResolving = true
+        fbVM.sessionController.handleObservedPlaybackPhaseChange(.error("HTTP 502 Bad Gateway"), errorInfo: nil)
+        XCTAssertNil(fbVM.fatalError); XCTAssertFalse(fbVM.isAutomaticFailoverInProgress)
+        fbVM.isResolving = false; fbVM.lastForegroundPlaybackWasPlaying = true; fbVM.handleScenePhaseChange(.active)
+        await resolveGate.waitUntilStarted(); XCTAssertTrue(fbVM.restoreController.isFallbackRestoreInFlight)
+        fbVM.togglePlayPause(); await resolveGate.finish(); await fbVM.restoreController.foregroundRestoreTask?.value
+        XCTAssertFalse(fbVM.restoreController.isFallbackRestoreInFlight); XCTAssertEqual(fbT.state, .paused); XCTAssertFalse(fbVM.lastForegroundPlaybackWasPlaying)
+        fbVM.teardownAndStop()
+
+        // 3. Long pause (>= 120s) observes 410 heartbeat and renews via /resolve without reloadAtCurrentPosition
+        await resolveGate.reset()
+        let lpT = MockPlayerTransport(state: .paused, playbackPhase: .paused, videoRoute: .loopback, currentTime: 300, needsForegroundVideoRestore: true)
+        let lpVM = PlayerViewModel(engine: engineScope.engine, comfort: comfort, transport: lpT, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        lpVM.activeClient = client; lpVM.activeSession = sOld; lpVM.isResolving = false; lpVM.lastForegroundPlaybackWasPlaying = false
+        lpVM.handleScenePhaseChange(.background); lpVM.restoreController.lastBackgroundedAt = Date().addingTimeInterval(-180)
+        lpVM.handleScenePhaseChange(.active); await resolveGate.waitUntilStarted(); await resolveGate.finish()
+        await lpVM.restoreController.foregroundRestoreTask?.value
+        XCTAssertEqual(lpT.reloadCallCount, 0); XCTAssertEqual(lpVM.activeSession?.sessionId, "sess-renewed"); XCTAssertEqual(lpT.state, .paused)
+        lpVM.teardownAndStop()
     }
 }

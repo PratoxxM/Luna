@@ -3,7 +3,7 @@ import UIKit
 import AetherBridge
 
 extension PlayerSessionController {
-    func runResolveAndLoad(request: PlaybackLaunchRequest, client: LunaCoreClient, autoplay: Bool = true) async {
+    func runResolveAndLoad(request: PlaybackLaunchRequest, client: LunaCoreClient, autoplay: Bool = true, allowServerFailover: Bool = true) async {
         guard let host else { return }
         host.scrubController.resetScrubStateOnSessionChange()
         fatalError = nil
@@ -115,6 +115,26 @@ extension PlayerSessionController {
             onUnauthorized?()
         } catch {
             guard !Task.isCancelled, !isTeardownCompleted, !isDismissing else { return }
+            if allowServerFailover, !didAttemptEngineLoad,
+               ServerFailoverPolicy.isFailoverEligibleError(error),
+               let failoverClient = await onServerUnreachable?() {
+                guard !Task.isCancelled, !isTeardownCompleted, !isDismissing else { return }
+                pendingInflightPrepareTask?.cancel(); pendingInflightPrepareTask = nil
+                pendingInflightPrepareToken = nil; pendingHandedOverSessionId = nil; activeResolveId = nil
+                if let oldTok = registeredStreamToken, oldTok.count >= 8 {
+                    EngineLog.unregisterSecret(oldTok); registeredStreamToken = nil
+                }
+                activeClient = failoverClient
+                let cleanReq = PlaybackLaunchRequest(
+                    itemId: request.itemId, title: request.title, seriesTitle: request.seriesTitle,
+                    season: request.season, episode: request.episode,
+                    startPositionSeconds: request.startPositionSeconds, candidateId: request.candidateId,
+                    backdropUrl: request.backdropUrl, logoUrl: request.logoUrl
+                )
+                currentRequest = cleanReq
+                await runResolveAndLoad(request: cleanReq, client: failoverClient, autoplay: autoplay, allowServerFailover: false)
+                return
+            }
             isResolving = false
             if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(engineOwnerToken) {
                 UIApplication.shared.isIdleTimerDisabled = false
@@ -359,12 +379,29 @@ extension PlayerSessionController {
         startupState.resolveStageLabel = "Tilpasser skjerm og starter avspilling…"
         startupState.resolvePercent = 95
         didAttemptEngineLoad = true
-        try await mountSessionInEngine(
-            resolvedSession,
-            client: client,
-            overrideStartPosition: request.startPositionSeconds ?? resolvedSession.stream.startPositionSeconds,
-            autoplay: autoplay
-        )
+        do {
+            try await mountSessionInEngine(
+                resolvedSession,
+                client: client,
+                overrideStartPosition: request.startPositionSeconds ?? resolvedSession.stream.startPositionSeconds,
+                autoplay: autoplay
+            )
+        } catch {
+            if !Task.isCancelled, !isTeardownCompleted, !isDismissing,
+               engine.errorInfo?.kind == .dolbyVisionRequiresHardware,
+               request.candidateId == nil, failoverPolicy.canAttemptAutomaticFailover {
+                activeSession = resolvedSession
+                isResolving = false
+                isReplacingSourceItem = false
+                await attemptAutomaticStreamFailover(
+                    reason: PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware),
+                    fallbackErrorMessage: PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: engine.errorInfo)
+                )
+                if fatalError == nil && activeSession != nil { host.qosReporter.startHeartbeatLoop() }
+                return
+            }
+            throw error
+        }
         fatalError = nil
         isResolving = false
         isReplacingSourceItem = false

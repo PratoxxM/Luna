@@ -79,6 +79,8 @@ final class PlayerSessionController {
     @ObservationIgnored var stallWatchdogTask: Task<Void, Never>?
     @ObservationIgnored var failoverTask: Task<Void, Never>?
     @ObservationIgnored var onUnauthorized: (() -> Void)?
+    @ObservationIgnored var onServerUnreachable: (@MainActor () async -> LunaCoreClient?)?
+    @ObservationIgnored var didRenewExpiredSession: Bool = false
 
     init(
         engine: AetherEngine,
@@ -267,6 +269,7 @@ final class PlayerSessionController {
         host.trackController.resetForNewLaunch(itemId: request.itemId)
         host.restoreController.lastForegroundPlaybackWasPlaying = false
         activeSwitchGeneration &+= 1
+        didRenewExpiredSession = false
         resetFailoverState()
         cancelFirstFrameFallbackWatchdog()
         isSwitchingSource = false
@@ -349,6 +352,7 @@ final class PlayerSessionController {
         switchSourceTask = nil
         activeSwitchGeneration &+= 1
         let switchGeneration = activeSwitchGeneration
+        didRenewExpiredSession = false
         resetFailoverState()
         cancelFirstFrameFallbackWatchdog()
         isSwitchingSource = false

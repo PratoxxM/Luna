@@ -94,6 +94,7 @@ final class PlayerViewModel {
     var isPictureReadyForReveal: Bool { sessionController.isPictureReadyForReveal }
     var effectiveDurationSeconds: Double { sessionController.effectiveDurationSeconds }
     var onUnauthorized: (() -> Void)? { get { sessionController.onUnauthorized } set { sessionController.onUnauthorized = newValue } }
+    var onServerUnreachable: (@MainActor () async -> LunaCoreClient?)? { get { sessionController.onServerUnreachable } set { sessionController.onServerUnreachable = newValue } }
 
     func configurePreviewPlayback(
         request: PlaybackLaunchRequest, session: TvPlaybackSession, client: LunaCoreClient?,

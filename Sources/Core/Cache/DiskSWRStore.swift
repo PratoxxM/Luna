@@ -76,17 +76,32 @@ internal actor DiskSWRStorageActor {
         baseName: String,
         as type: Payload.Type
     ) -> (etag: String?, payload: Payload)? {
+        let fm = FileManager.default
         let dir = swrDirectoryURL
         let payloadURL = dir.appendingPathComponent("\(baseName).json")
         let metaURL = dir.appendingPathComponent("\(baseName).meta.json")
         guard let payloadData = try? Data(contentsOf: payloadURL),
               let decoded = try? decoder.decode(Payload.self, from: payloadData) else {
+            if fm.fileExists(atPath: payloadURL.path) {
+                try? fm.removeItem(at: payloadURL)
+                try? fm.removeItem(at: metaURL)
+                accessOrderByBaseName.removeValue(forKey: baseName)
+                lastAccessDateByBaseName.removeValue(forKey: baseName)
+            }
             return nil
         }
         let meta: SWRCacheMetadata?
         if let metaData = try? Data(contentsOf: metaURL) {
-            meta = try? decoder.decode(SWRCacheMetadata.self, from: metaData)
+            if let decodedMeta = try? decoder.decode(SWRCacheMetadata.self, from: metaData) {
+                meta = decodedMeta
+            } else {
+                try? fm.removeItem(at: metaURL)
+                meta = nil
+            }
         } else {
+            if fm.fileExists(atPath: metaURL.path) {
+                try? fm.removeItem(at: metaURL)
+            }
             meta = nil
         }
 
@@ -95,7 +110,6 @@ internal actor DiskSWRStorageActor {
         let now = Date()
         lastAccessDateByBaseName[baseName] = now
         if touchTracker.shouldTouchAndRecord(baseName, now: now.timeIntervalSinceReferenceDate) {
-            let fm = FileManager.default
             try? fm.setAttributes([.modificationDate: now], ofItemAtPath: payloadURL.path)
             if fm.fileExists(atPath: metaURL.path) {
                 try? fm.setAttributes([.modificationDate: now], ofItemAtPath: metaURL.path)

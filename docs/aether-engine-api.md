@@ -1,4 +1,4 @@
-# AetherEngine (`7.76.0`) — Extracted Host API Reference
+# AetherEngine (`7.78.0`) — Extracted Host API Reference
 
 Canonical signature reference extracted directly from `Luna`'s `Packages/AetherBridge` and `Sources/` integration. Use these exact signatures when modifying playback, subtitle, audio, or prewarm logic on Linux without local Xcode autocompletion.
 
@@ -10,7 +10,7 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/AetherB
 // Packages/AetherBridge/Package.swift (swift-tools-version: 6.2)
 .package(
     url: "https://github.com/superuser404notfound/AetherEngine.git",
-    exact: "7.76.0",
+    exact: "7.78.0",
     traits: [
         "TrueHDObjectAudio",
         "DTSXObjectAudio",
@@ -24,7 +24,7 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/AetherB
 @_exported import AetherEngine
 
 public enum AetherBridgeInfo {
-    public static let pinnedAetherEngineVersion = "7.76.0"
+    public static let pinnedAetherEngineVersion = "7.78.0"
 }
 ```
 
@@ -37,7 +37,7 @@ public enum AetherBridgeInfo {
 ```swift
 @MainActor
 public final class AetherEngine: ObservableObject {
-    public nonisolated static let version: String // "7.76.0"
+    public nonisolated static let version: String // "7.78.0"
     public init() throws
 
     // Static Prewarm & Display Capabilities
@@ -95,20 +95,24 @@ public final class AetherEngine: ObservableObject {
     @Published public private(set) var activeAudioTrackIndex: Int?
     @Published public private(set) var subtitleTracks: [TrackInfo]
     @Published public private(set) var activeSubtitleTrackIndex: Int?
+    @Published public internal(set) var nativeSubtitleSelectionState: NativeSubtitleSelectionState
     @Published public private(set) var subtitleCues: [SubtitleCue]
     @Published public private(set) var fontAttachments: [FontAttachment]
     public var softwareSubtitleDelaySeconds: Double { get }
+    public var fillPictureArea: CGRect? { get }
 
     // Isolated High-Frequency Sub-Objects (Observe ONLY in Leaf Views!)
     public let clock: PlaybackClock
     public let diagnostics: EngineDiagnostics
     public let systemCaptionRequest: PassthroughSubject<SystemCaptionRequest, Never>
+    public let timelineGapSeek: PassthroughSubject<Double, Never>
 
     // Scrub Preview Capabilities & Generation
     public var scrubPreviewDrawsInView: Bool { get }
     public var supportsCacheBackedStills: Bool { get }
     public func scrubThumbnail(atSeconds seconds: Double, maxWidth: Int = 320) async -> CGImage?
     public func showScrubPreview(atSeconds seconds: Double, in view: AetherScrubPreviewView) async -> ScrubPreviewPlacement?
+    public func setFillPictureArea(_ rect: CGRect?, animated: Bool = false)
 
     // Load, Reload, Held Outgoing Picture & Transport Controls
     @discardableResult
@@ -252,6 +256,28 @@ public struct PlaybackErrorKind: RawRepresentable, Sendable, Equatable, Hashable
     public static let sourceRateLimited: PlaybackErrorKind
     public static let audioBridgeProducedNoOutput: PlaybackErrorKind
     public static let storageExhausted: PlaybackErrorKind
+    public static let dolbyVisionRequiresHardware: PlaybackErrorKind
+}
+
+public enum AetherEngineError: Error, Sendable {
+    case timelineOriginNeedsRemoteHLS
+    case timelineOriginRelayUnavailable
+}
+
+public struct SeekEvent: Equatable, Sendable {
+    public enum Rejection: Equatable, Sendable {
+        case beforeTimelineOrigin
+    }
+}
+
+public enum NativeSubtitleSelectionState: Equatable, Sendable {
+    case idle
+    case preparing(ordinal: Int?)
+    case selected(ordinal: Int?)
+    case refused(ordinal: Int?)
+
+    public var ordinal: Int? { get }
+    public var emptySelectionMeansOff: Bool { get }
 }
 
 public struct PlaybackErrorInfo: Sendable, Equatable {
@@ -310,6 +336,7 @@ public struct LoadOptions: Sendable {
     public var preferHDR10PlusOverForcedDolbyVision: Bool
     public var recognizesBitmapSubtitleText: Bool             // default false; Vision OCR -> SubtitleImage.recognizedText
     public var nativeRemoteHLSReadinessBudgetSeconds: Double? // nil keeps 45 s default
+    public var timelineOrigin: Double?                        // kept nil in Luna (VOD; remote HLS only)
 }
 
 public struct ExternalSubtitleTrack: Sendable {
@@ -485,6 +512,29 @@ public final class AetherStillView: UIView {
     public var videoGravity: AVLayerVideoGravity
 }
 
+// Still Extraction, Picture Area Detection & Aspect-Fill Framing (7.77.0–7.78.0)
+public enum StillOutcome: @unchecked Sendable {
+    case image(CGImage)
+    case yielded
+    case unavailable
+}
+
+public enum StillSource: Sendable {
+    public static func stillOutcome(at: Double, maxWidth: Int) async -> StillOutcome // via FrameExtractor
+}
+
+public enum FrameExtractor {
+    public func thumbnailOutcome(at seconds: Double, maxWidth: Int = 320) async -> StillOutcome
+}
+
+public struct PictureArea: Equatable, Sendable { public let rect: CGRect }
+public struct PictureAreaReading: Equatable, Sendable { public let area: PictureArea }
+public struct PictureAreaDetector: Sendable { public init() }
+public actor PictureAreaScanner {}
+public enum PictureFillGeometry {
+    public static func cropRect(for pictureArea: CGRect, containerSize: CGSize) -> CGRect
+}
+
 // Secret Redaction & LAN TLS Trust Hooks
 public enum EngineLog {
     @discardableResult public static func registerSecret(_ secret: String) -> Bool
@@ -536,3 +586,11 @@ public enum EngineTLS {
 - **Linux-Testable Core Seam (`Sources/Core/Playback/`)**:
   - `PlaybackCurtainWatchdog` (`5.0 s` fallback timeout) and `PlaybackCurtainPresentationPolicy` (`180 ms` `0-RTT` silent black grace) in `PlaybackCoreAbstractions.swift`; `PlaybackFailoverPolicy` (`10 s` stalled / `14 s` rebuffering, max `2` automatic attempts); `PlaybackTrickplayPolicy` (with `BackgroundScrubPreviewPolicy`); `SubtitleOverlayLayout` (with `SubtitleCueIndex`); `PlaybackStopReceipt`, `PlaybackTrackIntent`, `PlayerTimelinePolicy`, and `SeriesFlowPolicy`.
   - `RemoteScrubMath` handles paused-only clickpad pan scrubbing (`20 pt` breakaway, `0 pt` reversal deadzone, `1.35` axis lock, EMA velocity `α = 0.35`, 3-zone duration-adaptive curve, and `>= 280 ms` ring-hold progressive speeds). Note: Siri Remote capacitive circular outer-ring jog events are private to `AVPlayerViewController` (`UISwipeGestureRecognizer` / `AVPlayerBehavior` internals) and have no public UIKit/tvOS API for custom player hosts.
+
+---
+
+## 7. `7.77.0`–`7.78.0` Host Rules (`AE#1117`, `AE#1141`–`AE#1144`, `Sodalite#256`)
+
+- **`AE#1144` / `PlaybackErrorKind.dolbyVisionRequiresHardware`**: Pure single-layer Dolby Vision without hardware decoding (e.g. AV1 DV Profile 10.0 on tvOS) fails with `.dolbyVisionRequiresHardware`; `Luna` treats it as recoverable mid-stream (`"dolby_vision_requires_hardware"`) and fails over to a room-compatible source.
+- **`AE#1141`–`AE#1143` (`nativeSubtitleSelectionState` / `timelineOrigin` / `timelineGapSeek`)**: Keep `LoadOptions.timelineOrigin = nil` for VOD; observe `nativeSubtitleSelectionState` for async native track selection; `timelineGapSeek` signals discontinuity jumps on remote HLS timelines.
+- **`AE#1117` / `Sodalite#256` (`StillOutcome` / `PictureArea*` / `setFillPictureArea`)**: `FrameExtractor.thumbnailOutcome(at:maxWidth:)` distinguishes `.yielded` (under decode pressure) from `.unavailable`; `PictureFillGeometry` & `setFillPictureArea(_:animated:)` support non-destructive letterbox crop framing.

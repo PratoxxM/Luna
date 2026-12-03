@@ -400,6 +400,29 @@ public struct TvPlaybackSession: Codable, Equatable, Sendable {
         self.stream = stream; self.tracks = tracks; self.chapters = chapters; self.subtitleDelayMs = subtitleDelayMs
         self.aetherConfig = aetherConfig; self.heartbeatIntervalSeconds = heartbeatIntervalSeconds; self.nextEpisode = nextEpisode
     }
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId, streamToken, roomName, hardwareProfile, item, selectedCandidate
+        case stream, tracks, chapters, subtitleDelayMs, aetherConfig
+        case heartbeatIntervalSeconds, nextEpisode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.sessionId = try c.decode(String.self, forKey: .sessionId)
+        self.streamToken = try c.decode(String.self, forKey: .streamToken)
+        self.roomName = try c.decodeIfPresent(String.self, forKey: .roomName) ?? ""
+        self.hardwareProfile = try c.decodeIfPresent(String.self, forKey: .hardwareProfile) ?? ""
+        self.item = try c.decode(TvPlaybackItemContext.self, forKey: .item)
+        self.selectedCandidate = try c.decode(TvCandidateInfo.self, forKey: .selectedCandidate)
+        self.stream = try c.decode(TvStreamEndpoint.self, forKey: .stream)
+        self.tracks = try c.decodeIfPresent(TvSessionTracks.self, forKey: .tracks)
+        self.chapters = try c.decodeIfPresent([TvProbeChapter].self, forKey: .chapters)
+        self.subtitleDelayMs = try c.decodeIfPresent(Int.self, forKey: .subtitleDelayMs)
+        self.aetherConfig = try c.decode(TvAetherConfig.self, forKey: .aetherConfig)
+        self.heartbeatIntervalSeconds = try c.decodeIfPresent(Int.self, forKey: .heartbeatIntervalSeconds)
+        self.nextEpisode = try c.decodeIfPresent(TvNextEpisodeSummary.self, forKey: .nextEpisode)
+    }
 }
 
 public struct TvPrepareResponse: Codable, Equatable, Sendable {

@@ -134,19 +134,32 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
             let cachesBase = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
             let swrDir = cachesBase.appendingPathComponent("LunaV2/swr", isDirectory: true)
+            var corruptHomePayloadURLs: [URL] = []
+            var corruptHomeMetaURLs: [URL] = []
+            var corruptCatalogMetaURLs: [URL] = []
             for file in try FileManager.default.contentsOfDirectory(at: swrDir, includingPropertiesForKeys: nil) {
                 if file.lastPathComponent.hasPrefix("home-") && file.lastPathComponent.hasSuffix(".json") && !file.lastPathComponent.hasSuffix(".meta.json") {
                     try Data().write(to: file)
+                    corruptHomePayloadURLs.append(file)
+                    let metaSibling = swrDir.appendingPathComponent(file.deletingPathExtension().lastPathComponent + ".meta.json")
+                    corruptHomeMetaURLs.append(metaSibling)
                 }
                 if file.lastPathComponent.hasPrefix("catalog-") && file.lastPathComponent.hasSuffix(".meta.json") {
                     try Data("{broken-meta".utf8).write(to: file)
+                    corruptCatalogMetaURLs.append(file)
                 }
             }
             let corruptHome = await DiskSWRStore.loadHomeAsync(serverHost: corruptHost, roomName: "Stua", hardwareProfile: "hdr10-512")
             XCTAssertNil(corruptHome)
+            for url in corruptHomePayloadURLs + corruptHomeMetaURLs {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+            }
             let recoveredCat = await DiskSWRStore.loadCatalogAsync(kind: "movie", serverHost: corruptHost, roomName: "Stua", hardwareProfile: "hdr10-512")
             XCTAssertNotNil(recoveredCat)
             XCTAssertNil(recoveredCat?.etag)
+            for url in corruptCatalogMetaURLs {
+                XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+            }
 
             await DiskSWRStore.clearAllAsync()
             let trimHost = "swr-trim-\(UUID().uuidString.lowercased()).local"
@@ -205,6 +218,23 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         await actor.saveToDisk(rawPayloadData: hugeData, etag: "\"huge\"", baseName: "home-huge")
         let loadedHuge = await actor.loadFromDisk(baseName: "home-huge", as: TvHomeResponse.self)
         XCTAssertEqual(loadedHuge?.etag, "\"huge\"")
+
+        // Corrupt .json deletes both .json and .meta.json; corrupt .meta.json deletes only .meta.json
+        try Data("{bad-json".utf8).write(to: tempDir.appendingPathComponent("corrupt-both.json"))
+        try Data(#"{"etag":"\"x\""}"#.utf8).write(to: tempDir.appendingPathComponent("corrupt-both.meta.json"))
+        let corruptBothHit = await actor.loadFromDisk(baseName: "corrupt-both", as: TvHomeResponse.self)
+        XCTAssertNil(corruptBothHit)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("corrupt-both.json").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("corrupt-both.meta.json").path))
+
+        try dA.write(to: tempDir.appendingPathComponent("corrupt-meta.json"))
+        try Data("{bad-meta".utf8).write(to: tempDir.appendingPathComponent("corrupt-meta.meta.json"))
+        let recoveredActorHit = await actor.loadFromDisk(baseName: "corrupt-meta", as: TvHomeResponse.self)
+        XCTAssertEqual(recoveredActorHit?.payload.roomName, "Stua")
+        XCTAssertNil(recoveredActorHit?.etag)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("corrupt-meta.json").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("corrupt-meta.meta.json").path))
+
         await actor.trimDiskCache(maxBytes: 0)
         let usageAfterZero = await actor.diskUsageBytes()
         XCTAssertEqual(usageAfterZero, 0)

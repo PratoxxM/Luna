@@ -46,7 +46,7 @@ public struct PlaybackResolveSocket: PlaybackResolveSocketProviding, Sendable {
             )
 
             var request = URLRequest(url: wsURL)
-            for (k, v) in headers {
+            for (k, v) in Self.effectiveHeaders(for: wsURL, baseURL: baseURL, headers: headers) {
                 request.setValue(v, forHTTPHeaderField: k)
             }
 
@@ -118,6 +118,47 @@ public struct PlaybackResolveSocket: PlaybackResolveSocketProviding, Sendable {
 
     public static func isTerminalEvent(_ event: TvResolveSocketEvent) -> Bool {
         event.type == "resolve.ready" || event.type == "resolve.failed"
+    }
+
+    public static func effectiveHeaders(
+        for wsURL: URL,
+        baseURL: URL,
+        headers: [String: String]
+    ) -> [String: String] {
+        if isSameOrigin(wsURL: wsURL, baseURL: baseURL) {
+            return headers
+        }
+        return headers.filter { key, _ in
+            let lower = key.lowercased()
+            return lower != "authorization" && lower != "x-device-id"
+        }
+    }
+
+    private static func normalizedHTTPScheme(_ scheme: String?) -> String? {
+        switch scheme?.lowercased() {
+        case "ws", "http": return "http"
+        case "wss", "https": return "https"
+        default: return nil
+        }
+    }
+
+    private static func isSameOrigin(wsURL: URL, baseURL: URL) -> Bool {
+        guard let targetScheme = normalizedHTTPScheme(wsURL.scheme),
+              let baseScheme = normalizedHTTPScheme(baseURL.scheme),
+              let targetHost = wsURL.host?.lowercased(),
+              let baseHost = baseURL.host?.lowercased(),
+              !targetHost.isEmpty,
+              targetHost == baseHost else {
+            return false
+        }
+        let targetPort = wsURL.port ?? (targetScheme == "https" ? 443 : 80)
+        let basePort = baseURL.port ?? (baseScheme == "https" ? 443 : 80)
+        if targetScheme == baseScheme && targetPort == basePort {
+            return true
+        }
+        let isBaseCaddyOrigin = (baseScheme == "https" && basePort == 8920) || (baseScheme == "http" && basePort == 8090)
+        let isTargetCaddyOrigin = (targetScheme == "https" && targetPort == 8920) || (targetScheme == "http" && targetPort == 8090)
+        return isBaseCaddyOrigin && isTargetCaddyOrigin
     }
 
     public static func makeWebSocketURL(baseURL: URL, wsPath: String) -> URL? {
