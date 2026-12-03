@@ -21,8 +21,8 @@ struct PlayerQuickPanelView: View {
     @Namespace var panelFocusNamespace
 
     private static let topScrollFadeHeight: CGFloat = 20
-    private static let bottomScrollFadeHeight: CGFloat = 28
-    nonisolated static let maxScrollAreaHeight: CGFloat = 520
+    private static let bottomScrollFadeHeight: CGFloat = 44
+    nonisolated static let maxScrollAreaHeight: CGFloat = 512
 
     private var maxScrollContentHeight: CGFloat {
         Self.maxScrollAreaHeight
@@ -110,7 +110,7 @@ struct PlayerQuickPanelView: View {
         let maxHeight = maxScrollContentHeight
         let isScrollable = contentHeight > maxHeight + 2
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             panelHeader
 
             Rectangle()
@@ -129,7 +129,7 @@ struct PlayerQuickPanelView: View {
             .focusSection()
         }
         .padding(.horizontal, 26)
-        .padding(.vertical, 20)
+        .padding(.vertical, 18)
         .frame(width: panelWidth, alignment: .leading)
         .lunaCinemaGlassSurface(
             shadowColor: LunaTheme.pureBlack.opacity(0.58),
@@ -137,7 +137,7 @@ struct PlayerQuickPanelView: View {
             shadowY: 8
         )
         .padding(.leading, leadingX)
-        .padding(.bottom, 232)
+        .padding(.bottom, 184)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: tab)
         .task(id: "\(tab.rawValue)#\(viewModel.activeSession?.sessionId ?? "")") {
@@ -230,7 +230,11 @@ private extension View {
                     LunaTheme.pureBlack
 
                     LinearGradient(
-                        colors: [LunaTheme.pureBlack, .clear],
+                        stops: [
+                            .init(color: LunaTheme.pureBlack, location: 0.0),
+                            .init(color: LunaTheme.pureBlack.opacity(0.38), location: 0.55),
+                            .init(color: .clear, location: 1.0),
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
