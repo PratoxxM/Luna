@@ -2,6 +2,7 @@ import Foundation
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Observation
 import Synchronization
 import XCTest
 @testable import LunaCore
@@ -49,6 +50,19 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
 
         XCTAssertEqual(TabMemoryEvictionPolicy.inactiveTabsToUnload(activeTab: .home), [.movies, .series, .library, .search])
         XCTAssertEqual(TabMemoryEvictionPolicy.inactiveTabsToUnload(activeTab: .home, forceOnMemoryWarning: false), [])
+
+        XCTAssertEqual(LibraryTierFilter.allCases, [.all, .nvme, .archive])
+        XCTAssertEqual(LibraryTierFilter.allCases.map(\.label), ["Alle", "Rask (SSD)", "Arkiv (HDD)"])
+        let decoder = JSONDecoder()
+        for legacyAll in ["\"all\"", "\"vfs\"", "\"infinidysk\"", "\"unknown\""] {
+            XCTAssertEqual(try? decoder.decode(LibraryTierFilter.self, from: Data(legacyAll.utf8)), .all)
+        }
+        for nvmeToken in ["\"nvme\"", "\"ssd\""] {
+            XCTAssertEqual(try? decoder.decode(LibraryTierFilter.self, from: Data(nvmeToken.utf8)), .nvme)
+        }
+        for archiveToken in ["\"archive\"", "\"hdd\""] {
+            XCTAssertEqual(try? decoder.decode(LibraryTierFilter.self, from: Data(archiveToken.utf8)), .archive)
+        }
     }
 
     // MARK: - CatalogBrowseViewModel SWR, Pagination, Rollback, Filter Switch & LoadMore Race
@@ -186,6 +200,59 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
             XCTAssertEqual(raceVM.items.map(\.title), ["NewFilterP1", "NewFilterP2"])
             raceVM.cancelAllTasks()
             XCTAssertFalse(raceVM.isLoading || raceVM.isLoadingMore)
+
+            // Diff-guarded SWR: identical refresh triggers zero @Observable churn & preserves items buffer
+            CatalogBrowseMemoryCache.shared.clear()
+            let genreChip = try JSONDecoder().decode(
+                TvGenreChip.self,
+                from: Data(#"{"slug":"drama","label":"Drama","browsePath":"/api/tv/v2/catalog/movie?genre=drama"}"#.utf8)
+            )
+            let swrPage = TvCatalogResponse(
+                ok: true, mediaType: "movie", title: "Filmer", sort: "popular",
+                localOnly: false, unwatchedOnly: false, page: 1, limit: 24,
+                hasMore: true, availableGenres: [genreChip], items: [card1]
+            )
+            let swrPageChanged = TvCatalogResponse(
+                ok: true, mediaType: "movie", title: "Filmer", sort: "popular",
+                localOnly: false, unwatchedOnly: false, page: 1, limit: 24,
+                hasMore: true, availableGenres: [genreChip], items: [card1, card2]
+            )
+            let swrClient = HomeEdgeMockClient()
+            let swrSession = HomeEdgeTabSession(client: swrClient)
+            swrClient.lock.withLock { s in
+                s.catalogHandlers = [
+                    { _, _, _, _ in .updated(payload: swrPage, etag: "\"swr-1\"", rawPayloadData: Data()) },
+                    { _, _, _, _ in .updated(payload: swrPage, etag: "\"swr-1\"", rawPayloadData: Data()) },
+                    { _, _, _, _ in .updated(payload: swrPageChanged, etag: "\"swr-2\"", rawPayloadData: Data()) },
+                ]
+            }
+            let swrVM = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
+            await swrVM.handleActivation(session: swrSession, isActive: true)
+            let basePtr = swrVM.items.withUnsafeBufferPointer { $0.baseAddress }
+
+            let mutatedOnIdentical = Mutex(false)
+            withObservationTracking {
+                _ = swrVM.items
+                _ = swrVM.availableGenres
+                _ = swrVM.hasMore
+                _ = swrVM.currentPage
+                _ = swrVM.selectedGenreLabel
+            } onChange: {
+                mutatedOnIdentical.withLock { $0 = true }
+            }
+            await swrVM.loadFirstPage(forceNetwork: true, session: swrSession)
+            XCTAssertFalse(mutatedOnIdentical.withLock { $0 })
+            XCTAssertEqual(swrVM.items.withUnsafeBufferPointer { $0.baseAddress }, basePtr)
+
+            let mutatedOnChange = Mutex(false)
+            withObservationTracking {
+                _ = swrVM.items
+            } onChange: {
+                mutatedOnChange.withLock { $0 = true }
+            }
+            await swrVM.loadFirstPage(forceNetwork: true, session: swrSession)
+            XCTAssertTrue(mutatedOnChange.withLock { $0 })
+            XCTAssertEqual(swrVM.items.map(\.title), ["Film 1", "Film 2"])
         }
     }
 
@@ -286,10 +353,64 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
             await filterVM.loadLibrary(session: filterSession)
             XCTAssertEqual(filterVM.libraryPayload?.activeFilters?.tier, "nvme")
             XCTAssertEqual(filterVM.libraryPayload?.activeFilters?.sort, "rating")
+            XCTAssertEqual(filterVM.count(for: .all), 6)
             XCTAssertEqual(filterVM.count(for: .nvme), 3)
             XCTAssertEqual(filterVM.count(for: .archive), 5)
-            XCTAssertEqual(filterVM.count(for: .vfs), 2)
             XCTAssertNil(DiskSWRStore.libraryMemorySnapshot(section: "local", mediaType: "movie", serverHost: wireHost, roomName: filterSession.roomName, hardwareProfile: filterSession.hardwareProfile))
+
+            // 4. Tab-accurate per-mediaType counts, nil on watchlist/lists & lastKnownCounts preservation
+            LibraryBrowseMemoryCache.shared.clear()
+            let splitCounts = TvLibraryCounts(
+                watchlist: 2, localTotal: 10, localMovies: 6, localSeries: 4,
+                nvme: 5, archive: 5, vfs: 0, customLists: 1, customListsCount: 1,
+                localMoviesNvme: 4, localMoviesArchive: 2, localSeriesNvme: 1, localSeriesArchive: 3
+            )
+            let splitMoviesResp = TvLibraryResponse(ok: true, section: "local", counts: splitCounts, watchlist: [], localItems: [cardForSplitCount("m1")])
+            let splitClient = HomeEdgeMockClient()
+            let splitSession = HomeEdgeTabSession(client: splitClient)
+            splitClient.lock.withLock { s in
+                s.libraryHandlers = [
+                    { _, mediaType, _, _ in
+                        XCTAssertEqual(mediaType, "movie")
+                        return .updated(payload: splitMoviesResp, etag: "\"split-m\"", rawPayloadData: Data())
+                    },
+                    { _, mediaType, _, _ in
+                        XCTAssertEqual(mediaType, "series")
+                        throw LunaCoreError.serverMessage(503, "Midlertidig feil")
+                    },
+                ]
+            }
+            let countsVM = LibraryViewModel()
+            await countsVM.handleActivation(session: splitSession, isActiveTab: true)
+            XCTAssertEqual(countsVM.count(for: .all), 6)
+            XCTAssertEqual(countsVM.count(for: .nvme), 4)
+            XCTAssertEqual(countsVM.count(for: .archive), 2)
+
+            countsVM.activeSection = .series
+            await countsVM.handleActivation(session: splitSession, isActiveTab: true)
+            XCTAssertNil(countsVM.libraryPayload)
+            XCTAssertNotNil(countsVM.lastKnownCounts)
+            XCTAssertEqual(countsVM.count(for: .all), 4)
+            XCTAssertEqual(countsVM.count(for: .nvme), 1)
+            XCTAssertEqual(countsVM.count(for: .archive), 3)
+
+            countsVM.activeSection = .watchlist
+            XCTAssertFalse(countsVM.supportsTierAndSortFilters)
+            XCTAssertNil(countsVM.count(for: .all))
+            XCTAssertNil(countsVM.count(for: .nvme))
+            XCTAssertNil(countsVM.count(for: .archive))
+            XCTAssertNotNil(countsVM.lastKnownCounts)
+
+            countsVM.activeSection = .lists
+            XCTAssertFalse(countsVM.supportsTierAndSortFilters)
+            XCTAssertNil(countsVM.count(for: .all))
+
+            countsVM.unloadForMemoryWarning()
+            XCTAssertNil(countsVM.lastKnownCounts)
         }
+    }
+
+    private func cardForSplitCount(_ id: String) -> TvMediaCard {
+        TvMediaCard(itemId: "movie:tmdb:\(id)", mediaType: "movie", ids: TvMediaIds(tmdb: 1), title: "Split \(id)")
     }
 }

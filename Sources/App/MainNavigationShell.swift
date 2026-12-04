@@ -255,8 +255,8 @@ struct MainNavigationShell: View {
                         initialQuery: searchViewModel.initialQuery,
                         isRootTab: true,
                         isActiveTab: selectedTab == .search,
-                        previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection != .select,
-                        previewFocusSearchField: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .select
+                        previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down,
+                        previewFocusSearchField: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection != .down
                     )
                     .toolbar(.hidden, for: .tabBar)
                     .lunaNavigationContainerBackdrop(mode: .ambient(isPaused: isPlaybackActive))

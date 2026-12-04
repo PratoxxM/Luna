@@ -10,6 +10,7 @@ public final class LibraryViewModel {
     public var didApplyInitialSectionFallback: Bool = false
 
     public private(set) var libraryPayload: TvLibraryResponse?
+    public private(set) var lastKnownCounts: TvLibraryCounts?
     public private(set) var localItems: [TvMediaCard] = []
     public private(set) var localOffset: Int = 0
     public private(set) var localHasMore: Bool = false
@@ -39,8 +40,13 @@ public final class LibraryViewModel {
         libraryPayload?.counts
     }
 
+    public var effectiveCounts: TvLibraryCounts? {
+        libraryPayload?.counts ?? lastKnownCounts
+    }
+
     public func count(for tier: LibraryTierFilter) -> Int? {
-        tier.countValue(from: libraryPayload?.counts)
+        guard supportsTierAndSortFilters else { return nil }
+        return tier.countValue(from: effectiveCounts, for: activeSection)
     }
 
     public var supportsTierAndSortFilters: Bool {
@@ -121,7 +127,8 @@ public final class LibraryViewModel {
         }
         loadMoreTask?.cancel()
         loadMoreTask = Task { @MainActor [weak self] in
-            await self?.loadMoreLocalItems(session: session)
+            guard let self else { return }
+            await self.loadMoreLocalItems(session: session)
         }
     }
 
@@ -146,6 +153,7 @@ public final class LibraryViewModel {
 
         if let cached = LibraryBrowseMemoryCache.shared.snapshot(for: targetKey) {
             libraryPayload = cached.payload
+            lastKnownCounts = cached.payload.counts
             localItems = cached.localItems
             localOffset = cached.localOffset
             localHasMore = cached.localHasMore
@@ -207,6 +215,7 @@ public final class LibraryViewModel {
             }
             if let diskSnap {
                 libraryPayload = diskSnap.payload
+                lastKnownCounts = diskSnap.payload.counts
                 localItems = diskSnap.payload.localItems
                 localOffset = diskSnap.payload.localItems.count
                 localHasMore = diskSnap.payload.localHasMore ?? false
@@ -273,6 +282,7 @@ public final class LibraryViewModel {
                 }
             case .updated(let res, let newEtag, let rawData):
                 libraryPayload = res
+                lastKnownCounts = res.counts
                 localItems = res.localItems
                 localOffset = res.localItems.count
                 localHasMore = res.localHasMore ?? false
@@ -467,6 +477,7 @@ public final class LibraryViewModel {
     public func unloadForMemoryWarning() {
         cancelAllTasks()
         libraryPayload = nil
+        lastKnownCounts = nil
         localItems = []
         localOffset = 0
         localHasMore = false

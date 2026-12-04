@@ -61,7 +61,34 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         let nvmeAvail = TvAvailabilityInfo(state: "instant", tier: "nvme")
         XCTAssertTrue(nvmeAvail.isPhysicalLocal)
+        XCTAssertFalse(nvmeAvail.isLocalSplit)
+        XCTAssertEqual(nvmeAvail.compactStorageLabel, "SSD")
         XCTAssertEqual(nvmeAvail.householdBadgeLabel, "På NVMe")
+
+        let ssdAvail = TvAvailabilityInfo(state: "instant", tier: "ssd")
+        XCTAssertEqual(ssdAvail.compactStorageLabel, "SSD")
+        XCTAssertTrue(ssdAvail.isPhysicalLocal)
+
+        let archiveAvail = TvAvailabilityInfo(state: "instant", tier: "archive")
+        XCTAssertTrue(archiveAvail.isPhysicalLocal)
+        XCTAssertFalse(archiveAvail.isLocalSplit)
+        XCTAssertEqual(archiveAvail.compactStorageLabel, "Arkiv")
+        XCTAssertEqual(archiveAvail.householdBadgeLabel, "I Arkiv")
+
+        for splitTier in ["ssd_archive", "nvme_archive", "split"] {
+            let splitAvail = TvAvailabilityInfo(state: "instant", tier: splitTier)
+            XCTAssertTrue(splitAvail.isLocalSplit)
+            XCTAssertTrue(splitAvail.isPhysicalLocal)
+            XCTAssertEqual(splitAvail.compactStorageLabel, "SSD/Arkiv")
+            XCTAssertEqual(splitAvail.householdBadgeLabel, "SSD/Arkiv")
+            XCTAssertEqual(LunaCopy.tierBenefitLabel(tier: splitTier), "Starter umiddelbart")
+        }
+        let upcomingSplit = TvAvailabilityInfo(state: "upcoming", tier: "ssd_archive")
+        XCTAssertFalse(upcomingSplit.isLocalSplit)
+        XCTAssertFalse(upcomingSplit.isPhysicalLocal)
+        XCTAssertNil(upcomingSplit.compactStorageLabel)
+        XCTAssertEqual(upcomingSplit.householdBadgeLabel, "Kommer")
+        XCTAssertEqual(LunaCopy.tierBenefitLabel(tier: "ssd_archive", state: "upcoming"), "Kommer")
 
         // Front-page continue & upcoming subtitle formatting
         let genericContinue = TvMediaCard(
@@ -166,6 +193,28 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(lib.counts.localSeries, 84)
         XCTAssertEqual(lib.counts.resolvedCustomListsCount, 1)
         XCTAssertEqual(lib.resolvedCustomLists.first?.name, "Nordisk")
+        XCTAssertNil(lib.counts.localMoviesNvme)
+        XCTAssertNil(lib.counts.localSeriesArchive)
+
+        let legacyCountsNoVfs = try decode(
+            TvLibraryCounts.self,
+            #"{"watchlist":1,"localTotal":10,"localMovies":6,"localSeries":4,"nvme":7,"archive":3}"#
+        )
+        XCTAssertEqual(legacyCountsNoVfs.vfs, 0)
+        XCTAssertEqual(legacyCountsNoVfs.customLists, 0)
+        XCTAssertNil(legacyCountsNoVfs.localMoviesNvme)
+        XCTAssertNil(legacyCountsNoVfs.localMoviesArchive)
+        XCTAssertNil(legacyCountsNoVfs.localSeriesNvme)
+        XCTAssertNil(legacyCountsNoVfs.localSeriesArchive)
+
+        let fullCountsJSON = #"{"watchlist":3,"localTotal":15,"localMovies":9,"localSeries":6,"nvme":10,"archive":5,"vfs":0,"customLists":2,"customListsCount":2,"localMoviesNvme":6,"localMoviesArchive":3,"localSeriesNvme":4,"localSeriesArchive":2}"#
+        let fullCounts = try decode(TvLibraryCounts.self, fullCountsJSON)
+        XCTAssertEqual(fullCounts.localMoviesNvme, 6)
+        XCTAssertEqual(fullCounts.localMoviesArchive, 3)
+        XCTAssertEqual(fullCounts.localSeriesNvme, 4)
+        XCTAssertEqual(fullCounts.localSeriesArchive, 2)
+        let roundTrippedCounts = try JSONDecoder().decode(TvLibraryCounts.self, from: JSONEncoder().encode(fullCounts))
+        XCTAssertEqual(roundTrippedCounts, fullCounts)
 
         let altNullSession = try decode(TvAlternativesResponse.self, #"{"ok":true,"sessionId":null,"roomName":"Stua","hardwareProfile":"hdr10-512","activeCandidateId":"cand-1","alternatives":[]}"#)
         XCTAssertEqual(altNullSession.sessionId, "")

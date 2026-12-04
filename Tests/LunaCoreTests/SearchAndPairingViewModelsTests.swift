@@ -12,12 +12,40 @@ private final class MockSearchClient: SearchClientProviding, @unchecked Sendable
         var startedQueries: [String] = []
         var searchDelayNanoseconds: UInt64 = 0
         var failWatchlist = false
+        var suspendedQueries: Set<String> = []
+        var pendingContinuations: [String: CheckedContinuation<Void, Never>] = [:]
+    }
+
+    func suspendQuery(_ query: String) {
+        _ = lock.withLock { $0.suspendedQueries.insert(query) }
+    }
+
+    func releaseQuery(_ query: String) {
+        let cont = lock.withLock { s -> CheckedContinuation<Void, Never>? in
+            s.suspendedQueries.remove(query)
+            return s.pendingContinuations.removeValue(forKey: query)
+        }
+        cont?.resume()
     }
 
     func searchFull(query: String, limit: Int, kind: String) async throws -> TvSearchResponse {
-        let delay = lock.withLock { s -> UInt64 in
+        let (delay, shouldSuspend) = lock.withLock { s -> (UInt64, Bool) in
             s.startedQueries.append(query)
-            return s.searchDelayNanoseconds
+            return (s.searchDelayNanoseconds, s.suspendedQueries.contains(query))
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                let resumeImmediately = lock.withLock { s -> Bool in
+                    if !s.suspendedQueries.contains(query) {
+                        return true
+                    }
+                    s.pendingContinuations[query] = cont
+                    return false
+                }
+                if resumeImmediately {
+                    cont.resume()
+                }
+            }
         }
         if delay > 0 {
             try await Task.sleep(nanoseconds: delay)
@@ -222,6 +250,123 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         tabVM.query = "Dune"
         await tabVM.handleSearchTrigger(session: tabSession, isActiveTab: true, debounceNanoseconds: 0)
         XCTAssertFalse(tabVM.isSearching)
+    }
+
+    @MainActor
+    func testSearchInlineKeyboardModeApplyKeyLiveDebounceAndStaleGeneration() async throws {
+        // 1. SearchInlineKeyboardMode keys & toggle labels
+        XCTAssertEqual(
+            SearchInlineKeyboardMode.letters.characterKeys,
+            ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "æ", "ø", "å"]
+        )
+        XCTAssertEqual(SearchInlineKeyboardMode.letters.characterKeys.count, 29)
+        XCTAssertEqual(SearchInlineKeyboardMode.numbers.characterKeys, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", ".", ":", "'"])
+        XCTAssertEqual(SearchInlineKeyboardMode.numbers.characterKeys.count, 14)
+        XCTAssertEqual(SearchInlineKeyboardMode.letters.toggleLabel, "123")
+        XCTAssertEqual(SearchInlineKeyboardMode.numbers.toggleLabel, "abc")
+
+        // 2. applyInlineKey sequences (Norwegian æ/ø/å, space rules, backspace, clear, toggleMode, systemKeyboard, maxQueryLength)
+        let client = MockSearchClient()
+        let session = MockSearchSession(client: client)
+        let vm = SearchViewModel(isRootTab: true)
+
+        vm.applyInlineKey(.space)
+        XCTAssertEqual(vm.query, "")
+
+        for ch in ["b", "l", "å", "b", "æ", "r"] {
+            vm.applyInlineKey(.char(ch))
+        }
+        vm.applyInlineKey(.space)
+        vm.applyInlineKey(.space)
+        vm.applyInlineKey(.char("ø"))
+        vm.applyInlineKey(.char("l"))
+        XCTAssertEqual(vm.query, "blåbær øl")
+
+        vm.applyInlineKey(.toggleMode)
+        XCTAssertEqual(vm.keyboardMode, .numbers)
+        XCTAssertEqual(vm.query, "blåbær øl")
+        vm.applyInlineKey(.toggleMode)
+        XCTAssertEqual(vm.keyboardMode, .letters)
+
+        vm.applyInlineKey(.systemKeyboard)
+        XCTAssertEqual(vm.query, "blåbær øl")
+        XCTAssertEqual(vm.keyboardMode, .letters)
+
+        vm.applyInlineKey(.backspace)
+        XCTAssertEqual(vm.query, "blåbær ø")
+        vm.applyInlineKey(.clear)
+        XCTAssertEqual(vm.query, "")
+
+        for _ in 0..<SearchViewModel.maxQueryLength {
+            vm.applyInlineKey(.char("a"))
+        }
+        XCTAssertEqual(vm.query.count, SearchViewModel.maxQueryLength)
+        vm.applyInlineKey(.char("z"))
+        vm.applyInlineKey(.space)
+        XCTAssertEqual(vm.query.count, SearchViewModel.maxQueryLength)
+
+        // Backspace below 2 trimmed characters clears stale results & search state
+        vm.applyInlineKey(.clear)
+        vm.applyInlineKey(.char("a"))
+        vm.applyInlineKey(.char("b"))
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertEqual(vm.results.count, 1)
+        XCTAssertEqual(vm.lastCompletedQuery, "ab")
+        vm.applyInlineKey(.backspace)
+        XCTAssertEqual(vm.query, "a")
+        XCTAssertTrue(vm.results.isEmpty)
+        XCTAssertEqual(vm.localCount, 0)
+        XCTAssertEqual(vm.lastCompletedQuery, "")
+        XCTAssertNil(vm.errorMessage)
+        XCTAssertFalse(vm.isSearching)
+
+        // 3. Default 150 ms live debounce
+        vm.applyInlineKey(.clear)
+        vm.query = "Dune"
+        vm.scheduleSearch(session: session, isActiveTab: true)
+        try await Task.sleep(nanoseconds: 25_000_000)
+        XCTAssertFalse(client.lock.withLock { $0.startedQueries.contains("Dune") })
+        for _ in 0..<100 where vm.lastCompletedQuery != "Dune" {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(vm.lastCompletedQuery, "Dune")
+        XCTAssertEqual(vm.results.first?.title, "Dune: Dune")
+
+        // 4. Stale generation response cannot overwrite newer query or backspace-cleared state
+        client.suspendQuery("SlowFirst")
+        vm.query = "SlowFirst"
+        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        for _ in 0..<100 where !client.lock.withLock({ $0.startedQueries.contains("SlowFirst") }) {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        XCTAssertTrue(vm.isSearching)
+
+        vm.query = "Arrival"
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertEqual(vm.lastCompletedQuery, "Arrival")
+        XCTAssertEqual(vm.results.map(\.title), ["Dune: Arrival"])
+
+        client.releaseQuery("SlowFirst")
+        try await Task.sleep(nanoseconds: 25_000_000)
+        XCTAssertEqual(vm.lastCompletedQuery, "Arrival")
+        XCTAssertEqual(vm.results.map(\.title), ["Dune: Arrival"])
+        XCTAssertFalse(vm.isSearching)
+
+        client.suspendQuery("Matrix")
+        vm.query = "Ma"
+        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        vm.query = "Matrix"
+        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        for _ in 0..<100 where !client.lock.withLock({ $0.startedQueries.contains("Matrix") }) {
+            try await Task.sleep(nanoseconds: 2_000_000)
+        }
+        vm.query = "Ma"
+        vm.applyInlineKey(.backspace)
+        client.releaseQuery("Matrix")
+        try await Task.sleep(nanoseconds: 25_000_000)
+        XCTAssertTrue(vm.results.isEmpty)
+        XCTAssertEqual(vm.lastCompletedQuery, "")
+        XCTAssertFalse(vm.isSearching)
     }
 
     // MARK: - PairingViewModel Flow, Overflow Bounds & Room Speaker Layout

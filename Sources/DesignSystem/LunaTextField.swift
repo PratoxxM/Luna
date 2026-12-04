@@ -11,8 +11,8 @@ public struct LunaTextField: View {
     let keyboardType: UIKeyboardType
     let returnKeyType: UIReturnKeyType
     let autocapitalizationType: UITextAutocapitalizationType
-    let onEditingEnded: (() -> Void)?
-    let onSubmit: (() -> Void)?
+    let onEditingEnded: (@MainActor () -> Void)?
+    let onSubmit: (@MainActor () -> Void)?
 
     @FocusState private var isDirectFocused: Bool
     @State private var activationNonce: Int = 0
@@ -25,8 +25,8 @@ public struct LunaTextField: View {
         keyboardType: UIKeyboardType = .default,
         returnKeyType: UIReturnKeyType = .done,
         autocapitalizationType: UITextAutocapitalizationType = .none,
-        onEditingEnded: (() -> Void)? = nil,
-        onSubmit: (() -> Void)? = nil
+        onEditingEnded: (@MainActor () -> Void)? = nil,
+        onSubmit: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
         self._text = text
@@ -56,6 +56,7 @@ public struct LunaTextField: View {
                 leadingSystemImage: leadingSystemImage,
                 externalFocus: isDirectFocused || isKeyboardPresented
             ) {
+                #if os(tvOS)
                 HiddenTVKeyboardHost(
                     placeholder: placeholder,
                     text: $text,
@@ -77,6 +78,9 @@ public struct LunaTextField: View {
                 .clipped()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+                #else
+                EmptyView()
+                #endif
             }
         }
         .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous))
@@ -147,6 +151,166 @@ private struct LunaTextFieldLabel<HiddenField: View>: View {
     }
 }
 
+/// Compact Lampelys secondary trigger button (`⌨︎`) that opens the native full-screen tvOS
+/// keyboard, Siri dictation, and iPhone Continuity Keyboard strictly on explicit `Select` press
+/// (never on appear or focus), then restores focus cleanly on dismissal.
+@MainActor
+public struct LunaSystemKeyboardButton: View {
+    let placeholder: String
+    @Binding var text: String
+    let width: CGFloat
+    let height: CGFloat
+    let externalFocus: Bool
+    #if os(tvOS)
+    let keyboardType: UIKeyboardType
+    let returnKeyType: UIReturnKeyType
+    let autocapitalizationType: UITextAutocapitalizationType
+    #endif
+    let onEditingEnded: (@MainActor () -> Void)?
+    let onSubmit: (@MainActor () -> Void)?
+
+    @FocusState private var isDirectFocused: Bool
+    @State private var activationNonce: Int = 0
+    @State private var isKeyboardPresented: Bool = false
+
+    #if os(tvOS)
+    public init(
+        placeholder: String,
+        text: Binding<String>,
+        width: CGFloat = 52,
+        height: CGFloat = 46,
+        externalFocus: Bool = false,
+        keyboardType: UIKeyboardType = .default,
+        returnKeyType: UIReturnKeyType = .search,
+        autocapitalizationType: UITextAutocapitalizationType = .none,
+        onEditingEnded: (@MainActor () -> Void)? = nil,
+        onSubmit: (@MainActor () -> Void)? = nil
+    ) {
+        self.placeholder = placeholder
+        self._text = text
+        self.width = width
+        self.height = height
+        self.externalFocus = externalFocus
+        self.keyboardType = keyboardType
+        self.returnKeyType = returnKeyType
+        self.autocapitalizationType = autocapitalizationType
+        self.onEditingEnded = onEditingEnded
+        self.onSubmit = onSubmit
+    }
+    #else
+    public init(
+        placeholder: String,
+        text: Binding<String>,
+        width: CGFloat = 52,
+        height: CGFloat = 46,
+        externalFocus: Bool = false,
+        onEditingEnded: (@MainActor () -> Void)? = nil,
+        onSubmit: (@MainActor () -> Void)? = nil
+    ) {
+        self.placeholder = placeholder
+        self._text = text
+        self.width = width
+        self.height = height
+        self.externalFocus = externalFocus
+        self.onEditingEnded = onEditingEnded
+        self.onSubmit = onSubmit
+    }
+    #endif
+
+    public var body: some View {
+        let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
+        let effectiveFocused = isDirectFocused || externalFocus || isKeyboardPresented
+
+        Button {
+            #if os(tvOS)
+            activationNonce &+= 1
+            #else
+            onSubmit?()
+            #endif
+        } label: {
+            LunaSystemKeyboardButtonLabel(
+                width: width,
+                height: height,
+                externalFocus: effectiveFocused
+            ) {
+                #if os(tvOS)
+                HiddenTVKeyboardHost(
+                    placeholder: placeholder,
+                    text: $text,
+                    activationNonce: activationNonce,
+                    keyboardType: keyboardType,
+                    returnKeyType: returnKeyType,
+                    autocapitalizationType: autocapitalizationType,
+                    onBeginEditing: {
+                        isKeyboardPresented = true
+                    },
+                    onEndEditing: {
+                        isKeyboardPresented = false
+                        isDirectFocused = true
+                        onEditingEnded?()
+                    },
+                    onSubmit: onSubmit
+                )
+                .frame(width: 2, height: 2)
+                .clipped()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                #else
+                EmptyView()
+                #endif
+            }
+        }
+        .lunaChromelessButton(shape)
+        .focused($isDirectFocused)
+        .accessibilityLabel(LunaCopy.systemKeyboardButtonAccessibility)
+    }
+}
+
+@MainActor
+private struct LunaSystemKeyboardButtonLabel<HiddenField: View>: View {
+    @Environment(\.isFocused) private var envFocused
+
+    let width: CGFloat
+    let height: CGFloat
+    let externalFocus: Bool
+    @ViewBuilder let hiddenField: () -> HiddenField
+
+    private var effectiveFocused: Bool {
+        envFocused || externalFocus
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
+
+        Image(systemName: "keyboard")
+            .font(LunaTheme.Font.pillIcon)
+            .foregroundStyle(effectiveFocused ? LunaTokens.Text.onAccent : LunaTheme.moonlight)
+            .transaction { $0.animation = nil }
+            .frame(width: width, height: height)
+            .background {
+                ZStack {
+                    hiddenField()
+                    if effectiveFocused {
+                        shape.fill(LunaTheme.playFocusGradient)
+                    } else {
+                        shape.fill(LunaTheme.surfaceRaised)
+                    }
+                }
+                .transaction { $0.animation = nil }
+            }
+            .overlay {
+                Group {
+                    if !effectiveFocused {
+                        shape.strokeBorder(LunaTheme.warmBorder, lineWidth: LunaTokens.Layout.hairlineWidth)
+                    }
+                }
+                .transaction { $0.animation = nil }
+            }
+            .lunaFocusSurface(.control, isFocused: effectiveFocused, cornerRadius: LunaTokens.Radius.chip)
+    }
+}
+
+#if os(tvOS)
 @MainActor
 internal final class NonFocusableTVTextField: UITextField {
     override var canBecomeFocused: Bool {
@@ -162,9 +326,9 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
     let keyboardType: UIKeyboardType
     let returnKeyType: UIReturnKeyType
     let autocapitalizationType: UITextAutocapitalizationType
-    let onBeginEditing: () -> Void
-    let onEndEditing: () -> Void
-    let onSubmit: (() -> Void)?
+    let onBeginEditing: @MainActor () -> Void
+    let onEndEditing: @MainActor () -> Void
+    let onSubmit: (@MainActor () -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -189,7 +353,8 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: NonFocusableTVTextField, context: Context) {
-        context.coordinator.parent = self
+        let coordinator = context.coordinator
+        coordinator.parent = self
         if uiView.placeholder != placeholder {
             uiView.placeholder = placeholder
         }
@@ -205,14 +370,15 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
         if !uiView.isFirstResponder && uiView.text != text {
             uiView.text = text
         }
-        if activationNonce != context.coordinator.appliedActivationNonce {
-            context.coordinator.appliedActivationNonce = activationNonce
-            DispatchQueue.main.async { [weak uiView] in
-                guard let uiView, uiView.window != nil else { return }
-                if uiView.text != context.coordinator.parent.text {
-                    uiView.text = context.coordinator.parent.text
+        if activationNonce != coordinator.appliedActivationNonce {
+            coordinator.appliedActivationNonce = activationNonce
+            Task { @MainActor [weak uiView, weak coordinator] in
+                guard let uiView, let coordinator, uiView.window != nil else { return }
+                if uiView.text != coordinator.parent.text {
+                    uiView.text = coordinator.parent.text
                 }
                 _ = uiView.becomeFirstResponder()
+                return
             }
         }
     }
@@ -220,10 +386,11 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: HiddenTVKeyboardHost
-        var appliedActivationNonce: Int = 0
+        var appliedActivationNonce: Int
 
         init(parent: HiddenTVKeyboardHost) {
             self.parent = parent
+            self.appliedActivationNonce = parent.activationNonce
         }
 
         @objc func editingChanged(_ sender: UITextField) {
@@ -256,3 +423,4 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
         }
     }
 }
+#endif

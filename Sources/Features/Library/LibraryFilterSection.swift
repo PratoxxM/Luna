@@ -133,30 +133,60 @@ public enum LibraryFilterSection: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-public enum LibraryTierFilter: String, CaseIterable, Identifiable, Sendable {
+public enum LibraryTierFilter: String, CaseIterable, Identifiable, Codable, Sendable {
     case all
     case nvme
     case archive
-    case vfs
 
     public var id: String { rawValue }
 
-    public var label: String {
-        switch self {
-        case .all: return "Alle kilder"
-        case .nvme: return "NVMe"
-        case .archive: return "Arkiv"
-        case .vfs: return "InfiniDysk"
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = (try? container.decode(String.self))?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() ?? ""
+        switch raw {
+        case "nvme", "ssd":
+            self = .nvme
+        case "archive", "hdd":
+            self = .archive
+        case "all", "vfs", "infinidysk", "":
+            self = .all
+        default:
+            self = .all
         }
     }
 
-    public func countValue(from counts: TvLibraryCounts?) -> Int? {
-        guard let counts else { return nil }
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+
+    public var label: String {
         switch self {
-        case .all: return counts.localTotal
-        case .nvme: return counts.nvme
-        case .archive: return counts.archive
-        case .vfs: return counts.vfs
+        case .all: return LunaCopy.libraryTierAllLabel
+        case .nvme: return LunaCopy.libraryTierNvmeLabel
+        case .archive: return LunaCopy.libraryTierArchiveLabel
+        }
+    }
+
+    public func countValue(from counts: TvLibraryCounts?, for section: LibraryFilterSection) -> Int? {
+        guard let counts else { return nil }
+        switch section {
+        case .movies:
+            switch self {
+            case .all: return counts.localMovies ?? counts.localTotal
+            case .nvme: return counts.localMoviesNvme ?? counts.nvme
+            case .archive: return counts.localMoviesArchive ?? counts.archive
+            }
+        case .series:
+            switch self {
+            case .all: return counts.localSeries ?? counts.localTotal
+            case .nvme: return counts.localSeriesNvme ?? counts.nvme
+            case .archive: return counts.localSeriesArchive ?? counts.archive
+            }
+        case .watchlist, .lists:
+            return nil
         }
     }
 }

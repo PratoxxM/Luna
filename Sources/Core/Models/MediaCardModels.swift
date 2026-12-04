@@ -43,8 +43,20 @@ public struct TvAvailabilityInfo: Codable, Equatable, Hashable, Sendable {
         return state == "instant" && norm == "archive"
     }
 
+    public var isLocalSplit: Bool {
+        let norm = (tier ?? "").lowercased()
+        return state == "instant" && (norm == "ssd_archive" || norm == "nvme_archive" || norm == "split")
+    }
+
     public var isPhysicalLocal: Bool {
-        isLocalNvme || isLocalArchive
+        isLocalNvme || isLocalArchive || isLocalSplit
+    }
+
+    public var compactStorageLabel: String? {
+        if isLocalSplit { return LunaCopy.storageCompactSplitLabel }
+        if isLocalNvme { return LunaCopy.storageCompactNvmeLabel }
+        if isLocalArchive { return LunaCopy.storageCompactArchiveLabel }
+        return nil
     }
 
     public var isLocalVfs: Bool {
@@ -64,6 +76,7 @@ public struct TvAvailabilityInfo: Codable, Equatable, Hashable, Sendable {
 
     public var householdBadgeLabel: String {
         if state == "upcoming" { return "Kommer" }
+        if isLocalSplit { return LunaCopy.storageCompactSplitLabel }
         if isLocalNvme { return "På NVMe" }
         if isLocalArchive { return "I Arkiv" }
         return "Strømmes ved start"

@@ -105,34 +105,31 @@ final class PreviewMockURLProtocol: URLProtocol {
         }
         if path == "/api/tv/v2/library" {
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            let mediaType = comps?.queryItems?.first(where: { $0.name == "mediaType" })?.value ?? "movie"
-            let tier = comps?.queryItems?.first(where: { $0.name == "tier" })?.value ?? "all"
-            let sort = comps?.queryItems?.first(where: { $0.name == "sort" })?.value ?? "recent"
+            let q = { (name: String) in comps?.queryItems?.first(where: { $0.name == name })?.value }
+            let section = q("section") ?? "local"
+            let mediaType = q("mediaType") ?? "movie"
+            let tier = (q("tier") ?? "all").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let sort = (q("sort") ?? "recent").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             var response = PreviewMockFixtures.libraryResponse(mediaType: mediaType)
-            if tier != "all" || sort != "recent" {
-                var filtered = response.localItems
-                if tier != "all" {
-                    filtered = filtered.filter { card in
-                        let cardTier = (card.availability?.tier ?? "").lowercased()
-                        return cardTier == tier.lowercased()
-                    }
-                }
-                if sort == "rating" {
-                    filtered.sort { ($0.imdbRating ?? 0) > ($1.imdbRating ?? 0) }
-                } else if sort == "title" {
-                    filtered.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-                }
-                response = TvLibraryResponse(
-                    ok: response.ok,
-                    section: response.section,
-                    activeFilters: TvLibraryActiveFilters(tier: tier, mediaType: mediaType, sort: sort),
-                    counts: response.counts,
-                    watchlist: response.watchlist,
-                    localItems: filtered,
-                    localHasMore: false,
-                    customLists: response.customLists
-                )
+            var filtered = response.localItems
+            if tier == "vfs" || tier == "infinidysk" {
+                filtered = []
+            } else if tier == "nvme" || tier == "ssd" {
+                filtered = filtered.filter { $0.availability?.isLocalNvme == true || $0.availability?.isLocalSplit == true }
+            } else if tier == "archive" || tier == "hdd" {
+                filtered = filtered.filter { $0.availability?.isLocalArchive == true || $0.availability?.isLocalSplit == true }
             }
+            if sort == "rating" {
+                filtered.sort { ($0.imdbRating ?? 0) > ($1.imdbRating ?? 0) }
+            } else if sort == "title" {
+                filtered.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            }
+            response = TvLibraryResponse(
+                ok: response.ok, section: section,
+                activeFilters: TvLibraryActiveFilters(tier: tier, mediaType: mediaType, sort: sort),
+                counts: response.counts, watchlist: response.watchlist,
+                localItems: filtered, localHasMore: false, customLists: response.customLists
+            )
             return (try? LunaCoreClient.encodeJSON(response)) ?? Data("{}".utf8)
         }
         if path.hasPrefix("/api/tv/v2/rows/") {
@@ -176,30 +173,97 @@ final class PreviewMockURLProtocol: URLProtocol {
         }
         if path == "/api/tv/v2/search" {
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
-            let q = comps?.queryItems?.first(where: { $0.name == "q" })?.value ?? "Dune"
+            let q = (comps?.queryItems?.first(where: { $0.name == "q" })?.value ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let kind = (comps?.queryItems?.first(where: { $0.name == "kind" })?.value ?? "all")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+            let limit = max(1, Int(comps?.queryItems?.first(where: { $0.name == "limit" })?.value ?? "") ?? 30)
+            let pool: [TvMediaCard]
+            switch kind {
+            case "movie", "movies":
+                pool = PreviewMockFixtures.catalogMovies
+            case "series", "tv":
+                pool = PreviewMockFixtures.seriesCards
+            default:
+                pool = PreviewMockFixtures.catalogMovies + PreviewMockFixtures.seriesCards
+            }
+            let filtered = q.isEmpty
+                ? []
+                : pool.filter { PreviewMockFixtures.matchesSearch($0, query: q) }
+            let sliced = Array(filtered.prefix(limit))
+            let localCount = sliced.filter { $0.availability?.isPhysicalLocal == true }.count
             let searchRes = TvSearchResponse(
                 ok: true,
                 query: q,
-                localCount: 5,
-                items: PreviewMockFixtures.catalogMovies
+                kind: kind,
+                localCount: localCount,
+                items: sliced
             )
             return (try? LunaCoreClient.encodeJSON(searchRes)) ?? Data("{}".utf8)
         }
         if path.hasPrefix("/api/tv/v2/catalog/") {
             let isSeries = path.hasSuffix("/series")
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let genreSlug = comps?.queryItems?.first(where: { $0.name == "genre" })?.value?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let sort = (comps?.queryItems?.first(where: { $0.name == "sort" })?.value ?? "popular")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .lowercased()
+            let localOnlyRaw = (comps?.queryItems?.first(where: { $0.name == "localOnly" })?.value ?? "").lowercased()
+            let unwatchedOnlyRaw = (comps?.queryItems?.first(where: { $0.name == "unwatchedOnly" })?.value ?? "").lowercased()
+            let localOnly = localOnlyRaw == "1" || localOnlyRaw == "true"
+            let unwatchedOnly = unwatchedOnlyRaw == "1" || unwatchedOnlyRaw == "true"
+            let page = max(1, Int(comps?.queryItems?.first(where: { $0.name == "page" })?.value ?? "") ?? 1)
+            let limit = max(1, Int(comps?.queryItems?.first(where: { $0.name == "limit" })?.value ?? "") ?? 24)
+
+            var items = isSeries ? PreviewMockFixtures.seriesCards : PreviewMockFixtures.catalogMovies
+            if localOnly {
+                items = items.filter { $0.availability?.isPhysicalLocal == true }
+            }
+            if unwatchedOnly {
+                items = items.filter { ($0.progress?.watched ?? false) == false }
+            }
+            if let genreSlug, !genreSlug.isEmpty {
+                items = items.filter { PreviewMockFixtures.matchesGenre($0, genreSlug: genreSlug) }
+            }
+            switch sort {
+            case "top_rated", "rating":
+                items.sort { ($0.imdbRating ?? 0) > ($1.imdbRating ?? 0) }
+            case "newest", "year":
+                items.sort { ($0.year ?? 0) > ($1.year ?? 0) }
+            case "local_recent", "recent":
+                items.sort { lhs, rhs in
+                    let lLocal = lhs.availability?.isPhysicalLocal == true
+                    let rLocal = rhs.availability?.isPhysicalLocal == true
+                    if lLocal != rLocal { return lLocal && !rLocal }
+                    return (lhs.year ?? 0) > (rhs.year ?? 0)
+                }
+            default:
+                break
+            }
+            let start = (page - 1) * limit
+            let pagedItems = start < items.count ? Array(items[start..<min(items.count, start + limit)]) : []
+            let hasMore = start + pagedItems.count < items.count
+            let activeGenreInfo: TvCatalogGenreInfo? = genreSlug.flatMap { slug in
+                let normalized = slug.lowercased()
+                return PreviewMockFixtures.genreChips.first(where: { $0.slug.lowercased() == normalized }).map {
+                    TvCatalogGenreInfo(slug: $0.slug, label: $0.label, icon: $0.icon, tmdbGenreIds: $0.tmdbGenreIds)
+                }
+            }
             let cat = TvCatalogResponse(
                 ok: true,
                 mediaType: isSeries ? "series" : "movie",
                 title: isSeries ? "Serier" : "Filmer",
-                genre: nil,
-                sort: "popular",
-                localOnly: false,
-                unwatchedOnly: false,
-                page: 1,
-                limit: 24,
-                hasMore: false,
+                genre: activeGenreInfo,
+                sort: sort,
+                localOnly: localOnly,
+                unwatchedOnly: unwatchedOnly,
+                page: page,
+                limit: limit,
+                hasMore: hasMore,
                 availableGenres: PreviewMockFixtures.genreChips,
-                items: isSeries ? PreviewMockFixtures.seriesCards : PreviewMockFixtures.catalogMovies
+                items: pagedItems
             )
             return (try? LunaCoreClient.encodeJSON(cat)) ?? Data("{}".utf8)
         }

@@ -6,6 +6,47 @@
   <title>Luna tvOS Focus Sandbox — Lampelys (1920×1080)</title>
   <link rel="stylesheet" href="./tokens.css">
   <link rel="stylesheet" href="./styles.css">
+  <style>
+    .tier-dot.split { background: var(--ok); border: 1.5px solid var(--text-muted); }
+    .search-readout-bar {
+      width: 1740px; height: 52px; padding: 0 20px; border-radius: var(--r-tv-card);
+      background: var(--surface-2); border: 1px solid var(--edge-subtle);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      transition: background 180ms ease, border-color 180ms ease;
+    }
+    .search-readout-bar.is-keyboard-focused { background: var(--surface-selected); border-color: rgba(214, 170, 99, 0.55); }
+    .search-readout-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+    .search-readout-icon { font-size: 24px; color: var(--text-muted); flex-shrink: 0; }
+    .search-readout-bar.is-keyboard-focused .search-readout-icon { color: var(--accent); }
+    .search-readout-text { font-size: 29px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .search-readout-cursor { width: 2px; height: 26px; border-radius: 999px; background: var(--accent); flex-shrink: 0; }
+    .search-readout-placeholder { font-size: 29px; color: var(--text-muted); white-space: nowrap; }
+    .search-readout-summary { font-size: 23px; font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; flex-shrink: 0; }
+    .search-keyboard-strip { display: flex; align-items: center; width: max-content; max-width: 1740px; height: 46px; overflow: visible; }
+    .search-key-cluster { display: flex; align-items: center; gap: 3px; }
+    .search-key-actions { display: flex; align-items: center; gap: 6px; }
+    .search-key-divider { width: 1px; height: 22px; background: var(--edge-strong); margin: 0 6px; flex-shrink: 0; }
+    .search-key {
+      width: 40px; height: 46px; padding: 0; border-radius: var(--r-tv-chip); border: 0.5px solid transparent;
+      background: var(--glass-pill); color: var(--text-primary); font-family: inherit; font-size: 23px; font-weight: 500;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+      transition: transform var(--spring), background var(--spring), box-shadow var(--spring), color 180ms ease;
+    }
+    .search-key.is-num { width: 46px; }
+    .search-key.is-space { width: 152px; }
+    .search-key.is-backspace { width: 52px; }
+    .search-key.is-clear { width: 78px; }
+    .search-key.is-toggle { width: 72px; }
+    .search-key.is-syskb { width: 52px; }
+    .search-key.is-dimmed { opacity: 0.45; }
+    .search-key.is-focused {
+      background: linear-gradient(180deg, var(--accent-bright), var(--accent)) !important;
+      color: var(--text-on-accent) !important; border-color: transparent !important;
+      transform: scale(1.04) !important; box-shadow: 0 12px 30px var(--focus-glow); z-index: 15;
+    }
+    .search-kind-strip { display: flex; align-items: center; gap: 10px; height: 48px; }
+    .search-recent-row { display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; overflow-x: auto; padding: 6px 4px; }
+  </style>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -224,18 +265,24 @@
       </section>
     </main>
 
-    <!-- 3. LIBRARY SCREEN (4 Horizontal Filter Pills + Tier/Sort + 6-Column Grid / Lists) -->
+    <!-- 3. LIBRARY SCREEN (Section Divider + Tab-Accurate Tier/Sort + 6-Column Grid / Lists) -->
     <main id="screen-library" class="screen">
       <section class="focus-section" data-section="library-filters">
         <div class="filter-strip">
-          <button class="pill-btn is-selected" data-focusable="true" data-entry-default="true" data-lib-filter="movies">Filmer <span class="pill-badge">6</span></button>
-          <button class="pill-btn" data-focusable="true" data-lib-filter="series">Serier <span class="pill-badge">3</span></button>
+          <button class="pill-btn is-selected" data-focusable="true" data-entry-default="true" data-lib-filter="movies">Filmer <span class="pill-badge">8</span></button>
+          <button class="pill-btn" data-focusable="true" data-lib-filter="series">Serier <span class="pill-badge">4</span></button>
+          <span class="filter-divider" aria-hidden="true"></span>
           <button class="pill-btn" data-focusable="true" data-lib-filter="watchlist">Huskeliste <span class="pill-badge">2</span></button>
           <button class="pill-btn" data-focusable="true" data-lib-filter="lists">Lister <span class="pill-badge">2</span></button>
+        </div>
+      </section>
+
+      <section class="focus-section" data-section="library-tier-sort" id="library-tier-sort-strip">
+        <div class="filter-strip">
+          <button class="pill-btn is-selected" data-focusable="true" data-lib-tier="all">Alle <span class="pill-badge" id="lib-count-all">8</span></button>
+          <button class="pill-btn" data-focusable="true" data-lib-tier="nvme">Rask (SSD) <span class="pill-badge" id="lib-count-nvme">5</span></button>
+          <button class="pill-btn" data-focusable="true" data-lib-tier="archive">Arkiv (HDD) <span class="pill-badge" id="lib-count-archive">3</span></button>
           <span class="filter-divider" aria-hidden="true"></span>
-          <button class="pill-btn is-selected" data-focusable="true" data-lib-tier="all">Alle kilder</button>
-          <button class="pill-btn" data-focusable="true" data-lib-tier="nvme">NVMe <span class="pill-badge">6</span></button>
-          <button class="pill-btn" data-focusable="true" data-lib-tier="archive">Arkiv <span class="pill-badge">2</span></button>
           <button class="pill-btn" data-focusable="true" data-lib-sort="recent">⇅ Nylig lagt til</button>
         </div>
       </section>
@@ -245,48 +292,42 @@
       </section>
     </main>
 
-    <!-- 3b. SEARCH SCREEN -->
+    <!-- 3b. SEARCH SCREEN (Readout + Single-Row Lampelys Inline Keyboard + Kind Strip + Sharp Grid) -->
     <main id="screen-search" class="screen">
-      <section class="focus-section" data-section="search-bar">
-        <div style="display: flex; align-items: center; gap: 14px;">
-          <button class="search-input-box" data-focusable="true" data-entry-default="true" data-label="Søkefelt: Film, serie eller person">
-            <span>🔍  Dune</span>
-          </button>
-          <button class="nav-icon-btn" data-focusable="true" aria-label="Tøm søk">✕</button>
+      <div class="search-readout-bar" id="search-readout-bar" aria-live="polite">
+        <div class="search-readout-left">
+          <span class="search-readout-icon" aria-hidden="true">🔍</span>
+          <span class="search-readout-text" id="search-readout-text">Dune</span>
+          <span class="search-readout-cursor" id="search-readout-cursor" aria-hidden="true"></span>
+          <span class="search-readout-placeholder" id="search-readout-placeholder" hidden>Film, serie eller person</span>
+        </div>
+        <span class="search-readout-summary" id="search-readout-summary"></span>
+      </div>
+
+      <section class="focus-section" data-section="search-keyboard">
+        <div class="search-keyboard-strip" id="search-keyboard-strip">
+          <div class="search-key-cluster" id="search-key-cluster"></div>
+          <span class="search-key-divider" aria-hidden="true"></span>
+          <div class="search-key-actions">
+            <button class="search-key is-space" data-focusable="true" data-key="space" data-label="Mellomrom">Mellomrom</button>
+            <button class="search-key is-backspace" data-focusable="true" data-key="backspace" data-label="Slett" aria-label="Slett ett tegn">⌫</button>
+            <button class="search-key is-clear" id="search-clear-btn" data-focusable="true" data-key="clear" data-label="Tøm">Tøm</button>
+            <button class="search-key is-toggle" id="search-toggle-mode-btn" data-focusable="true" data-key="toggleMode" data-label="123">123</button>
+            <button class="search-key is-syskb" data-focusable="true" data-key="systemKeyboard" data-label="Systemtastatur" aria-label="Systemtastatur og diktering">⌨︎</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="focus-section" data-section="search-kind">
+        <div class="search-kind-strip">
           <button class="pill-btn is-selected" data-focusable="true" data-search-kind="all">Alle</button>
           <button class="pill-btn" data-focusable="true" data-search-kind="movie">Filmer</button>
           <button class="pill-btn" data-focusable="true" data-search-kind="series">Serier</button>
         </div>
-        <div class="section-sub" style="margin-top: 14px;">6 treff · 4 lokalt</div>
       </section>
 
       <section class="focus-section" data-section="search-grid">
-        <div class="search-grid">
-          <div class="poster-slot grid-poster">
-            <article class="poster-card art-ochre" data-focusable="true" data-action="open-player" data-label="Dune: Part Two"></article>
-            <div class="poster-grid-caption"><div class="poster-caption-title">Dune: Part Two</div><div class="poster-caption-meta card-subtitle"><span class="tier-dot nvme"></span>2024 · ★ 8,5</div></div>
-          </div>
-          <div class="poster-slot grid-poster">
-            <article class="poster-card art-navy" data-focusable="true" data-action="open-details" data-label="Dune"></article>
-            <div class="poster-grid-caption"><div class="poster-caption-title">Dune</div><div class="poster-caption-meta card-subtitle"><span class="tier-dot nvme"></span>2021 · ★ 8,0</div></div>
-          </div>
-          <div class="poster-slot grid-poster">
-            <article class="poster-card art-aubergine" data-focusable="true" data-action="open-details" data-label="Dune: Prophecy"></article>
-            <div class="poster-grid-caption"><div class="poster-caption-title">Dune: Prophecy</div><div class="poster-caption-meta">2024 · Serie</div></div>
-          </div>
-          <div class="poster-slot grid-poster">
-            <article class="poster-card art-teal" data-focusable="true" data-action="open-details" data-label="Blade Runner 2049"></article>
-            <div class="poster-grid-caption"><div class="poster-caption-title">Blade Runner 2049</div><div class="poster-caption-meta card-subtitle"><span class="tier-dot archive"></span>2017 · ★ 8,0</div></div>
-          </div>
-          <div class="poster-slot grid-poster">
-            <article class="poster-card art-navy" data-focusable="true" data-action="open-details" data-label="Arrival"></article>
-            <div class="poster-grid-caption"><div class="poster-caption-title">Arrival</div><div class="poster-caption-meta card-subtitle"><span class="tier-dot archive"></span>2016 · ★ 7,9</div></div>
-          </div>
-          <div class="poster-slot grid-poster">
-            <article class="poster-card art-ochre" data-focusable="true" data-action="open-details" data-label="Sicario"></article>
-            <div class="poster-grid-caption"><div class="poster-caption-title">Sicario</div><div class="poster-caption-meta card-subtitle"><span class="tier-dot nvme"></span>2015 · ★ 7,7</div></div>
-          </div>
-        </div>
+        <div id="search-results-container"></div>
       </section>
     </main>
 

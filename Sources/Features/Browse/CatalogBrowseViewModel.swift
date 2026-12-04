@@ -217,7 +217,8 @@ public final class CatalogBrowseViewModel {
         guard !isLoadingMore, hasMore else { return }
         loadMoreTask?.cancel()
         loadMoreTask = Task { @MainActor [weak self] in
-            await self?.loadNextPage(session: session)
+            guard let self else { return }
+            await self.loadNextPage(session: session)
         }
     }
 
@@ -240,18 +241,32 @@ public final class CatalogBrowseViewModel {
         }
 
         if let cached = CatalogBrowseMemoryCache.shared.snapshot(for: triggerKey) {
-            items = cached.items
-            if availableGenres.isEmpty && !cached.availableGenres.isEmpty {
+            if items != cached.items {
+                items = cached.items
+            }
+            if availableGenres.isEmpty && !cached.availableGenres.isEmpty && availableGenres != cached.availableGenres {
                 availableGenres = cached.availableGenres
             }
-            if selectedGenreSlug != nil, selectedGenreLabel == nil {
+            if selectedGenreSlug != nil, selectedGenreLabel == nil, selectedGenreLabel != cached.selectedGenreLabel {
                 selectedGenreLabel = cached.selectedGenreLabel
             }
-            hasMore = cached.hasMore
-            currentPage = max(1, cached.currentPage)
-            cachedEtag = cached.etag
-            isLoading = cached.items.isEmpty
-            isUnloadedForMemoryWarning = false
+            if hasMore != cached.hasMore {
+                hasMore = cached.hasMore
+            }
+            let cachedPage = max(1, cached.currentPage)
+            if currentPage != cachedPage {
+                currentPage = cachedPage
+            }
+            if cachedEtag != cached.etag {
+                cachedEtag = cached.etag
+            }
+            let cachedIsLoading = cached.items.isEmpty
+            if isLoading != cachedIsLoading {
+                isLoading = cachedIsLoading
+            }
+            if isUnloadedForMemoryWarning {
+                isUnloadedForMemoryWarning = false
+            }
 
             if !forceNetwork,
                !wasUnloaded,
@@ -262,8 +277,12 @@ public final class CatalogBrowseViewModel {
                    currentRefreshNonce: currentNonce,
                    freshnessInterval: TabContentFreshnessPolicy.effectiveFreshnessInterval
                ) {
-                errorMessage = nil
-                isLoading = false
+                if errorMessage != nil {
+                    errorMessage = nil
+                }
+                if isLoading {
+                    isLoading = false
+                }
                 return
             }
         } else if isDefaultUnfilteredQuery {
@@ -289,29 +308,53 @@ public final class CatalogBrowseViewModel {
             }
             guard !Task.isCancelled, (generation == nil || generation == reloadGeneration), reloadTriggerKey(for: session) == triggerKey else {
                 if generation == nil || generation == reloadGeneration {
-                    isLoading = false
+                    if isLoading {
+                        isLoading = false
+                    }
                 }
                 return
             }
             if let diskSnap, !diskSnap.payload.items.isEmpty {
-                items = diskSnap.payload.items
-                if let genres = diskSnap.payload.availableGenres, !genres.isEmpty {
+                if items != diskSnap.payload.items {
+                    items = diskSnap.payload.items
+                }
+                if let genres = diskSnap.payload.availableGenres, !genres.isEmpty, availableGenres != genres {
                     availableGenres = genres
                 }
-                hasMore = diskSnap.payload.hasMore
-                currentPage = 1
-                cachedEtag = diskSnap.etag
-                isLoading = false
-                isUnloadedForMemoryWarning = false
+                if hasMore != diskSnap.payload.hasMore {
+                    hasMore = diskSnap.payload.hasMore
+                }
+                if currentPage != 1 {
+                    currentPage = 1
+                }
+                if cachedEtag != diskSnap.etag {
+                    cachedEtag = diskSnap.etag
+                }
+                if isLoading {
+                    isLoading = false
+                }
+                if isUnloadedForMemoryWarning {
+                    isUnloadedForMemoryWarning = false
+                }
             } else {
-                cachedEtag = nil
-                isLoading = true
+                if cachedEtag != nil {
+                    cachedEtag = nil
+                }
+                if !isLoading {
+                    isLoading = true
+                }
             }
         } else {
-            cachedEtag = nil
-            isLoading = true
+            if cachedEtag != nil {
+                cachedEtag = nil
+            }
+            if !isLoading {
+                isLoading = true
+            }
         }
-        errorMessage = nil
+        if errorMessage != nil {
+            errorMessage = nil
+        }
 
         do {
             let result = try await client.fetchCatalogConditional(
@@ -328,24 +371,38 @@ public final class CatalogBrowseViewModel {
                   (generation == nil || generation == reloadGeneration),
                   reloadTriggerKey(for: session) == triggerKey else {
                 if generation == nil || generation == reloadGeneration {
-                    isLoading = false
+                    if isLoading {
+                        isLoading = false
+                    }
                 }
                 return
             }
             switch result {
             case .notModified:
-                isUnloadedForMemoryWarning = false
+                if isUnloadedForMemoryWarning {
+                    isUnloadedForMemoryWarning = false
+                }
                 persistSnapshot(for: triggerKey, fetchedAt: Date(), refreshNonce: session.homeRefreshNonce)
             case .updated(let res, let newEtag, let rawData):
-                currentPage = 1
-                items = res.items
-                hasMore = res.hasMore
-                cachedEtag = newEtag
-                isUnloadedForMemoryWarning = false
-                if let genres = res.availableGenres, !genres.isEmpty {
+                if currentPage != 1 {
+                    currentPage = 1
+                }
+                if items != res.items {
+                    items = res.items
+                }
+                if hasMore != res.hasMore {
+                    hasMore = res.hasMore
+                }
+                if cachedEtag != newEtag {
+                    cachedEtag = newEtag
+                }
+                if isUnloadedForMemoryWarning {
+                    isUnloadedForMemoryWarning = false
+                }
+                if let genres = res.availableGenres, !genres.isEmpty, availableGenres != genres {
                     availableGenres = genres
                 }
-                if let serverGenre = res.genre {
+                if let serverGenre = res.genre, selectedGenreLabel != serverGenre.label {
                     selectedGenreLabel = serverGenre.label
                 }
                 persistSnapshot(
@@ -368,7 +425,9 @@ public final class CatalogBrowseViewModel {
             }
         } catch where LunaCoreError.isCancellation(error) {
             if generation == nil || generation == reloadGeneration {
-                isLoading = false
+                if isLoading {
+                    isLoading = false
+                }
             }
             return
         } catch LunaCoreError.unauthorized {
@@ -381,7 +440,9 @@ public final class CatalogBrowseViewModel {
             }
         }
         if generation == nil || generation == reloadGeneration {
-            isLoading = false
+            if isLoading {
+                isLoading = false
+            }
         }
     }
 

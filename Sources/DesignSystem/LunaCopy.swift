@@ -83,6 +83,24 @@ public enum LunaCopy: Sendable {
 
     public static let libraryListsSectionTitle = "Lister"
     public static let emptyCustomListsHeadline = "Ingen egne lister ennå"
+    public static let libraryTierAllLabel = "Alle"
+    public static let libraryTierNvmeLabel = "Rask (SSD)"
+    public static let libraryTierArchiveLabel = "Arkiv (HDD)"
+    public static let storageCompactNvmeLabel = "SSD"
+    public static let storageCompactArchiveLabel = "Arkiv"
+    public static let storageCompactSplitLabel = "SSD/Arkiv"
+    public static let searchPlaceholder = "Film, serie eller person"
+    public static let searchClearActionTitle = "Tøm søk"
+    public static let inlineKeySpace = "Mellomrom"
+    public static let inlineKeyClear = "Tøm"
+    public static let inlineKeyToggleNumbers = "123"
+    public static let inlineKeyToggleLetters = "abc"
+    public static let inlineKeySpaceAccessibility = "Mellomrom"
+    public static let inlineKeyBackspaceAccessibility = "Slett ett tegn"
+    public static let inlineKeyClearAccessibility = "Tøm søk"
+    public static let inlineKeyToggleNumbersAccessibility = "Tall og tegn"
+    public static let inlineKeyToggleLettersAccessibility = "Bokstaver"
+    public static let systemKeyboardButtonAccessibility = "Systemtastatur og diktering"
     public static let norwegianAudioTitle = "Norsk tale"
     public static let fetchSubtitlesTitle = "Hent undertekst…"
     public static let autoAlignSubtitlesTitle = "Synk automatisk"
@@ -246,7 +264,9 @@ public enum LunaCopy: Sendable {
     public nonisolated static func tierBenefitLabel(tier: String?, state: String? = nil) -> String {
         if state == "upcoming" { return "Kommer" }
         let norm = (tier ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if norm == "ssd" || norm == "nvme" { return "Starter umiddelbart" }
+        if norm == "ssd" || norm == "nvme" || norm == "ssd_archive" || norm == "nvme_archive" || norm == "split" {
+            return "Starter umiddelbart"
+        }
         if norm == "archive" { return "Fra arkivet" }
         if norm == "local" { return "Lokalt" }
         return "Strømmes ved start"

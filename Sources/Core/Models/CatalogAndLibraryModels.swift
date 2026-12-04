@@ -83,6 +83,10 @@ public struct TvLibraryCounts: Codable, Equatable, Sendable {
     public let vfs: Int
     public let customLists: Int
     public let customListsCount: Int?
+    public let localMoviesNvme: Int?
+    public let localMoviesArchive: Int?
+    public let localSeriesNvme: Int?
+    public let localSeriesArchive: Int?
 
     public var resolvedCustomListsCount: Int {
         customListsCount ?? customLists
@@ -90,15 +94,20 @@ public struct TvLibraryCounts: Codable, Equatable, Sendable {
 
     public init(
         watchlist: Int, localTotal: Int, localMovies: Int? = nil, localSeries: Int? = nil,
-        nvme: Int, archive: Int, vfs: Int, customLists: Int = 0, customListsCount: Int? = nil
+        nvme: Int, archive: Int, vfs: Int, customLists: Int = 0, customListsCount: Int? = nil,
+        localMoviesNvme: Int? = nil, localMoviesArchive: Int? = nil,
+        localSeriesNvme: Int? = nil, localSeriesArchive: Int? = nil
     ) {
         self.watchlist = watchlist; self.localTotal = localTotal; self.localMovies = localMovies
         self.localSeries = localSeries; self.nvme = nvme; self.archive = archive; self.vfs = vfs
         self.customLists = customLists; self.customListsCount = customListsCount
+        self.localMoviesNvme = localMoviesNvme; self.localMoviesArchive = localMoviesArchive
+        self.localSeriesNvme = localSeriesNvme; self.localSeriesArchive = localSeriesArchive
     }
 
     enum CodingKeys: String, CodingKey {
         case watchlist, localTotal, localMovies, localSeries, nvme, archive, vfs, customLists, customListsCount
+        case localMoviesNvme, localMoviesArchive, localSeriesNvme, localSeriesArchive
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,11 +118,15 @@ public struct TvLibraryCounts: Codable, Equatable, Sendable {
         self.localSeries = try c.decodeIfPresent(Int.self, forKey: .localSeries)
         self.nvme = try c.decode(Int.self, forKey: .nvme)
         self.archive = try c.decode(Int.self, forKey: .archive)
-        self.vfs = try c.decode(Int.self, forKey: .vfs)
+        self.vfs = (try? c.decodeIfPresent(Int.self, forKey: .vfs)) ?? 0
         let explicitCustomLists = try c.decodeIfPresent(Int.self, forKey: .customLists)
         let explicitCount = try c.decodeIfPresent(Int.self, forKey: .customListsCount)
         self.customLists = explicitCustomLists ?? explicitCount ?? 0
         self.customListsCount = explicitCount
+        self.localMoviesNvme = try c.decodeIfPresent(Int.self, forKey: .localMoviesNvme)
+        self.localMoviesArchive = try c.decodeIfPresent(Int.self, forKey: .localMoviesArchive)
+        self.localSeriesNvme = try c.decodeIfPresent(Int.self, forKey: .localSeriesNvme)
+        self.localSeriesArchive = try c.decodeIfPresent(Int.self, forKey: .localSeriesArchive)
     }
 }
 

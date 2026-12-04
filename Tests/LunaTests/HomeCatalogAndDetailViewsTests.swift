@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 import XCTest
 @testable import Luna
 
@@ -384,6 +385,168 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(detailCtx.activePlaybackTarget?.prepareToken, "prep-tok-0rtt")
         XCTAssertEqual(detailCtx.activePlaybackTarget?.preparedSession?.sessionId, sampleSession.sessionId)
         XCTAssertTrue(mockZeroRTT.stoppedSessions.withLock { $0 }.isEmpty)
+    }
+
+    // MARK: - Storage Poster Labels, Catalog Filter Bar No-Jump & Search Inline Keyboard UI
+
+    @MainActor
+    func testStoragePosterLabelsCatalogFilterBarLayoutAndSearchInlineKeyboardUI() async throws {
+        let scope = try IsolatedDefaultsScope(prefix: "luna.test.ui.m4b")
+        defer { scope.cleanup() }
+        let store = AppSessionStore(defaults: scope.defaults)
+
+        let windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = windowScene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        window.frame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        // 1. PosterCardView(showStorageLabel: true) + LunaTierDotView across SSD / Arkiv / SSD/Arkiv
+        let ssdAvail = TvAvailabilityInfo(state: "instant", tier: "ssd")
+        let archiveAvail = TvAvailabilityInfo(state: "instant", tier: "archive")
+        let splitAvail = TvAvailabilityInfo(state: "instant", tier: "ssd_archive")
+        XCTAssertEqual(LunaTierDotView.resolveIndicatorStyle(for: ssdAvail), .nvme)
+        XCTAssertEqual(LunaTierDotView.resolveIndicatorStyle(for: archiveAvail), .archive)
+        XCTAssertEqual(LunaTierDotView.resolveIndicatorStyle(for: splitAvail), .split)
+        XCTAssertEqual(LunaTierDotView.resolveIndicatorStyle(for: TvAvailabilityInfo(state: "remote", tier: "vfs")), .none)
+
+        let ssdCard = TvMediaCard(itemId: "movie:tmdb:101", mediaType: "movie", ids: TvMediaIds(tmdb: 101), title: "SSD Film", year: 2024, imdbRating: 8.5, availability: ssdAvail)
+        let archiveCard = TvMediaCard(itemId: "movie:tmdb:102", mediaType: "movie", ids: TvMediaIds(tmdb: 102), title: "Arkiv Film", year: 2017, imdbRating: 8.0, availability: archiveAvail)
+        let splitCard = TvMediaCard(itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Split Serie", year: 2008, imdbRating: 7.8, availability: splitAvail)
+
+        let defaultPoster = PosterCardView(card: ssdCard, client: nil, onSelect: {})
+        XCTAssertFalse(defaultPoster.showStorageLabel)
+
+        let ssdPoster = PosterCardView(card: ssdCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showStorageLabel: true, showRestingTitle: true, onSelect: {})
+        let archivePoster = PosterCardView(card: archiveCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showStorageLabel: true, showRestingTitle: true, onSelect: {})
+        let splitPoster = PosterCardView(card: splitCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showStorageLabel: true, showRestingTitle: true, onSelect: {})
+        XCTAssertTrue(ssdPoster.showStorageLabel && archivePoster.showStorageLabel && splitPoster.showStorageLabel)
+
+        let posterRowHost = UIHostingController(
+            rootView: HStack(spacing: LunaTokens.Layout.gridCardGap) {
+                ssdPoster
+                archivePoster
+                splitPoster
+            }
+            .environment(store.comfort)
+        )
+        let posterRowSize = posterRowHost.sizeThatFits(in: CGSize(width: 1920, height: 1080))
+        XCTAssertGreaterThan(posterRowSize.width, LunaTokens.Layout.gridPosterW * 3)
+        XCTAssertGreaterThan(posterRowSize.height, (LunaTokens.Layout.gridPosterW * 1.5).rounded())
+
+        // 2. CatalogFilterBarView no-jump vertical height parity & callback wiring
+        let chip = try JSONDecoder().decode(
+            TvGenreChip.self,
+            from: Data(#"{"slug":"drama","label":"Drama","browsePath":"/api/tv/v2/catalog/movie?genre=drama"}"#.utf8)
+        )
+        var focusEvents: [Bool] = []
+        var scrollTopCount = 0
+        var moveDownCount = 0
+        let emptyGenresBar = CatalogFilterBarView(
+            categoryTitle: "Filmer", availableGenres: [],
+            selectedSort: .constant("popular"), localOnly: .constant(false), unwatchedOnly: .constant(false),
+            selectedGenreSlug: .constant(nil), selectedGenreLabel: .constant(nil),
+            entryFocusNonce: 0, isEntryActive: true,
+            onScrollToTop: { scrollTopCount += 1 },
+            onMoveDown: { moveDownCount += 1 },
+            onFocusPresenceChanged: { focusEvents.append($0) }
+        )
+        let withGenresBar = CatalogFilterBarView(
+            categoryTitle: "Filmer", availableGenres: [chip],
+            selectedSort: .constant("popular"), localOnly: .constant(false), unwatchedOnly: .constant(false),
+            selectedGenreSlug: .constant(nil), selectedGenreLabel: .constant(nil),
+            entryFocusNonce: 0, isEntryActive: true,
+            onScrollToTop: {}, onMoveDown: {}
+        )
+        let emptyGenresHeight = UIHostingController(rootView: emptyGenresBar).sizeThatFits(in: CGSize(width: 1920, height: 1080)).height
+        let withGenresHeight = UIHostingController(rootView: withGenresBar).sizeThatFits(in: CGSize(width: 1920, height: 1080)).height
+        XCTAssertEqual(emptyGenresHeight, withGenresHeight, accuracy: 0.5)
+
+        emptyGenresBar.onFocusPresenceChanged(true)
+        emptyGenresBar.onFocusPresenceChanged(false)
+        emptyGenresBar.onScrollToTop()
+        emptyGenresBar.onMoveDown()
+        XCTAssertEqual(focusEvents, [true, false])
+        XCTAssertEqual(scrollTopCount, 1)
+        XCTAssertEqual(moveDownCount, 1)
+
+        // 3. LunaSystemKeyboardButton & SearchView inline keyboard strip never auto-trigger system keyboard on appear/focus
+        let sysBtnHost = UIHostingController(
+            rootView: LunaSystemKeyboardButton(
+                placeholder: LunaCopy.searchPlaceholder,
+                text: .constant(""),
+                externalFocus: true
+            )
+        )
+        let sysBtnFit = sysBtnHost.sizeThatFits(in: CGSize(width: 200, height: 200))
+        XCTAssertEqual(sysBtnFit.width, 52, accuracy: 0.5)
+        XCTAssertEqual(sysBtnFit.height, 46, accuracy: 0.5)
+        window.rootViewController = sysBtnHost
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 40_000_000)
+        for tf in collectTextFields(in: window) {
+            XCTAssertFalse(tf.canBecomeFocused)
+            XCTAssertFalse(tf.isFirstResponder)
+        }
+
+        let searchVM = SearchViewModel(initialQuery: "", isRootTab: true)
+        let searchHost = UIHostingController(
+            rootView: SearchView(
+                viewModel: searchVM,
+                initialQuery: "",
+                isRootTab: true,
+                isActiveTab: true,
+                previewFocusSearchField: true
+            )
+            .environment(store)
+            .environment(store.comfort)
+        )
+        let searchFit = searchHost.sizeThatFits(in: CGSize(width: 1920, height: 1080))
+        XCTAssertLessThanOrEqual(searchFit.width, 1920)
+        window.rootViewController = searchHost
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 180_000_000)
+        XCTAssertEqual(searchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
+        for tf in collectTextFields(in: window) {
+            XCTAssertFalse(tf.canBecomeFocused)
+            XCTAssertFalse(tf.isFirstResponder)
+        }
+
+        let emptyResultVM = SearchViewModel(initialQuery: "UkjentTittelXYZ", isRootTab: false)
+        emptyResultVM.keyboardMode = .numbers
+        let emptyResultHost = UIHostingController(
+            rootView: SearchView(
+                viewModel: emptyResultVM,
+                initialQuery: "UkjentTittelXYZ",
+                isRootTab: false,
+                isActiveTab: true,
+                previewFocusSearchField: false
+            )
+            .environment(store)
+            .environment(store.comfort)
+        )
+        window.rootViewController = emptyResultHost
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(emptyResultHost.view.bounds.size, CGSize(width: 1920, height: 1080))
+        for tf in collectTextFields(in: window) {
+            XCTAssertFalse(tf.isFirstResponder)
+        }
+    }
+
+    @MainActor
+    private func collectTextFields(in view: UIView) -> [UITextField] {
+        var result: [UITextField] = []
+        if let tf = view as? UITextField {
+            result.append(tf)
+        }
+        for subview in view.subviews {
+            result.append(contentsOf: collectTextFields(in: subview))
+        }
+        return result
     }
 
     private func makeCandidate(id: String, isActive: Bool?) -> TvCandidateInfo {

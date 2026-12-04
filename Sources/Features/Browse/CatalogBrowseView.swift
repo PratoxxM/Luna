@@ -24,6 +24,9 @@ struct CatalogBrowseView: View {
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
+    @State private var entryCardResetTask: Task<Void, Never>?
+    @State private var isFilterBarFocused: Bool = false
+    @State private var didInitialSubpageFocus: Bool = false
     @FocusState private var fallbackFocus: CatalogFallbackFocus?
     @Namespace private var catalogGridNamespace
 
@@ -104,13 +107,19 @@ struct CatalogBrowseView: View {
                                 scrollPosition.scrollTo(id: firstID, anchor: .top)
                             }
                             if let resolvedID = mountedTracker.resolveEntryID(orderedIDs: items.map(\.id)) {
-                                entryCardID = resolvedID
-                                cardFocusNonce &+= 1
+                                handoffFocusToCard(resolvedID)
                             }
                         } else if viewModel.errorMessage != nil {
                             fallbackFocus = .retry
                         } else if viewModel.hasActiveFilters {
                             fallbackFocus = .emptyReset
+                        }
+                    },
+                    onFocusPresenceChanged: { isFocused in
+                        isFilterBarFocused = isFocused
+                        if isFocused {
+                            clearEntryCardHandoff()
+                            scrollPosition.scrollTo(edge: .top)
                         }
                     }
                 )
@@ -196,6 +205,7 @@ struct CatalogBrowseView: View {
                     .padding(.top, 8)
                     .padding(.horizontal, LunaTheme.horizontalGutter)
                     .padding(.bottom, 32)
+                    .focusScope(catalogGridNamespace)
                     .focusSection()
 
                     if viewModel.isLoadingMore {
@@ -217,7 +227,6 @@ struct CatalogBrowseView: View {
         .scrollClipDisabled()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
-        .focusScope(catalogGridNamespace)
         .lunaRootScrollTopBarTracking(tab: viewModel.rootNavigationTab, isEnabled: isRootTab)
         .onChange(of: scrollToTopNonce) { _, _ in
             guard isRootTab, isActiveTab else { return }
@@ -238,17 +247,29 @@ struct CatalogBrowseView: View {
         .onAppear {
             if !isRootTab {
                 subpageVisibility.enterSubpage(subpageToken)
-                if let firstID = items.first?.id {
-                    entryCardID = firstID
-                    cardFocusNonce &+= 1
+                if !didInitialSubpageFocus, !isFilterBarFocused, let firstID = items.first?.id {
+                    didInitialSubpageFocus = true
+                    handoffFocusToCard(firstID)
                 }
             }
         }
-        .onChange(of: items.first?.id) { oldFirst, newFirst in
-            if !isRootTab, oldFirst == nil, let newFirst {
-                entryCardID = newFirst
-                cardFocusNonce &+= 1
+        .onChange(of: viewModel.items.first?.id) { oldFirst, newFirst in
+            if !isRootTab, !didInitialSubpageFocus, !isFilterBarFocused, oldFirst == nil, let newFirst {
+                didInitialSubpageFocus = true
+                handoffFocusToCard(newFirst)
             }
+        }
+        .onChange(of: viewModel.selectedSort) { _, _ in
+            clearEntryCardHandoff()
+        }
+        .onChange(of: viewModel.localOnly) { _, _ in
+            clearEntryCardHandoff()
+        }
+        .onChange(of: viewModel.unwatchedOnly) { _, _ in
+            clearEntryCardHandoff()
+        }
+        .onChange(of: viewModel.selectedGenreSlug) { _, _ in
+            clearEntryCardHandoff()
         }
         .task(id: "\(viewModel.reloadTriggerKey(for: sessionStore))#active:\(isActiveTab || !isRootTab)") {
             await viewModel.handleActivation(session: sessionStore, isActive: isActiveTab || !isRootTab)
@@ -257,6 +278,7 @@ struct CatalogBrowseView: View {
             viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isActiveTab, session: sessionStore)
         }
         .onDisappear {
+            clearEntryCardHandoff()
             viewModel.cancelAllTasks()
             if SubpageVisibilityPolicy.shouldLeaveSubpageOnDisappear(
                 isRootTab: isRootTab,
@@ -266,5 +288,23 @@ struct CatalogBrowseView: View {
                 subpageVisibility.leaveSubpage(subpageToken)
             }
         }
+    }
+
+    private func handoffFocusToCard(_ targetID: String) {
+        entryCardResetTask?.cancel()
+        entryCardID = targetID
+        cardFocusNonce &+= 1
+        entryCardResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 90_000_000)
+            guard !Task.isCancelled else { return }
+            entryCardID = nil
+            entryCardResetTask = nil
+        }
+    }
+
+    private func clearEntryCardHandoff() {
+        entryCardResetTask?.cancel()
+        entryCardResetTask = nil
+        entryCardID = nil
     }
 }

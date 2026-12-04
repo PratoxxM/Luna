@@ -99,6 +99,7 @@ struct SourcePickerSheetView: View {
                 .lunaEntryFocusTarget(
                     nonce: focusNonce,
                     isActive: hasInteractiveCandidates,
+                    triggerOnInitialNonZeroNonce: true,
                     focus: $focusedCandidateID,
                     target: { preferredDefaultCandidateID }
                 )

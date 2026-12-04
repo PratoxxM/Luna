@@ -19,8 +19,14 @@
   let currentLibraryTier = 'all';
   let currentLibrarySort = 'recent';
   let currentSearchKind = 'all';
+  let searchQuery = params.has('q') ? params.get('q') : 'Dune';
+  let searchKeyboardMode = 'letters';
+  let recentSearches = ['Dune', 'Severance', 'Lykkeland', 'Bølgen', 'Interstellar'];
   let activeQuickPanel = null;
   let focusedEl = null;
+
+  const LETTERS_KEYS = ['a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z','æ','ø','å'];
+  const NUMBERS_KEYS = ['1','2','3','4','5','6','7','8','9','0','-','.',':',"'"];
 
   const LIBRARY_SORT_LABELS = {
     recent: '⇅ Nylig lagt til',
@@ -53,27 +59,48 @@
 
   const LIBRARY_ITEMS = {
     movies: [
-      { title: 'Dune: Part Two', year: '2024 · ★ 8,5', art: 'art-ochre', badge: 'På NVMe', cls: 'tier-nvme' },
-      { title: 'Nosferatu', year: '2024 · ★ 7,7', art: 'art-aubergine', badge: 'På NVMe', cls: 'tier-nvme' },
-      { title: 'Blade Runner 2049', year: '2017 · ★ 8,0', art: 'art-teal', badge: 'I Arkiv', cls: 'tier-archive' },
-      { title: 'Oppenheimer', year: '2023 · ★ 8,3', art: 'art-ochre', badge: 'På NVMe', cls: 'tier-nvme' },
-      { title: 'Interstellar', year: '2014 · ★ 8,7', art: 'art-navy', badge: 'På NVMe', cls: 'tier-nvme' },
-      { title: 'Arrival', year: '2016 · ★ 7,9', art: 'art-navy', badge: 'I Arkiv', cls: 'tier-archive' }
+      { title: 'Dune: Part Two', year: '2024 · ★ 8,5', art: 'art-ochre', tier: 'nvme', rating: 8.5 },
+      { title: 'Nosferatu', year: '2024 · ★ 7,7', art: 'art-aubergine', tier: 'nvme', rating: 7.7 },
+      { title: 'Blade Runner 2049', year: '2017 · ★ 8,0', art: 'art-teal', tier: 'archive', rating: 8.0 },
+      { title: 'Oppenheimer', year: '2023 · ★ 8,3', art: 'art-ochre', tier: 'nvme', rating: 8.3 },
+      { title: 'Verdens verste menneske', year: '2021 · ★ 7,8', art: 'art-navy', tier: 'archive', rating: 7.8 },
+      { title: 'Interstellar', year: '2014 · ★ 8,7', art: 'art-navy', tier: 'nvme', rating: 8.7 },
+      { title: 'Kon-Tiki', year: '2012 · ★ 7,2', art: 'art-ochre', tier: 'archive', rating: 7.2 },
+      { title: 'Bølgen', year: '2015 · ★ 6,7', art: 'art-teal', tier: 'nvme', rating: 6.7 }
     ],
     series: [
-      { title: 'Lykkeland', year: '2018 · ★ 8,1', art: 'art-ochre', badge: 'På NVMe', cls: 'tier-nvme' },
-      { title: 'Severance', year: '2022 · ★ 8,7', art: 'art-navy', badge: 'På NVMe', cls: 'tier-nvme' },
-      { title: 'Andor', year: '2022 · ★ 8,4', art: 'art-teal', badge: 'På NVMe', cls: 'tier-nvme' }
+      { title: 'Lykkeland', year: '2018 · ★ 8,1', art: 'art-ochre', tier: 'nvme', rating: 8.1 },
+      { title: 'Severance', year: '2022 · ★ 8,7', art: 'art-navy', tier: 'nvme', rating: 8.7 },
+      { title: 'Luksusfellen', year: '2008 · ★ 7,8', art: 'art-teal', tier: 'ssd_archive', rating: 7.8 },
+      { title: 'Andor', year: '2022 · ★ 8,4', art: 'art-teal', tier: 'nvme', rating: 8.4 }
     ],
     watchlist: [
-      { title: 'Dune: Part Two', year: '2024 · ★ 8,5', art: 'art-ochre', badge: 'På NVMe', cls: 'tier-nvme' },
-      { title: 'Lykkeland', year: '2018 · ★ 8,1', art: 'art-ochre', badge: 'På NVMe', cls: 'tier-nvme' }
+      { title: 'Dune: Part Two', year: '2024 · ★ 8,5', art: 'art-ochre', tier: 'nvme', rating: 8.5 },
+      { title: 'Lykkeland', year: '2018 · ★ 8,1', art: 'art-ochre', tier: 'nvme', rating: 8.1 }
     ],
     lists: [
       { title: 'Nordisk spenning', subtitle: 'Serier', countText: '4 titler' },
       { title: 'Helgefilm · Sci-Fi', subtitle: 'Filmer', countText: '6 titler' }
     ]
   };
+
+  const SEARCH_ITEMS = [
+    ...LIBRARY_ITEMS.movies.map((m) => ({ title: m.title, meta: m.year, kind: 'movie', art: m.art, tier: m.tier, kw: m.title.includes('Dune') ? 'denis villeneuve timothee chalamet' : (m.title.includes('Blade') ? 'denis villeneuve ryan gosling' : (m.title.includes('Oppenheimer') || m.title.includes('Interstellar') ? 'christopher nolan' : '')) })),
+    ...LIBRARY_ITEMS.series.map((s) => ({ title: s.title, meta: s.year, kind: 'series', art: s.art, tier: s.tier, kw: s.title === 'Luksusfellen' ? 'hallgeir kvadsheim norsk' : (s.title === 'Lykkeland' ? 'norsk' : '') })),
+    { title: 'Dune', meta: '2021 · ★ 8,0', kind: 'movie', art: 'art-navy', tier: 'nvme', kw: 'denis villeneuve timothee chalamet' },
+    { title: 'Dune: Prophecy', meta: '2024 · Serie', kind: 'series', art: 'art-aubergine', tier: 'usenet', kw: 'bene gesserit' },
+    { title: 'Arrival', meta: '2016 · ★ 7,9', kind: 'movie', art: 'art-navy', tier: 'nvme', kw: 'denis villeneuve' },
+    { title: 'Sicario', meta: '2015 · ★ 7,7', kind: 'movie', art: 'art-ochre', tier: 'nvme', kw: 'denis villeneuve' },
+    { title: 'The Batman', meta: '2022 · ★ 7,8', kind: 'movie', art: 'art-aubergine', tier: 'archive', kw: '' },
+    { title: 'Flåklypa Grand Prix', meta: '1975 · ★ 8,4', kind: 'movie', art: 'art-ochre', tier: 'archive', kw: 'norsk' },
+    { title: 'Shōgun', meta: '2024 · ★ 8,6', kind: 'series', art: 'art-aubergine', tier: 'nvme', kw: 'shogun' },
+    { title: 'The Bear', meta: '2022 · ★ 8,5', kind: 'series', art: 'art-ochre', tier: 'archive', kw: '' },
+    { title: 'Makta', meta: '2023 · ★ 8,3', kind: 'series', art: 'art-ochre', tier: 'nvme', kw: 'norsk' },
+    { title: 'Pørni', meta: '2021 · ★ 8,1', kind: 'series', art: 'art-aubergine', tier: 'nvme', kw: 'norsk' },
+    { title: 'Succession', meta: '2018 · ★ 8,8', kind: 'series', art: 'art-navy', tier: 'nvme', kw: '' },
+    { title: 'Chernobyl', meta: '2019 · ★ 9,3', kind: 'series', art: 'art-aubergine', tier: 'archive', kw: '' },
+    { title: 'Skam', meta: '2015 · ★ 8,6', kind: 'series', art: 'art-teal', tier: 'archive', kw: 'norsk' }
+  ];
 
   const QUICK_PANELS = {
     subtitles: {
@@ -114,80 +141,32 @@
   function getQuickPanelSpec(panelKey) {
     if (panelKey === 'picture') {
       return {
-        title: 'Bilde',
-        wide: false,
+        title: 'Bilde', wide: false,
         rows: [
-          {
-            id: 'off',
-            title: 'MetalFX: Av',
-            sub: METALFX_DESCRIPTIONS.off,
-            active: comfortState.lowResUpscaleMode === 'off',
-            keepOpen: true
-          },
-          {
-            id: 'auto',
-            title: 'MetalFX: Auto',
-            sub: METALFX_DESCRIPTIONS.auto,
-            active: comfortState.lowResUpscaleMode === 'auto',
-            keepOpen: true
-          },
-          {
-            id: 'line_art',
-            title: 'MetalFX: Animasjon',
-            sub: METALFX_DESCRIPTIONS.line_art,
-            active: comfortState.lowResUpscaleMode === 'line_art',
-            keepOpen: true
-          },
-          {
-            id: 'lanczos',
-            title: '1080p SDR → 4K (Lanczos)',
-            sub: comfortState.lowResUpscaleMode === 'line_art'
-              ? 'Overstyres av Animasjon (Anime4K 2×)'
-              : '',
-            toggle: true,
-            on: comfortState.upscalesFullHDVideo,
-            keepOpen: true,
-            dividerAfter: true
-          },
-          {
-            id: 'hud',
-            title: 'Teknisk oversikt',
-            sub: '',
-            toggle: true,
-            on: comfortState.showNerdHUD,
-            keepOpen: true
-          }
+          { id: 'off', title: 'MetalFX: Av', sub: METALFX_DESCRIPTIONS.off, active: comfortState.lowResUpscaleMode === 'off', keepOpen: true },
+          { id: 'auto', title: 'MetalFX: Auto', sub: METALFX_DESCRIPTIONS.auto, active: comfortState.lowResUpscaleMode === 'auto', keepOpen: true },
+          { id: 'line_art', title: 'MetalFX: Animasjon', sub: METALFX_DESCRIPTIONS.line_art, active: comfortState.lowResUpscaleMode === 'line_art', keepOpen: true },
+          { id: 'lanczos', title: '1080p SDR → 4K (Lanczos)', sub: comfortState.lowResUpscaleMode === 'line_art' ? 'Overstyres av Animasjon (Anime4K 2×)' : '', toggle: true, on: comfortState.upscalesFullHDVideo, keepOpen: true, dividerAfter: true },
+          { id: 'hud', title: 'Teknisk oversikt', sub: '', toggle: true, on: comfortState.showNerdHUD, keepOpen: true }
         ]
       };
     }
     return QUICK_PANELS[panelKey] || null;
   }
 
+  function setTextById(id, value) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = value;
+  }
+
   function syncSettingsComfortUI() {
-    const roomProfileSub = document.getElementById('settings-room-profile-sub');
-    if (roomProfileSub) {
-      roomProfileSub.textContent = ROOM_PROFILE_LABELS[comfortState.roomProfileLock] || ROOM_PROFILE_LABELS.auto;
-    }
-    document.querySelectorAll('[data-room-lock]').forEach((btn) => {
-      btn.classList.toggle('is-selected', btn.dataset.roomLock === comfortState.roomProfileLock);
-    });
-    const metalfxSub = document.getElementById('settings-metalfx-sub');
-    if (metalfxSub) {
-      metalfxSub.textContent = METALFX_DESCRIPTIONS[comfortState.lowResUpscaleMode] || METALFX_DESCRIPTIONS.auto;
-    }
-    document.querySelectorAll('[data-metalfx-mode]').forEach((btn) => {
-      btn.classList.toggle('is-selected', btn.dataset.metalfxMode === comfortState.lowResUpscaleMode);
-    });
+    setTextById('settings-room-profile-sub', ROOM_PROFILE_LABELS[comfortState.roomProfileLock] || ROOM_PROFILE_LABELS.auto);
+    document.querySelectorAll('[data-room-lock]').forEach((b) => b.classList.toggle('is-selected', b.dataset.roomLock === comfortState.roomProfileLock));
+    setTextById('settings-metalfx-sub', METALFX_DESCRIPTIONS[comfortState.lowResUpscaleMode] || METALFX_DESCRIPTIONS.auto);
+    document.querySelectorAll('[data-metalfx-mode]').forEach((b) => b.classList.toggle('is-selected', b.dataset.metalfxMode === comfortState.lowResUpscaleMode));
     const lanczosRow = document.getElementById('settings-lanczos-row');
-    if (lanczosRow) {
-      lanczosRow.setAttribute('aria-pressed', comfortState.upscalesFullHDVideo ? 'true' : 'false');
-    }
-    const lanczosSub = document.getElementById('settings-lanczos-sub');
-    if (lanczosSub) {
-      lanczosSub.textContent = comfortState.lowResUpscaleMode === 'line_art'
-        ? 'Overstyres av Animasjon (Anime4K 2×)'
-        : 'Skalerer 1080p SDR til 4K · 4K og HDR urørt';
-    }
+    if (lanczosRow) lanczosRow.setAttribute('aria-pressed', comfortState.upscalesFullHDVideo ? 'true' : 'false');
+    setTextById('settings-lanczos-sub', comfortState.lowResUpscaleMode === 'line_art' ? 'Overstyres av Animasjon (Anime4K 2×)' : 'Skalerer 1080p SDR til 4K · 4K og HDR urørt');
     const lanczosVal = document.getElementById('settings-lanczos-value');
     if (lanczosVal) {
       lanczosVal.textContent = comfortState.upscalesFullHDVideo ? 'På' : 'Av';
@@ -195,65 +174,96 @@
     }
   }
 
+  function formatStorageMeta(tier, suffix) {
+    if (tier === 'ssd_archive') return `<span class="tier-dot split"></span>SSD/Arkiv · ${suffix}`;
+    if (tier === 'nvme') return `<span class="tier-dot nvme"></span>SSD · ${suffix}`;
+    if (tier === 'archive') return `<span class="tier-dot archive"></span>Arkiv · ${suffix}`;
+    return suffix;
+  }
+
+  function renderPosterCardHTML(item, suffix) {
+    return `<div class="poster-slot grid-poster"><article class="poster-card ${item.art}" data-focusable="true" data-action="open-details" data-label="${item.title}"></article><div class="poster-grid-caption"><div class="poster-caption-title">${item.title}</div><div class="poster-caption-meta card-subtitle">${formatStorageMeta(item.tier, suffix)}</div></div></div>`;
+  }
+
   function renderLibraryGrid() {
     const container = document.getElementById('library-grid-container');
     if (!container) return;
-    let items = (LIBRARY_ITEMS[currentLibraryFilter] || []).slice();
+    const baseItems = (LIBRARY_ITEMS[currentLibraryFilter] || []).slice();
     const supportsTierSort = currentLibraryFilter === 'movies' || currentLibraryFilter === 'series';
-    if (supportsTierSort && currentLibraryTier !== 'all') {
-      items = items.filter((item) => item.cls === `tier-${currentLibraryTier}`);
+    let items = baseItems;
+    if (supportsTierSort && currentLibraryTier === 'nvme') {
+      items = items.filter((item) => item.tier === 'nvme' || item.tier === 'ssd_archive');
+    } else if (supportsTierSort && currentLibraryTier === 'archive') {
+      items = items.filter((item) => item.tier === 'archive' || item.tier === 'ssd_archive');
     }
     if (supportsTierSort && currentLibrarySort === 'title') {
       items.sort((a, b) => a.title.localeCompare(b.title, 'nb'));
     } else if (supportsTierSort && currentLibrarySort === 'rating') {
-      items.reverse();
+      items.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
     if (currentLibraryFilter === 'lists') {
       container.className = 'library-lists-wrap';
-      container.innerHTML = `
-        <div class="list-group">
-          ${items.map((list, idx) => `
-            <button class="quick-row" data-focusable="true" data-action="open-catalog" data-label="${list.title}">
-              <div>
-                <div class="quick-row-title">${list.title}</div>
-                ${list.subtitle ? `<div class="quick-row-sub">${list.subtitle}</div>` : ''}
-              </div>
-              <div style="display:flex;align-items:center;gap:14px;">
-                <span class="section-sub">${list.countText}</span>
-                <span class="section-sub">›</span>
-              </div>
-            </button>
-            ${idx < items.length - 1 ? '<div class="settings-divider"></div>' : ''}
-          `).join('')}
-        </div>
-      `;
+      container.innerHTML = `<div class="list-group">${items.map((list, idx) => `<button class="quick-row" data-focusable="true" data-action="open-catalog" data-label="${list.title}"><div><div class="quick-row-title">${list.title}</div>${list.subtitle ? `<div class="quick-row-sub">${list.subtitle}</div>` : ''}</div><div style="display:flex;align-items:center;gap:14px;"><span class="section-sub">${list.countText}</span><span class="section-sub">›</span></div></button>${idx < items.length - 1 ? '<div class="settings-divider"></div>' : ''}`).join('')}</div>`;
     } else {
       container.className = 'library-grid';
-      container.innerHTML = items.map((item) => `
-        <div class="poster-slot grid-poster">
-          <article class="poster-card ${item.art}" data-focusable="true" data-action="open-details" data-label="${item.title}"></article>
-          <div class="poster-grid-caption">
-            <div class="poster-caption-title">${item.title}</div>
-            <div class="poster-caption-meta card-subtitle"><span class="tier-dot ${item.cls === 'tier-nvme' ? 'nvme' : 'archive'}"></span>${item.year}</div>
-          </div>
-        </div>
-      `).join('');
+      container.innerHTML = items.map((item) => renderPosterCardHTML(item, item.year)).join('');
     }
-    document.querySelectorAll('[data-lib-filter]').forEach((btn) => {
-      const active = btn.dataset.libFilter === currentLibraryFilter;
-      btn.classList.toggle('is-selected', active);
+    document.querySelectorAll('[data-lib-filter]').forEach((b) => b.classList.toggle('is-selected', b.dataset.libFilter === currentLibraryFilter));
+    const tierSortStrip = document.getElementById('library-tier-sort-strip');
+    if (tierSortStrip) tierSortStrip.style.display = supportsTierSort ? '' : 'none';
+    if (supportsTierSort) {
+      setTextById('lib-count-all', String(baseItems.length));
+      setTextById('lib-count-nvme', String(baseItems.filter((i) => i.tier === 'nvme' || i.tier === 'ssd_archive').length));
+      setTextById('lib-count-archive', String(baseItems.filter((i) => i.tier === 'archive' || i.tier === 'ssd_archive').length));
+    }
+    document.querySelectorAll('[data-lib-tier]').forEach((b) => b.classList.toggle('is-selected', b.dataset.libTier === currentLibraryTier));
+    document.querySelectorAll('[data-lib-sort]').forEach((b) => {
+      b.textContent = LIBRARY_SORT_LABELS[currentLibrarySort] || LIBRARY_SORT_LABELS.recent;
+      b.classList.toggle('is-selected', currentLibrarySort !== 'recent');
     });
-    document.querySelectorAll('[data-lib-tier]').forEach((btn) => {
-      btn.style.display = supportsTierSort ? '' : 'none';
-      btn.classList.toggle('is-selected', btn.dataset.libTier === currentLibraryTier);
-    });
-    document.querySelectorAll('[data-lib-sort]').forEach((btn) => {
-      btn.style.display = supportsTierSort ? '' : 'none';
-      btn.textContent = LIBRARY_SORT_LABELS[currentLibrarySort] || LIBRARY_SORT_LABELS.recent;
-      btn.classList.toggle('is-selected', currentLibrarySort !== 'recent');
-    });
-    const libDiv = document.querySelector('#screen-library .filter-divider');
-    if (libDiv) libDiv.style.display = supportsTierSort ? '' : 'none';
+  }
+
+  function renderSearchKeyboard() {
+    const cluster = document.getElementById('search-key-cluster');
+    if (!cluster) return;
+    const isNum = searchKeyboardMode === 'numbers';
+    const keys = isNum ? NUMBERS_KEYS : LETTERS_KEYS;
+    const defaultChar = searchQuery.trim().toLowerCase() === 'dune' ? 'e' : keys[0];
+    cluster.innerHTML = keys.map((ch) => `<button class="search-key${isNum ? ' is-num' : ''}" data-focusable="true" data-char-key="${ch}"${ch === defaultChar ? ' data-entry-default="true"' : ''} data-label="Tast ${ch}">${ch}</button>`).join('');
+    const toggleBtn = document.getElementById('search-toggle-mode-btn');
+    if (toggleBtn) {
+      const label = isNum ? 'abc' : '123';
+      toggleBtn.textContent = label;
+      toggleBtn.dataset.label = label;
+    }
+  }
+
+  function renderSearchUI() {
+    const trimmed = searchQuery.trim();
+    setTextById('search-readout-text', searchQuery);
+    const placeholderEl = document.getElementById('search-readout-placeholder');
+    if (placeholderEl) placeholderEl.hidden = searchQuery.length > 0;
+    const clearBtn = document.getElementById('search-clear-btn');
+    if (clearBtn) clearBtn.classList.toggle('is-dimmed', searchQuery.length === 0);
+    document.querySelectorAll('[data-search-kind]').forEach((b) => b.classList.toggle('is-selected', b.dataset.searchKind === currentSearchKind));
+    const resultsEl = document.getElementById('search-results-container');
+    if (!resultsEl) return;
+    if (trimmed.length < 2) {
+      setTextById('search-readout-summary', '');
+      resultsEl.innerHTML = recentSearches.length
+        ? `<div class="section-header"><h2 class="section-title">Tidligere søk</h2><button class="pill-btn" data-focusable="true" data-search-clear-recent="1" data-label="Tøm tidligere søk">Tøm</button></div><div class="search-recent-row">${recentSearches.map((t) => `<button class="pill-btn" data-focusable="true" data-recent-term="${t}" data-label="${t}">${t}</button>`).join('')}</div>`
+        : '';
+      return;
+    }
+    const qLower = trimmed.toLocaleLowerCase('nb');
+    const matches = SEARCH_ITEMS.filter((i) => (currentSearchKind === 'all' || i.kind === currentSearchKind) && (i.title.toLocaleLowerCase('nb').includes(qLower) || (i.kw && i.kw.includes(qLower))));
+    const localCount = matches.filter((i) => i.tier === 'nvme' || i.tier === 'archive' || i.tier === 'ssd_archive').length;
+    setTextById('search-readout-summary', matches.length ? (localCount > 0 ? `${matches.length} treff · ${localCount} lokalt` : `${matches.length} treff`) : '');
+    if (!matches.length) {
+      resultsEl.innerHTML = `<div style="padding-top:32px;display:flex;flex-direction:column;align-items:flex-start;gap:16px;"><div class="section-title">Fant ikke «${trimmed}»</div><button class="pill-btn" data-focusable="true" data-search-empty-reset="1" data-label="Tøm søk">Tøm søk</button></div>`;
+      return;
+    }
+    resultsEl.innerHTML = `<div class="search-grid">${matches.map((item) => renderPosterCardHTML(item, item.meta)).join('')}</div>`;
   }
 
   function openQuickPanel(panelKey, preferredFocusRowId = null) {
@@ -344,6 +354,8 @@
     const topBar = document.querySelector('.top-bar');
     const inTopBar = !!focusedEl.closest('.top-bar');
     if (topBar) topBar.classList.toggle('has-focus', inTopBar);
+    const readoutBar = document.getElementById('search-readout-bar');
+    if (readoutBar) readoutBar.classList.toggle('is-keyboard-focused', !!focusedEl.closest('.search-keyboard-strip'));
     const activeScreenEl = document.getElementById(`screen-${currentScreen}`);
     if (activeScreenEl) {
       if (inTopBar) {
@@ -377,6 +389,10 @@
       tab.classList.toggle('is-active', tab.dataset.targetScreen === nextScreen);
     });
     if (nextScreen === 'library') renderLibraryGrid();
+    if (nextScreen === 'search') {
+      renderSearchKeyboard();
+      renderSearchUI();
+    }
     if (focusContentTarget && !keepTopBarFocus) {
       const firstInScreen = nextScreen === 'player'
         ? document.querySelector('#screen-player [data-quick-panel="subtitles"]')
@@ -527,91 +543,63 @@
     if (best) setFocus(best);
   }
 
+  function focusFirstSearchKey() {
+    const firstKey = document.querySelector('#search-key-cluster .search-key');
+    if (firstKey) setFocus(firstKey);
+  }
+
   function activateFocused() {
     if (!focusedEl) return;
-    if (focusedEl.dataset.roomLock) {
-      comfortState.roomProfileLock = focusedEl.dataset.roomLock;
-      syncSettingsComfortUI();
-      setFocus(focusedEl);
-      return;
-    }
-    if (focusedEl.dataset.metalfxMode) {
-      comfortState.lowResUpscaleMode = focusedEl.dataset.metalfxMode;
-      syncSettingsComfortUI();
-      setFocus(focusedEl);
-      return;
-    }
-    if (focusedEl.dataset.settingToggle === 'lanczos') {
-      comfortState.upscalesFullHDVideo = !comfortState.upscalesFullHDVideo;
-      syncSettingsComfortUI();
-      setFocus(focusedEl);
-      return;
-    }
-    if (focusedEl.dataset.libFilter) {
-      currentLibraryFilter = focusedEl.dataset.libFilter;
-      renderLibraryGrid();
-      setFocus(focusedEl);
-      return;
-    }
-    if (focusedEl.dataset.libTier) {
-      currentLibraryTier = focusedEl.dataset.libTier;
-      renderLibraryGrid();
-      setFocus(focusedEl);
-      return;
-    }
-    if (focusedEl.dataset.libSort) {
+    const ds = focusedEl.dataset;
+    if (ds.roomLock) { comfortState.roomProfileLock = ds.roomLock; syncSettingsComfortUI(); return setFocus(focusedEl); }
+    if (ds.metalfxMode) { comfortState.lowResUpscaleMode = ds.metalfxMode; syncSettingsComfortUI(); return setFocus(focusedEl); }
+    if (ds.settingToggle === 'lanczos') { comfortState.upscalesFullHDVideo = !comfortState.upscalesFullHDVideo; syncSettingsComfortUI(); return setFocus(focusedEl); }
+    if (ds.libFilter) { currentLibraryFilter = ds.libFilter; renderLibraryGrid(); return setFocus(focusedEl); }
+    if (ds.libTier) { currentLibraryTier = ds.libTier; renderLibraryGrid(); return setFocus(focusedEl); }
+    if (ds.libSort) {
       const order = ['recent', 'rating', 'title'];
       currentLibrarySort = order[(order.indexOf(currentLibrarySort) + 1) % order.length];
       renderLibraryGrid();
-      setFocus(focusedEl);
-      return;
+      return setFocus(focusedEl);
     }
-    if (focusedEl.dataset.searchKind) {
-      currentSearchKind = focusedEl.dataset.searchKind;
-      document.querySelectorAll('[data-search-kind]').forEach((btn) => {
-        btn.classList.toggle('is-selected', btn.dataset.searchKind === currentSearchKind);
-      });
-      setFocus(focusedEl);
-      return;
+    if (ds.charKey) {
+      if (searchQuery.length < 80) { searchQuery += ds.charKey; renderSearchUI(); }
+      return setFocus(focusedEl);
     }
-    if (focusedEl.dataset.quickPanel) {
-      openQuickPanel(focusedEl.dataset.quickPanel);
-      return;
+    if (ds.key) {
+      if (ds.key === 'space' && searchQuery.length > 0 && !searchQuery.endsWith(' ') && searchQuery.length < 80) {
+        searchQuery += ' '; renderSearchUI();
+      } else if (ds.key === 'backspace' && searchQuery.length > 0) {
+        searchQuery = searchQuery.slice(0, -1); renderSearchUI();
+      } else if (ds.key === 'clear') {
+        searchQuery = ''; renderSearchUI();
+      } else if (ds.key === 'toggleMode') {
+        searchKeyboardMode = searchKeyboardMode === 'letters' ? 'numbers' : 'letters';
+        renderSearchKeyboard(); renderSearchUI();
+      }
+      return setFocus(focusedEl);
     }
-    if (focusedEl.dataset.quickRow) {
-      const rowId = focusedEl.dataset.quickRow;
+    if (ds.recentTerm) { searchQuery = ds.recentTerm; renderSearchUI(); return focusFirstSearchKey(); }
+    if (ds.searchClearRecent) { recentSearches = []; renderSearchUI(); return focusFirstSearchKey(); }
+    if (ds.searchEmptyReset) { searchQuery = ''; renderSearchUI(); return focusFirstSearchKey(); }
+    if (ds.searchKind) { currentSearchKind = ds.searchKind; renderSearchUI(); return setFocus(focusedEl); }
+    if (ds.quickPanel) return openQuickPanel(ds.quickPanel);
+    if (ds.quickRow) {
+      const rowId = ds.quickRow;
       if (activeQuickPanel === 'picture') {
-        if (rowId === 'off' || rowId === 'auto' || rowId === 'line_art') {
-          comfortState.lowResUpscaleMode = rowId;
-        } else if (rowId === 'lanczos') {
-          comfortState.upscalesFullHDVideo = !comfortState.upscalesFullHDVideo;
-        } else if (rowId === 'hud') {
-          comfortState.showNerdHUD = !comfortState.showNerdHUD;
-        }
+        if (rowId === 'off' || rowId === 'auto' || rowId === 'line_art') comfortState.lowResUpscaleMode = rowId;
+        else if (rowId === 'lanczos') comfortState.upscalesFullHDVideo = !comfortState.upscalesFullHDVideo;
+        else if (rowId === 'hud') comfortState.showNerdHUD = !comfortState.showNerdHUD;
         syncSettingsComfortUI();
-        openQuickPanel('picture', rowId);
-        return;
+        return openQuickPanel('picture', rowId);
       }
-      if (focusedEl.dataset.keepOpen !== '1') {
-        closeQuickPanel(true);
-      }
+      if (ds.keepOpen !== '1') closeQuickPanel(true);
       return;
     }
-    if (focusedEl.dataset.targetScreen) {
-      switchScreen(focusedEl.dataset.targetScreen, true);
-      return;
-    }
-    if (focusedEl.dataset.action === 'open-catalog') {
-      switchScreen('catalog', true);
-      return;
-    }
-    if (focusedEl.dataset.action === 'open-details') {
-      switchScreen('details', true);
-      return;
-    }
-    if (focusedEl.dataset.action === 'open-player') {
-      switchScreen('player', true);
-    }
+    if (ds.targetScreen) return switchScreen(ds.targetScreen, true);
+    if (ds.action === 'open-catalog') return switchScreen('catalog', true);
+    if (ds.action === 'open-details') return switchScreen('details', true);
+    if (ds.action === 'open-player') switchScreen('player', true);
   }
 
   stage.addEventListener('click', (e) => {
@@ -649,124 +637,42 @@
   function applyDel4StressStates() {
     const isStua = comfortState.roomProfileLock === 'stua';
     if (stressMode) {
-      const detailTitle = document.getElementById('detail-title');
+      setTextById('detail-title', 'Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge og det forsvunne fyrtårnet');
       const detailOriginal = document.getElementById('detail-original-title');
-      const detailMetaText = document.getElementById('detail-meta-text');
-      const detailFormatText = document.getElementById('detail-format-text');
+      if (detailOriginal) { detailOriginal.hidden = false; detailOriginal.textContent = 'Tales of the Arctic Archipelago and the Vanished Lighthouse'; }
+      setTextById('detail-meta-text', '2024 · Drama, Spenning, Dokumentar · 8 sesonger · ★ 8,6 · Ny episode 14. des');
+      setTextById('detail-format-text', isStua ? '4K · HDR10+ · Atmos · 5.1.2' : '4K · Dolby Vision · Atmos · 7.1');
+      setTextById('detail-overview', 'Langt nordpå samler fiskere og forskere spor etter gamle sjøkart og uforklarlige lysfenomener over sundet gjennom mørketiden.');
       const detailNextCue = document.getElementById('detail-next-cue');
-      const detailOverview = document.getElementById('detail-overview');
+      if (detailNextCue) { detailNextCue.hidden = false; detailNextCue.textContent = 'Neste episode: S4 · E9 · Gjensynet ved den frosne bryggen i Øygarden · 58 min'; }
       const episodesRow = document.getElementById('detail-episodes-row');
-
-      if (detailTitle) {
-        detailTitle.textContent = 'Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge og det forsvunne fyrtårnet';
-      }
-      if (detailOriginal) {
-        detailOriginal.hidden = false;
-        detailOriginal.textContent = 'Tales of the Arctic Archipelago and the Vanished Lighthouse';
-      }
-      if (detailMetaText) {
-        detailMetaText.textContent = '2024 · Drama, Spenning, Dokumentar · 8 sesonger · ★ 8,6 · Ny episode 14. des';
-      }
-      if (detailFormatText) {
-        detailFormatText.textContent = isStua
-          ? '4K · HDR10+ · Atmos · 5.1.2'
-          : '4K · Dolby Vision · Atmos · 7.1';
-      }
-      if (detailOverview) {
-        detailOverview.textContent = 'Langt nordpå samler fiskere og forskere spor etter gamle sjøkart og uforklarlige lysfenomener over sundet gjennom mørketiden.';
-      }
-      if (detailNextCue) {
-        detailNextCue.hidden = false;
-        detailNextCue.textContent = 'Neste episode: S4 · E9 · Gjensynet ved den frosne bryggen i Øygarden · 58 min';
-      }
       if (episodesRow) {
         const stressEpisodes = [
-          {
-            badge: 'Neste',
-            art: 'art-navy',
-            title: 'E09 · Gjensynet ved den frosne bryggen i Øygarden',
-            runtime: '58 min',
-            overview: 'Etter uværet oppdager mannskapet gamle loggbøker på loftet som knytter fyrvokteren til forliset i Vesterålen.'
-          },
-          {
-            badge: '',
-            art: 'art-teal',
-            title: 'E10 · På gjensyn før vinterstormen legger is på sundet',
-            runtime: '62 min',
-            overview: 'Astrid og Jørgen krysser fjorden i mørket for å sikre måledataene før isen stenger leia for resten av året.'
-          },
-          {
-            badge: '',
-            art: 'art-aubergine',
-            title: 'E11 · Grålysning over skjærgården og fyrtårnets hemmelighet',
-            runtime: '55 min',
-            overview: 'Nye opptak fra havbunnen avslører hvorfor signalene fra bøyen plutselig stanset midt på natten.'
-          }
+          { badge: 'Neste', art: 'art-navy', title: 'E09 · Gjensynet ved den frosne bryggen i Øygarden', runtime: '58 min', overview: 'Etter uværet oppdager mannskapet gamle loggbøker på loftet som knytter fyrvokteren til forliset i Vesterålen.' },
+          { badge: '', art: 'art-teal', title: 'E10 · På gjensyn før vinterstormen legger is på sundet', runtime: '62 min', overview: 'Astrid og Jørgen krysser fjorden i mørket for å sikre måledataene før isen stenger leia for resten av året.' },
+          { badge: '', art: 'art-aubergine', title: 'E11 · Grålysning over skjærgården og fyrtårnets hemmelighet', runtime: '55 min', overview: 'Nye opptak fra havbunnen avslører hvorfor signalene fra bøyen plutselig stanset midt på natten.' }
         ];
-        episodesRow.innerHTML = stressEpisodes.map((ep) => `
-          <div class="episode-slot">
-            <article class="backdrop-card episode-card ${ep.art}" data-focusable="true" data-action="open-player" data-label="${ep.title}">
-              <div class="card-shade"></div>
-              ${ep.badge ? `<div class="card-top-badges"><span class="badge">${ep.badge}</span></div>` : ''}
-            </article>
-            <div class="episode-header-row">
-              <div class="episode-title">${ep.title}</div>
-              <div class="episode-runtime">${ep.runtime}</div>
-            </div>
-            <div class="episode-overview">${ep.overview}</div>
-          </div>
-        `).join('');
+        episodesRow.innerHTML = stressEpisodes.map((ep) => `<div class="episode-slot"><article class="backdrop-card episode-card ${ep.art}" data-focusable="true" data-action="open-player" data-label="${ep.title}"><div class="card-shade"></div>${ep.badge ? `<div class="card-top-badges"><span class="badge">${ep.badge}</span></div>` : ''}</article><div class="episode-header-row"><div class="episode-title">${ep.title}</div><div class="episode-runtime">${ep.runtime}</div></div><div class="episode-overview">${ep.overview}</div></div>`).join('');
       }
-
-      const playerSeries = document.getElementById('player-series-line');
-      const playerTitle = document.getElementById('player-episode-title');
-      const playerEndsAt = document.getElementById('player-ends-at');
+      setTextById('player-series-line', 'Fortellinger om den blåfjellgrønne øygruppen · S4 E9 · Kapittel 3: Tilbakekomsten til fyrtårnet på ytterste skjær');
+      setTextById('player-episode-title', '⏸ Gjensynet ved den frosne bryggen på ytterste øy i Vesterålen om høsten');
+      setTextById('player-ends-at', isStua ? '4K HDR10+ · 5.1.2 Atmos · Slutter kl. 23:18' : '4K Dolby Vision P7 FEL · 7.1.4 Atmos · Slutter kl. 23:18');
       const playerCue = document.getElementById('player-subtitle-cue');
-      if (playerSeries) {
-        playerSeries.textContent = 'Fortellinger om den blåfjellgrønne øygruppen · S4 E9 · Kapittel 3: Tilbakekomsten til fyrtårnet på ytterste skjær';
-      }
-      if (playerTitle) {
-        playerTitle.textContent = '⏸ Gjensynet ved den frosne bryggen på ytterste øy i Vesterålen om høsten';
-      }
-      if (playerEndsAt) {
-        playerEndsAt.textContent = isStua
-          ? '4K HDR10+ · 5.1.2 Atmos · Slutter kl. 23:18'
-          : '4K Dolby Vision P7 FEL · 7.1.4 Atmos · Slutter kl. 23:18';
-      }
-      if (playerCue) {
-        playerCue.innerHTML = '– Vi blir på øya til første ferge går over fjorden i grålysningen,<br>for ingen slipper over skjæret før uværet har lagt seg.';
-      }
+      if (playerCue) playerCue.innerHTML = '– Vi blir på øya til første ferge går over fjorden i grålysningen,<br>for ingen slipper over skjæret før uværet har lagt seg.';
     }
-
     const nextCard = document.getElementById('player-next-episode-card');
     const playerCue = document.getElementById('player-subtitle-cue');
     if (nextCard) {
       if (nextOverlayMode) {
         nextCard.classList.add('is-open');
         nextCard.setAttribute('aria-hidden', 'false');
-        nextCard.innerHTML = `
-          <div class="next-episode-card-body">
-            ${showNextStill ? '<div class="next-episode-still art-navy"></div>' : ''}
-            <div class="next-episode-text">
-              <div class="next-episode-kicker">Neste episode · S4 E10</div>
-              <div class="next-episode-title">På gjensyn i Øygarden før vinterstormen legger is på sundet</div>
-            </div>
-          </div>
-          <div class="next-episode-actions">
-            <button class="pill-btn primary-action next-episode-play-btn" data-focusable="true" data-label="Spill nå"><span class="play-glyph">▶</span> Spill nå · 8 s</button>
-            <button class="pill-btn" data-focusable="true" data-label="Skjul">Skjul</button>
-          </div>
-        `;
-        if (playerCue && !activeQuickPanel) {
-          playerCue.classList.add('is-above-next');
-        }
+        nextCard.innerHTML = `<div class="next-episode-card-body">${showNextStill ? '<div class="next-episode-still art-navy"></div>' : ''}<div class="next-episode-text"><div class="next-episode-kicker">Neste episode · S4 E10</div><div class="next-episode-title">På gjensyn i Øygarden før vinterstormen legger is på sundet</div></div></div><div class="next-episode-actions"><button class="pill-btn primary-action next-episode-play-btn" data-focusable="true" data-label="Spill nå"><span class="play-glyph">▶</span> Spill nå · 8 s</button><button class="pill-btn" data-focusable="true" data-label="Skjul">Skjul</button></div>`;
+        if (playerCue && !activeQuickPanel) playerCue.classList.add('is-above-next');
       } else {
         nextCard.classList.remove('is-open');
         nextCard.setAttribute('aria-hidden', 'true');
         nextCard.innerHTML = '';
-        if (playerCue) {
-          playerCue.classList.remove('is-above-next');
-        }
+        if (playerCue) playerCue.classList.remove('is-above-next');
       }
     }
   }

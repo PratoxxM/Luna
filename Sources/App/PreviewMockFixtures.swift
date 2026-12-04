@@ -147,230 +147,138 @@ enum PreviewMockFixtures {
         inWatchlist: false,
         episodeCode: "S28E01",
         nextUp: TvNextUpPointer(season: 28, episode: 1),
-        availability: TvAvailabilityInfo(state: "instant", tier: "nvme", benefitLabel: "Starter umiddelbart")
+        availability: TvAvailabilityInfo(state: "instant", tier: "ssd_archive", benefitLabel: "Starter umiddelbart")
     )
+
+    private static func quickCard(
+        _ itemId: String,
+        mediaType: String,
+        tmdb: Int,
+        imdb: String? = nil,
+        title: String,
+        year: Int,
+        art: String,
+        color: String,
+        rating: Double,
+        badges: [String],
+        tier: String
+    ) -> TvMediaCard {
+        TvMediaCard(
+            itemId: itemId,
+            mediaType: mediaType,
+            ids: TvMediaIds(tmdb: tmdb, imdb: imdb),
+            title: title,
+            year: year,
+            posterUrl: "/preview-art/\(art)-poster.png",
+            backdropUrl: "/preview-art/\(art)-backdrop.png",
+            dominantColor: color,
+            imdbRating: rating,
+            badges: badges,
+            availability: TvAvailabilityInfo(state: "instant", tier: tier)
+        )
+    }
 
     static let catalogMovies: [TvMediaCard] = [
         dunePartTwoCard,
-        TvMediaCard(
-            itemId: "movie:tmdb:426063",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 426063, imdb: "tt5040012"),
-            title: "Nosferatu",
-            year: 2024,
-            posterUrl: "/preview-art/aubergine-poster.png",
-            backdropUrl: "/preview-art/aubergine-backdrop.png",
-            dominantColor: "#22182b",
-            imdbRating: 7.7,
-            badges: ["4K", "HDR10+"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "movie:tmdb:335984",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 335984, imdb: "tt1856101"),
-            title: "Blade Runner 2049",
-            year: 2017,
-            posterUrl: "/preview-art/teal-poster.png",
-            backdropUrl: "/preview-art/teal-backdrop.png",
-            dominantColor: "#152726",
-            imdbRating: 8.0,
-            badges: ["4K", "Atmos"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "archive")
-        ),
-        TvMediaCard(
-            itemId: "movie:tmdb:872585",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 872585, imdb: "tt15398776"),
-            title: "Oppenheimer",
-            year: 2023,
-            posterUrl: "/preview-art/ochre-poster.png",
-            backdropUrl: "/preview-art/ochre-backdrop.png",
-            dominantColor: "#2a1c10",
-            imdbRating: 8.3,
-            badges: ["4K", "HDR10"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "movie:tmdb:539972",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 539972, imdb: "tt1160419"),
-            title: "Verdens verste menneske",
-            year: 2021,
-            posterUrl: "/preview-art/crimson-poster.png",
-            backdropUrl: "/preview-art/crimson-backdrop.png",
-            dominantColor: "#2a1216",
-            imdbRating: 7.8,
-            badges: ["4K", "Norsk"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "archive")
-        ),
-        TvMediaCard(
-            itemId: "movie:tmdb:157336",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 157336, imdb: "tt0816692"),
-            title: "Interstellar",
-            year: 2014,
-            posterUrl: "/preview-art/navy-poster.png",
-            backdropUrl: "/preview-art/navy-backdrop.png",
-            dominantColor: "#141d2e",
-            imdbRating: 8.7,
-            badges: ["4K", "HDR10"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "movie:tmdb:27205",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 27205),
-            title: "Kon-Tiki",
-            year: 2012,
-            posterUrl: "/preview-art/sand-poster.png",
-            backdropUrl: "/preview-art/sand-backdrop.png",
-            dominantColor: "#2d1d12",
-            imdbRating: 7.2,
-            badges: ["4K", "Norsk"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "archive")
-        ),
-        TvMediaCard(
-            itemId: "movie:tmdb:301337",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 301337),
-            title: "Bølgen",
-            year: 2015,
-            posterUrl: "/preview-art/teal-poster.png",
-            backdropUrl: "/preview-art/teal-backdrop.png",
-            dominantColor: "#152726",
-            imdbRating: 6.7,
-            badges: ["4K", "Atmos"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "movie:tmdb:414906",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 414906),
-            title: "The Batman",
-            year: 2022,
-            posterUrl: "/preview-art/aubergine-poster.png",
-            backdropUrl: "/preview-art/aubergine-backdrop.png",
-            dominantColor: "#22182b",
-            imdbRating: 7.8,
-            badges: ["4K", "Dolby Vision"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "archive")
-        ),
-        TvMediaCard(
-            itemId: "movie:tmdb:329865",
-            mediaType: "movie",
-            ids: TvMediaIds(tmdb: 329865),
-            title: "Arrival",
-            year: 2016,
-            posterUrl: "/preview-art/navy-poster.png",
-            backdropUrl: "/preview-art/navy-backdrop.png",
-            dominantColor: "#141d2e",
-            imdbRating: 7.9,
-            badges: ["4K", "Atmos"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
+        quickCard("movie:tmdb:426063", mediaType: "movie", tmdb: 426063, imdb: "tt5040012", title: "Nosferatu", year: 2024, art: "aubergine", color: "#22182b", rating: 7.7, badges: ["4K", "HDR10+"], tier: "nvme"),
+        quickCard("movie:tmdb:335984", mediaType: "movie", tmdb: 335984, imdb: "tt1856101", title: "Blade Runner 2049", year: 2017, art: "teal", color: "#152726", rating: 8.0, badges: ["4K", "Atmos"], tier: "archive"),
+        quickCard("movie:tmdb:872585", mediaType: "movie", tmdb: 872585, imdb: "tt15398776", title: "Oppenheimer", year: 2023, art: "ochre", color: "#2a1c10", rating: 8.3, badges: ["4K", "HDR10"], tier: "nvme"),
+        quickCard("movie:tmdb:539972", mediaType: "movie", tmdb: 539972, imdb: "tt1160419", title: "Verdens verste menneske", year: 2021, art: "crimson", color: "#2a1216", rating: 7.8, badges: ["4K", "Norsk"], tier: "archive"),
+        quickCard("movie:tmdb:157336", mediaType: "movie", tmdb: 157336, imdb: "tt0816692", title: "Interstellar", year: 2014, art: "navy", color: "#141d2e", rating: 8.7, badges: ["4K", "HDR10"], tier: "nvme"),
+        quickCard("movie:tmdb:27205", mediaType: "movie", tmdb: 27205, title: "Kon-Tiki", year: 2012, art: "sand", color: "#2d1d12", rating: 7.2, badges: ["4K", "Norsk"], tier: "archive"),
+        quickCard("movie:tmdb:301337", mediaType: "movie", tmdb: 301337, title: "Bølgen", year: 2015, art: "teal", color: "#152726", rating: 6.7, badges: ["4K", "Atmos"], tier: "nvme"),
+        quickCard("movie:tmdb:414906", mediaType: "movie", tmdb: 414906, title: "The Batman", year: 2022, art: "aubergine", color: "#22182b", rating: 7.8, badges: ["4K", "Dolby Vision"], tier: "archive"),
+        quickCard("movie:tmdb:329865", mediaType: "movie", tmdb: 329865, title: "Arrival", year: 2016, art: "navy", color: "#141d2e", rating: 7.9, badges: ["4K", "Atmos"], tier: "nvme"),
+        quickCard("movie:tmdb:438631", mediaType: "movie", tmdb: 438631, title: "Dune", year: 2021, art: "navy", color: "#141d2e", rating: 8.0, badges: ["4K", "HDR10+", "Atmos"], tier: "nvme"),
+        quickCard("movie:tmdb:273481", mediaType: "movie", tmdb: 273481, title: "Sicario", year: 2015, art: "ochre", color: "#2d1d12", rating: 7.7, badges: ["4K", "Atmos"], tier: "nvme"),
+        quickCard("movie:tmdb:15772", mediaType: "movie", tmdb: 15772, title: "Flåklypa Grand Prix", year: 1975, art: "sand", color: "#2a1c10", rating: 8.4, badges: ["4K", "Norsk"], tier: "archive"),
     ]
 
     static let seriesCards: [TvMediaCard] = [
         lykkelandCard,
         severanceCard,
         luksusfellenCard,
-        TvMediaCard(
-            itemId: "series:tmdb:83867",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 83867, imdb: "tt9253284"),
-            title: "Andor",
-            year: 2022,
-            posterUrl: "/preview-art/teal-poster.png",
-            backdropUrl: "/preview-art/teal-backdrop.png",
-            dominantColor: "#152726",
-            imdbRating: 8.4,
-            badges: ["4K", "Dolby Vision"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "series:tmdb:126308",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 126308),
-            title: "Shōgun",
-            year: 2024,
-            posterUrl: "/preview-art/crimson-poster.png",
-            backdropUrl: "/preview-art/crimson-backdrop.png",
-            dominantColor: "#2a1216",
-            imdbRating: 8.6,
-            badges: ["4K", "Atmos"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "series:tmdb:136315",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 136315),
-            title: "The Bear",
-            year: 2022,
-            posterUrl: "/preview-art/ochre-poster.png",
-            backdropUrl: "/preview-art/ochre-backdrop.png",
-            dominantColor: "#2d1d12",
-            imdbRating: 8.5,
-            badges: ["4K", "HDR10+"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "archive")
-        ),
-        TvMediaCard(
-            itemId: "series:tmdb:214592",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 214592),
-            title: "Makta",
-            year: 2023,
-            posterUrl: "/preview-art/sand-poster.png",
-            backdropUrl: "/preview-art/sand-backdrop.png",
-            dominantColor: "#2d1d12",
-            imdbRating: 8.3,
-            badges: ["4K", "Norsk"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "series:tmdb:124834",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 124834),
-            title: "Pørni",
-            year: 2021,
-            posterUrl: "/preview-art/crimson-poster.png",
-            backdropUrl: "/preview-art/crimson-backdrop.png",
-            dominantColor: "#2a1216",
-            imdbRating: 8.1,
-            badges: ["4K", "Norsk"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "series:tmdb:76331",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 76331),
-            title: "Succession",
-            year: 2018,
-            posterUrl: "/preview-art/navy-poster.png",
-            backdropUrl: "/preview-art/navy-backdrop.png",
-            dominantColor: "#141d2e",
-            imdbRating: 8.8,
-            badges: ["4K", "Dolby Vision", "Atmos"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        ),
-        TvMediaCard(
-            itemId: "series:tmdb:87108",
-            mediaType: "series",
-            ids: TvMediaIds(tmdb: 87108),
-            title: "Chernobyl",
-            year: 2019,
-            posterUrl: "/preview-art/aubergine-poster.png",
-            backdropUrl: "/preview-art/aubergine-backdrop.png",
-            dominantColor: "#22182b",
-            imdbRating: 9.3,
-            badges: ["4K", "HDR10", "Atmos"],
-            availability: TvAvailabilityInfo(state: "instant", tier: "archive")
-        ),
+        quickCard("series:tmdb:83867", mediaType: "series", tmdb: 83867, imdb: "tt9253284", title: "Andor", year: 2022, art: "teal", color: "#152726", rating: 8.4, badges: ["4K", "Dolby Vision"], tier: "nvme"),
+        quickCard("series:tmdb:126308", mediaType: "series", tmdb: 126308, title: "Shōgun", year: 2024, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Atmos"], tier: "nvme"),
+        quickCard("series:tmdb:136315", mediaType: "series", tmdb: 136315, title: "The Bear", year: 2022, art: "ochre", color: "#2d1d12", rating: 8.5, badges: ["4K", "HDR10+"], tier: "archive"),
+        quickCard("series:tmdb:214592", mediaType: "series", tmdb: 214592, title: "Makta", year: 2023, art: "sand", color: "#2d1d12", rating: 8.3, badges: ["4K", "Norsk"], tier: "nvme"),
+        quickCard("series:tmdb:124834", mediaType: "series", tmdb: 124834, title: "Pørni", year: 2021, art: "crimson", color: "#2a1216", rating: 8.1, badges: ["4K", "Norsk"], tier: "nvme"),
+        quickCard("series:tmdb:76331", mediaType: "series", tmdb: 76331, title: "Succession", year: 2018, art: "navy", color: "#141d2e", rating: 8.8, badges: ["4K", "Dolby Vision", "Atmos"], tier: "nvme"),
+        quickCard("series:tmdb:87108", mediaType: "series", tmdb: 87108, title: "Chernobyl", year: 2019, art: "aubergine", color: "#22182b", rating: 9.3, badges: ["4K", "HDR10", "Atmos"], tier: "archive"),
+        quickCard("series:tmdb:90228", mediaType: "series", tmdb: 90228, title: "Dune: Prophecy", year: 2024, art: "aubergine", color: "#22182b", rating: 7.4, badges: ["4K", "Dolby Vision"], tier: "usenet"),
+        quickCard("series:tmdb:64230", mediaType: "series", tmdb: 64230, title: "Skam", year: 2015, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Norsk"], tier: "archive"),
     ]
 
     static let libraryLocalMovies: [TvMediaCard] = Array(catalogMovies.prefix(8))
-    static let libraryLocalSeries: [TvMediaCard] = Array(seriesCards.prefix(3))
+    static let libraryLocalSeries: [TvMediaCard] = Array(seriesCards.prefix(4))
     static let libraryLocalCards: [TvMediaCard] = libraryLocalMovies + libraryLocalSeries
+
+    private static let genreSlugsByItemId: [String: Set<String>] = [
+        "movie:tmdb:693134": ["sci-fi", "action", "drama"],
+        "movie:tmdb:426063": ["drama", "thriller"],
+        "movie:tmdb:335984": ["sci-fi", "thriller", "drama"],
+        "movie:tmdb:872585": ["drama", "thriller"],
+        "movie:tmdb:539972": ["norsk", "drama", "komedie"],
+        "movie:tmdb:157336": ["sci-fi", "drama", "action"],
+        "movie:tmdb:27205": ["norsk", "drama", "action"],
+        "movie:tmdb:301337": ["norsk", "thriller", "action"],
+        "movie:tmdb:414906": ["action", "krim", "thriller"],
+        "movie:tmdb:329865": ["sci-fi", "drama", "krim"],
+        "movie:tmdb:438631": ["sci-fi", "action", "drama"],
+        "movie:tmdb:273481": ["thriller", "krim", "action"],
+        "movie:tmdb:15772": ["norsk", "komedie", "action"],
+        "series:tmdb:79291": ["norsk", "drama"],
+        "series:tmdb:95396": ["sci-fi", "thriller", "drama"],
+        "series:tmdb:246810": ["norsk", "drama"],
+        "series:tmdb:83867": ["sci-fi", "action", "thriller"],
+        "series:tmdb:126308": ["drama", "action"],
+        "series:tmdb:136315": ["drama", "komedie"],
+        "series:tmdb:214592": ["norsk", "drama", "komedie"],
+        "series:tmdb:124834": ["norsk", "drama", "komedie"],
+        "series:tmdb:76331": ["drama", "komedie"],
+        "series:tmdb:87108": ["drama", "thriller"],
+        "series:tmdb:90228": ["sci-fi", "drama"],
+        "series:tmdb:64230": ["norsk", "drama"],
+    ]
+
+    private static let searchKeywordsByItemId: [String: String] = [
+        "movie:tmdb:693134": "denis villeneuve timothee chalamet zendaya arrakis",
+        "movie:tmdb:438631": "denis villeneuve timothee chalamet arrakis",
+        "movie:tmdb:335984": "denis villeneuve ryan gosling harrison ford",
+        "movie:tmdb:329865": "denis villeneuve amy adams",
+        "movie:tmdb:273481": "denis villeneuve emily blunt",
+        "movie:tmdb:872585": "christopher nolan cillian murphy",
+        "movie:tmdb:157336": "christopher nolan matthew mcconaughey",
+        "movie:tmdb:539972": "joachim trier renate reinsve",
+        "series:tmdb:246810": "hallgeir kvadsheim cecilie lynum lene drange",
+        "series:tmdb:90228": "bene gesserit arrakis",
+    ]
+
+    static func matchesGenre(_ card: TvMediaCard, genreSlug: String) -> Bool {
+        let normalized = genreSlug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return true }
+        return genreSlugsByItemId[card.itemId]?.contains(normalized) ?? false
+    }
+
+    static func matchesSearch(_ card: TvMediaCard, query: String) -> Bool {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        if card.title.localizedCaseInsensitiveContains(trimmed) {
+            return true
+        }
+        if let ep = card.episodeTitle, ep.localizedCaseInsensitiveContains(trimmed) {
+            return true
+        }
+        if let kw = searchKeywordsByItemId[card.itemId], kw.localizedCaseInsensitiveContains(trimmed) {
+            return true
+        }
+        let hasNorwegianSpecials = trimmed.contains(where: { "æøåÆØÅ".contains($0) })
+        if !hasNorwegianSpecials,
+           card.title.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
+            return true
+        }
+        return false
+    }
 
     static var genreChips: [TvGenreChip] {
         [
@@ -528,6 +436,31 @@ enum PreviewMockFixtures {
                 browsePath: "/api/tv/v2/rows/custom%3Aweekend-sci-fi"
             ),
         ]
+        let moviesNvmeCount = libraryLocalMovies.filter {
+            $0.availability?.isLocalNvme == true || $0.availability?.isLocalSplit == true
+        }.count
+        let moviesArchiveCount = libraryLocalMovies.filter {
+            $0.availability?.isLocalArchive == true || $0.availability?.isLocalSplit == true
+        }.count
+        let seriesNvmeCount = libraryLocalSeries.filter {
+            $0.availability?.isLocalNvme == true || $0.availability?.isLocalSplit == true
+        }.count
+        let seriesArchiveCount = libraryLocalSeries.filter {
+            $0.availability?.isLocalArchive == true || $0.availability?.isLocalSplit == true
+        }.count
+        let scopedNvme: Int
+        let scopedArchive: Int
+        switch mediaType.lowercased() {
+        case "movie", "movies":
+            scopedNvme = moviesNvmeCount
+            scopedArchive = moviesArchiveCount
+        case "series", "tv":
+            scopedNvme = seriesNvmeCount
+            scopedArchive = seriesArchiveCount
+        default:
+            scopedNvme = moviesNvmeCount + seriesNvmeCount
+            scopedArchive = moviesArchiveCount + seriesArchiveCount
+        }
         return TvLibraryResponse(
             ok: true,
             section: "local",
@@ -536,11 +469,15 @@ enum PreviewMockFixtures {
                 localTotal: libraryLocalCards.count,
                 localMovies: libraryLocalMovies.count,
                 localSeries: libraryLocalSeries.count,
-                nvme: 6,
-                archive: 2,
+                nvme: scopedNvme,
+                archive: scopedArchive,
                 vfs: 0,
                 customLists: sampleLists.count,
-                customListsCount: sampleLists.count
+                customListsCount: sampleLists.count,
+                localMoviesNvme: moviesNvmeCount,
+                localMoviesArchive: moviesArchiveCount,
+                localSeriesNvme: seriesNvmeCount,
+                localSeriesArchive: seriesArchiveCount
             ),
             watchlist: [dunePartTwoCard, lykkelandCard],
             localItems: items,

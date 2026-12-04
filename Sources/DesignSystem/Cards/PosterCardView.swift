@@ -8,6 +8,7 @@ public struct PosterCardView: View {
     let client: LunaCoreClient?
     let width: CGFloat
     let showStorageBadge: Bool
+    let showStorageLabel: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
     let onSelect: () -> Void
@@ -25,6 +26,7 @@ public struct PosterCardView: View {
         client: LunaCoreClient?,
         width: CGFloat = LunaTokens.Layout.posterW,
         showStorageBadge: Bool = false,
+        showStorageLabel: Bool = false,
         showRestingTitle: Bool = false,
         focusRequestNonce: Int = 0,
         onSelect: @escaping () -> Void,
@@ -34,6 +36,7 @@ public struct PosterCardView: View {
         self.client = client
         self.width = width
         self.showStorageBadge = showStorageBadge
+        self.showStorageLabel = showStorageLabel
         self.showRestingTitle = showRestingTitle
         self.focusRequestNonce = focusRequestNonce
         self.onSelect = onSelect
@@ -58,6 +61,7 @@ public struct PosterCardView: View {
             width: width,
             height: height,
             showStorageBadge: showStorageBadge,
+            showStorageLabel: showStorageLabel,
             showRestingTitle: showRestingTitle,
             focusRequestNonce: focusRequestNonce,
             onSelect: onSelect,
@@ -73,6 +77,7 @@ private struct PosterCardFocusContentView: View {
     let width: CGFloat
     let height: CGFloat
     let showStorageBadge: Bool
+    let showStorageLabel: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
     let onSelect: () -> Void
@@ -166,12 +171,18 @@ private struct PosterCardFocusContentView: View {
 
     private var subtitleText: String {
         let meta = card.compactMetaLine
-        if !meta.isEmpty {
-            return meta
+        let base: String = {
+            if !meta.isEmpty {
+                return meta
+            }
+            if let year = card.year {
+                return String(year)
+            }
+            return ""
+        }()
+        if showStorageLabel, let storageLabel = card.availability?.compactStorageLabel {
+            return base.isEmpty ? storageLabel : "\(storageLabel) · \(base)"
         }
-        if let year = card.year {
-            return String(year)
-        }
-        return ""
+        return base
     }
 }

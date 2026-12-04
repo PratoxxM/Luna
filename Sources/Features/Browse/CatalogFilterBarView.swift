@@ -21,10 +21,14 @@ struct CatalogFilterBarView: View {
     let isEntryActive: Bool
     let onScrollToTop: @MainActor () -> Void
     let onMoveDown: @MainActor () -> Void
+    var onFocusPresenceChanged: @MainActor (Bool) -> Void = { _ in }
 
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
+    @State private var lastFocusedFilterId: String = "sort-trigger"
+    @State private var sortRestoreTask: Task<Void, Never>?
     @FocusState private var focusedFilterId: String?
+    @Namespace private var filterBarFocusNamespace
 
     var body: some View {
         HStack(spacing: 12) {
@@ -39,6 +43,7 @@ struct CatalogFilterBarView: View {
                     showSortSheet = true
                 }
                 .focused($focusedFilterId, equals: "sort-trigger")
+                .prefersDefaultFocus(lastFocusedFilterId == "sort-trigger", in: filterBarFocusNamespace)
 
                 Rectangle()
                     .fill(LunaTheme.warmBorderStrong)
@@ -56,6 +61,7 @@ struct CatalogFilterBarView: View {
                     localOnly.toggle()
                 }
                 .focused($focusedFilterId, equals: "local-only")
+                .prefersDefaultFocus(lastFocusedFilterId == "local-only", in: filterBarFocusNamespace)
 
                 LunaPillButton(
                     "Skjul sette",
@@ -67,6 +73,7 @@ struct CatalogFilterBarView: View {
                     unwatchedOnly.toggle()
                 }
                 .focused($focusedFilterId, equals: "unwatched")
+                .prefersDefaultFocus(lastFocusedFilterId == "unwatched", in: filterBarFocusNamespace)
             }
             .fixedSize(horizontal: true, vertical: false)
 
@@ -89,9 +96,11 @@ struct CatalogFilterBarView: View {
                             selectedGenreLabel = nil
                         }
                         .focused($focusedFilterId, equals: "genre-all")
+                        .prefersDefaultFocus(lastFocusedFilterId == "genre-all", in: filterBarFocusNamespace)
 
                         ForEach(availableGenres) { chip in
                             let active = selectedGenreSlug == chip.slug
+                            let chipFocusID = "genre-\(chip.slug)"
                             LunaPillButton(
                                 chip.label,
                                 isSelected: active,
@@ -106,13 +115,15 @@ struct CatalogFilterBarView: View {
                                     selectedGenreLabel = chip.label
                                 }
                             }
-                            .focused($focusedFilterId, equals: "genre-\(chip.slug)")
+                            .focused($focusedFilterId, equals: chipFocusID)
+                            .prefersDefaultFocus(lastFocusedFilterId == chipFocusID, in: filterBarFocusNamespace)
                         }
                     }
                     .padding(.leading, 4)
                     .padding(.trailing, LunaTheme.horizontalGutter)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 0)
                 }
+                .scrollClipDisabled()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentMargins(.zero, for: .scrollContent)
                 .overlay(alignment: .trailing) {
@@ -129,9 +140,16 @@ struct CatalogFilterBarView: View {
             }
         }
         .padding(.leading, LunaTheme.horizontalGutter)
-        .padding(.vertical, availableGenres.isEmpty ? 10 : 0)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .focusScope(filterBarFocusNamespace)
         .focusSection()
+        .onChange(of: focusedFilterId) { _, newValue in
+            if let newValue {
+                lastFocusedFilterId = newValue
+            }
+            onFocusPresenceChanged(newValue != nil)
+        }
         .lunaEntryFocusTarget(
             nonce: entryFocusNonce,
             isActive: isEntryActive,
@@ -142,6 +160,9 @@ struct CatalogFilterBarView: View {
         .onMoveCommand { direction in
             if direction == .down {
                 onMoveDown()
+            } else if direction == .up, isEntryActive {
+                onScrollToTop()
+                subpageVisibility.revealTopBar()
             }
         }
         .fullScreenCover(isPresented: $showSortSheet, onDismiss: {
@@ -170,19 +191,25 @@ struct CatalogFilterBarView: View {
             }
         }
         .onDisappear {
+            sortRestoreTask?.cancel()
+            sortRestoreTask = nil
             subpageVisibility.leaveModal(sortModalToken)
         }
     }
 
     private func restoreFocusToSortTrigger() {
+        lastFocusedFilterId = "sort-trigger"
         focusedFilterId = "sort-trigger"
-        Task { @MainActor in
+        sortRestoreTask?.cancel()
+        sortRestoreTask = Task { @MainActor in
             await Task.yield()
+            guard !Task.isCancelled, !showSortSheet else { return }
             if focusedFilterId == nil {
                 focusedFilterId = "sort-trigger"
             }
             try? await Task.sleep(nanoseconds: 16_000_000)
-            if !Task.isCancelled, !showSortSheet, focusedFilterId == nil {
+            guard !Task.isCancelled, !showSortSheet else { return }
+            if focusedFilterId == nil {
                 focusedFilterId = "sort-trigger"
             }
         }

@@ -1,13 +1,57 @@
 import Foundation
 import Observation
 
+public enum SearchInlineKeyboardMode: String, Sendable, Equatable, Hashable {
+    case letters
+    case numbers
+
+    public var characterKeys: [String] {
+        switch self {
+        case .letters:
+            return [
+                "a", "b", "c", "d", "e", "f", "g", "h", "i", "j",
+                "k", "l", "m", "n", "o", "p", "q", "r", "s", "t",
+                "u", "v", "w", "x", "y", "z", "æ", "ø", "å",
+            ]
+        case .numbers:
+            return ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", ".", ":", "'"]
+        }
+    }
+
+    public var toggleLabel: String {
+        switch self {
+        case .letters: return LunaCopy.inlineKeyToggleNumbers
+        case .numbers: return LunaCopy.inlineKeyToggleLetters
+        }
+    }
+
+    public var toggleAccessibilityLabel: String {
+        switch self {
+        case .letters: return LunaCopy.inlineKeyToggleNumbersAccessibility
+        case .numbers: return LunaCopy.inlineKeyToggleLettersAccessibility
+        }
+    }
+}
+
+public enum SearchInlineKey: Hashable, Sendable {
+    case char(String)
+    case space
+    case backspace
+    case clear
+    case toggleMode
+    case systemKeyboard
+}
+
 @MainActor
 @Observable
 public final class SearchViewModel {
+    public static let maxQueryLength = 80
+
     public let initialQuery: String
     public let isRootTab: Bool
 
     public var query: String
+    public var keyboardMode: SearchInlineKeyboardMode = .letters
     public var selectedKind: TvSearchKindFilter = .all
     public private(set) var results: [TvMediaCard] = []
     public private(set) var localCount: Int = 0
@@ -55,6 +99,38 @@ public final class SearchViewModel {
         searchRetryNonce &+= 1
     }
 
+    public func applyInlineKey(_ key: SearchInlineKey) {
+        switch key {
+        case .char(let ch):
+            guard !ch.isEmpty, query.count < Self.maxQueryLength else { return }
+            let remaining = Self.maxQueryLength - query.count
+            query.append(contentsOf: ch.prefix(remaining))
+        case .space:
+            guard !query.isEmpty, !query.hasSuffix(" "), query.count < Self.maxQueryLength else { return }
+            query.append(" ")
+        case .backspace:
+            if !query.isEmpty {
+                query.removeLast()
+            }
+            if trimmedQuery.count < 2 {
+                searchTask?.cancel()
+                searchTask = nil
+                searchGeneration &+= 1
+                results = []
+                localCount = 0
+                lastCompletedQuery = ""
+                errorMessage = nil
+                isSearching = false
+            }
+        case .clear:
+            clearQuery()
+        case .toggleMode:
+            keyboardMode = (keyboardMode == .letters) ? .numbers : .letters
+        case .systemKeyboard:
+            break
+        }
+    }
+
     public func clearQuery() {
         searchTask?.cancel()
         searchTask = nil
@@ -71,7 +147,7 @@ public final class SearchViewModel {
     public func handleSearchTrigger(
         session: any SearchSessionContext,
         isActiveTab: Bool,
-        debounceNanoseconds: UInt64 = 180_000_000
+        debounceNanoseconds: UInt64 = 150_000_000
     ) async {
         searchTask?.cancel()
         searchTask = nil
@@ -129,7 +205,7 @@ public final class SearchViewModel {
     public func scheduleSearch(
         session: any SearchSessionContext,
         isActiveTab: Bool,
-        debounceNanoseconds: UInt64 = 180_000_000
+        debounceNanoseconds: UInt64 = 150_000_000
     ) {
         searchTask?.cancel()
         searchTask = nil
@@ -164,6 +240,7 @@ public final class SearchViewModel {
             if self.searchGeneration == gen {
                 self.searchTask = nil
             }
+            return
         }
         searchTask = task
     }

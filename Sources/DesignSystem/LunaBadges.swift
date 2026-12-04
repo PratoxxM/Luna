@@ -93,6 +93,7 @@ public struct LunaTierDotView: View {
     public enum TierIndicatorStyle: Equatable, Sendable {
         case nvme
         case archive
+        case split
         case none
     }
 
@@ -103,6 +104,7 @@ public struct LunaTierDotView: View {
     }
 
     public nonisolated static func resolveIndicatorStyle(for availability: TvAvailabilityInfo) -> TierIndicatorStyle {
+        if availability.isLocalSplit { return .split }
         if availability.isLocalNvme { return .nvme }
         if availability.isLocalArchive { return .archive }
         return .none
@@ -118,6 +120,15 @@ public struct LunaTierDotView: View {
         case .archive:
             Circle()
                 .strokeBorder(LunaTheme.tierArchive, lineWidth: 1.5)
+                .frame(width: 8, height: 8)
+                .accessibilityLabel(availability.resolvedBenefitLabel)
+        case .split:
+            Circle()
+                .fill(LunaTheme.tierNvme)
+                .overlay(
+                    Circle()
+                        .strokeBorder(LunaTheme.tierArchive, lineWidth: 1.5)
+                )
                 .frame(width: 8, height: 8)
                 .accessibilityLabel(availability.resolvedBenefitLabel)
         case .none:

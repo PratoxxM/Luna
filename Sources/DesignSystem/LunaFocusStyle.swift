@@ -403,43 +403,148 @@ public extension View {
         nonce: Int,
         isFocused: FocusState<Bool>.Binding
     ) -> some View {
-        task(id: nonce) {
-            guard nonce > 0 else { return }
-            isFocused.wrappedValue = true
-            for delayNs: UInt64 in [16_000_000, 48_000_000] {
-                try? await Task.sleep(nanoseconds: delayNs)
-                guard !Task.isCancelled else { return }
-                if !isFocused.wrappedValue {
-                    isFocused.wrappedValue = true
-                } else {
-                    return
-                }
-            }
-        }
+        modifier(
+            LunaDirectFocusRequestModifier(
+                nonce: nonce,
+                isFocused: isFocused
+            )
+        )
     }
 
     @MainActor
     func lunaEntryFocusTarget<Value: Hashable>(
         nonce: Int,
         isActive: Bool = true,
+        triggerOnInitialNonZeroNonce: Bool = false,
         focus: FocusState<Value?>.Binding,
         target: @escaping @MainActor () -> Value?,
         onTrigger: (@MainActor () -> Void)? = nil
     ) -> some View {
-        task(id: nonce) {
-            guard nonce > 0, isActive else { return }
-            onTrigger?()
-            guard let resolvedTarget = target() else { return }
-            focus.wrappedValue = resolvedTarget
+        modifier(
+            LunaEntryFocusTargetModifier(
+                nonce: nonce,
+                isActive: isActive,
+                triggerOnInitialNonZeroNonce: triggerOnInitialNonZeroNonce,
+                focus: focus,
+                target: target,
+                onTrigger: onTrigger
+            )
+        )
+    }
+}
+
+@MainActor
+private struct LunaDirectFocusRequestModifier: ViewModifier {
+    let nonce: Int
+    let isFocused: FocusState<Bool>.Binding
+
+    @State private var acknowledgedNonce: Int = 0
+    @State private var retryTask: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                triggerIfNeeded(currentNonce: nonce)
+            }
+            .onChange(of: nonce) { _, newNonce in
+                triggerIfNeeded(currentNonce: newNonce)
+            }
+            .onDisappear {
+                retryTask?.cancel()
+                retryTask = nil
+            }
+    }
+
+    private func triggerIfNeeded(currentNonce: Int) {
+        guard currentNonce > 0 else {
+            retryTask?.cancel()
+            retryTask = nil
+            acknowledgedNonce = 0
+            return
+        }
+        guard currentNonce != acknowledgedNonce else { return }
+        acknowledgedNonce = currentNonce
+        retryTask?.cancel()
+        isFocused.wrappedValue = true
+        let focusBinding = isFocused
+        retryTask = Task { @MainActor in
             for delayNs: UInt64 in [16_000_000, 48_000_000] {
                 try? await Task.sleep(nanoseconds: delayNs)
-                guard !Task.isCancelled, isActive else { return }
-                if focus.wrappedValue == nil {
-                    focus.wrappedValue = resolvedTarget
+                guard !Task.isCancelled else { return }
+                if !focusBinding.wrappedValue {
+                    focusBinding.wrappedValue = true
                 } else {
                     return
                 }
             }
+            return
+        }
+    }
+}
+
+@MainActor
+private struct LunaEntryFocusTargetModifier<Value: Hashable>: ViewModifier {
+    let nonce: Int
+    let isActive: Bool
+    let triggerOnInitialNonZeroNonce: Bool
+    let focus: FocusState<Value?>.Binding
+    let target: @MainActor () -> Value?
+    let onTrigger: (@MainActor () -> Void)?
+
+    @State private var lastTriggeredNonce: Int = 0
+    @State private var retryTask: Task<Void, Never>?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                if triggerOnInitialNonZeroNonce,
+                   nonce > 0,
+                   isActive,
+                   nonce != lastTriggeredNonce {
+                    triggerFocusHandoff(for: nonce)
+                }
+            }
+            .onChange(of: nonce) { _, newNonce in
+                guard newNonce > 0 else {
+                    retryTask?.cancel()
+                    retryTask = nil
+                    lastTriggeredNonce = 0
+                    return
+                }
+                guard isActive, newNonce != lastTriggeredNonce else { return }
+                triggerFocusHandoff(for: newNonce)
+            }
+            .onChange(of: isActive) { _, newIsActive in
+                if !newIsActive {
+                    retryTask?.cancel()
+                    retryTask = nil
+                }
+            }
+            .onDisappear {
+                retryTask?.cancel()
+                retryTask = nil
+            }
+    }
+
+    private func triggerFocusHandoff(for currentNonce: Int) {
+        retryTask?.cancel()
+        retryTask = nil
+        lastTriggeredNonce = currentNonce
+        onTrigger?()
+        guard let resolvedTarget = target() else { return }
+        focus.wrappedValue = resolvedTarget
+        let focusBinding = focus
+        retryTask = Task { @MainActor in
+            for delayNs: UInt64 in [16_000_000, 48_000_000] {
+                try? await Task.sleep(nanoseconds: delayNs)
+                guard !Task.isCancelled else { return }
+                if focusBinding.wrappedValue == nil {
+                    focusBinding.wrappedValue = resolvedTarget
+                } else {
+                    return
+                }
+            }
+            return
         }
     }
 }
