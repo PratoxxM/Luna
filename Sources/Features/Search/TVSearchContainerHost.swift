@@ -60,7 +60,6 @@ struct TVSearchContainerHost<ResultsContent: View>: UIViewControllerRepresentabl
         searchController.hidesNavigationBarDuringPresentation = false
         searchController.searchResultsUpdater = coordinator
         searchController.searchBar.placeholder = placeholder
-        searchController.searchBar.barStyle = .black
         searchController.searchBar.searchBarStyle = .minimal
         searchController.searchBar.tintColor = TVSearchHostViewController<ResultsContent>.lampelysAmber
         searchController.searchBar.autocorrectionType = .no
