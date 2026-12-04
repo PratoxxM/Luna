@@ -225,6 +225,7 @@ struct SearchView: View {
         }
         .scrollPosition($scrollPosition)
         .contentMargins(.zero, for: .scrollContent)
+        .ignoresSafeArea(.container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.clear)
         .focusSection()

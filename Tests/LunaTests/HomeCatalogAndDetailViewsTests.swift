@@ -522,7 +522,12 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             XCTAssertEqual(container.view.backgroundColor, .clear)
             XCTAssertFalse(container.searchController.obscuresBackgroundDuringPresentation)
             XCTAssertNotNil(container.searchController.searchResultsController)
+            XCTAssertEqual(container.searchController.searchResultsController?.edgesForExtendedLayout, [])
             XCTAssertFalse(container.searchController.searchResultsController?.view.isHidden ?? true)
+            container.searchController.searchBar.text = "Severance"
+            container.searchController.searchResultsUpdater?.updateSearchResults(for: container.searchController)
+            XCTAssertEqual(container.searchController.searchBar.text, "Severance")
+            XCTAssertEqual(searchVM.query, "Severance")
         }
         XCTAssertNil(searchHost.presentedViewController)
 
@@ -558,22 +563,12 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
 
         // 4. EpisodeCardView(hideSpoilers:) & CustomRowBrowseView person filmography host
         let unwatchedSpoilerCard = EpisodeCardView(
-            episode: TvEpisodeCard(
-                itemId: "episode:tmdb:246810:s28:e1", seasonNumber: 28, episodeNumber: 1,
-                title: "Ny start i Drammen", overview: "Skjult handling for usett episode",
-                runtimeSeconds: 2700, watched: false
-            ),
-            seriesTitle: "Luksusfellen", hideSpoilers: true, client: nil,
-            onPlay: {}, onPickSource: {}, onToggleWatched: {}
+            episode: TvEpisodeCard(itemId: "episode:tmdb:246810:s28:e1", seasonNumber: 28, episodeNumber: 1, title: "Ny start i Drammen", overview: "Skjult handling for usett episode", runtimeSeconds: 2700, watched: false),
+            seriesTitle: "Luksusfellen", hideSpoilers: true, client: nil, onPlay: {}, onPickSource: {}, onToggleWatched: {}
         )
         let watchedSpoilerCard = EpisodeCardView(
-            episode: TvEpisodeCard(
-                itemId: "episode:tmdb:246810:s28:e2", seasonNumber: 28, episodeNumber: 2,
-                title: "Drømmebilen som sprakk", overview: "Synlig handling for sett episode",
-                runtimeSeconds: 2640, watched: true
-            ),
-            seriesTitle: "Luksusfellen", hideSpoilers: true, client: nil,
-            onPlay: {}, onPickSource: {}, onToggleWatched: {}
+            episode: TvEpisodeCard(itemId: "episode:tmdb:246810:s28:e2", seasonNumber: 28, episodeNumber: 2, title: "Drømmebilen som sprakk", overview: "Synlig handling for sett episode", runtimeSeconds: 2640, watched: true),
+            seriesTitle: "Luksusfellen", hideSpoilers: true, client: nil, onPlay: {}, onPickSource: {}, onToggleWatched: {}
         )
         XCTAssertTrue(unwatchedSpoilerCard.hideSpoilers)
         XCTAssertTrue(watchedSpoilerCard.episode.watched)

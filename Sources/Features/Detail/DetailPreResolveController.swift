@@ -74,11 +74,13 @@ final class DetailPreResolveController {
     private var prewarmedStreamToken: String?
     private var debounceTask: Task<Void, Never>?
     private var inflightNetworkTask: Task<TvPrepareResponse?, Never>?
+    private var inflightWatcherTask: Task<Void, Never>?
     private var inflightTaskToken: UUID?
     private var inflightItemId: String?
     private var inflightStartPosition: Double?
     private var prewarmTask: Task<Void, Never>?
     private var handedOverSessionIds: [String] = []
+    private var handedOverTaskTokens: Set<UUID> = []
 
     init(prewarmer: any DetailStreamPrewarming = NoopDetailStreamPrewarmer()) {
         self.prewarmer = prewarmer
@@ -205,6 +207,11 @@ final class DetailPreResolveController {
            inflightItemId == itemId,
            (!enforceStartPosition || Self.startPositionsMatch(inflightStartPosition, startPosition)) {
             let handedToken = inflightTaskToken?.uuidString
+            if let handedUUID = inflightTaskToken {
+                handedOverTaskTokens.insert(handedUUID)
+            }
+            inflightWatcherTask?.cancel()
+            inflightWatcherTask = nil
             inflightNetworkTask = nil
             inflightTaskToken = nil
             inflightItemId = nil
@@ -337,8 +344,10 @@ final class DetailPreResolveController {
         }
         inflightNetworkTask = netTask
 
-        Task { @MainActor [weak self] in
+        inflightWatcherTask?.cancel()
+        inflightWatcherTask = Task { @MainActor [weak self] in
             let prep = await netTask.value
+            guard !Task.isCancelled else { return }
             guard let self else {
                 if let orphanSid = prep?.playbackSession?.sessionId ?? prep?.prepareToken {
                     Self.stopSessionDetached(sessionId: orphanSid, client: client)
@@ -346,12 +355,13 @@ final class DetailPreResolveController {
                 return
             }
             // Enforce exact `taskToken` identity so an `A -> B -> A` cycle never adopts stale `A1`
-            // over a newer `A2`, and handed-over tasks never overwrite controller state.
+            // over a newer `A2`, and handed-over tasks never stop the live player's session.
             guard self.inflightTaskToken == taskToken,
                   self.inflightItemId == targetItemId,
                   Self.startPositionsMatch(self.inflightStartPosition, startPos),
                   self.inflightNetworkTask != nil else {
-                if let orphanSid = prep?.playbackSession?.sessionId ?? prep?.prepareToken,
+                if !self.handedOverTaskTokens.contains(taskToken),
+                   let orphanSid = prep?.playbackSession?.sessionId ?? prep?.prepareToken,
                    !orphanSid.isEmpty,
                    self.preparedSessionId != orphanSid,
                    !self.isHandedOverSession(orphanSid) {
@@ -360,6 +370,7 @@ final class DetailPreResolveController {
                 return
             }
 
+            self.inflightWatcherTask = nil
             self.inflightNetworkTask = nil
             self.inflightTaskToken = nil
             self.inflightItemId = nil
@@ -434,6 +445,8 @@ final class DetailPreResolveController {
         client: LunaCoreClient?
     ) {
         guard let running = inflightNetworkTask else {
+            inflightWatcherTask?.cancel()
+            inflightWatcherTask = nil
             inflightTaskToken = nil
             inflightItemId = nil
             inflightStartPosition = nil
@@ -442,6 +455,8 @@ final class DetailPreResolveController {
         let cancelledItemId = inflightItemId
         let cancelledToken = inflightTaskToken?.uuidString
         let excludedSid = excludingSessionId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        inflightWatcherTask?.cancel()
+        inflightWatcherTask = nil
         inflightNetworkTask = nil
         inflightTaskToken = nil
         inflightItemId = nil

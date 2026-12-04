@@ -482,4 +482,76 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         XCTAssertFalse(vm.preResolve.isPreResolvedReady)
         XCTAssertTrue(context.spyPrewarmer.lock.withLock { $0.unregisteredSecrets }.contains("stream-tok-modal-5555"))
     }
+
+    @MainActor
+    func testInflightPrepareHandoffNeverSendsStoppedHeartbeatForHandedOverSession() async throws {
+        let host = "detail-handoff-race.test"
+        let gate = WireGate()
+        let stoppedSessions = CoreLockedBox<[String]>([])
+        LunaCoreMockURLProtocol.register(host: host, background: true) { request in
+            let url = request.url!
+            let path = url.path
+            let makeResp: (Int) -> HTTPURLResponse = { code in
+                HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: ["Content-Type": "application/json"])!
+            }
+            if path == "/api/tv/v2/playback/prepare" {
+                gate.suspendHandlerOnWire()
+                let cand = try JSONDecoder().decode(
+                    TvCandidateInfo.self,
+                    from: Data(#"{"candidateId":"nzb:flux","displayHeadline":"4K · WEB-DL · FLUX","source":"infinidysk","tier":"vfs"}"#.utf8)
+                )
+                let sess = TvPlaybackSession(
+                    sessionId: "tvs_handed_over_race_1", streamToken: "sig1234567890",
+                    roomName: "Stua", hardwareProfile: "hdr10-512",
+                    item: TvPlaybackItemContext(itemId: "movie:tmdb:899112", mediaType: "movie", ids: TvMediaIds(tmdb: 899112), title: "Violent Night"),
+                    selectedCandidate: cand,
+                    stream: TvStreamEndpoint(url: "/api/tv/v2/stream/tvs_handed_over_race_1/sig1234567890/violent.mkv", supportsByteRanges: true, canClientPrewarmBytes: false),
+                    aetherConfig: TvAetherConfig(preferDualLayerDolbyVision: false, dolbyVisionHandling: "hdr10", matchContentEnabled: true, audioBridgeMode: "objectAudio")
+                )
+                let data = try JSONEncoder().encode(TvPrepareResponse(ok: true, prepareToken: "tvs_handed_over_race_1", playbackSession: sess))
+                return (makeResp(200), data)
+            }
+            if path == "/api/tv/v2/playback/heartbeat" {
+                let body = LunaCoreMockURLProtocol.bodyData(for: request)
+                if let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+                   let sid = obj["sessionId"] as? String,
+                   let st = obj["state"] as? String, st == "stopped" {
+                    stoppedSessions.withLock { $0.append(sid) }
+                }
+                let ok = #"{"ok":true,"sessionId":"tvs_handed_over_race_1","state":"stopped"}"#
+                return (makeResp(200), Data(ok.utf8))
+            }
+            return (makeResp(404), Data())
+        }
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+
+        let client = LunaCoreMockURLProtocol.makeClient(host: host)
+        let controller = DetailPreResolveController()
+        controller.schedule(
+            targetItemId: "movie:tmdb:899112",
+            title: "Violent Night",
+            seriesTitle: nil,
+            startPos: 0,
+            immediate: true,
+            client: client
+        )
+        await gate.waitUntilRequestOnWire()
+
+        let handoff = controller.consumeHandoffForPlayback(
+            itemId: "movie:tmdb:899112",
+            startPosition: 0,
+            client: client
+        )
+        let inflightTask = try XCTUnwrap(handoff.inflightPrepareTask)
+        gate.release()
+
+        let prep = await inflightTask.value
+        XCTAssertEqual(prep?.playbackSession?.sessionId, "tvs_handed_over_race_1")
+        try? await Task.sleep(nanoseconds: 80_000_000)
+
+        XCTAssertTrue(
+            stoppedSessions.withLock { $0 }.isEmpty,
+            "Handed-over inflight prepare must NEVER trigger state=stopped heartbeat (causes HTTP 401 on GET /stream)"
+        )
+    }
 }

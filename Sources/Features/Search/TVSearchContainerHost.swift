@@ -49,15 +49,20 @@ struct TVSearchContainerHost<ResultsContent: View>: UIViewControllerRepresentabl
     func makeUIViewController(context: Context) -> TVSearchHostViewController<ResultsContent> {
         let coordinator = context.coordinator
         let resultsVC = UIHostingController(rootView: resultsContent())
+        resultsVC.edgesForExtendedLayout = []
         resultsVC.overrideUserInterfaceStyle = .dark
         resultsVC.view.backgroundColor = .clear
         resultsVC.view.isOpaque = false
+        resultsVC.view.insetsLayoutMarginsFromSafeArea = true
 
         let searchController = UISearchController(searchResultsController: resultsVC)
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.hidesNavigationBarDuringPresentation = false
         searchController.searchResultsUpdater = coordinator
         searchController.searchBar.placeholder = placeholder
+        searchController.searchBar.barStyle = .black
+        searchController.searchBar.searchBarStyle = .minimal
+        searchController.searchBar.tintColor = TVSearchHostViewController<ResultsContent>.lampelysAmber
         searchController.searchBar.autocorrectionType = .no
         searchController.searchBar.spellCheckingType = .no
         searchController.searchBar.autocapitalizationType = .none
@@ -126,9 +131,18 @@ struct TVSearchContainerHost<ResultsContent: View>: UIViewControllerRepresentabl
 
         func updateSearchResults(for searchController: UISearchController) {
             searchController.searchResultsController?.view.isHidden = false
-            if !isSyncingFromSwiftUI, let hostVC, hostVC.hasCompletedPostAppearSync {
-                hostVC.reapplySearchBarTextIfNeeded()
+            guard !isSyncingFromSwiftUI,
+                  let hostVC,
+                  hostVC.hasCompletedPostAppearSync,
+                  !searchController.isBeingPresented else {
+                return
             }
+            let updatedText = searchController.searchBar.text ?? ""
+            if updatedText.isEmpty && !parent.query.isEmpty && hostVC.shouldProtectInitialSeededQuery {
+                hostVC.reapplySearchBarTextIfNeeded()
+                return
+            }
+            forwardUserEditedText(updatedText)
         }
 
         func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
@@ -168,6 +182,9 @@ struct TVSearchContainerHost<ResultsContent: View>: UIViewControllerRepresentabl
 @MainActor
 final class TVSearchHostViewController<ResultsContent: View>: UIViewController, UIGestureRecognizerDelegate {
     static var topBarOverlayOffset: CGFloat { 112 }
+    static var lampelysWarmWhite: UIColor { UIColor(red: 0.96, green: 0.94, blue: 0.90, alpha: 1.0) }
+    static var lampelysAmber: UIColor { UIColor(red: 0.878, green: 0.659, blue: 0.329, alpha: 1.0) }
+    static var lampelysPlaceholder: UIColor { UIColor(red: 0.96, green: 0.94, blue: 0.90, alpha: 0.45) }
 
     let searchContainerVC: UISearchContainerViewController
     let resultsHostingVC: UIHostingController<ResultsContent>
@@ -209,9 +226,16 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
     private var initialMountResetTask: Task<Void, Never>?
     private var postAppearSyncTask: Task<Void, Never>?
     private var latestExpectedQuery: String = ""
+    private var latestPlaceholder: String = ""
+    private var hasReceivedUserEdit: Bool = false
+    private var initialSeedProtectionUntil: Date = .distantPast
     private weak var activeCoordinator: AnyObject?
     private var focusSuppressResetTask: Task<Void, Never>?
     private var didObserveDictationOnMenuPressBegan: Bool = false
+
+    var shouldProtectInitialSeededQuery: Bool {
+        !hasReceivedUserEdit && Date() < initialSeedProtectionUntil
+    }
 
     init(
         searchContainerVC: UISearchContainerViewController,
@@ -283,6 +307,7 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         resultsHostingVC.view.isHidden = false
+        applySearchBarTextFieldStyling()
         if hasCompletedPostAppearSync {
             reapplySearchBarTextIfNeeded()
         } else if view.window != nil {
@@ -295,6 +320,7 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
         super.viewDidAppear(animated)
         isViewVisible = true
         resultsHostingVC.view.isHidden = false
+        applySearchBarTextFieldStyling()
         scheduleInitialMountSuppressionReleaseIfNeeded()
         schedulePostAppearPresentationAndSync()
     }
@@ -304,9 +330,7 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
         if resultsHostingVC.view.isHidden {
             resultsHostingVC.view.isHidden = false
         }
-        if hasCompletedPostAppearSync, searchContainerVC.searchController.viewIfLoaded?.window != nil {
-            reapplySearchBarTextIfNeeded()
-        }
+        applySearchBarTextFieldStyling()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -340,7 +364,11 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
                 guard !Task.isCancelled, self.viewIfLoaded?.window != nil else { return }
             }
             self.hasCompletedPostAppearSync = true
+            if !self.latestExpectedQuery.isEmpty && !self.hasReceivedUserEdit {
+                self.initialSeedProtectionUntil = Date().addingTimeInterval(0.35)
+            }
             self.reapplySearchBarTextIfNeeded()
+            self.applySearchBarTextFieldStyling()
             self.resultsHostingVC.view.isHidden = false
             self.postAppearSyncTask = nil
             if self.pendingFocusSearchField {
@@ -411,10 +439,12 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
     ) {
         activeCoordinator = coordinator
         latestExpectedQuery = query
+        latestPlaceholder = placeholder
         let searchBar = searchContainerVC.searchController.searchBar
         if searchBar.placeholder != placeholder {
             searchBar.placeholder = placeholder
         }
+        applySearchBarTextFieldStyling()
         guard hasCompletedPostAppearSync else { return }
         if (searchBar.text ?? "") != query {
             coordinator.isSyncingFromSwiftUI = true
@@ -440,7 +470,27 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
     }
 
     func acceptUserEditedQuery(_ text: String) {
+        hasReceivedUserEdit = true
         latestExpectedQuery = text
+        if !text.isEmpty && searchContainerVC.searchController.searchBar.alpha < 1 {
+            searchContainerVC.searchController.searchBar.alpha = 1
+        }
+        applySearchBarTextFieldStyling()
+    }
+
+    func applySearchBarTextFieldStyling() {
+        let searchBar = searchContainerVC.searchController.searchBar
+        guard let tf = Self.findFirstTextField(in: searchBar) else { return }
+        tf.overrideUserInterfaceStyle = .dark
+        tf.textColor = Self.lampelysWarmWhite
+        tf.tintColor = Self.lampelysAmber
+        let ph = latestPlaceholder.isEmpty ? (searchBar.placeholder ?? "") : latestPlaceholder
+        if !ph.isEmpty && tf.attributedPlaceholder?.string != ph {
+            tf.attributedPlaceholder = NSAttributedString(
+                string: ph,
+                attributes: [.foregroundColor: Self.lampelysPlaceholder]
+            )
+        }
     }
 
     func reapplySearchBarTextIfNeeded() {
@@ -506,25 +556,19 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
         if presses.contains(where: { $0.type == .menu }) {
             let dictating = isDictationActive
             didObserveDictationOnMenuPressBegan = dictating
-            if dictating && isRootTab && isActiveTab && !isTopBarRevealed {
-                onSuppressMenuReveal?()
-            }
+            if dictating && isRootTab && isActiveTab && !isTopBarRevealed { onSuppressMenuReveal?() }
         }
         super.pressesBegan(presses, with: event)
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         super.pressesEnded(presses, with: event)
-        if presses.contains(where: { $0.type == .menu }) {
-            didObserveDictationOnMenuPressBegan = false
-        }
+        if presses.contains(where: { $0.type == .menu }) { didObserveDictationOnMenuPressBegan = false }
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         super.pressesCancelled(presses, with: event)
-        if presses.contains(where: { $0.type == .menu }) {
-            didObserveDictationOnMenuPressBegan = false
-        }
+        if presses.contains(where: { $0.type == .menu }) { didObserveDictationOnMenuPressBegan = false }
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
@@ -536,31 +580,16 @@ final class TVSearchHostViewController<ResultsContent: View>: UIViewController, 
         return isRootTab && isActiveTab && !isTopBarRevealed
     }
 
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool {
-        false
-    }
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
         guard gestureRecognizer === menuGestureRecognizer else { return false }
-        let menuType = NSNumber(value: UIPress.PressType.menu.rawValue)
-        return otherGestureRecognizer.allowedPressTypes.contains(menuType)
+        return otherGestureRecognizer.allowedPressTypes.contains(NSNumber(value: UIPress.PressType.menu.rawValue))
     }
 
     @objc private func handleMenuTap(_ recognizer: UITapGestureRecognizer) {
-        guard recognizer.state == .ended,
-              isRootTab,
-              isActiveTab,
-              !isTopBarRevealed,
-              !isDictationActive,
-              !didObserveDictationOnMenuPressBegan else {
-            return
-        }
+        guard recognizer.state == .ended, isRootTab, isActiveTab, !isTopBarRevealed,
+              !isDictationActive, !didObserveDictationOnMenuPressBegan else { return }
         isTopBarRevealed = true
         onMenuRevealTopBar?()
     }
@@ -572,49 +601,31 @@ private final class TopBarEscapeBridgeUIView: UIView {
     var isSuppressingFocus: Bool = false
     var onRedirect: (() -> Void)?
     var onNonUpwardFocusRecovery: (() -> Void)?
-
     private var isBouncing: Bool = false
     private var redirectTask: Task<Void, Never>?
     private var cooldownTask: Task<Void, Never>?
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .clear
-        isOpaque = false
-    }
-
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        backgroundColor = .clear
-        isOpaque = false
-    }
+    override init(frame: CGRect) { super.init(frame: frame); backgroundColor = .clear; isOpaque = false }
+    required init?(coder: NSCoder) { super.init(coder: coder); backgroundColor = .clear; isOpaque = false }
 
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
         if newWindow == nil {
-            redirectTask?.cancel()
-            redirectTask = nil
-            cooldownTask?.cancel()
-            cooldownTask = nil
+            redirectTask?.cancel(); redirectTask = nil
+            cooldownTask?.cancel(); cooldownTask = nil
             isBouncing = false
         }
     }
 
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        false
-    }
-
-    override var canBecomeFocused: Bool {
-        isBridgeEnabled && !isBouncing && !isSuppressingFocus
-    }
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
+    override var canBecomeFocused: Bool { isBridgeEnabled && !isBouncing && !isSuppressingFocus }
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
         guard context.nextFocusedView === self else { return }
         let isUpwardEscape = context.focusHeading.contains(.up) && context.previouslyFocusedView != nil
         isBouncing = true
-        redirectTask?.cancel()
-        cooldownTask?.cancel()
+        redirectTask?.cancel(); cooldownTask?.cancel()
         if isUpwardEscape {
             redirectTask = Task { @MainActor [weak self] in
                 await Task.yield()
