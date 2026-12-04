@@ -145,10 +145,17 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         )
         let libHub = LibraryHubView(viewModel: LibraryViewModel(), isActiveTab: true)
         let searchView = SearchView(viewModel: SearchViewModel(initialQuery: "Dune", isRootTab: true), initialQuery: "Dune", isRootTab: true)
+        var selectedCast: TvCastMember?
+        let castMember = TvCastMember(personId: 1190668, name: "Timothée Chalamet", character: "Paul Atreides", profileUrl: "/preview-art/sand-poster.png")
         let castSection = DetailCastSectionView(
-            castMembers: [TvCastMember(name: "Timothée Chalamet", character: "Paul Atreides", profileUrl: "/preview-art/sand-poster.png")],
-            client: client, detailGutter: LunaTheme.horizontalGutter, onSelectCastMember: { _ in }
+            castMembers: [castMember],
+            client: client, detailGutter: LunaTheme.horizontalGutter, onSelectCastMember: { selectedCast = $0 }
         )
+        castSection.onSelectCastMember?(castMember)
+        XCTAssertEqual(selectedCast, castMember)
+        XCTAssertEqual(castMember.filmographyRowPath, "person:1190668")
+        let personRowView = CustomRowBrowseView(title: castMember.name, pathOrRowId: castMember.filmographyRowPath)
+        XCTAssertEqual(personRowView.pathOrRowId, "person:1190668")
         let candRow = SourceCandidateRowView(
             candidate: makeCandidate(id: "cand-row-1", isActive: true), isRecommended: true, isSelected: true,
             activeStatusLabel: "Spilles nå", isFocused: true, compactForQuickPanel: false
@@ -472,18 +479,18 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(scrollTopCount, 1)
         XCTAssertEqual(moveDownCount, 1)
 
-        // 3. LunaSystemKeyboardButton & SearchView inline keyboard strip never auto-trigger system keyboard on appear/focus
-        let sysBtnHost = UIHostingController(
-            rootView: LunaSystemKeyboardButton(
-                placeholder: LunaCopy.searchPlaceholder,
+        // 3. LunaTextField & TVSearchContainerHost never auto-trigger modal system keyboard on appear/focus
+        let textFieldHost = UIHostingController(
+            rootView: LunaTextField(
+                LunaCopy.searchPlaceholder,
                 text: .constant(""),
-                externalFocus: true
+                leadingSystemImage: "magnifyingglass"
             )
+            .environment(store.comfort)
         )
-        let sysBtnFit = sysBtnHost.sizeThatFits(in: CGSize(width: 200, height: 200))
-        XCTAssertEqual(sysBtnFit.width, 52, accuracy: 0.5)
-        XCTAssertEqual(sysBtnFit.height, 46, accuracy: 0.5)
-        window.rootViewController = sysBtnHost
+        let textFieldFit = textFieldHost.sizeThatFits(in: CGSize(width: 680, height: 120))
+        XCTAssertGreaterThanOrEqual(textFieldFit.height, LunaTokens.Layout.controlH)
+        window.rootViewController = textFieldHost
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
         try? await Task.sleep(nanoseconds: 40_000_000)
@@ -504,23 +511,26 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             .environment(store)
             .environment(store.comfort)
         )
-        let searchFit = searchHost.sizeThatFits(in: CGSize(width: 1920, height: 1080))
-        XCTAssertLessThanOrEqual(searchFit.width, 1920)
         window.rootViewController = searchHost
         window.layoutIfNeeded()
-        try? await Task.sleep(nanoseconds: 180_000_000)
+        try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(searchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
-        for tf in collectTextFields(in: window) {
-            XCTAssertFalse(tf.canBecomeFocused)
-            XCTAssertFalse(tf.isFirstResponder)
+        let searchContainers = collectViewControllers(of: searchHost).compactMap { $0 as? UISearchContainerViewController }
+        XCTAssertEqual(searchContainers.count, 1)
+        if let container = searchContainers.first {
+            XCTAssertEqual(container.overrideUserInterfaceStyle, .dark)
+            XCTAssertEqual(container.view.backgroundColor, .clear)
+            XCTAssertFalse(container.searchController.obscuresBackgroundDuringPresentation)
+            XCTAssertNotNil(container.searchController.searchResultsController)
+            XCTAssertFalse(container.searchController.searchResultsController?.view.isHidden ?? true)
         }
+        XCTAssertNil(searchHost.presentedViewController)
 
-        let emptyResultVM = SearchViewModel(initialQuery: "UkjentTittelXYZ", isRootTab: false)
-        emptyResultVM.keyboardMode = .numbers
-        let emptyResultHost = UIHostingController(
+        let duneSearchVM = SearchViewModel(initialQuery: "Dune", isRootTab: false)
+        let duneSearchHost = UIHostingController(
             rootView: SearchView(
-                viewModel: emptyResultVM,
-                initialQuery: "UkjentTittelXYZ",
+                viewModel: duneSearchVM,
+                initialQuery: "Dune",
                 isRootTab: false,
                 isActiveTab: true,
                 previewFocusSearchField: false
@@ -528,13 +538,73 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             .environment(store)
             .environment(store.comfort)
         )
-        window.rootViewController = emptyResultHost
+        window.rootViewController = duneSearchHost
         window.layoutIfNeeded()
-        try? await Task.sleep(nanoseconds: 30_000_000)
-        XCTAssertEqual(emptyResultHost.view.bounds.size, CGSize(width: 1920, height: 1080))
-        for tf in collectTextFields(in: window) {
-            XCTAssertFalse(tf.isFirstResponder)
+        var duneContainers: [UISearchContainerViewController] = []
+        for _ in 0..<25 {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            window.layoutIfNeeded()
+            duneContainers = collectViewControllers(of: duneSearchHost).compactMap { $0 as? UISearchContainerViewController }
+            if duneContainers.first?.searchController.viewIfLoaded?.window != nil,
+               duneContainers.first?.searchController.searchBar.text == "Dune" {
+                break
+            }
         }
+        XCTAssertEqual(duneSearchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
+        XCTAssertNotNil(duneContainers.first?.searchController.viewIfLoaded?.window)
+        XCTAssertEqual(duneContainers.first?.searchController.searchBar.text, "Dune")
+        XCTAssertFalse(duneContainers.first?.searchController.searchResultsController?.view.isHidden ?? true)
+        XCTAssertNil(duneSearchHost.presentedViewController)
+
+        // 4. EpisodeCardView(hideSpoilers:) & CustomRowBrowseView person filmography host
+        let unwatchedSpoilerCard = EpisodeCardView(
+            episode: TvEpisodeCard(
+                itemId: "episode:tmdb:246810:s28:e1", seasonNumber: 28, episodeNumber: 1,
+                title: "Ny start i Drammen", overview: "Skjult handling for usett episode",
+                runtimeSeconds: 2700, watched: false
+            ),
+            seriesTitle: "Luksusfellen", hideSpoilers: true, client: nil,
+            onPlay: {}, onPickSource: {}, onToggleWatched: {}
+        )
+        let watchedSpoilerCard = EpisodeCardView(
+            episode: TvEpisodeCard(
+                itemId: "episode:tmdb:246810:s28:e2", seasonNumber: 28, episodeNumber: 2,
+                title: "Drømmebilen som sprakk", overview: "Synlig handling for sett episode",
+                runtimeSeconds: 2640, watched: true
+            ),
+            seriesTitle: "Luksusfellen", hideSpoilers: true, client: nil,
+            onPlay: {}, onPickSource: {}, onToggleWatched: {}
+        )
+        XCTAssertTrue(unwatchedSpoilerCard.hideSpoilers)
+        XCTAssertTrue(watchedSpoilerCard.episode.watched)
+        XCTAssertEqual(LunaCopy.episodeSpoilerHiddenCopy, "Handling skjult for usett episode")
+
+        let spoilerFit = UIHostingController(
+            rootView: HStack(spacing: 24) { unwatchedSpoilerCard; watchedSpoilerCard }.environment(store.comfort)
+        ).sizeThatFits(in: CGSize(width: 1920, height: 1080))
+        XCTAssertGreaterThan(spoilerFit.width, LunaTokens.Layout.episodeW * 2)
+        XCTAssertGreaterThan(spoilerFit.height, LunaTokens.Layout.episodeH)
+
+        let personHost = UIHostingController(
+            rootView: NavigationStack {
+                CustomRowBrowseView(title: "Timothée Chalamet", pathOrRowId: "person:1190668")
+            }
+            .environment(store)
+            .environment(store.comfort)
+        )
+        window.rootViewController = personHost
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 40_000_000)
+        XCTAssertEqual(personHost.view.bounds.size, CGSize(width: 1920, height: 1080))
+    }
+
+    @MainActor
+    private func collectViewControllers(of controller: UIViewController) -> [UIViewController] {
+        var result: [UIViewController] = [controller]
+        for child in controller.children {
+            result.append(contentsOf: collectViewControllers(of: child))
+        }
+        return result
     }
 
     @MainActor

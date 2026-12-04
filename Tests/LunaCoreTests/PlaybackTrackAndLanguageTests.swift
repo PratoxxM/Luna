@@ -322,25 +322,38 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(SubtitleFontSizePreset.fromScale(1.2).pointSizeValue, 50)
         XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forHardwareProfile: "hdr10-512"), "Auto (5.1.2)")
         XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forHardwareProfile: "dv-fel-714"), "Auto (7.1.4)")
-        XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .off, upscalesFullHDVideo: true), UpscaleLoadPolicy(upscalesLowResolutionVideo: false, scaler: .lanczos, upscalesFullHDVideo: true))
+        XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .off, upscalesFullHDVideo: false), UpscaleLoadPolicy(upscalesLowResolutionVideo: false, scaler: .lanczos, upscalesFullHDVideo: true))
+        XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .auto, upscalesFullHDVideo: false), UpscaleLoadPolicy(upscalesLowResolutionVideo: true, scaler: .automatic, upscalesFullHDVideo: true))
         XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .animeLineArt, upscalesFullHDVideo: true), UpscaleLoadPolicy(upscalesLowResolutionVideo: true, scaler: .lineArt, upscalesFullHDVideo: false))
 
+        XCTAssertEqual(SkipStepPreset.allCases.map(\.rawValue), [10, 15, 30])
+        XCTAssertEqual(SkipStepPreset.defaultPreset, .ten)
+        XCTAssertEqual(SkipStepPreset.thirty.stepSeconds, 30)
+        XCTAssertEqual(SkipStepPreset.fifteen.displayTitle, "15 sek")
+        XCTAssertEqual(SubtitlePlacementMode.defaultMode, .standard)
+        XCTAssertEqual(SubtitlePlacementMode.fromStored("cinema_low"), .cinemaLow)
+        XCTAssertEqual(SubtitlePlacementMode.cinemaLow.displayTitle, "Lavt i kinofelt")
+
         defaults.set("7.1", forKey: SideloadSafeStorage.speakerLayoutOverrideKey)
+        defaults.set(false, forKey: SideloadSafeStorage.fullHDUpscaleEnabledKey)
         let a19Comfort = ComfortPreferences(defaults: defaults)
         XCTAssertEqual(a19Comfort.lowResUpscaleMode, .auto)
         XCTAssertTrue(a19Comfort.upscalesFullHDVideo)
+        XCTAssertEqual(a19Comfort.skipStep, .ten)
+        XCTAssertEqual(a19Comfort.subtitlePlacement, .standard)
+        XCTAssertFalse(a19Comfort.hideEpisodeSpoilers)
         XCTAssertEqual(a19Comfort.speakerLayoutOverride, .auto)
         XCTAssertNil(a19Comfort.toDeviceOverrides().lowResUpscaleMode)
-        XCTAssertNil(a19Comfort.toDeviceOverrides().upscalesFullHDVideo)
+        XCTAssertTrue(a19Comfort.toDeviceOverrides().upscalesFullHDVideo == true)
 
         var syncCalls: [TvDeviceOverrides] = []
         a19Comfort.onSyncRequested = { syncCalls.append($0) }
 
-        // Adopting nil upscale fields preserves A19 defaults without sync echo
+        // Adopting nil or false upscale fields preserves A19 defaults & locked Lanczos without sync echo
         a19Comfort.adoptServerOverrides(
             TvDeviceOverrides(
                 lowResUpscaleMode: nil,
-                upscalesFullHDVideo: nil,
+                upscalesFullHDVideo: false,
                 menuDisplayMode: "hdr_60hz_qms",
                 audioEnhancement: "dialogue_lift",
                 showNerdHUD: true,
@@ -354,22 +367,31 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(a19Comfort.audioEnhancement, .dialogueLift)
         XCTAssertTrue(a19Comfort.effectiveRecognizesBitmapSubtitleText())
 
-        // Mutating all 6 synced keys emits onSyncRequested; audioDelayMs stays local
+        // Mutating synced keys emits onSyncRequested; locked upscalesFullHDVideo & local Del E prefs do not sync
         a19Comfort.lowResUpscaleMode = .off
         a19Comfort.upscalesFullHDVideo = false
+        XCTAssertTrue(a19Comfort.upscalesFullHDVideo)
         a19Comfort.menuDisplayMode = .preserveExactMatch
         a19Comfort.audioEnhancement = .reference
         a19Comfort.showNerdHUD = false
         a19Comfort.recognizesBitmapSubtitleText = false
+        a19Comfort.skipStep = .thirty
+        a19Comfort.subtitlePlacement = .cinemaLow
+        a19Comfort.hideEpisodeSpoilers = true
         XCTAssertFalse(a19Comfort.effectiveRecognizesBitmapSubtitleText())
-        XCTAssertEqual(syncCalls.count, 6)
+        XCTAssertEqual(syncCalls.count, 5)
+        let reloadedComfort = ComfortPreferences(defaults: defaults)
+        XCTAssertEqual(reloadedComfort.skipStep, .thirty)
+        XCTAssertEqual(reloadedComfort.subtitlePlacement, .cinemaLow)
+        XCTAssertTrue(reloadedComfort.hideEpisodeSpoilers)
+        XCTAssertTrue(reloadedComfort.upscalesFullHDVideo)
         a19Comfort.audioDelayMs = -5_000
         XCTAssertEqual(a19Comfort.audioDelayMs, -2_000)
         a19Comfort.adjustAudioDelay(byMs: 5_000)
         XCTAssertEqual(a19Comfort.audioDelayMs, 2_000)
         a19Comfort.resetAudioDelay()
         XCTAssertEqual(a19Comfort.audioDelayMs, 0)
-        XCTAssertEqual(syncCalls.count, 6)
+        XCTAssertEqual(syncCalls.count, 5)
 
         // Stereo 2.0 auto speaker layout downmix vs 7.1.4 object layout
         let autoStereo = SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(speakerLayout: "2.0", equipmentLabel: "TV Stereo", hardwareProfile: "hdr10-512", roomName: "Soverom")

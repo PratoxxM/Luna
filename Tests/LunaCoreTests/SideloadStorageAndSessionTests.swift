@@ -84,6 +84,7 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
 final class SideloadStorageAndSessionTests: XCTestCase {
     // MARK: - SideloadSafeStorage Keys, Token Roundtrip & Isolated Recent Searches
 
+    @MainActor
     func testSideloadSafeStorageLunaV1NamespaceTokenFallbackAndRecentSearches() throws {
         let allKeys = [
             SideloadSafeStorage.serverURLKey,
@@ -109,12 +110,15 @@ final class SideloadStorageAndSessionTests: XCTestCase {
             SideloadSafeStorage.audioDelayMsKey,
             SideloadSafeStorage.audioEnhancementModeKey,
             SideloadSafeStorage.menuDisplayModeKey,
+            SideloadSafeStorage.skipStepSecondsKey,
+            SideloadSafeStorage.subtitlePlacementKey,
+            SideloadSafeStorage.hideEpisodeSpoilersKey,
             SideloadSafeStorage.recentSearchesKey,
             SideloadSafeStorage.preferNorwegianAudioPrefix,
             SideloadSafeStorage.candidateSubtitleDelayPrefix,
         ]
-        XCTAssertEqual(allKeys.count, 26)
-        XCTAssertEqual(Set(allKeys).count, 26)
+        XCTAssertEqual(allKeys.count, 29)
+        XCTAssertEqual(Set(allKeys).count, 29)
         for key in allKeys {
             XCTAssertTrue(key.hasPrefix("luna.v1."), "Key \(key) must keep luna.v1. namespace")
             XCTAssertFalse(key.contains("local.lunacore"))
@@ -156,14 +160,32 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         SideloadSafeStorage.deleteDeviceToken(defaults: defaultsA)
         XCTAssertNil(SideloadSafeStorage.loadDeviceToken(defaults: defaultsA))
 
-        // Isolated recent searches
+        // Isolated recent searches & prefix sanitization
         XCTAssertEqual(SideloadSafeStorage.loadRecentSearches(defaults: defaultsA), [])
         _ = SideloadSafeStorage.recordRecentSearch("  Dune  ", defaults: defaultsA)
         _ = SideloadSafeStorage.recordRecentSearch("Lykkeland", defaults: defaultsA)
         XCTAssertEqual(SideloadSafeStorage.recordRecentSearch("dune", defaults: defaultsA), ["dune", "Lykkeland"])
         XCTAssertEqual(SideloadSafeStorage.loadRecentSearches(defaults: defaultsB), [])
+        defaultsA.set(["legevakta", "legevak", "legev", "lege", "a", "Dune", "dune", "Exit"], forKey: SideloadSafeStorage.recentSearchesKey)
+        XCTAssertEqual(SideloadSafeStorage.loadRecentSearches(defaults: defaultsA), ["legevakta", "Dune", "Exit"])
+        _ = SideloadSafeStorage.recordRecentSearch("tarza", defaults: defaultsA)
+        XCTAssertEqual(SideloadSafeStorage.recordRecentSearch("Tarzan", defaults: defaultsA), ["Tarzan", "legevakta", "Dune", "Exit"])
+        XCTAssertEqual(SideloadSafeStorage.sanitizeRecentSearches(["Dune", "Dune: Part Two"], maxCount: 8), ["Dune", "Dune: Part Two"])
+        XCTAssertEqual(SideloadSafeStorage.sanitizeRecentSearches(["Åse", "ås", "Øyvind", "øy", "Ærlig", "ær"], maxCount: 8), ["Åse", "Øyvind", "Ærlig"])
+        XCTAssertEqual(SideloadSafeStorage.sanitizeRecentSearches(["ås", "Åse"], maxCount: 8), ["ås", "Åse"])
+        XCTAssertEqual(SideloadSafeStorage.sanitizeRecentSearches(["Dune", "Exit"], maxCount: 0), [])
+        XCTAssertEqual(SideloadSafeStorage.sanitizeRecentSearches((1...12).map { "Tittel \($0)" }), (1...8).map { "Tittel \($0)" })
+        XCTAssertEqual(SideloadSafeStorage.sanitizeRecentSearches(["A", "B", "C", "D"].map { "\($0)\($0)" }, maxCount: 2), ["AA", "BB"])
         SideloadSafeStorage.clearRecentSearches(defaults: defaultsA)
         XCTAssertEqual(SideloadSafeStorage.loadRecentSearches(defaults: defaultsA), [])
+
+        // Locked allowSelfSignedLanTLS = true in ServerSessionCore
+        defaultsA.set(false, forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey)
+        let lockedSession = ServerSessionCore(defaults: defaultsA, platform: SpySessionPlatformAdapter())
+        XCTAssertTrue(lockedSession.allowSelfSignedLanTLS)
+        lockedSession.allowSelfSignedLanTLS = false
+        XCTAssertTrue(lockedSession.allowSelfSignedLanTLS)
+        XCTAssertTrue(defaultsA.bool(forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey))
     }
 
     // MARK: - ServerSessionCore Pairing, Failover & Lifecycle Races

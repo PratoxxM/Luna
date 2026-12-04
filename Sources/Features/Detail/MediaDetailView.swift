@@ -151,6 +151,7 @@ struct MediaDetailView: View {
                                 isLoadingEpisodes: viewModel.isLoadingEpisodes,
                                 client: viewModel.client,
                                 detailGutter: detailGutter,
+                                hideEpisodeSpoilers: sessionStore.comfort.hideEpisodeSpoilers,
                                 restoreFocusEpisodeID: preserveEpisodeFocusAfterAction ? restoreFocusEpisodeID : nil,
                                 restoreFocusNonce: restoreFocusNonce,
                                 previewAutoOpenSeasonPicker: effectivePreviewSheet == .seasons,
@@ -220,7 +221,7 @@ struct MediaDetailView: View {
         .focusScope(detailFocusNamespace)
         .toolbar(.hidden, for: .tabBar)
         .navigationDestination(item: $selectedCastMember) { member in
-            SearchView(initialQuery: member.name, isRootTab: false)
+            CustomRowBrowseView(title: member.name, pathOrRowId: member.filmographyRowPath)
         }
         .fullScreenCover(item: $viewModel.pendingDeleteTarget) { target in
             DetailDeleteSheetView(

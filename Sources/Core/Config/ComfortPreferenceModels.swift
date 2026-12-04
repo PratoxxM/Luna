@@ -519,18 +519,19 @@ public struct UpscaleLoadPolicy: Equatable, Sendable {
         lowResMode: LowResUpscaleMode,
         upscalesFullHDVideo: Bool
     ) -> UpscaleLoadPolicy {
+        _ = upscalesFullHDVideo
         switch lowResMode {
         case .off:
             return UpscaleLoadPolicy(
                 upscalesLowResolutionVideo: false,
-                scaler: upscalesFullHDVideo ? .lanczos : .automatic,
-                upscalesFullHDVideo: upscalesFullHDVideo
+                scaler: .lanczos,
+                upscalesFullHDVideo: true
             )
         case .auto:
             return UpscaleLoadPolicy(
                 upscalesLowResolutionVideo: true,
                 scaler: .automatic,
-                upscalesFullHDVideo: upscalesFullHDVideo
+                upscalesFullHDVideo: true
             )
         case .animeLineArt:
             return UpscaleLoadPolicy(
@@ -539,5 +540,52 @@ public struct UpscaleLoadPolicy: Equatable, Sendable {
                 upscalesFullHDVideo: false
             )
         }
+    }
+}
+
+public enum SkipStepPreset: Int, CaseIterable, Identifiable, Sendable {
+    case ten = 10
+    case fifteen = 15
+    case thirty = 30
+
+    public var id: Int { rawValue }
+
+    public var stepSeconds: Double {
+        Double(rawValue)
+    }
+
+    public var displayTitle: String {
+        switch self {
+        case .ten: return LunaCopy.skipStepTenTitle
+        case .fifteen: return LunaCopy.skipStepFifteenTitle
+        case .thirty: return LunaCopy.skipStepThirtyTitle
+        }
+    }
+
+    public static let defaultPreset: SkipStepPreset = .ten
+
+    public static func fromStored(_ raw: Int) -> SkipStepPreset {
+        SkipStepPreset(rawValue: raw) ?? .ten
+    }
+}
+
+public enum SubtitlePlacementMode: String, CaseIterable, Identifiable, Sendable {
+    case standard = "standard"
+    case cinemaLow = "cinema_low"
+
+    public var id: String { rawValue }
+
+    public var displayTitle: String {
+        switch self {
+        case .standard: return LunaCopy.subtitlePlacementStandardTitle
+        case .cinemaLow: return LunaCopy.subtitlePlacementCinemaLowTitle
+        }
+    }
+
+    public static let defaultMode: SubtitlePlacementMode = .standard
+
+    public static func fromStored(_ raw: String?) -> SubtitlePlacementMode {
+        let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return SubtitlePlacementMode(rawValue: clean) ?? .standard
     }
 }

@@ -86,10 +86,12 @@ public final class ServerSessionCore {
 
     public var allowSelfSignedLanTLS: Bool {
         didSet {
-            defaults.set(allowSelfSignedLanTLS, forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey)
-            LunaCoreSessionPool.shared.invalidateAll()
-            applyEngineTLSPolicy()
-            rebuildCachedClient()
+            if !allowSelfSignedLanTLS {
+                allowSelfSignedLanTLS = true
+                return
+            }
+            defaults.set(true, forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey)
+            guard oldValue else { return }
         }
     }
 
@@ -238,7 +240,10 @@ public final class ServerSessionCore {
         self.roomName = initialResolved.roomName
         self.hardwareProfile = initialResolved.hardwareProfile
         self.activePlaybackTarget = nil
-        self.allowSelfSignedLanTLS = defaults.object(forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey) as? Bool ?? true
+        if let savedTLS = defaults.object(forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey) as? Bool, !savedTLS {
+            defaults.set(true, forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey)
+        }
+        self.allowSelfSignedLanTLS = true
 
         applyEngineTLSPolicy()
         rebuildCachedClient()
@@ -256,6 +261,9 @@ public final class ServerSessionCore {
         let suiteName = "luna.v1.preview.\(previewConfiguration.screen.rawValue)"
         let ephemeralDefaults = UserDefaults(suiteName: suiteName) ?? .standard
         ephemeralDefaults.removePersistentDomain(forName: suiteName)
+        if previewConfiguration.screen == .search {
+            ephemeralDefaults.set(["Severance", "Oppenheimer", "Lykkeland"], forKey: SideloadSafeStorage.recentSearchesKey)
+        }
         self.defaults = ephemeralDefaults
         self.platform = platform
         self.isPreviewSession = true

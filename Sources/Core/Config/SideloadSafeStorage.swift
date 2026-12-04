@@ -34,6 +34,9 @@ public enum SideloadSafeStorage {
     public static let audioDelayMsKey = "luna.v1.comfort.audio_delay_ms"
     public static let audioEnhancementModeKey = "luna.v1.comfort.audio_enhancement_mode"
     public static let menuDisplayModeKey = "luna.v1.comfort.menu_display_mode"
+    public static let skipStepSecondsKey = "luna.v1.comfort.skip_step_seconds"
+    public static let subtitlePlacementKey = "luna.v1.comfort.subtitle_placement"
+    public static let hideEpisodeSpoilersKey = "luna.v1.comfort.hide_episode_spoilers"
     public static let recentSearchesKey = "luna.v1.recent_searches"
     public static let preferNorwegianAudioPrefix = "luna.v1.playback.norwegian_audio."
     public static let candidateSubtitleDelayPrefix = "luna.v1.playback.subtitle_delay."
@@ -114,8 +117,38 @@ public enum SideloadSafeStorage {
         return version
     }
 
+    public static func sanitizeRecentSearches(_ terms: [String], maxCount: Int = 8) -> [String] {
+        guard maxCount > 0 else { return [] }
+        var deduped: [String] = []
+        var seenLower: Set<String> = []
+        for raw in terms {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.count >= 2 else { continue }
+            let lower = trimmed.lowercased()
+            guard seenLower.insert(lower).inserted else { continue }
+            deduped.append(trimmed)
+        }
+
+        var filtered: [String] = []
+        filtered.reserveCapacity(min(deduped.count, maxCount))
+        for (idx, term) in deduped.enumerated() {
+            let lowerTerm = term.lowercased()
+            let isPrefixOfNewerLongerTerm = deduped.prefix(idx).contains { newer in
+                let newerLower = newer.lowercased()
+                return newerLower.count > lowerTerm.count && newerLower.hasPrefix(lowerTerm)
+            }
+            if !isPrefixOfNewerLongerTerm {
+                filtered.append(term)
+                if filtered.count >= maxCount {
+                    break
+                }
+            }
+        }
+        return filtered
+    }
+
     public static func loadRecentSearches(defaults: UserDefaults = .standard) -> [String] {
-        defaults.stringArray(forKey: recentSearchesKey) ?? []
+        sanitizeRecentSearches(defaults.stringArray(forKey: recentSearchesKey) ?? [])
     }
 
     @discardableResult
@@ -129,9 +162,7 @@ public enum SideloadSafeStorage {
         guard normalized.count >= 2 else { return current }
         var updated = current.filter { $0.caseInsensitiveCompare(normalized) != .orderedSame }
         updated.insert(normalized, at: 0)
-        if updated.count > maxCount {
-            updated = Array(updated.prefix(maxCount))
-        }
+        updated = sanitizeRecentSearches(updated, maxCount: maxCount)
         defaults.set(updated, forKey: recentSearchesKey)
         return updated
     }

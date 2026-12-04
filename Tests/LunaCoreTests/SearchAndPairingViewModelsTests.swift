@@ -14,6 +14,7 @@ private final class MockSearchClient: SearchClientProviding, @unchecked Sendable
         var failWatchlist = false
         var suspendedQueries: Set<String> = []
         var pendingContinuations: [String: CheckedContinuation<Void, Never>] = [:]
+        var peopleByQuery: [String: [TvCastMember]] = [:]
     }
 
     func suspendQuery(_ query: String) {
@@ -54,6 +55,7 @@ private final class MockSearchClient: SearchClientProviding, @unchecked Sendable
             $0.queries.append(query)
             $0.kinds.append(kind)
         }
+        let people = lock.withLock { $0.peopleByQuery[query] }
         return TvSearchResponse(
             ok: true,
             query: query,
@@ -61,7 +63,8 @@ private final class MockSearchClient: SearchClientProviding, @unchecked Sendable
             localCount: 1,
             items: [
                 TvMediaCard(itemId: "movie:tmdb:693134", mediaType: "movie", ids: TvMediaIds(tmdb: 693134), title: "Dune: \(query)", inWatchlist: false)
-            ]
+            ],
+            people: people
         )
     }
 
@@ -96,11 +99,16 @@ private final class MockSearchSession: SearchSessionContext {
     func makeSearchClient() -> (any SearchClientProviding)? { client }
     func notifyContentMutated() { homeRefreshNonce &+= 1 }
     func unpairDevice() {}
-    func loadRecentSearches() -> [String] { recent }
+    func loadRecentSearches() -> [String] {
+        SideloadSafeStorage.sanitizeRecentSearches(recent)
+    }
     @discardableResult
     func recordRecentSearch(_ term: String) -> [String] {
-        recent.removeAll { $0 == term }
-        recent.insert(term, at: 0)
+        let normalized = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.count >= 2 else { return recent }
+        recent.removeAll { $0.caseInsensitiveCompare(normalized) == .orderedSame }
+        recent.insert(normalized, at: 0)
+        recent = SideloadSafeStorage.sanitizeRecentSearches(recent)
         return recent
     }
     func clearRecentSearches() { recent.removeAll() }
@@ -203,7 +211,7 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertEqual(client.lock.withLock { $0.queries }, ["Dune"])
         XCTAssertEqual(client.lock.withLock { $0.kinds }, ["all"])
         XCTAssertEqual(vm.results.first?.title, "Dune: Dune")
-        XCTAssertEqual(session.recent, ["Dune"])
+        XCTAssertTrue(session.recent.isEmpty)
 
         // Kind filter triggers wire query with kind=series
         vm.selectedKind = .series
@@ -253,86 +261,110 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
     }
 
     @MainActor
-    func testSearchInlineKeyboardModeApplyKeyLiveDebounceAndStaleGeneration() async throws {
-        // 1. SearchInlineKeyboardMode keys & toggle labels
-        XCTAssertEqual(
-            SearchInlineKeyboardMode.letters.characterKeys,
-            ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "æ", "ø", "å"]
-        )
-        XCTAssertEqual(SearchInlineKeyboardMode.letters.characterKeys.count, 29)
-        XCTAssertEqual(SearchInlineKeyboardMode.numbers.characterKeys, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", ".", ":", "'"])
-        XCTAssertEqual(SearchInlineKeyboardMode.numbers.characterKeys.count, 14)
-        XCTAssertEqual(SearchInlineKeyboardMode.letters.toggleLabel, "123")
-        XCTAssertEqual(SearchInlineKeyboardMode.numbers.toggleLabel, "abc")
-
-        // 2. applyInlineKey sequences (Norwegian æ/ø/å, space rules, backspace, clear, toggleMode, systemKeyboard, maxQueryLength)
+    func testSearchViewModelPeopleCommitRecentSearchDebounceAndStaleGeneration() async throws {
         let client = MockSearchClient()
         let session = MockSearchSession(client: client)
         let vm = SearchViewModel(isRootTab: true)
 
-        vm.applyInlineKey(.space)
-        XCTAssertEqual(vm.query, "")
-
-        for ch in ["b", "l", "å", "b", "æ", "r"] {
-            vm.applyInlineKey(.char(ch))
-        }
-        vm.applyInlineKey(.space)
-        vm.applyInlineKey(.space)
-        vm.applyInlineKey(.char("ø"))
-        vm.applyInlineKey(.char("l"))
-        XCTAssertEqual(vm.query, "blåbær øl")
-
-        vm.applyInlineKey(.toggleMode)
-        XCTAssertEqual(vm.keyboardMode, .numbers)
-        XCTAssertEqual(vm.query, "blåbær øl")
-        vm.applyInlineKey(.toggleMode)
-        XCTAssertEqual(vm.keyboardMode, .letters)
-
-        vm.applyInlineKey(.systemKeyboard)
-        XCTAssertEqual(vm.query, "blåbær øl")
-        XCTAssertEqual(vm.keyboardMode, .letters)
-
-        vm.applyInlineKey(.backspace)
-        XCTAssertEqual(vm.query, "blåbær ø")
-        vm.applyInlineKey(.clear)
-        XCTAssertEqual(vm.query, "")
-
-        for _ in 0..<SearchViewModel.maxQueryLength {
-            vm.applyInlineKey(.char("a"))
-        }
-        XCTAssertEqual(vm.query.count, SearchViewModel.maxQueryLength)
-        vm.applyInlineKey(.char("z"))
-        vm.applyInlineKey(.space)
+        // 1. Max query length clamping & clearQuery() resets results + people
+        vm.query = String(repeating: "a", count: SearchViewModel.maxQueryLength + 20)
         XCTAssertEqual(vm.query.count, SearchViewModel.maxQueryLength)
 
-        // Backspace below 2 trimmed characters clears stale results & search state
-        vm.applyInlineKey(.clear)
-        vm.applyInlineKey(.char("a"))
-        vm.applyInlineKey(.char("b"))
+        client.lock.withLock { s in
+            s.peopleByQuery["Timothée"] = [
+                TvCastMember(personId: 1190668, name: "Timothée Chalamet", character: "Dune, Wonka", profileUrl: "/p/tim.jpg")
+            ]
+        }
+        vm.query = "Timothée"
         await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
-        XCTAssertEqual(vm.results.count, 1)
-        XCTAssertEqual(vm.lastCompletedQuery, "ab")
-        vm.applyInlineKey(.backspace)
-        XCTAssertEqual(vm.query, "a")
+        XCTAssertEqual(vm.people.count, 1)
+        XCTAssertEqual(vm.people.first?.filmographyRowPath, "person:1190668")
+        XCTAssertTrue(session.recent.isEmpty)
+
+        vm.clearQuery()
+        XCTAssertEqual(vm.query, "")
         XCTAssertTrue(vm.results.isEmpty)
+        XCTAssertTrue(vm.people.isEmpty)
+        XCTAssertEqual(vm.localCount, 0)
+        XCTAssertEqual(vm.lastCompletedQuery, "")
+
+        // 2. Dropping below 2 trimmed chars clears stale results & people
+        vm.query = "Timothée"
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertEqual(vm.people.count, 1)
+        vm.query = "T"
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertTrue(vm.results.isEmpty)
+        XCTAssertTrue(vm.people.isEmpty)
         XCTAssertEqual(vm.localCount, 0)
         XCTAssertEqual(vm.lastCompletedQuery, "")
         XCTAssertNil(vm.errorMessage)
         XCTAssertFalse(vm.isSearching)
 
-        // 3. Default 150 ms live debounce
-        vm.applyInlineKey(.clear)
+        // 3. Debounced search never writes recentSearches; commitRecentSearch persists & upgrades prefixes
+        session.recent = ["legevakta", "legevak", "legev", "lege", "a"]
+        vm.loadRecentSearches(session: session)
+        XCTAssertEqual(vm.recentSearches, ["legevakta"])
+
+        vm.query = "tarza"
+        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        for _ in 0..<100 where vm.lastCompletedQuery != "tarza" {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertEqual(vm.recentSearches, ["legevakta"])
+
+        vm.commitRecentSearch(session: session)
+        XCTAssertEqual(vm.recentSearches, ["tarza", "legevakta"])
+        vm.commitRecentSearch(term: "Tarzan", session: session)
+        XCTAssertEqual(vm.recentSearches, ["Tarzan", "legevakta"])
+
+        // 4. Default 150 ms live debounce & hasCompletedSearchForCurrentQuery gating
+        vm.clearQuery()
+        XCTAssertFalse(vm.hasCompletedSearchForCurrentQuery)
         vm.query = "Dune"
+        XCTAssertFalse(vm.hasCompletedSearchForCurrentQuery)
         vm.scheduleSearch(session: session, isActiveTab: true)
         try await Task.sleep(nanoseconds: 25_000_000)
         XCTAssertFalse(client.lock.withLock { $0.startedQueries.contains("Dune") })
-        for _ in 0..<100 where vm.lastCompletedQuery != "Dune" {
+        XCTAssertFalse(vm.hasCompletedSearchForCurrentQuery)
+        for _ in 0..<100 where !vm.hasCompletedSearchForCurrentQuery {
             try await Task.sleep(nanoseconds: 10_000_000)
         }
+        XCTAssertTrue(vm.hasCompletedSearchForCurrentQuery)
         XCTAssertEqual(vm.lastCompletedQuery, "Dune")
         XCTAssertEqual(vm.results.first?.title, "Dune: Dune")
+        XCTAssertEqual(vm.recentSearches, ["Tarzan", "legevakta"])
 
-        // 4. Stale generation response cannot overwrite newer query or backspace-cleared state
+        // Changing selectedKind resets hasCompletedSearchForCurrentQuery until new query completes
+        vm.selectedKind = .movie
+        XCTAssertFalse(vm.hasCompletedSearchForCurrentQuery)
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertTrue(vm.hasCompletedSearchForCurrentQuery)
+
+        // selectRecentSearch bypasses debounce immediately with isSearching = true
+        vm.clearQuery()
+        vm.selectRecentSearch("Tarzan", session: session)
+        XCTAssertTrue(vm.isSearching)
+        XCTAssertFalse(vm.hasCompletedSearchForCurrentQuery)
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 5_000_000_000)
+        XCTAssertTrue(vm.hasCompletedSearchForCurrentQuery)
+        XCTAssertEqual(vm.lastCompletedQuery, "Tarzan")
+        XCTAssertFalse(vm.isSearching)
+
+        // Dictation Menu suppression blocks ancestor handleMenuPressToRevealTopBar during grace window
+        let navVis = LunaNavigationBarVisibility()
+        let t0 = Date()
+        navVis.syncActiveTab(.search)
+        navVis.suppressSearchMenuReveal(for: 0.4, now: t0)
+        XCTAssertFalse(navVis.shouldInterceptMenuPress(hasActivePlayback: false, now: t0.addingTimeInterval(0.1)))
+        navVis.handleMenuPressToRevealTopBar(now: t0.addingTimeInterval(0.1))
+        XCTAssertFalse(navVis.isSearchTopBarRevealed)
+        XCTAssertTrue(navVis.isTopBarHidden)
+        navVis.handleMenuPressToRevealTopBar(now: t0.addingTimeInterval(0.45))
+        XCTAssertTrue(navVis.isSearchTopBarRevealed)
+        XCTAssertFalse(navVis.isTopBarHidden)
+
+        // 5. Stale generation response cannot overwrite newer query or cleared state
         client.suspendQuery("SlowFirst")
         vm.query = "SlowFirst"
         vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
@@ -353,15 +385,13 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertFalse(vm.isSearching)
 
         client.suspendQuery("Matrix")
-        vm.query = "Ma"
-        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
         vm.query = "Matrix"
         vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
         for _ in 0..<100 where !client.lock.withLock({ $0.startedQueries.contains("Matrix") }) {
             try await Task.sleep(nanoseconds: 2_000_000)
         }
-        vm.query = "Ma"
-        vm.applyInlineKey(.backspace)
+        vm.query = "M"
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
         client.releaseQuery("Matrix")
         try await Task.sleep(nanoseconds: 25_000_000)
         XCTAssertTrue(vm.results.isEmpty)

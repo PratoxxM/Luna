@@ -133,6 +133,31 @@ final class PreviewMockURLProtocol: URLProtocol {
             return (try? LunaCoreClient.encodeJSON(response)) ?? Data("{}".utf8)
         }
         if path.hasPrefix("/api/tv/v2/rows/") {
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let q = { (name: String) in comps?.queryItems?.first(where: { $0.name == name })?.value }
+            let rowId = CustomRowContextPolicy.extractRowId(from: path)
+            if CustomRowContextPolicy.isPersonRow(rowId) {
+                let kind = (q("kind") ?? "all").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                let offset = max(0, Int(q("offset") ?? "") ?? 0)
+                let limit = max(1, Int(q("limit") ?? "") ?? 80)
+                let filmography = PreviewMockFixtures.personFilmography(forRowId: rowId, kind: kind)
+                let paged = offset < filmography.items.count
+                    ? Array(filmography.items[offset..<min(filmography.items.count, offset + limit)])
+                    : []
+                let rowRes = TvRowPageResponse(
+                    ok: true,
+                    rowId: rowId,
+                    sourceKind: "person",
+                    title: filmography.name,
+                    offset: offset,
+                    limit: limit,
+                    totalEstimate: filmography.items.count,
+                    hasMore: offset + paged.count < filmography.items.count,
+                    nextPath: nil,
+                    items: paged
+                )
+                return (try? LunaCoreClient.encodeJSON(rowRes)) ?? Data("{}".utf8)
+            }
             let rowRes = TvRowPageResponse(
                 ok: true,
                 rowId: "custom:nordic-noir",
@@ -192,13 +217,17 @@ final class PreviewMockURLProtocol: URLProtocol {
                 ? []
                 : pool.filter { PreviewMockFixtures.matchesSearch($0, query: q) }
             let sliced = Array(filtered.prefix(limit))
+            let matchedPeople = (q.isEmpty || kind != "all")
+                ? []
+                : PreviewMockFixtures.matchingPreviewPeople(for: q)
             let localCount = sliced.filter { $0.availability?.isPhysicalLocal == true }.count
             let searchRes = TvSearchResponse(
                 ok: true,
                 query: q,
                 kind: kind,
                 localCount: localCount,
-                items: sliced
+                items: sliced,
+                people: matchedPeople
             )
             return (try? LunaCoreClient.encodeJSON(searchRes)) ?? Data("{}".utf8)
         }

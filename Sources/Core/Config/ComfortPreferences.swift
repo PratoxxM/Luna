@@ -128,9 +128,34 @@ public final class ComfortPreferences {
 
     public var upscalesFullHDVideo: Bool {
         didSet {
-            guard oldValue != upscalesFullHDVideo else { return }
-            defaults.set(upscalesFullHDVideo, forKey: SideloadSafeStorage.fullHDUpscaleEnabledKey)
-            notifyChanged()
+            if !upscalesFullHDVideo {
+                upscalesFullHDVideo = true
+                return
+            }
+            if defaults.object(forKey: SideloadSafeStorage.fullHDUpscaleEnabledKey) as? Bool == false {
+                defaults.set(true, forKey: SideloadSafeStorage.fullHDUpscaleEnabledKey)
+            }
+        }
+    }
+
+    public var skipStep: SkipStepPreset {
+        didSet {
+            guard oldValue != skipStep else { return }
+            defaults.set(skipStep.rawValue, forKey: SideloadSafeStorage.skipStepSecondsKey)
+        }
+    }
+
+    public var subtitlePlacement: SubtitlePlacementMode {
+        didSet {
+            guard oldValue != subtitlePlacement else { return }
+            defaults.set(subtitlePlacement.rawValue, forKey: SideloadSafeStorage.subtitlePlacementKey)
+        }
+    }
+
+    public var hideEpisodeSpoilers: Bool {
+        didSet {
+            guard oldValue != hideEpisodeSpoilers else { return }
+            defaults.set(hideEpisodeSpoilers, forKey: SideloadSafeStorage.hideEpisodeSpoilersKey)
         }
     }
 
@@ -208,11 +233,19 @@ public final class ComfortPreferences {
         } else {
             self.lowResUpscaleMode = LowResUpscaleMode.defaultMode
         }
-        if let savedFullHD = defaults.object(forKey: SideloadSafeStorage.fullHDUpscaleEnabledKey) as? Bool {
-            self.upscalesFullHDVideo = savedFullHD
-        } else {
-            self.upscalesFullHDVideo = DeviceMemoryProfile.current.defaultFullHDUpscaleEnabled
+        if let savedFullHD = defaults.object(forKey: SideloadSafeStorage.fullHDUpscaleEnabledKey) as? Bool, !savedFullHD {
+            defaults.set(true, forKey: SideloadSafeStorage.fullHDUpscaleEnabledKey)
         }
+        self.upscalesFullHDVideo = true
+        if defaults.object(forKey: SideloadSafeStorage.skipStepSecondsKey) != nil {
+            self.skipStep = SkipStepPreset.fromStored(defaults.integer(forKey: SideloadSafeStorage.skipStepSecondsKey))
+        } else {
+            self.skipStep = .defaultPreset
+        }
+        self.subtitlePlacement = SubtitlePlacementMode.fromStored(
+            defaults.string(forKey: SideloadSafeStorage.subtitlePlacementKey)
+        )
+        self.hideEpisodeSpoilers = defaults.object(forKey: SideloadSafeStorage.hideEpisodeSpoilersKey) as? Bool ?? false
         if defaults.object(forKey: SideloadSafeStorage.audioDelayMsKey) != nil {
             self.audioDelayMs = Self.clampAudioDelayMs(defaults.integer(forKey: SideloadSafeStorage.audioDelayMsKey))
         } else {
@@ -305,8 +338,8 @@ public final class ComfortPreferences {
            parsedLowRes != lowResUpscaleMode {
             lowResUpscaleMode = parsedLowRes
         }
-        if let fullHD = ov.upscalesFullHDVideo, fullHD != upscalesFullHDVideo {
-            upscalesFullHDVideo = fullHD
+        if let fullHD = ov.upscalesFullHDVideo, !fullHD {
+            upscalesFullHDVideo = true
         }
         if let rawMenu = ov.menuDisplayMode,
            let parsedMenu = MenuDisplayMode(rawValue: rawMenu),

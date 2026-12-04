@@ -39,6 +39,13 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         XCTAssertEqual(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "custom:nordic", sourceKind: "custom"), "Fjern fra listen")
         XCTAssertNil(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "genre:movie:action", sourceKind: "genre"))
         XCTAssertNil(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "local-movies", sourceKind: "local_library"))
+        XCTAssertTrue(CustomRowContextPolicy.isPersonRow("person:505710"))
+        XCTAssertTrue(CustomRowContextPolicy.isPersonRow("/api/tv/v2/rows/person%3Aname%3AStellan%20Skarsg%C3%A5rd?kind=movie"))
+        XCTAssertFalse(CustomRowContextPolicy.isPersonRow("genre:movie:action"))
+        XCTAssertEqual(CustomRowContextPolicy.pageSize(for: "person:505710"), 80)
+        XCTAssertEqual(CustomRowContextPolicy.pageSize(for: "custom:nordic"), 36)
+        XCTAssertNil(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "person:505710", sourceKind: "person"))
+        XCTAssertNil(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "person:name:Jane", sourceKind: nil))
 
         XCTAssertEqual(LibraryFilterSection.allCases.map(\.label), ["Filmer", "Serier", "Huskeliste", "Lister"])
         let counts = TvLibraryCounts(watchlist: 3, localTotal: 5, localMovies: 2, localSeries: 3, nvme: 5, archive: 0, vfs: 0, customLists: 1, customListsCount: 4)
@@ -63,6 +70,30 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         for archiveToken in ["\"archive\"", "\"hdd\""] {
             XCTAssertEqual(try? decoder.decode(LibraryTierFilter.self, from: Data(archiveToken.utf8)), .archive)
         }
+
+        // Person row request path encoding (escapes `/` without double encoding) and kind parameter
+        XCTAssertEqual(
+            LunaCoreClient.buildRowRequestPath(pathOrRowId: "person:505710", offset: 0, limit: 80, kind: "movie"),
+            "/api/tv/v2/rows/person:505710?offset=0&limit=80&kind=movie"
+        )
+        XCTAssertEqual(
+            LunaCoreClient.buildRowRequestPath(pathOrRowId: "person:name:Jane/Doe", offset: 0, limit: 24, kind: "series"),
+            "/api/tv/v2/rows/person:name:Jane%2FDoe?offset=0&limit=24&kind=series"
+        )
+        XCTAssertEqual(
+            LunaCoreClient.buildRowRequestPath(pathOrRowId: "/api/tv/v2/rows/person:505710?kind=all", offset: 0, limit: 24, kind: "series"),
+            "/api/tv/v2/rows/person:505710?offset=0&limit=24&kind=series"
+        )
+        let stellanPath = LunaCoreClient.buildRowRequestPath(pathOrRowId: "person:name:Stellan Skarsgård", offset: 0, limit: 80, kind: "all")
+        XCTAssertEqual(stellanPath, "/api/tv/v2/rows/person:name:Stellan%20Skarsg%C3%A5rd?offset=0&limit=80&kind=all")
+        let nextStellanPath = LunaCoreClient.buildRowRequestPath(
+            pathOrRowId: "/api/tv/v2/rows/person:name:Stellan%20Skarsg%C3%A5rd?kind=movie",
+            offset: 80,
+            limit: 80,
+            kind: "movie"
+        )
+        XCTAssertEqual(nextStellanPath, "/api/tv/v2/rows/person:name:Stellan%20Skarsg%C3%A5rd?offset=80&limit=80&kind=movie")
+        XCTAssertFalse(nextStellanPath.contains("%25"))
     }
 
     // MARK: - CatalogBrowseViewModel SWR, Pagination, Rollback, Filter Switch & LoadMore Race
@@ -412,5 +443,21 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
 
     private func cardForSplitCount(_ id: String) -> TvMediaCard {
         TvMediaCard(itemId: "movie:tmdb:\(id)", mediaType: "movie", ids: TvMediaIds(tmdb: 1), title: "Split \(id)")
+    }
+
+    func testFetchRowWithKindAndPersonPathEncoding() async throws {
+        let host = "person-row-\(UUID().uuidString.lowercased()).invalid"
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+        let capturedQuery = Mutex<String?>(nil)
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            capturedQuery.withLock { $0 = url.absoluteString }
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (resp, Data(#"{"ok":true,"rowId":"person:505710","title":"Zendaya","offset":0,"limit":80,"hasMore":false,"items":[]}"#.utf8))
+        }
+        let client = LunaCoreMockURLProtocol.makeClient(host: host)
+        let row = try await client.fetchRow(pathOrRowId: "person:505710", offset: 0, limit: 80, kind: "movie")
+        XCTAssertEqual(row.rowId, "person:505710")
+        XCTAssertTrue(capturedQuery.withLock { $0 }?.contains("/api/tv/v2/rows/person:505710?offset=0&limit=80&kind=movie") == true)
     }
 }

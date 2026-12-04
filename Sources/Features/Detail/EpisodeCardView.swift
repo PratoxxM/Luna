@@ -4,6 +4,7 @@ struct EpisodeCardView: View {
     let episode: TvEpisodeCard
     var seriesTitle: String? = nil
     var isNextForYou: Bool = false
+    var hideSpoilers: Bool = false
     let client: LunaCoreClient?
     var focusRequestNonce: Int = 0
     var onFocusChanged: ((Bool) -> Void)? = nil
@@ -20,8 +21,10 @@ struct EpisodeCardView: View {
         let stillURL = client?.resolveArtworkURL(episode.stillUrl, target: .landscape2x)
         let pct = min(100.0, max(0.0, episode.progress?.percent ?? 0))
         let upcoming = episode.isUpcoming == true
+        let shouldMaskSpoilers = hideSpoilers && !episode.watched && !upcoming
         let displayTitle = EpisodeTitleFormatter.episodeCardTitle(episode: episode, seriesTitle: seriesTitle)
-        let overviewText = (episode.overview ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawOverview = (episode.overview ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let overviewText = shouldMaskSpoilers ? LunaCopy.episodeSpoilerHiddenCopy : rawOverview
 
         VStack(alignment: .leading, spacing: 12) {
             Button(action: onPlay) {
@@ -37,8 +40,15 @@ struct EpisodeCardView: View {
                     )
                     .equatable()
                     .frame(width: cardWidth, height: cardHeight)
+                    .scaleEffect(shouldMaskSpoilers ? 1.08 : 1.0)
+                    .blur(radius: shouldMaskSpoilers ? 18 : 0)
+                    .opacity(
+                        shouldMaskSpoilers
+                            ? 0.72
+                            : (upcoming ? 0.65 : (isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness))
+                    )
+                    .frame(width: cardWidth, height: cardHeight)
                     .clipped()
-                    .opacity(upcoming ? 0.65 : (isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness))
 
                     LinearGradient(
                         colors: [.clear, LunaTheme.canvas.opacity(0.78)],
@@ -57,6 +67,14 @@ struct EpisodeCardView: View {
                             }
 
                             Spacer()
+
+                            if shouldMaskSpoilers {
+                                Image(systemName: "eye.slash")
+                                    .font(LunaTheme.Font.badge)
+                                    .foregroundStyle(LunaTheme.moonlight)
+                                    .frame(width: 30, height: 30)
+                                    .background(LunaTokens.Surface.badgeScrim, in: Circle())
+                            }
                         }
                         .padding(14)
 

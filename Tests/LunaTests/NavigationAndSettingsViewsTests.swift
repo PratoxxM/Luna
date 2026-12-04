@@ -63,6 +63,28 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertFalse(visibility.isCollapsedByScroll)
         XCTAssertFalse(visibility.pendingMenuBypassExit)
         XCTAssertEqual(visibility.scrollToTopNonce, nonceBeforeUp + 1)
+
+        // Filter-pinned tabs (.movies, .series, .library) never collapse on scroll
+        for pinnedTab in [MainNavigationTab.movies, .series, .library] {
+            XCTAssertFalse(LunaNavigationBarVisibility.allowsScrollCollapse(for: pinnedTab))
+            visibility.syncActiveTab(pinnedTab)
+            visibility.updateTopBarFocused(false, now: Date(timeIntervalSinceReferenceDate: 3_100))
+            visibility.reportScrollSample(nil, ScrollTopSample.capture(scrolledOffsetY: 420), for: pinnedTab)
+            XCTAssertFalse(visibility.isCollapsedByScroll)
+            XCTAssertFalse(visibility.isTopBarHidden)
+        }
+
+        // .search hides top bar during search content entry and reveals it on Up / Menu
+        XCTAssertFalse(LunaNavigationBarVisibility.allowsScrollCollapse(for: .search))
+        visibility.syncActiveTab(.search)
+        XCTAssertFalse(visibility.isSearchTopBarRevealed)
+        XCTAssertTrue(visibility.isTopBarHidden)
+        visibility.handleUpNavigationToRevealTopBar(now: Date(timeIntervalSinceReferenceDate: 3_200))
+        XCTAssertTrue(visibility.isSearchTopBarRevealed)
+        XCTAssertFalse(visibility.isTopBarHidden)
+        visibility.requestContentEntryFocus(for: .search)
+        XCTAssertFalse(visibility.isSearchTopBarRevealed)
+        XCTAssertTrue(visibility.isTopBarHidden)
     }
 
     @MainActor
@@ -73,9 +95,15 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         for i in 18..<30 { tracker.markAppeared(ids[i]) }
         XCTAssertEqual(tracker.resolveEntryID(orderedIDs: ids), ids[18])
 
-        XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: false, directionIsUp: true, focusedCategory: .roomAndDisplay, isRightPanel: false))
-        XCTAssertTrue(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: .roomAndDisplay, isRightPanel: false))
-        XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: .roomAndDisplay, isRightPanel: true))
+        XCTAssertEqual(SettingsCategory.allCases, [.audioAndVideo, .subtitles, .advanced, .system])
+        XCTAssertEqual(SettingsCategory.audioAndVideo.title, "Lyd og bilde")
+        XCTAssertEqual(SettingsCategory.subtitles.title, "Undertekster")
+        XCTAssertEqual(SettingsCategory.advanced.title, "Avansert")
+        XCTAssertEqual(SettingsCategory.system.title, "System")
+
+        XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: false, directionIsUp: true, focusedCategory: .audioAndVideo, isRightPanel: false))
+        XCTAssertTrue(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: .audioAndVideo, isRightPanel: false))
+        XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: .audioAndVideo, isRightPanel: true))
         for lowerCategory in SettingsCategory.allCases.dropFirst() {
             XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: lowerCategory, isRightPanel: false))
         }
@@ -166,6 +194,11 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         _ = deleteHost.sizeThatFits(in: CGSize(width: 1920, height: 1080))
         _ = pairingHost.sizeThatFits(in: CGSize(width: 1920, height: 1080))
 
+        store.comfort.skipStep = .thirty
+        store.comfort.subtitlePlacement = .cinemaLow
+        store.comfort.hideEpisodeSpoilers = true
+        store.comfort.audioDelayMs = -75
+
         for category in SettingsCategory.allCases {
             let settingsHost = UIHostingController(
                 rootView: SettingsView(initialCategory: category).environment(store).environment(store.comfort)
@@ -181,7 +214,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
             store.comfort.roomProfileLock = lockMode
             store.refreshDetectedDeviceCapabilities()
             let roomHost = UIHostingController(
-                rootView: SettingsRoomDisplaySectionView(
+                rootView: SettingsAudioVideoSectionView(
                     caps: DisplayCapabilities(supportsHDR: true, supportsDolbyVision: lockMode == .kjellerstua, supportsHDR10: true, supportsHLG: true)
                 )
                 .environment(store)
@@ -192,7 +225,29 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 10_000_000)
             XCTAssertEqual(roomHost.view.bounds.size, CGSize(width: 1920, height: 1080))
         }
+        let subtitlesSectionHost = UIHostingController(
+            rootView: SettingsSubtitlesSectionView().environment(store.comfort)
+        )
+        let advancedSectionHost = UIHostingController(
+            rootView: SettingsAdvancedSectionView().environment(store.comfort)
+        )
+        let systemSectionHost = UIHostingController(
+            rootView: SettingsServerDiagnosticsSectionView(
+                cacheBytes: 12_582_912,
+                cacheClearedNotice: .constant(false),
+                showReconnectDialog: .constant(false),
+                onRefreshCacheMetrics: {}
+            )
+            .environment(store)
+        )
+        for sectionHost in [subtitlesSectionHost, advancedSectionHost, systemSectionHost] {
+            window.rootViewController = sectionHost
+            window.layoutIfNeeded()
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            XCTAssertEqual(sectionHost.view.bounds.size, CGSize(width: 1920, height: 1080))
+        }
         store.comfort.roomProfileLock = .auto
+        store.comfort.audioDelayMs = 0
 
         let rootHost = UIHostingController(
             rootView: HomeView().environment(store).lunaNavigationContainerBackdrop(mode: .ambient(isPaused: false))
@@ -215,6 +270,33 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 90_000_000)
         try assertCanvasUIColor(pushedHost.view.backgroundColor)
         nav.popViewController(animated: false)
+
+        // Series MediaDetailView & DetailSeasonsSectionView render cleanly without ComfortPreferences in Environment
+        let seriesDetailHost = UIHostingController(
+            rootView: MediaDetailView(mediaType: "series", itemId: "series:tmdb:246810", initialTitle: "Luksusfellen").environment(store)
+        )
+        let seasonsHost = UIHostingController(
+            rootView: DetailSeasonsSectionView(
+                detail: PreviewMockFixtures.luksusfellenDetail,
+                seasons: PreviewMockFixtures.luksusfellenSeasons,
+                selectedSeasonNumber: .constant(28),
+                episodes: PreviewMockFixtures.luksusfellenSeason28Episodes,
+                isLoadingEpisodes: false,
+                client: nil,
+                detailGutter: LunaTheme.horizontalGutter,
+                hideEpisodeSpoilers: true,
+                onSelectSeason: { _ in },
+                onPlayEpisode: { _ in },
+                onPickEpisodeSource: { _ in },
+                onToggleEpisodeWatched: { _ in },
+                onDeleteEpisode: { _ in }
+            )
+            .environment(store)
+        )
+        window.rootViewController = seriesDetailHost
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        XCTAssertGreaterThan(seasonsHost.sizeThatFits(in: CGSize(width: 1920, height: 1080)).height, 200)
 
         let shellHost = UIHostingController(
             rootView: MainNavigationShell(engine: engineScope.engine).environment(store).environment(store.comfort)
@@ -358,5 +440,163 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         qmsCoordinator.cancelDeferredDisplayCriteriaReset()
         XCTAssertNil(qmsCoordinator.appliedMenuDisplayCriteriaState)
         XCTAssertNil(qmsCoordinator.lastAppliedMenuDisplayCriteria)
+    }
+
+    @MainActor
+    func testSearchTopBarOverlayAndLibraryLoadScrollHelpers() async throws {
+        // 1. MainNavigationShell.isSearchTopBarOverlayVisible + LunaNavigationBarVisibility
+        XCTAssertTrue(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: false))
+        XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: true))
+        for tab in MainNavigationTab.allCases where tab != .search {
+            XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: tab, isTopBarHidden: false))
+            XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: tab, isTopBarHidden: true))
+        }
+
+        let visibility = LunaNavigationBarVisibility()
+        visibility.syncActiveTab(.search)
+        XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: visibility.isTopBarHidden))
+        visibility.handleUpNavigationToRevealTopBar(now: Date(timeIntervalSinceReferenceDate: 4_000))
+        XCTAssertTrue(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: visibility.isTopBarHidden))
+        visibility.requestContentEntryFocus(for: .search)
+        XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: visibility.isTopBarHidden))
+
+        // 2. LibraryHubView.shouldScrollToTopOnLoadCompletion + UIWindow render
+        XCTAssertTrue(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: false, entryCardID: nil))
+        XCTAssertFalse(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: true, entryCardID: nil))
+        XCTAssertFalse(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: false, entryCardID: "movie:tmdb:100"))
+        XCTAssertFalse(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: true, entryCardID: "movie:tmdb:100"))
+
+        // 3. SearchView + TVSearchContainerHost top-bar overlay offset, searchBar alpha & escape bridge
+        let scope = try IsolatedDefaultsScope(prefix: "luna.test.searchoverlay")
+        defer { scope.cleanup() }
+        let store = AppSessionStore(defaults: scope.defaults)
+
+        let windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = windowScene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        window.frame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        let libraryHost = UIHostingController(
+            rootView: LibraryHubView(viewModel: LibraryViewModel(), isActiveTab: true)
+                .environment(store)
+                .environment(store.comfort)
+        )
+        window.rootViewController = libraryHost
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 40_000_000)
+        XCTAssertEqual(libraryHost.view.bounds.size, CGSize(width: 1920, height: 1080))
+
+        let searchOverlayHost = UIHostingController(
+            rootView: SearchView(
+                viewModel: SearchViewModel(initialQuery: "", isRootTab: true),
+                initialQuery: "",
+                isRootTab: true,
+                isActiveTab: true,
+                isTopBarOverlayVisible: true
+            )
+            .environment(store)
+            .environment(store.comfort)
+        )
+        window.rootViewController = searchOverlayHost
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        window.layoutIfNeeded()
+
+        let overlayContainer = try XCTUnwrap(
+            collectDescendants(of: searchOverlayHost).compactMap { $0 as? UISearchContainerViewController }.first
+        )
+        XCTAssertEqual(overlayContainer.searchController.searchBar.alpha, 0, accuracy: 0.001)
+        XCTAssertGreaterThanOrEqual(overlayContainer.view.frame.minY, 112)
+        let overlayBridge = try XCTUnwrap(
+            overlayContainer.parent?.view.subviews.first(where: { abs($0.bounds.height - 2) < 0.5 })
+        )
+        XCTAssertFalse(overlayBridge.canBecomeFocused)
+
+        let searchStandardHost = UIHostingController(
+            rootView: SearchView(
+                viewModel: SearchViewModel(initialQuery: "", isRootTab: true),
+                initialQuery: "",
+                isRootTab: true,
+                isActiveTab: true,
+                isTopBarOverlayVisible: false
+            )
+            .environment(store)
+            .environment(store.comfort)
+        )
+        window.rootViewController = searchStandardHost
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        window.layoutIfNeeded()
+
+        let standardContainer = try XCTUnwrap(
+            collectDescendants(of: searchStandardHost).compactMap { $0 as? UISearchContainerViewController }.first
+        )
+        XCTAssertEqual(standardContainer.searchController.searchBar.alpha, 1, accuracy: 0.001)
+        XCTAssertLessThan(standardContainer.view.frame.minY, 10)
+        let standardBridge = try XCTUnwrap(
+            standardContainer.parent?.view.subviews.first(where: { abs($0.bounds.height - 2) < 0.5 })
+        )
+        XCTAssertTrue(standardBridge.canBecomeFocused)
+
+        // Direct TVSearchHostViewController<EmptyView> toggle + focus-escape verification
+        var revealCallbackCount = 0
+        let makeHost: (Bool, Bool, Int) -> TVSearchContainerHost<EmptyView> = { isActive, overlayVisible, nonce in
+            TVSearchContainerHost(
+                query: .constant(""), placeholder: LunaCopy.searchPlaceholder,
+                isRootTab: true, isActiveTab: isActive, isTopBarOverlayVisible: overlayVisible,
+                focusSearchFieldNonce: nonce,
+                onRevealTopBar: { revealCallbackCount += 1 }, onMenuRevealTopBar: {}, onSuppressMenuReveal: {}, onSubmit: {}
+            ) { EmptyView() }
+        }
+        let containerHost = UIHostingController(rootView: makeHost(true, true, 0))
+        window.rootViewController = containerHost
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 60_000_000)
+        window.layoutIfNeeded()
+
+        let hostVC = try XCTUnwrap(
+            collectDescendants(of: containerHost).compactMap { $0 as? TVSearchHostViewController<EmptyView> }.first
+        )
+        XCTAssertEqual(hostVC.currentSearchContainerTopConstant, TVSearchHostViewController<EmptyView>.topBarOverlayOffset, accuracy: 0.001)
+        XCTAssertEqual(hostVC.currentSearchBarAlpha, 0, accuracy: 0.001)
+        XCTAssertFalse(hostVC.isTopEscapeBridgeEnabled)
+
+        containerHost.rootView = makeHost(true, false, 1)
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 280_000_000)
+        window.layoutIfNeeded()
+
+        XCTAssertEqual(hostVC.currentSearchContainerTopConstant, 0, accuracy: 0.001)
+        XCTAssertEqual(hostVC.currentSearchBarAlpha, 1, accuracy: 0.001)
+        XCTAssertTrue(hostVC.isTopEscapeBridgeEnabled)
+        XCTAssertFalse(hostVC.isTopBarRevealed)
+        let hostBridge = try XCTUnwrap(hostVC.view.subviews.first(where: { abs($0.bounds.height - 2) < 0.5 }))
+        XCTAssertTrue(hostBridge.canBecomeFocused)
+
+        // Escape bridge redirect sets isTopBarRevealed = true and cycling isActiveTab resets it cleanly
+        hostVC.triggerTopBarRevealFromEscapeBridge()
+        XCTAssertEqual(revealCallbackCount, 1)
+        XCTAssertTrue(hostVC.isTopBarRevealed)
+        XCTAssertFalse(hostVC.isTopEscapeBridgeEnabled)
+        XCTAssertFalse(hostBridge.canBecomeFocused)
+
+        containerHost.rootView = makeHost(false, false, 1)
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 40_000_000)
+        XCTAssertFalse(hostVC.isTopBarRevealed)
+        XCTAssertFalse(hostVC.isTopEscapeBridgeEnabled)
+        XCTAssertFalse(hostBridge.canBecomeFocused)
+
+        containerHost.rootView = makeHost(true, false, 1)
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 40_000_000)
+        XCTAssertFalse(hostVC.isTopBarRevealed)
+        XCTAssertTrue(hostVC.isTopEscapeBridgeEnabled)
+        XCTAssertTrue(hostBridge.canBecomeFocused)
     }
 }

@@ -92,6 +92,29 @@
           }
         }
       }
+    },
+    "titles_count %lld" : {
+      "comment" : "Title count label for filmography and browse shelves",
+      "localizations" : {
+        "nb" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld tittel"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld titler"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

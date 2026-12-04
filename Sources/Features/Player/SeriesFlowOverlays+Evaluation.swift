@@ -53,7 +53,8 @@ extension SeriesFlowOverlays {
         let outcome = SeriesFlowPolicy.resolveMove(
             from: currentControl,
             direction: mappedDirection,
-            hasActiveResumeBanner: activeResumeStartSeconds != nil && !showNextButton
+            hasActiveResumeBanner: activeResumeStartSeconds != nil && !showNextButton,
+            skipStepSeconds: viewModel.comfort.skipStep.stepSeconds
         )
 
         switch outcome {

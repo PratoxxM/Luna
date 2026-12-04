@@ -9,6 +9,14 @@ public enum CustomRowContextPolicy: Sendable {
         return stripped.removingPercentEncoding ?? stripped
     }
 
+    public nonisolated static func isPersonRow(_ pathOrRowId: String) -> Bool {
+        extractRowId(from: pathOrRowId).lowercased().hasPrefix("person:")
+    }
+
+    public nonisolated static func pageSize(for pathOrRowId: String) -> Int {
+        isPersonRow(pathOrRowId) ? 80 : 36
+    }
+
     public nonisolated static func isOngoingList(
         explicitFlag: Bool,
         rowId: String,
@@ -36,7 +44,11 @@ public enum CustomRowContextPolicy: Sendable {
         if isOngoingList(explicitFlag: explicitFlag, rowId: rowId, sourceKind: sourceKind) {
             return "Fjern fra pågående"
         }
-        if rowId.hasPrefix("genre:") || sourceKind == "genre" || sourceKind == "local_library" {
+        if isPersonRow(rowId)
+            || rowId.hasPrefix("genre:")
+            || sourceKind == "genre"
+            || sourceKind == "local_library"
+            || sourceKind == "person" {
             return nil
         }
         return "Fjern fra listen"

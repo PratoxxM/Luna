@@ -79,7 +79,7 @@ struct CatalogBrowseView: View {
         let client = sessionStore.makeClient()
         let items = viewModel.items
 
-        ScrollView(.vertical, showsIndicators: false) {
+        VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: LunaTokens.Layout.blockGap) {
                 if !isRootTab {
                     Text(viewModel.headerTitle)
@@ -119,115 +119,119 @@ struct CatalogBrowseView: View {
                         isFilterBarFocused = isFocused
                         if isFocused {
                             clearEntryCardHandoff()
-                            scrollPosition.scrollTo(edge: .top)
                         }
                     }
                 )
+            }
+            .padding(.top, isRootTab ? LunaTopBarView.contentTopPadding : LunaTokens.Layout.subpageTop)
+            .padding(.bottom, 10)
 
-                if viewModel.isLoading && items.isEmpty {
-                    LunaLoadingRow(message: "Henter utvalg…")
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: LunaTokens.Layout.blockGap) {
+                    if viewModel.isLoading && items.isEmpty {
+                        LunaLoadingRow(message: "Henter utvalg…")
+                            .padding(.horizontal, LunaTheme.horizontalGutter)
+                    } else if let errorMessage = viewModel.errorMessage, items.isEmpty {
+                        LunaInlineError(message: errorMessage) {
+                            viewModel.scheduleReloadFirstPage(forceNetwork: true, session: sessionStore)
+                        }
+                        .focused($fallbackFocus, equals: .retry)
                         .padding(.horizontal, LunaTheme.horizontalGutter)
-                } else if let errorMessage = viewModel.errorMessage, items.isEmpty {
-                    LunaInlineError(message: errorMessage) {
-                        viewModel.scheduleReloadFirstPage(forceNetwork: true, session: sessionStore)
-                    }
-                    .focused($fallbackFocus, equals: .retry)
-                    .padding(.horizontal, LunaTheme.horizontalGutter)
-                } else if items.isEmpty {
-                    let hasFilters = viewModel.hasActiveFilters
-                    let emptyView = LunaEmptyState(
-                        headline: "Ingen treff med disse filtrene",
-                        actionTitle: hasFilters ? "Nullstill filtre" : nil,
-                        actionSymbol: hasFilters ? "xmark" : nil,
-                        actionProminence: .subtleChip,
-                        onAction: hasFilters ? {
-                            viewModel.resetFilters()
-                        } : nil
-                    )
-                    .padding(.horizontal, LunaTheme.horizontalGutter)
+                    } else if items.isEmpty {
+                        let hasFilters = viewModel.hasActiveFilters
+                        let emptyView = LunaEmptyState(
+                            headline: "Ingen treff med disse filtrene",
+                            actionTitle: hasFilters ? "Nullstill filtre" : nil,
+                            actionSymbol: hasFilters ? "xmark" : nil,
+                            actionProminence: .subtleChip,
+                            onAction: hasFilters ? {
+                                viewModel.resetFilters()
+                            } : nil
+                        )
+                        .padding(.horizontal, LunaTheme.horizontalGutter)
 
-                    if hasFilters {
-                        emptyView.focused($fallbackFocus, equals: .emptyReset)
+                        if hasFilters {
+                            emptyView.focused($fallbackFocus, equals: .emptyReset)
+                        } else {
+                            emptyView
+                        }
                     } else {
-                        emptyView
-                    }
-                } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
-                        let prefetchThreshold = max(0, items.count - 6)
-                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, card in
-                            PosterCardView(
-                                card: card,
-                                client: client,
-                                width: LunaTokens.Layout.gridPosterW,
-                                showStorageBadge: true,
-                                showRestingTitle: true,
-                                focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
-                                onSelect: {
-                                    selectedCard = card
-                                },
-                                onPlayShortcut: {
-                                    MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
-                                }
-                            )
-                            .id(card.id)
-                            .lunaTrackMountedCard(id: card.id, in: mountedTracker)
-                            .prefersDefaultFocus(!isRootTab && idx == 0, in: catalogGridNamespace)
-                            .contextMenu {
-                                StandardPosterContextMenuItems(
+                        LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
+                            let prefetchThreshold = max(0, items.count - 6)
+                            ForEach(Array(items.enumerated()), id: \.element.id) { idx, card in
+                                PosterCardView(
                                     card: card,
-                                    onPlay: {
-                                        MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
-                                    },
-                                    onOpenDetails: {
+                                    client: client,
+                                    width: LunaTokens.Layout.gridPosterW,
+                                    showStorageBadge: true,
+                                    showRestingTitle: true,
+                                    focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                                    onSelect: {
                                         selectedCard = card
                                     },
-                                    onToggleWatched: {
-                                        Task { await viewModel.toggleWatched(card, session: sessionStore) }
-                                    },
-                                    onToggleWatchlist: {
-                                        Task { await viewModel.toggleWatchlist(card, session: sessionStore) }
+                                    onPlayShortcut: {
+                                        MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
                                     }
                                 )
-                            }
-                            .onAppear {
-                                ArtworkPipeline.shared.prefetchUpcomingCards(
-                                    in: items,
-                                    afterIndex: idx,
-                                    client: client
-                                )
-                                if idx >= prefetchThreshold && viewModel.hasMore && !viewModel.isLoadingMore {
-                                    viewModel.scheduleLoadNextPage(session: sessionStore)
+                                .id(card.id)
+                                .lunaTrackMountedCard(id: card.id, in: mountedTracker)
+                                .prefersDefaultFocus(!isRootTab && idx == 0, in: catalogGridNamespace)
+                                .contextMenu {
+                                    StandardPosterContextMenuItems(
+                                        card: card,
+                                        onPlay: {
+                                            MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
+                                        },
+                                        onOpenDetails: {
+                                            selectedCard = card
+                                        },
+                                        onToggleWatched: {
+                                            Task { await viewModel.toggleWatched(card, session: sessionStore) }
+                                        },
+                                        onToggleWatchlist: {
+                                            Task { await viewModel.toggleWatchlist(card, session: sessionStore) }
+                                        }
+                                    )
+                                }
+                                .onAppear {
+                                    ArtworkPipeline.shared.prefetchUpcomingCards(
+                                        in: items,
+                                        afterIndex: idx,
+                                        client: client
+                                    )
+                                    if idx >= prefetchThreshold && viewModel.hasMore && !viewModel.isLoadingMore {
+                                        viewModel.scheduleLoadNextPage(session: sessionStore)
+                                    }
                                 }
                             }
                         }
-                    }
-                    .scrollTargetLayout()
-                    .padding(.top, 8)
-                    .padding(.horizontal, LunaTheme.horizontalGutter)
-                    .padding(.bottom, 32)
-                    .focusScope(catalogGridNamespace)
-                    .focusSection()
+                        .scrollTargetLayout()
+                        .padding(.top, 8)
+                        .padding(.horizontal, LunaTheme.horizontalGutter)
+                        .padding(.bottom, 32)
+                        .focusScope(catalogGridNamespace)
+                        .focusSection()
 
-                    if viewModel.isLoadingMore {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                            Spacer()
+                        if viewModel.isLoadingMore {
+                            HStack {
+                                Spacer()
+                                ProgressView()
+                                Spacer()
+                            }
+                            .padding(.bottom, 48)
                         }
-                        .padding(.bottom, 48)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 14)
+                .padding(.bottom, 84)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, isRootTab ? LunaTopBarView.contentTopPadding : LunaTokens.Layout.subpageTop)
-            .padding(.bottom, 84)
+            .scrollPosition($scrollPosition)
+            .contentMargins(.zero, for: .scrollContent)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .scrollPosition($scrollPosition)
-        .contentMargins(.zero, for: .scrollContent)
-        .scrollClipDisabled()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
-        .lunaRootScrollTopBarTracking(tab: viewModel.rootNavigationTab, isEnabled: isRootTab)
         .onChange(of: scrollToTopNonce) { _, _ in
             guard isRootTab, isActiveTab else { return }
             withAnimation(LunaFocusStyle.calmEaseOut(duration: 0.22, reduceMotion: reduceMotion)) {
@@ -261,15 +265,19 @@ struct CatalogBrowseView: View {
         }
         .onChange(of: viewModel.selectedSort) { _, _ in
             clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.localOnly) { _, _ in
             clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.unwatchedOnly) { _, _ in
             clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.selectedGenreSlug) { _, _ in
             clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
         }
         .task(id: "\(viewModel.reloadTriggerKey(for: sessionStore))#active:\(isActiveTab || !isRootTab)") {
             await viewModel.handleActivation(session: sessionStore, isActive: isActiveTab || !isRootTab)

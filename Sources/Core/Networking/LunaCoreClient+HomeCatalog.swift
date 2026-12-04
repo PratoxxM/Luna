@@ -177,13 +177,15 @@ extension LunaCoreClient {
         pathOrRowId: String,
         offset: Int = 0,
         limit: Int = 24,
-        sort: String? = nil
+        sort: String? = nil,
+        kind: String? = nil
     ) async throws -> TvRowPageResponse {
         let path = Self.buildRowRequestPath(
             pathOrRowId: pathOrRowId,
             offset: offset,
             limit: limit,
-            sort: sort
+            sort: sort,
+            kind: kind
         )
         return try await sendJSON(method: "GET", path: path)
     }
@@ -192,7 +194,8 @@ extension LunaCoreClient {
         pathOrRowId: String,
         offset: Int = 0,
         limit: Int = 24,
-        sort: String? = nil
+        sort: String? = nil,
+        kind: String? = nil
     ) -> String {
         let clampedOffset = max(0, offset)
         let clampedLimit = max(1, limit)
@@ -218,6 +221,10 @@ extension LunaCoreClient {
                 if let sort, !sort.isEmpty, !items.contains(where: { $0.name == "sort" }) {
                     items.append(URLQueryItem(name: "sort", value: sort))
                 }
+                if let kind, !kind.isEmpty {
+                    items.removeAll { $0.name == "kind" }
+                    items.append(URLQueryItem(name: "kind", value: kind))
+                }
                 comps.queryItems = items
                 if let built = comps.string {
                     return built
@@ -225,11 +232,16 @@ extension LunaCoreClient {
             }
         }
 
-        let encoded = normalizedPathOrRowId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? normalizedPathOrRowId
+        let rowPathAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
+        let encoded = normalizedPathOrRowId.addingPercentEncoding(withAllowedCharacters: rowPathAllowed) ?? normalizedPathOrRowId
         var path = "/api/tv/v2/rows/\(encoded)?offset=\(clampedOffset)&limit=\(clampedLimit)"
         if let sort, !sort.isEmpty {
             let encodedSort = sort.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sort
             path += "&sort=\(encodedSort)"
+        }
+        if let kind, !kind.isEmpty {
+            let encodedKind = kind.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? kind
+            path += "&kind=\(encodedKind)"
         }
         return path
     }

@@ -26,8 +26,6 @@ struct LibraryHubView: View {
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
     @State private var entryCardResetTask: Task<Void, Never>?
-    @State private var sectionFilterFocusNonce: Int = 0
-    @State private var tierSortFocusNonce: Int = 0
     @State private var sortRestoreFocusNonce: Int = 0
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
@@ -53,57 +51,32 @@ struct LibraryHubView: View {
         let client = sessionStore.makeClient()
         let counts = viewModel.effectiveCounts
 
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: LunaTokens.Layout.blockGap) {
-                LibraryFilterStripView(
-                    counts: counts,
-                    activeSection: $viewModel.activeSection,
-                    didApplyInitialSectionFallback: $viewModel.didApplyInitialSectionFallback,
-                    entryFocusNonce: contentEntryFocusNonce,
-                    sectionFilterFocusNonce: sectionFilterFocusNonce,
-                    isEntryActive: isActiveTab,
-                    onFocusPresenceChanged: { isFocused in
-                        if isFocused {
-                            clearEntryCardHandoff()
-                            scrollPosition.scrollTo(edge: .top)
-                        }
-                    },
-                    onScrollToTop: {
-                        scrollPosition.scrollTo(edge: .top)
-                    },
-                    onMoveDown: {
-                        if viewModel.supportsTierAndSortFilters {
-                            tierSortFocusNonce &+= 1
-                        } else {
-                            focusFirstLibraryContentItem()
-                        }
+        VStack(alignment: .leading, spacing: 0) {
+            LibraryFilterStripsView(
+                viewModel: viewModel,
+                counts: counts,
+                entryFocusNonce: contentEntryFocusNonce,
+                sortRestoreFocusNonce: sortRestoreFocusNonce,
+                isEntryActive: isActiveTab,
+                onFocusPresenceChanged: { isFocused in
+                    if isFocused {
+                        clearEntryCardHandoff()
                     }
-                )
-
-                if viewModel.supportsTierAndSortFilters {
-                    LibraryTierAndSortStripView(
-                        viewModel: viewModel,
-                        focusRequestNonce: tierSortFocusNonce,
-                        sortRestoreFocusNonce: sortRestoreFocusNonce,
-                        isEntryActive: isActiveTab,
-                        onFocusPresenceChanged: { isFocused in
-                            if isFocused {
-                                clearEntryCardHandoff()
-                                scrollPosition.scrollTo(edge: .top)
-                            }
-                        },
-                        onMoveUp: {
-                            sectionFilterFocusNonce &+= 1
-                        },
-                        onOpenSortSheet: {
-                            showSortSheet = true
-                        },
-                        onMoveDown: {
-                            focusFirstLibraryContentItem()
-                        }
-                    )
+                },
+                onScrollToTop: {
+                    scrollPosition.scrollTo(edge: .top)
+                },
+                onOpenSortSheet: {
+                    showSortSheet = true
+                },
+                onFocusGridContent: {
+                    focusFirstLibraryContentItem()
                 }
+            )
+            .padding(.top, LunaTopBarView.contentTopPadding)
+            .padding(.bottom, 10)
 
+            ScrollView(.vertical, showsIndicators: false) {
                 Group {
                     if viewModel.isLoading && viewModel.libraryPayload == nil {
                         LunaLoadingRow(message: "Henter samlingen…")
@@ -121,16 +94,15 @@ struct LibraryHubView: View {
                     }
                 }
                 .padding(.horizontal, LunaTheme.horizontalGutter)
+                .padding(.top, 14)
+                .padding(.bottom, 84)
             }
-            .padding(.top, LunaTopBarView.contentTopPadding)
-            .padding(.bottom, 84)
+            .scrollPosition($scrollPosition)
+            .contentMargins(.zero, for: .scrollContent)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .scrollPosition($scrollPosition)
-        .contentMargins(.zero, for: .scrollContent)
-        .scrollClipDisabled()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
-        .lunaRootScrollTopBarTracking(tab: .library)
         .onChange(of: scrollToTopNonce) { _, _ in
             guard isActiveTab else { return }
             withAnimation(LunaFocusStyle.calmEaseOut(duration: 0.22, reduceMotion: reduceMotion)) {
@@ -200,12 +172,20 @@ struct LibraryHubView: View {
         }
         .onChange(of: viewModel.activeSection) { _, _ in
             clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.selectedTier) { _, _ in
             clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.selectedSort) { _, _ in
             clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
+        }
+        .onChange(of: viewModel.isLoading) { _, isLoading in
+            if Self.shouldScrollToTopOnLoadCompletion(isLoading: isLoading, entryCardID: entryCardID) {
+                scrollPosition.scrollTo(edge: .top)
+            }
         }
         .task(id: "\(viewModel.queryKey(for: sessionStore))#active:\(isActiveTab)") {
             await viewModel.handleActivation(session: sessionStore, isActiveTab: isActiveTab)
@@ -239,6 +219,13 @@ struct LibraryHubView: View {
         entryCardResetTask?.cancel()
         entryCardResetTask = nil
         entryCardID = nil
+    }
+
+    nonisolated static func shouldScrollToTopOnLoadCompletion(
+        isLoading: Bool,
+        entryCardID: String?
+    ) -> Bool {
+        !isLoading && entryCardID == nil
     }
 
     private func focusFirstLibraryContentItem() {
@@ -404,199 +391,6 @@ struct LibraryHubView: View {
             view.focused($fallbackFocus, equals: .empty)
         } else {
             view
-        }
-    }
-}
-
-/// Focus-isolated horizontal filter pill strip so moving Siri Remote focus across library sections
-/// updates only this strip's `@FocusState` (`0` re-evaluations of `LibraryHubView` / `LazyVGrid`).
-private struct LibraryFilterStripView: View {
-    @Environment(\.lunaSubpageVisibility) private var subpageVisibility
-
-    let counts: TvLibraryCounts?
-    @Binding var activeSection: LibraryFilterSection
-    @Binding var didApplyInitialSectionFallback: Bool
-    let entryFocusNonce: Int
-    var sectionFilterFocusNonce: Int = 0
-    let isEntryActive: Bool
-    var onFocusPresenceChanged: @MainActor (Bool) -> Void = { _ in }
-    let onScrollToTop: @MainActor () -> Void
-    let onMoveDown: @MainActor () -> Void
-    var onMoveUp: @MainActor () -> Void = {}
-
-    @State private var lastFocusedSection: LibraryFilterSection = .movies
-    @FocusState private var focusedFilterPill: LibraryFilterSection?
-    @Namespace private var filterFocusNamespace
-
-    private static let localStorageSections: [LibraryFilterSection] = [.movies, .series]
-    private static let collectionSections: [LibraryFilterSection] = [.watchlist, .lists]
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ForEach(Self.localStorageSections) { section in
-                sectionPill(for: section)
-            }
-
-            Rectangle()
-                .fill(LunaTheme.warmBorderStrong)
-                .frame(width: 1, height: 22)
-                .padding(.horizontal, 4)
-                .allowsHitTesting(false)
-
-            ForEach(Self.collectionSections) { section in
-                sectionPill(for: section)
-            }
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, LunaTheme.horizontalGutter)
-        .padding(.vertical, 6)
-        .focusScope(filterFocusNamespace)
-        .focusSection()
-        .onAppear {
-            if focusedFilterPill == nil {
-                lastFocusedSection = activeSection
-            }
-        }
-        .onChange(of: activeSection) { _, newSection in
-            if focusedFilterPill == nil {
-                lastFocusedSection = newSection
-            }
-        }
-        .onChange(of: focusedFilterPill) { _, newValue in
-            if let newValue {
-                lastFocusedSection = newValue
-            }
-            onFocusPresenceChanged(newValue != nil)
-        }
-        .lunaEntryFocusTarget(
-            nonce: entryFocusNonce,
-            isActive: isEntryActive,
-            focus: $focusedFilterPill,
-            target: { activeSection },
-            onTrigger: onScrollToTop
-        )
-        .lunaEntryFocusTarget(
-            nonce: sectionFilterFocusNonce,
-            isActive: isEntryActive,
-            focus: $focusedFilterPill,
-            target: { lastFocusedSection },
-            onTrigger: onScrollToTop
-        )
-        .onMoveCommand { direction in
-            if direction == .down {
-                onMoveDown()
-            } else if direction == .up, isEntryActive {
-                onScrollToTop()
-                subpageVisibility.revealTopBar()
-                onMoveUp()
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func sectionPill(for section: LibraryFilterSection) -> some View {
-        LunaPillButton(
-            section.pillTitle(counts: counts),
-            badgeText: section.pillBadgeText(counts: counts),
-            isSelected: activeSection == section,
-            prominence: .glassPill,
-            size: .compact
-        ) {
-            didApplyInitialSectionFallback = true
-            guard activeSection != section else { return }
-            activeSection = section
-        }
-        .focused($focusedFilterPill, equals: section)
-        .prefersDefaultFocus(lastFocusedSection == section, in: filterFocusNamespace)
-    }
-}
-
-private struct LibraryTierAndSortStripView: View {
-    @Bindable var viewModel: LibraryViewModel
-    let focusRequestNonce: Int
-    var sortRestoreFocusNonce: Int = 0
-    let isEntryActive: Bool
-    var onFocusPresenceChanged: @MainActor (Bool) -> Void = { _ in }
-    var onMoveUp: @MainActor () -> Void = {}
-    let onOpenSortSheet: @MainActor () -> Void
-    let onMoveDown: @MainActor () -> Void
-
-    @State private var lastFocusedControl: String = "tier-all"
-    @FocusState private var focusedControl: String?
-    @Namespace private var tierSortFocusNamespace
-
-    var body: some View {
-        HStack(spacing: 10) {
-            ForEach(LibraryTierFilter.allCases) { tier in
-                let controlID = "tier-\(tier.rawValue)"
-                let isSelected = viewModel.selectedTier == tier
-                let badge = viewModel.count(for: tier).map(String.init)
-                LunaPillButton(
-                    tier.label,
-                    badgeText: badge,
-                    isSelected: isSelected,
-                    prominence: .glassPill,
-                    size: .compact
-                ) {
-                    guard viewModel.selectedTier != tier else { return }
-                    viewModel.selectedTier = tier
-                }
-                .focused($focusedControl, equals: controlID)
-                .prefersDefaultFocus(lastFocusedControl == controlID, in: tierSortFocusNamespace)
-            }
-
-            Rectangle()
-                .fill(LunaTheme.warmBorderStrong)
-                .frame(width: 1, height: 22)
-                .padding(.horizontal, 4)
-                .allowsHitTesting(false)
-
-            LunaPillButton(
-                viewModel.selectedSort.label,
-                systemImage: "arrow.up.arrow.down",
-                isSelected: viewModel.selectedSort != .recent,
-                prominence: .glassPill,
-                size: .compact
-            ) {
-                onOpenSortSheet()
-            }
-            .focused($focusedControl, equals: "sort-trigger")
-            .prefersDefaultFocus(lastFocusedControl == "sort-trigger", in: tierSortFocusNamespace)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, LunaTheme.horizontalGutter)
-        .padding(.vertical, 4)
-        .focusScope(tierSortFocusNamespace)
-        .focusSection()
-        .onChange(of: focusedControl) { _, newValue in
-            if let newValue {
-                lastFocusedControl = newValue
-            }
-            onFocusPresenceChanged(newValue != nil)
-        }
-        .lunaEntryFocusTarget(
-            nonce: focusRequestNonce,
-            isActive: isEntryActive,
-            focus: $focusedControl,
-            target: { lastFocusedControl },
-            onTrigger: {}
-        )
-        .lunaEntryFocusTarget(
-            nonce: sortRestoreFocusNonce,
-            isActive: isEntryActive,
-            triggerOnInitialNonZeroNonce: false,
-            focus: $focusedControl,
-            target: { "sort-trigger" },
-            onTrigger: nil
-        )
-        .onMoveCommand { direction in
-            if direction == .down {
-                onMoveDown()
-            } else if direction == .up {
-                onMoveUp()
-            }
         }
     }
 }

@@ -4,6 +4,7 @@ struct DetailCastSectionView: View {
     let castMembers: [TvCastMember]
     let client: LunaCoreClient?
     let detailGutter: CGFloat
+    var sectionTitle: String = LunaCopy.castSectionTitle
     var onSelectCastMember: ((TvCastMember) -> Void)? = nil
 
     @FocusState private var focusedMemberID: String?
@@ -17,7 +18,7 @@ struct DetailCastSectionView: View {
         if !members.isEmpty {
             VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
                 LunaSectionHeader(
-                    title: "Medvirkende",
+                    title: sectionTitle,
                     metaText: LunaCopy.plural(members.count, "person", "personer")
                 )
                 .padding(.horizontal, detailGutter)

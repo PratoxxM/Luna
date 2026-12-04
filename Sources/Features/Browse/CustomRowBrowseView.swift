@@ -28,11 +28,34 @@ struct CustomRowBrowseView: View {
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
+    @State private var selectedPersonKind: TvSearchKindFilter = .all
+    @State private var suppressDownMoveUntil: Date = .distantPast
     @FocusState private var isRetryButtonFocused: Bool
+    @FocusState private var focusedPersonFilter: TvSearchKindFilter?
     @Namespace private var customRowGridNamespace
+    @Namespace private var personFilterNamespace
 
-    private let pageSize = 36
     private let columns = LunaTheme.posterGridColumns
+
+    private var isPersonRow: Bool {
+        CustomRowContextPolicy.isPersonRow(pathOrRowId)
+    }
+
+    private var pageSize: Int {
+        CustomRowContextPolicy.pageSize(for: pathOrRowId)
+    }
+
+    private var activeKindQuery: String? {
+        isPersonRow ? selectedPersonKind.rawValue : nil
+    }
+
+    private static func personFilterLabel(for kind: TvSearchKindFilter) -> String {
+        switch kind {
+        case .all: return LunaCopy.personFilterAllTitle
+        case .movie: return LunaCopy.personFilterMoviesTitle
+        case .series: return LunaCopy.personFilterSeriesTitle
+        }
+    }
 
     nonisolated static func resolveInitialFocusTarget(
         currentEntryCardID: String?,
@@ -54,99 +77,40 @@ struct CustomRowBrowseView: View {
             sourceKind: rowSourceKind
         )
 
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: LunaTokens.Layout.blockGap) {
-                Text(title)
-                    .font(LunaTheme.Font.pageTitle)
-                    .foregroundStyle(LunaTheme.linen)
-                    .padding(.horizontal, LunaTheme.horizontalGutter)
+        Group {
+            if isPersonRow {
+                VStack(alignment: .leading, spacing: 0) {
+                    personFixedHeader
 
-                if isLoading && items.isEmpty {
-                    LunaLoadingRow(message: "Henter innhold…")
-                        .padding(.horizontal, LunaTheme.horizontalGutter)
-                } else if let errorMessage, items.isEmpty {
-                    LunaInlineError(message: errorMessage) {
-                        retryNonce &+= 1
+                    ScrollView(.vertical, showsIndicators: false) {
+                        gridOrStateContent(client: client, removeTitle: removeTitle)
+                            .padding(.top, 8)
+                            .padding(.bottom, 72)
                     }
-                    .focused($isRetryButtonFocused)
-                    .padding(.horizontal, LunaTheme.horizontalGutter)
-                } else if items.isEmpty {
-                    LunaEmptyState(headline: "Ingen titler i denne listen")
-                        .padding(.horizontal, LunaTheme.horizontalGutter)
-                } else {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
-                        let prefetchThreshold = max(0, items.count - 6)
-                        ForEach(Array(items.enumerated()), id: \.element.id) { idx, card in
-                            PosterCardView(
-                                card: card,
-                                client: client,
-                                width: LunaTokens.Layout.gridPosterW,
-                                showStorageBadge: true,
-                                showRestingTitle: true,
-                                focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
-                                onSelect: {
-                                    selectedCard = card
-                                },
-                                onPlayShortcut: {
-                                    MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
-                                }
-                            )
-                            .id(card.id)
-                            .lunaTrackMountedCard(id: card.id, in: mountedTracker)
-                            .prefersDefaultFocus(idx == 0, in: customRowGridNamespace)
-                            .contextMenu {
-                                StandardPosterContextMenuItems(
-                                    card: card,
-                                    onPlay: {
-                                        MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
-                                    },
-                                    onOpenDetails: {
-                                        selectedCard = card
-                                    },
-                                    onToggleWatched: {
-                                        Task { await toggleCustomWatched(card) }
-                                    },
-                                    onToggleWatchlist: {
-                                        Task { await toggleCustomWatchlist(card) }
-                                    },
-                                    removeActionTitle: removeTitle,
-                                    onRemoveFromContainer: removeTitle == nil ? nil : {
-                                        Task { await removeCardFromCurrentList(card) }
-                                    }
-                                )
-                            }
-                            .onAppear {
-                                if idx >= prefetchThreshold && hasMore && !isLoadingMore {
-                                    loadMoreTask?.cancel()
-                                    loadMoreTask = Task { @MainActor in
-                                        await loadMore()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .scrollTargetLayout()
-                    .padding(.top, 8)
-                    .padding(.horizontal, LunaTheme.horizontalGutter)
-                    .focusSection()
-
-                    if isLoadingMore {
-                        HStack {
-                            Spacer()
-                            ProgressView()
-                            Spacer()
-                        }
-                        .padding(.vertical, 24)
-                    }
+                    .scrollPosition($scrollPosition)
+                    .contentMargins(.zero, for: .scrollContent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
+                .ignoresSafeArea()
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: LunaTokens.Layout.blockGap) {
+                        Text(title)
+                            .font(LunaTheme.Font.pageTitle)
+                            .foregroundStyle(LunaTheme.linen)
+                            .padding(.horizontal, LunaTheme.horizontalGutter)
+
+                        gridOrStateContent(client: client, removeTitle: removeTitle)
+                    }
+                    .padding(.top, LunaTokens.Layout.subpageTop)
+                    .padding(.bottom, 72)
+                }
+                .scrollPosition($scrollPosition)
+                .contentMargins(.zero, for: .scrollContent)
+                .scrollClipDisabled()
+                .ignoresSafeArea()
             }
-            .padding(.top, LunaTokens.Layout.subpageTop)
-            .padding(.bottom, 72)
         }
-        .scrollPosition($scrollPosition)
-        .contentMargins(.zero, for: .scrollContent)
-        .scrollClipDisabled()
-        .ignoresSafeArea()
         .focusScope(customRowGridNamespace)
         .lunaBottomToast(message: $mutationErrorBanner, tone: .danger)
         .focusSection()
@@ -158,6 +122,7 @@ struct CustomRowBrowseView: View {
         .onAppear {
             subpageVisibility.enterSubpage(subpageToken)
             if entryCardID == nil,
+               focusedPersonFilter == nil,
                let target = Self.resolveInitialFocusTarget(
                    currentEntryCardID: entryCardID,
                    oldFirstID: nil,
@@ -165,26 +130,27 @@ struct CustomRowBrowseView: View {
                ) {
                 entryCardID = target
                 cardFocusNonce &+= 1
-            } else if errorMessage != nil && items.isEmpty {
+            } else if errorMessage != nil && items.isEmpty && focusedPersonFilter == nil {
                 isRetryButtonFocused = true
             }
         }
         .onChange(of: items.first?.id) { oldFirst, newFirst in
-            if let target = Self.resolveInitialFocusTarget(
-                currentEntryCardID: entryCardID,
-                oldFirstID: oldFirst,
-                newFirstID: newFirst
-            ) {
+            if focusedPersonFilter == nil,
+               let target = Self.resolveInitialFocusTarget(
+                   currentEntryCardID: entryCardID,
+                   oldFirstID: oldFirst,
+                   newFirstID: newFirst
+               ) {
                 entryCardID = target
                 cardFocusNonce &+= 1
             }
         }
         .onChange(of: errorMessage != nil && items.isEmpty) { _, hasError in
-            if hasError {
+            if hasError && focusedPersonFilter == nil {
                 isRetryButtonFocused = true
             }
         }
-        .task(id: "\(pathOrRowId)#\(sessionStore.homeRefreshNonce)#\(retryNonce)") {
+        .task(id: "\(pathOrRowId)#\(selectedPersonKind.rawValue)#\(sessionStore.homeRefreshNonce)#\(retryNonce)") {
             if suppressNextRefreshReload {
                 suppressNextRefreshReload = false
                 return
@@ -207,13 +173,174 @@ struct CustomRowBrowseView: View {
         }
     }
 
+    private var personFixedHeader: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(title)
+                    .font(LunaTheme.Font.pageTitle)
+                    .foregroundStyle(LunaTheme.linen)
+                    .lineLimit(1)
+
+                if !items.isEmpty {
+                    Text(LunaCopy.titlesCount(items.count))
+                        .font(LunaTheme.Font.caption.monospacedDigit())
+                        .foregroundStyle(LunaTheme.muted)
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            HStack(spacing: 12) {
+                ForEach(TvSearchKindFilter.allCases) { kind in
+                    let isSelected = selectedPersonKind == kind
+                    LunaPillButton(
+                        Self.personFilterLabel(for: kind),
+                        isSelected: isSelected,
+                        prominence: .glassPill,
+                        size: .compact
+                    ) {
+                        if selectedPersonKind != kind {
+                            entryCardID = nil
+                            selectedPersonKind = kind
+                            scrollPosition.scrollTo(edge: .top)
+                        }
+                    }
+                    .focused($focusedPersonFilter, equals: kind)
+                    .prefersDefaultFocus(isSelected, in: personFilterNamespace)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .focusScope(personFilterNamespace)
+            .focusSection()
+            .onChange(of: focusedPersonFilter) { _, newValue in
+                if newValue != nil {
+                    suppressDownMoveUntil = Date().addingTimeInterval(0.14)
+                }
+            }
+            .onMoveCommand { direction in
+                guard direction == .down, Date() >= suppressDownMoveUntil else { return }
+                if let targetID = mountedTracker.resolveEntryID(orderedIDs: items.map(\.id)) ?? items.first?.id {
+                    entryCardID = targetID
+                    cardFocusNonce &+= 1
+                } else if errorMessage != nil && items.isEmpty {
+                    isRetryButtonFocused = true
+                }
+            }
+        }
+        .padding(.top, LunaTokens.Layout.subpageTop)
+        .padding(.horizontal, LunaTheme.horizontalGutter)
+        .padding(.bottom, LunaTokens.Layout.blockGap)
+    }
+
+    @ViewBuilder
+    private func gridOrStateContent(client: LunaCoreClient?, removeTitle: String?) -> some View {
+        if isLoading && items.isEmpty {
+            LunaLoadingRow(message: "Henter innhold…")
+                .padding(.horizontal, LunaTheme.horizontalGutter)
+        } else if let errorMessage, items.isEmpty {
+            LunaInlineError(message: errorMessage) {
+                retryNonce &+= 1
+            }
+            .focused($isRetryButtonFocused)
+            .padding(.horizontal, LunaTheme.horizontalGutter)
+        } else if items.isEmpty {
+            if isPersonRow {
+                LunaEmptyState(
+                    headline: LunaCopy.personFilmographyEmptyHeadline,
+                    actionTitle: selectedPersonKind != .all ? LunaCopy.personFilterAllTitle : nil,
+                    actionProminence: .subtleChip,
+                    onAction: selectedPersonKind != .all ? {
+                        selectedPersonKind = .all
+                    } : nil
+                )
+                .padding(.horizontal, LunaTheme.horizontalGutter)
+            } else {
+                LunaEmptyState(headline: "Ingen titler i denne listen")
+                    .padding(.horizontal, LunaTheme.horizontalGutter)
+            }
+        } else {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
+                let prefetchThreshold = max(0, items.count - 6)
+                ForEach(Array(items.enumerated()), id: \.element.id) { idx, card in
+                    PosterCardView(
+                        card: card,
+                        client: client,
+                        width: LunaTokens.Layout.gridPosterW,
+                        showStorageBadge: true,
+                        showStorageLabel: isPersonRow,
+                        showRestingTitle: true,
+                        focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                        onSelect: {
+                            selectedCard = card
+                        },
+                        onPlayShortcut: {
+                            MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
+                        }
+                    )
+                    .id(card.id)
+                    .lunaTrackMountedCard(id: card.id, in: mountedTracker)
+                    .prefersDefaultFocus(idx == 0, in: customRowGridNamespace)
+                    .contextMenu {
+                        StandardPosterContextMenuItems(
+                            card: card,
+                            onPlay: {
+                                MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
+                            },
+                            onOpenDetails: {
+                                selectedCard = card
+                            },
+                            onToggleWatched: {
+                                Task { await toggleCustomWatched(card) }
+                            },
+                            onToggleWatchlist: {
+                                Task { await toggleCustomWatchlist(card) }
+                            },
+                            removeActionTitle: removeTitle,
+                            onRemoveFromContainer: removeTitle == nil ? nil : {
+                                Task { await removeCardFromCurrentList(card) }
+                            }
+                        )
+                    }
+                    .onAppear {
+                        if idx >= prefetchThreshold && hasMore && !isLoadingMore {
+                            loadMoreTask?.cancel()
+                            loadMoreTask = Task { @MainActor in
+                                await loadMore()
+                            }
+                        }
+                    }
+                }
+            }
+            .scrollTargetLayout()
+            .padding(.top, 8)
+            .padding(.horizontal, LunaTheme.horizontalGutter)
+            .focusSection()
+
+            if isLoadingMore {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+                .padding(.vertical, 24)
+            }
+        }
+    }
+
     private func loadInitial(generation: UInt64) async {
         guard let client = sessionStore.makeClient() else { return }
         isLoading = true
         errorMessage = nil
         offset = 0
         do {
-            let res = try await client.fetchRow(pathOrRowId: pathOrRowId, offset: 0, limit: pageSize)
+            let res = try await client.fetchRow(
+                pathOrRowId: pathOrRowId,
+                offset: 0,
+                limit: pageSize,
+                kind: activeKindQuery
+            )
             guard !Task.isCancelled, generation == reloadGeneration else { return }
             items = res.items
             if let sk = res.sourceKind {
@@ -241,7 +368,12 @@ struct CustomRowBrowseView: View {
         defer { isLoadingMore = false }
 
         do {
-            let res = try await client.fetchRow(pathOrRowId: pathOrRowId, offset: offset, limit: pageSize)
+            let res = try await client.fetchRow(
+                pathOrRowId: pathOrRowId,
+                offset: offset,
+                limit: pageSize,
+                kind: activeKindQuery
+            )
             guard !Task.isCancelled, gen == reloadGeneration else { return }
             let existing = Set(items.map(\.id))
             items.append(contentsOf: res.items.filter { !existing.contains($0.id) })

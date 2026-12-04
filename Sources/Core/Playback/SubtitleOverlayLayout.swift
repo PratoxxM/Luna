@@ -68,7 +68,8 @@ public enum SubtitleOverlayLayout: Sendable {
         isQuickPanelOpen: Bool,
         isNerdHUDVisible: Bool,
         activeSeriesOverlay: ActiveSeriesOverlayKind = .none,
-        isScrubbing: Bool = false
+        isScrubbing: Bool = false,
+        placementMode: SubtitlePlacementMode = .standard
     ) -> VerticalPlacement {
         if isQuickPanelOpen || isScrubbing {
             if isNerdHUDVisible {
@@ -105,7 +106,12 @@ public enum SubtitleOverlayLayout: Sendable {
             }
             switch activeSeriesOverlay {
             case .none:
-                return 74
+                switch placementMode {
+                case .standard:
+                    return 74
+                case .cinemaLow:
+                    return 28
+                }
             case .skipPrompt:
                 return Self.skipPromptBottomInset
             case .nextEpisodeCard:

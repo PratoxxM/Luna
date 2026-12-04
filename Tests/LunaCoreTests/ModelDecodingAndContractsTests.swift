@@ -144,7 +144,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
           "voteAverage": 8.3, "imdbRating": 8.7, "imdbVotes": 340000, "rottenTomatoesScore": 97, "metacriticScore": 83,
           "cast": ["Adam Scott"],
           "castMembers": [
-            { "name": "Adam Scott", "character": "Mark Scout", "profileUrl": "/img/adam.jpg" },
+            { "personId": 101, "name": "Adam Scott", "character": "Mark Scout", "profileUrl": "/img/adam.jpg" },
             { "name": "Britt Lower", "character": "Helly Riggs", "profileUrl": null }
           ],
           "inWatchlist": true, "watched": false, "monitored": true, "monitorMode": "all",
@@ -159,7 +159,20 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(detail.displayRating?.value, 8.7)
         XCTAssertEqual(detail.displayRating?.isImdb, true)
         XCTAssertEqual(detail.castMembers?.count, 2)
+        XCTAssertEqual(detail.castMembers?[0].personId, 101)
+        XCTAssertEqual(detail.castMembers?[0].id, "person:101#Mark Scout")
+        XCTAssertEqual(detail.castMembers?[0].filmographyRowPath, "person:101")
+        XCTAssertNil(detail.castMembers?[1].personId)
+        XCTAssertEqual(detail.castMembers?[1].id, "Britt Lower#Helly Riggs")
+        XCTAssertEqual(detail.castMembers?[1].filmographyRowPath, "person:name:Britt Lower")
         XCTAssertNil(detail.castMembers?[1].profileUrl)
+        XCTAssertEqual(TvCastMember(personId: 0, name: "Jane/Doe").filmographyRowPath, "person:name:Jane/Doe")
+
+        let searchWithPeople = try decode(TvSearchResponse.self, #"{"ok":true,"query":"Zendaya","kind":"all","localCount":1,"items":[],"people":[{"personId":505710,"name":"Zendaya","character":"Dune, Euphoria","profileUrl":"/img/z.jpg"}]}"#)
+        XCTAssertEqual(searchWithPeople.people?.first?.personId, 505710)
+        XCTAssertEqual(searchWithPeople.people?.first?.filmographyRowPath, "person:505710")
+        let searchLegacy = try decode(TvSearchResponse.self, #"{"ok":true,"query":"Dune","localCount":0,"items":[]}"#)
+        XCTAssertNil(searchLegacy.people)
         XCTAssertEqual(detail.rottenTomatoesScore, 97)
         XCTAssertEqual(detail.metacriticScore, 83)
         XCTAssertEqual(detail.imdbVotes, 340000)
@@ -406,9 +419,17 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen=player", "--preview-focus=down"])?.screen, .playerSubtitles)
         XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", "settings-advanced"])?.screen, .settingsAudio)
         XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", "settings-system"])?.screen, .settingsDiagnostics)
+        XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", "person"])?.screen, .person)
+        XCTAssertFalse(PreviewScreenTarget.person.isPlayerScreen)
         for target in PreviewScreenTarget.allCases {
             XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", target.rawValue])?.screen, target)
         }
+        XCTAssertEqual(LunaCopy.episodeSpoilerHiddenCopy, "Handling skjult for usett episode")
+        XCTAssertEqual(LunaCopy.searchPeopleSectionTitle, "Personer")
+        XCTAssertEqual(LunaCopy.titlesCount(1), "1 tittel")
+        XCTAssertEqual(LunaCopy.titlesCount(4), "4 titler")
+        XCTAssertEqual(LunaCopy.settingsTabAudioAndVideoTitle, "Lyd og bilde")
+        XCTAssertEqual(LunaCopy.playerDiagnosticsHUDTitle, "Spiller-diagnostikk (HUD)")
 
         // Backward-compatible TvDeviceCapabilities & TvDeviceOverrides JSON contracts + LunaCopy room summaries
         let legacyCaps = try? decode(TvDeviceCapabilities.self, #"{"supportsHardwareAv1":true,"physicalMemoryGB":8}"#)

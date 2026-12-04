@@ -8,6 +8,7 @@ struct DetailSeasonsSectionView: View {
     let isLoadingEpisodes: Bool
     let client: LunaCoreClient?
     let detailGutter: CGFloat
+    var hideEpisodeSpoilers: Bool = false
     var restoreFocusEpisodeID: String? = nil
     var restoreFocusNonce: Int = 0
     var previewAutoOpenSeasonPicker: Bool = false
@@ -169,6 +170,7 @@ struct DetailSeasonsSectionView: View {
                                 episode: ep,
                                 seriesTitle: detail.title,
                                 isNextForYou: ep.id == nextTargetID,
+                                hideSpoilers: hideEpisodeSpoilers,
                                 client: client,
                                 focusRequestNonce: ep.id == restoreFocusEpisodeID ? restoreFocusNonce : 0,
                                 onFocusChanged: { focused in

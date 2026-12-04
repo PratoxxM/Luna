@@ -1,47 +1,6 @@
 import Foundation
 import Observation
 
-public enum SearchInlineKeyboardMode: String, Sendable, Equatable, Hashable {
-    case letters
-    case numbers
-
-    public var characterKeys: [String] {
-        switch self {
-        case .letters:
-            return [
-                "a", "b", "c", "d", "e", "f", "g", "h", "i", "j",
-                "k", "l", "m", "n", "o", "p", "q", "r", "s", "t",
-                "u", "v", "w", "x", "y", "z", "æ", "ø", "å",
-            ]
-        case .numbers:
-            return ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", ".", ":", "'"]
-        }
-    }
-
-    public var toggleLabel: String {
-        switch self {
-        case .letters: return LunaCopy.inlineKeyToggleNumbers
-        case .numbers: return LunaCopy.inlineKeyToggleLetters
-        }
-    }
-
-    public var toggleAccessibilityLabel: String {
-        switch self {
-        case .letters: return LunaCopy.inlineKeyToggleNumbersAccessibility
-        case .numbers: return LunaCopy.inlineKeyToggleLettersAccessibility
-        }
-    }
-}
-
-public enum SearchInlineKey: Hashable, Sendable {
-    case char(String)
-    case space
-    case backspace
-    case clear
-    case toggleMode
-    case systemKeyboard
-}
-
 @MainActor
 @Observable
 public final class SearchViewModel {
@@ -50,12 +9,29 @@ public final class SearchViewModel {
     public let initialQuery: String
     public let isRootTab: Bool
 
-    public var query: String
-    public var keyboardMode: SearchInlineKeyboardMode = .letters
-    public var selectedKind: TvSearchKindFilter = .all
+    public var query: String {
+        didSet {
+            if query.count > Self.maxQueryLength {
+                query = String(query.prefix(Self.maxQueryLength))
+                return
+            }
+            if query != oldValue {
+                hasCompletedSearchForCurrentQuery = false
+            }
+        }
+    }
+    public var selectedKind: TvSearchKindFilter = .all {
+        didSet {
+            if selectedKind != oldValue {
+                hasCompletedSearchForCurrentQuery = false
+            }
+        }
+    }
     public private(set) var results: [TvMediaCard] = []
+    public private(set) var people: [TvCastMember] = []
     public private(set) var localCount: Int = 0
     public private(set) var isSearching: Bool = false
+    public private(set) var hasCompletedSearchForCurrentQuery: Bool = false
     public private(set) var errorMessage: String?
     public var mutationErrorBanner: String?
     public private(set) var recentSearches: [String] = []
@@ -69,11 +45,12 @@ public final class SearchViewModel {
 
     @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var searchGeneration: UInt64 = 0
+    @ObservationIgnored private var skipNextDebounce: Bool = false
 
     public init(initialQuery: String = "", isRootTab: Bool = false) {
         self.initialQuery = initialQuery
         self.isRootTab = isRootTab
-        self.query = initialQuery
+        self.query = String(initialQuery.prefix(Self.maxQueryLength))
     }
 
     public var trimmedQuery: String {
@@ -87,7 +64,24 @@ public final class SearchViewModel {
     }
 
     public func loadRecentSearches(session: any SearchSessionContext) {
-        recentSearches = session.loadRecentSearches()
+        recentSearches = SideloadSafeStorage.sanitizeRecentSearches(session.loadRecentSearches())
+    }
+
+    public func commitRecentSearch(term: String? = nil, session: any SearchSessionContext) {
+        let candidate = (term ?? trimmedQuery).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard candidate.count >= 2 else { return }
+        let recorded = session.recordRecentSearch(candidate)
+        recentSearches = SideloadSafeStorage.sanitizeRecentSearches(recorded)
+    }
+
+    public func selectRecentSearch(_ term: String, session: any SearchSessionContext) {
+        let normalized = term.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return }
+        skipNextDebounce = true
+        hasCompletedSearchForCurrentQuery = false
+        isSearching = true
+        query = normalized
+        commitRecentSearch(term: normalized, session: session)
     }
 
     public func clearRecentSearches(session: any SearchSessionContext) {
@@ -99,49 +93,20 @@ public final class SearchViewModel {
         searchRetryNonce &+= 1
     }
 
-    public func applyInlineKey(_ key: SearchInlineKey) {
-        switch key {
-        case .char(let ch):
-            guard !ch.isEmpty, query.count < Self.maxQueryLength else { return }
-            let remaining = Self.maxQueryLength - query.count
-            query.append(contentsOf: ch.prefix(remaining))
-        case .space:
-            guard !query.isEmpty, !query.hasSuffix(" "), query.count < Self.maxQueryLength else { return }
-            query.append(" ")
-        case .backspace:
-            if !query.isEmpty {
-                query.removeLast()
-            }
-            if trimmedQuery.count < 2 {
-                searchTask?.cancel()
-                searchTask = nil
-                searchGeneration &+= 1
-                results = []
-                localCount = 0
-                lastCompletedQuery = ""
-                errorMessage = nil
-                isSearching = false
-            }
-        case .clear:
-            clearQuery()
-        case .toggleMode:
-            keyboardMode = (keyboardMode == .letters) ? .numbers : .letters
-        case .systemKeyboard:
-            break
-        }
-    }
-
     public func clearQuery() {
         searchTask?.cancel()
         searchTask = nil
         searchGeneration &+= 1
+        skipNextDebounce = false
         query = ""
         results = []
+        people = []
         localCount = 0
         lastCompletedQuery = ""
         lastCompletedKind = .all
         errorMessage = nil
         isSearching = false
+        hasCompletedSearchForCurrentQuery = false
     }
 
     public func handleSearchTrigger(
@@ -166,11 +131,14 @@ public final class SearchViewModel {
 
         let trimmed = trimmedQuery
         guard trimmed.count >= 2 else {
+            skipNextDebounce = false
             results = []
+            people = []
             localCount = 0
             lastCompletedQuery = ""
             errorMessage = nil
             isSearching = false
+            hasCompletedSearchForCurrentQuery = false
             return
         }
 
@@ -179,8 +147,11 @@ public final class SearchViewModel {
         if isRetry {
             lastHandledRetryNonce = searchRetryNonce
         }
+        let bypassDebounce = skipNextDebounce
+        skipNextDebounce = false
         let skipDebounce = (!didConsumeInitialQuery && !initialTrimmed.isEmpty && trimmed == initialTrimmed)
             || isRetry
+            || bypassDebounce
             || nonceChanged
             || isUnloadedForMemoryWarning
         didConsumeInitialQuery = true
@@ -195,7 +166,8 @@ public final class SearchViewModel {
             return
         }
 
-        if !isRetry && !nonceChanged && !isUnloadedForMemoryWarning && trimmed == lastCompletedQuery && selectedKind == lastCompletedKind && !results.isEmpty && errorMessage == nil {
+        if !isRetry && !nonceChanged && !isUnloadedForMemoryWarning && trimmed == lastCompletedQuery && selectedKind == lastCompletedKind && (!results.isEmpty || !people.isEmpty) && errorMessage == nil {
+            hasCompletedSearchForCurrentQuery = true
             isSearching = false
             return
         }
@@ -220,10 +192,12 @@ public final class SearchViewModel {
             let trimmed = self.trimmedQuery
             guard trimmed.count >= 2 else {
                 self.results = []
+                self.people = []
                 self.localCount = 0
                 self.lastCompletedQuery = ""
                 self.errorMessage = nil
                 self.isSearching = false
+                self.hasCompletedSearchForCurrentQuery = false
                 self.lastSeenRefreshNonce = session.homeRefreshNonce
                 return
             }
@@ -269,13 +243,12 @@ public final class SearchViewModel {
                 return
             }
             results = res.items
+            people = res.people ?? []
             localCount = res.localCount ?? 0
             lastCompletedQuery = trimmed
             lastCompletedKind = requestedKind
             isUnloadedForMemoryWarning = false
-            if !res.items.isEmpty {
-                recentSearches = session.recordRecentSearch(trimmed)
-            }
+            hasCompletedSearchForCurrentQuery = (trimmed == trimmedQuery && requestedKind == selectedKind)
         } catch where LunaCoreError.isCancellation(error) {
             if generation == nil || generation == searchGeneration {
                 isSearching = false
@@ -287,6 +260,7 @@ public final class SearchViewModel {
         } catch {
             guard !Task.isCancelled, (generation == nil || generation == searchGeneration) else { return }
             errorMessage = LunaCopy.friendlyErrorMessage(error)
+            hasCompletedSearchForCurrentQuery = (trimmed == trimmedQuery && requestedKind == selectedKind)
         }
 
         if generation == nil || generation == searchGeneration {
@@ -383,11 +357,14 @@ public final class SearchViewModel {
 
     public func unloadForMemoryWarning() {
         cancelAllTasks()
+        skipNextDebounce = false
         results = []
+        people = []
         localCount = 0
         lastCompletedQuery = ""
         lastCompletedKind = .all
         isSearching = false
+        hasCompletedSearchForCurrentQuery = false
         isUnloadedForMemoryWarning = true
     }
 

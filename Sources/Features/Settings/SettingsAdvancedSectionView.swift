@@ -7,12 +7,10 @@ struct SettingsAdvancedSectionView: View {
         case plus
     }
 
-    @Environment(AppSessionStore.self) private var sessionStore
     @Environment(ComfortPreferences.self) private var comfort
     @FocusState private var syncFocus: AudioSyncFocus?
 
     var body: some View {
-        @Bindable var sessionStore = sessionStore
         @Bindable var comfort = comfort
         let isNonZeroDelay = comfort.audioDelayMs != 0
         let syncTitle = PlaybackSyncTimingPolicy.headerTitle(
@@ -20,7 +18,70 @@ struct SettingsAdvancedSectionView: View {
             delayMs: comfort.audioDelayMs
         )
 
-        SettingsSectionPanel(title: "Avansert") {
+        SettingsSectionPanel(title: LunaCopy.settingsTabAdvancedTitle) {
+            LunaControlRow(
+                title: "Meny-skjermmodus",
+                subtitle: comfort.menuDisplayMode.shortDescription,
+                axis: .vertical
+            ) {
+                HStack(spacing: 10) {
+                    ForEach(MenuDisplayMode.allCases) { mode in
+                        LunaPillButton(
+                            mode.displayTitle,
+                            isSelected: comfort.menuDisplayMode == mode,
+                            prominence: .glassPill,
+                            size: .compact
+                        ) {
+                            comfort.menuDisplayMode = mode
+                        }
+                    }
+                }
+            }
+
+            LunaListDivider()
+
+            LunaControlRow(
+                title: "MetalFX 4K-oppskalering",
+                subtitle: comfort.lowResUpscaleMode.shortDescription,
+                axis: .horizontal
+            ) {
+                HStack(spacing: 10) {
+                    ForEach(LowResUpscaleMode.allCases) { mode in
+                        LunaPillButton(
+                            mode.displayTitle,
+                            isSelected: comfort.lowResUpscaleMode == mode,
+                            prominence: .glassPill,
+                            size: .compact
+                        ) {
+                            comfort.lowResUpscaleMode = mode
+                        }
+                    }
+                }
+            }
+
+            LunaListDivider()
+
+            LunaControlRow(
+                title: comfort.speakerLayoutOverride.headerSummary(forAutoLayout: comfort.roomAutoSpeakerLayout),
+                subtitle: "Auto tilpasser til rommet · 5.1.2 / 7.1.4 Atmos · Stereo 2.0 for TV-høyttalere",
+                axis: .horizontal
+            ) {
+                HStack(spacing: 10) {
+                    ForEach(SpeakerLayoutOverrideMode.allCases) { mode in
+                        LunaPillButton(
+                            mode.quickPillTitle,
+                            isSelected: comfort.speakerLayoutOverride == mode,
+                            prominence: .glassPill,
+                            size: .compact
+                        ) {
+                            comfort.speakerLayoutOverride = mode
+                        }
+                    }
+                }
+            }
+
+            LunaListDivider()
+
             LunaControlRow(
                 title: "Dolby Vision P7 FEL",
                 axis: .horizontal
@@ -53,7 +114,12 @@ struct SettingsAdvancedSectionView: View {
                     .focused($syncFocus, equals: .minus)
 
                     if isNonZeroDelay {
-                        LunaPillButton("Nullstill", isSelected: true, prominence: .glassPill, size: .compact) {
+                        LunaPillButton(
+                            LunaCopy.audioSyncResetTitle,
+                            isSelected: true,
+                            prominence: .glassPill,
+                            size: .compact
+                        ) {
                             syncFocus = .plus
                             comfort.resetAudioDelay()
                             Task { @MainActor in
@@ -86,15 +152,8 @@ struct SettingsAdvancedSectionView: View {
             LunaListDivider()
 
             SettingsToggleRowButton(
-                title: "Teknisk oversikt",
+                title: LunaCopy.playerDiagnosticsHUDTitle,
                 isOn: $comfort.showNerdHUD
-            )
-
-            LunaListDivider()
-
-            SettingsToggleRowButton(
-                title: "Tillat selvsignert TLS-sertifikat på lokalnett",
-                isOn: $sessionStore.allowSelfSignedLanTLS
             )
         }
     }

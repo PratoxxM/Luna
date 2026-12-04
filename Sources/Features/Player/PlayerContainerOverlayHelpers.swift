@@ -35,18 +35,20 @@ extension PlayerContainerView {
                 }
             },
             onLeftClick: {
+                let step = comfort.skipStep.stepSeconds
                 if viewModel.isScrubbing {
-                    viewModel.stepTouchScrub(by: -10)
+                    viewModel.stepTouchScrub(by: -step)
                 } else {
-                    viewModel.coalesceRelativeSeek(delta: -10)
+                    viewModel.coalesceRelativeSeek(delta: -step)
                     osd.revealBottomBarTemporarily(viewModel: viewModel)
                 }
             },
             onRightClick: {
+                let step = comfort.skipStep.stepSeconds
                 if viewModel.isScrubbing {
-                    viewModel.stepTouchScrub(by: 10)
+                    viewModel.stepTouchScrub(by: step)
                 } else {
-                    viewModel.coalesceRelativeSeek(delta: 10)
+                    viewModel.coalesceRelativeSeek(delta: step)
                     osd.revealBottomBarTemporarily(viewModel: viewModel)
                 }
             },

@@ -156,6 +156,13 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
 
         let now = Date()
         let vis = LunaNavigationBarVisibility()
+        XCTAssertTrue(LunaNavigationBarVisibility.allowsScrollCollapse(for: .home))
+        XCTAssertTrue(LunaNavigationBarVisibility.allowsScrollCollapse(for: .settings))
+        XCTAssertFalse(LunaNavigationBarVisibility.allowsScrollCollapse(for: .movies))
+        XCTAssertFalse(LunaNavigationBarVisibility.allowsScrollCollapse(for: .series))
+        XCTAssertFalse(LunaNavigationBarVisibility.allowsScrollCollapse(for: .library))
+        XCTAssertFalse(LunaNavigationBarVisibility.allowsScrollCollapse(for: .search))
+
         vis.reportScrollSample(nil, ScrollTopSample.capture(scrolledOffsetY: 96), for: .home, now: now)
         XCTAssertTrue(vis.isTopBarHidden)
         XCTAssertTrue(vis.shouldInterceptMenuPress(hasActivePlayback: false))
@@ -166,6 +173,40 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
         XCTAssertTrue(vis.isSubpageActive && vis.isTopBarHidden)
         vis.leaveSubpage(subToken)
         XCTAssertFalse(vis.isSubpageActive)
+
+        for lockedTab in [MainNavigationTab.movies, .series, .library] {
+            vis.syncActiveTab(lockedTab)
+            vis.reportScrollSample(nil, ScrollTopSample.capture(scrolledOffsetY: 262), for: lockedTab, now: now)
+            XCTAssertFalse(vis.isCollapsedByScroll)
+            XCTAssertFalse(vis.isTopBarHidden)
+        }
+
+        // .search top-bar visibility: hidden unless focused or explicitly revealed; reveal sets flag before nonce bump
+        vis.syncActiveTab(.search)
+        XCTAssertFalse(vis.isSearchTopBarRevealed)
+        XCTAssertTrue(vis.isTopBarHidden)
+        let nonceBeforeMenu = vis.focusRequestNonce
+        vis.handleMenuPressToRevealTopBar(now: now)
+        XCTAssertTrue(vis.isSearchTopBarRevealed)
+        XCTAssertFalse(vis.isTopBarHidden)
+        XCTAssertEqual(vis.focusRequestNonce, nonceBeforeMenu + 1)
+
+        vis.updateTopBarFocused(true, now: now)
+        XCTAssertTrue(vis.isSearchTopBarRevealed)
+        XCTAssertFalse(vis.isTopBarHidden)
+        vis.updateTopBarFocused(false, now: now.addingTimeInterval(1.0))
+        XCTAssertFalse(vis.isSearchTopBarRevealed)
+        XCTAssertTrue(vis.isTopBarHidden)
+
+        vis.updateTopBarFocused(true, now: now.addingTimeInterval(1.1))
+        vis.syncActiveTab(.search)
+        XCTAssertTrue(vis.isSearchTopBarRevealed)
+        vis.requestContentEntryFocus(for: .search)
+        XCTAssertFalse(vis.isSearchTopBarRevealed)
+        XCTAssertTrue(vis.isTopBarHidden)
+        vis.handleUpNavigationToRevealTopBar(now: now.addingTimeInterval(1.2))
+        XCTAssertTrue(vis.isSearchTopBarRevealed)
+        XCTAssertFalse(vis.isTopBarHidden)
     }
 
     // MARK: - HomeViewModel SWR, Memory Unload, Host/Room Transitions & Catalog Warmup

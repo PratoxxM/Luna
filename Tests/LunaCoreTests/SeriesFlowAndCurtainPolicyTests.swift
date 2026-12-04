@@ -12,6 +12,9 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .dismissNext, direction: .left), .focusControl(.playNext))
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .dismissNext, direction: .right), .noOp)
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .skipIntro, direction: .right, hasActiveResumeBanner: true), .seekRelativeAndReturnToCanvas(seconds: 10, dismissResumeBanner: true))
+        XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .playNext, direction: .left, skipStepSeconds: 15), .seekRelativeAndReturnToCanvas(seconds: -15, dismissResumeBanner: false))
+        XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .skipIntro, direction: .right, hasActiveResumeBanner: false, skipStepSeconds: 30), .seekRelativeAndReturnToCanvas(seconds: 30, dismissResumeBanner: false))
+        XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .restartFromBeginning, direction: .left, skipStepSeconds: 30), .seekRelativeAndReturnToCanvas(seconds: -30, dismissResumeBanner: true))
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .restartFromBeginning, direction: .down), .silentReturnToCanvas(dismissResumeBanner: false))
 
         XCTAssertEqual(ActiveSeriesOverlayKind.resolve(showNextEpisodeCard: true, hasActiveIntro: true, isResting: false), .nextEpisodeCard)
@@ -99,7 +102,24 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(clean.bottomInset, 74)
         XCTAssertFalse(clean.relocateToTop)
 
-        let skip = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .skipPrompt)
+        let cinemaLow = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .none, placementMode: .cinemaLow)
+        XCTAssertEqual(cinemaLow.bottomInset, 28)
+        XCTAssertFalse(cinemaLow.relocateToTop)
+
+        let cinemaLowWithBar = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: true, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .none, placementMode: .cinemaLow)
+        XCTAssertEqual(cinemaLowWithBar.bottomInset, 320)
+
+        let cinemaLowWithHud = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: true, activeSeriesOverlay: .none, placementMode: .cinemaLow)
+        XCTAssertEqual(cinemaLowWithHud.topInset, 440)
+        XCTAssertEqual(cinemaLowWithHud.bottomInset, 28)
+        XCTAssertFalse(cinemaLowWithHud.relocateToTop)
+
+        let cinemaLowBarSkipHud = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: true, isQuickPanelOpen: false, isNerdHUDVisible: true, activeSeriesOverlay: .skipPrompt, placementMode: .cinemaLow)
+        XCTAssertTrue(cinemaLowBarSkipHud.relocateToTop)
+        XCTAssertEqual(cinemaLowBarSkipHud.topInset, 440)
+        XCTAssertEqual(cinemaLowBarSkipHud.bottomInset, 0)
+
+        let skip = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .skipPrompt, placementMode: .cinemaLow)
         XCTAssertEqual(skip.bottomInset, 168)
         let next = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .nextEpisodeCard)
         XCTAssertEqual(next.bottomInset, 300)

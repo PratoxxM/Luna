@@ -18,7 +18,6 @@ struct SettingsServerDiagnosticsSectionView: View {
     let onRefreshCacheMetrics: () async -> Void
     @State private var isEditingFallbackURL: Bool = false
     @State private var fallbackURLDraft: String = ""
-    @State private var retainedVideoCacheBytes: Int = AetherEngine.retainedSessionCacheBytes
     @FocusState private var fallbackFocus: FallbackEditorFocus?
 
     var body: some View {
@@ -124,8 +123,6 @@ struct SettingsServerDiagnosticsSectionView: View {
                 }
                 LunaListDivider()
                 LunaInfoRow(title: "Bilde- og kataloghurtigbuffer", value: formattedCacheSize)
-                LunaListDivider()
-                LunaInfoRow(title: "Videohurtigbuffer i minne", value: formattedRetainedVideoCacheSize)
             }
 
             SettingsSectionPanel(title: "Vedlikehold") {
@@ -144,7 +141,6 @@ struct SettingsServerDiagnosticsSectionView: View {
                         await ArtworkPipeline.shared.clearAll()
                         AetherEngine.discardPrewarmedSources()
                         AetherEngine.discardRetainedSessionCache()
-                        retainedVideoCacheBytes = AetherEngine.retainedSessionCacheBytes
                         sessionStore.notifyContentMutated()
                         await onRefreshCacheMetrics()
                         cacheClearedNotice = true
@@ -162,9 +158,6 @@ struct SettingsServerDiagnosticsSectionView: View {
                     showReconnectDialog = true
                 }
             }
-        }
-        .task {
-            retainedVideoCacheBytes = AetherEngine.retainedSessionCacheBytes
         }
     }
 
@@ -200,10 +193,6 @@ struct SettingsServerDiagnosticsSectionView: View {
 
     private var formattedCacheSize: String {
         Self.formatMegabytes(cacheBytes)
-    }
-
-    private var formattedRetainedVideoCacheSize: String {
-        Self.formatMegabytes(Int64(retainedVideoCacheBytes))
     }
 
     private static func formatMegabytes(_ bytes: Int64) -> String {

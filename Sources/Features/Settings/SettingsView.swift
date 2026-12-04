@@ -2,31 +2,28 @@ import SwiftUI
 import AetherBridge
 
 enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
-    case roomAndDisplay = "room"
+    case audioAndVideo = "audio_and_video"
     case subtitles = "subtitles"
-    case playback = "playback"
-    case system = "system"
     case advanced = "advanced"
+    case system = "system"
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .roomAndDisplay: return "Rom og skjerm"
-        case .subtitles: return "Undertekster"
-        case .playback: return "Avspilling"
-        case .system: return "System"
-        case .advanced: return "Avansert"
+        case .audioAndVideo: return LunaCopy.settingsTabAudioAndVideoTitle
+        case .subtitles: return LunaCopy.settingsTabSubtitlesTitle
+        case .advanced: return LunaCopy.settingsTabAdvancedTitle
+        case .system: return LunaCopy.settingsTabSystemTitle
         }
     }
 
     var systemImage: String {
         switch self {
-        case .roomAndDisplay: return "tv"
+        case .audioAndVideo: return "tv"
         case .subtitles: return "captions.bubble"
-        case .playback: return "play.circle"
-        case .system: return "gearshape"
         case .advanced: return "slider.horizontal.3"
+        case .system: return "gearshape"
         }
     }
 }
@@ -48,7 +45,7 @@ struct SettingsView: View {
     @FocusState private var focusedCategory: SettingsCategory?
     @Namespace private var settingsSidebarNamespace
 
-    init(initialCategory: SettingsCategory = .roomAndDisplay, isActiveTab: Bool = true) {
+    init(initialCategory: SettingsCategory = .audioAndVideo, isActiveTab: Bool = true) {
         self.isActiveTab = isActiveTab
         _selectedCategory = State(initialValue: initialCategory)
     }
@@ -167,12 +164,12 @@ struct SettingsView: View {
     @ViewBuilder
     private func selectedCategoryPanel(caps: DisplayCapabilities) -> some View {
         switch selectedCategory {
-        case .roomAndDisplay:
-            SettingsRoomDisplaySectionView(caps: caps)
+        case .audioAndVideo:
+            SettingsAudioVideoSectionView(caps: caps)
         case .subtitles:
             SettingsSubtitlesSectionView()
-        case .playback:
-            SettingsPlaybackSectionView()
+        case .advanced:
+            SettingsAdvancedSectionView()
         case .system:
             SettingsServerDiagnosticsSectionView(
                 cacheBytes: cacheBytes,
@@ -180,8 +177,6 @@ struct SettingsView: View {
                 showReconnectDialog: $showReconnectDialog,
                 onRefreshCacheMetrics: refreshCacheMetricsAsync
             )
-        case .advanced:
-            SettingsAdvancedSectionView()
         }
     }
 

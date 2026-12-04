@@ -280,6 +280,133 @@ enum PreviewMockFixtures {
         return false
     }
 
+    static let previewFeaturedPerson = TvCastMember(
+        personId: 1190668,
+        name: "Timothée Chalamet",
+        character: "Dune: Part Two · Dune",
+        profileUrl: "/preview-art/sand-poster.png"
+    )
+
+    static let previewSearchPeople: [(member: TvCastMember, keywords: String, items: [TvMediaCard])] = {
+        let duneOne = catalogMovies.first(where: { $0.itemId == "movie:tmdb:438631" }) ?? dunePartTwoCard
+        let interstellar = catalogMovies.first(where: { $0.itemId == "movie:tmdb:157336" }) ?? dunePartTwoCard
+        let littleWomenArchive = quickCard(
+            "movie:tmdb:331482", mediaType: "movie", tmdb: 331482,
+            title: "Little Women", year: 2019, art: "ochre", color: "#2d1d12",
+            rating: 7.8, badges: ["4K", "Dolby Vision"], tier: "archive"
+        )
+        let theKingArchive = quickCard(
+            "movie:tmdb:504949", mediaType: "movie", tmdb: 504949,
+            title: "The King", year: 2019, art: "crimson", color: "#2a1216",
+            rating: 7.3, badges: ["4K", "Atmos"], tier: "archive"
+        )
+        let callMeByYourName = quickCard(
+            "movie:tmdb:398818", mediaType: "movie", tmdb: 398818,
+            title: "Call Me by Your Name", year: 2017, art: "teal", color: "#152726",
+            rating: 7.8, badges: ["4K", "HDR10"], tier: "nvme"
+        )
+        let homelandSeries = quickCard(
+            "series:tmdb:1407", mediaType: "series", tmdb: 1407,
+            title: "Homeland", year: 2011, art: "navy", color: "#141d2e",
+            rating: 8.3, badges: ["4K", "Atmos"], tier: "archive"
+        )
+        let euphoriaSeries = quickCard(
+            "series:tmdb:85552", mediaType: "series", tmdb: 85552,
+            title: "Euphoria", year: 2019, art: "aubergine", color: "#22182b",
+            rating: 8.3, badges: ["4K", "Dolby Vision", "Atmos"], tier: "nvme"
+        )
+        let siloSeries = quickCard(
+            "series:tmdb:125988", mediaType: "series", tmdb: 125988,
+            title: "Silo", year: 2023, art: "teal", color: "#152726",
+            rating: 8.1, badges: ["4K", "Dolby Vision", "Atmos"], tier: "nvme"
+        )
+
+        return [
+            (
+                member: previewFeaturedPerson,
+                keywords: "dune timothee chalamet paul atreides interstellar",
+                items: [dunePartTwoCard, duneOne, interstellar, callMeByYourName, littleWomenArchive, theKingArchive, homelandSeries]
+            ),
+            (
+                member: TvCastMember(
+                    personId: 505710,
+                    name: "Zendaya",
+                    character: "Dune: Part Two · Euphoria",
+                    profileUrl: "/preview-art/ochre-poster.png"
+                ),
+                keywords: "dune zendaya chani euphoria",
+                items: [dunePartTwoCard, duneOne, euphoriaSeries]
+            ),
+            (
+                member: TvCastMember(
+                    personId: 933238,
+                    name: "Rebecca Ferguson",
+                    character: "Dune: Part Two · Silo",
+                    profileUrl: "/preview-art/aubergine-poster.png"
+                ),
+                keywords: "dune rebecca ferguson jessica silo",
+                items: [dunePartTwoCard, duneOne, siloSeries]
+            ),
+            (
+                member: TvCastMember(
+                    personId: 900101,
+                    name: "Hallgeir Kvadsheim",
+                    character: "Luksusfellen",
+                    profileUrl: "/preview-art/teal-poster.png"
+                ),
+                keywords: "luksusfellen hallgeir kvadsheim",
+                items: [luksusfellenCard]
+            ),
+        ]
+    }()
+
+    static func matchingPreviewPeople(for query: String) -> [TvCastMember] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else { return [] }
+        let hasNorwegianSpecials = trimmed.contains(where: { "æøåÆØÅ".contains($0) })
+        return previewSearchPeople.compactMap { entry in
+            if entry.member.name.localizedCaseInsensitiveContains(trimmed) || entry.keywords.localizedCaseInsensitiveContains(trimmed) {
+                return entry.member
+            }
+            if !hasNorwegianSpecials,
+               entry.member.name.range(of: trimmed, options: [.caseInsensitive, .diacriticInsensitive]) != nil {
+                return entry.member
+            }
+            return nil
+        }
+    }
+
+    static func personFilmography(forRowId rowId: String, kind: String = "all") -> (name: String, items: [TvMediaCard]) {
+        let cleanKind = kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lowerRowId = rowId.lowercased()
+        let matchedEntry: (member: TvCastMember, keywords: String, items: [TvMediaCard])? = {
+            if lowerRowId.hasPrefix("person:name:") {
+                let targetName = String(rowId.dropFirst("person:name:".count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                return previewSearchPeople.first {
+                    $0.member.name.caseInsensitiveCompare(targetName) == .orderedSame
+                }
+            }
+            if lowerRowId.hasPrefix("person:"),
+               let pid = Int(rowId.dropFirst("person:".count)) {
+                return previewSearchPeople.first { $0.member.personId == pid }
+            }
+            return nil
+        }()
+
+        let entry = matchedEntry ?? previewSearchPeople[0]
+        let filteredItems: [TvMediaCard]
+        switch cleanKind {
+        case "movie", "movies":
+            filteredItems = entry.items.filter { $0.mediaType == "movie" }
+        case "series", "tv":
+            filteredItems = entry.items.filter { $0.mediaType == "series" }
+        default:
+            filteredItems = entry.items
+        }
+        return (entry.member.name, filteredItems)
+    }
+
     static var genreChips: [TvGenreChip] {
         [
             TvGenreChip(slug: "norsk", label: "Norsk", icon: nil, accentColor: nil, tmdbGenreIds: nil, browsePath: "/api/tv/v2/catalog/movies?genre=norsk", catalogPath: nil),

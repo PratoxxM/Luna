@@ -6,7 +6,7 @@ import AetherBridge
 struct MainNavigationShell: View {
     @Environment(AppSessionStore.self) private var sessionStore
     @Environment(\.scenePhase) private var scenePhase
-    @State private var navBarVisibility = LunaNavigationBarVisibility()
+    @State private var navBarVisibility: LunaNavigationBarVisibility
 
     let engine: AetherEngine
     let previewConfiguration: PreviewLaunchConfiguration?
@@ -43,6 +43,9 @@ struct MainNavigationShell: View {
         default:
             initialTab = .home
         }
+        let vis = LunaNavigationBarVisibility()
+        vis.syncActiveTab(initialTab)
+        _navBarVisibility = State(initialValue: vis)
         _selectedTab = State(initialValue: initialTab)
         let shouldAllowColdFocus = (previewConfiguration == nil
             || previewConfiguration?.screen == .home
@@ -67,7 +70,7 @@ struct MainNavigationShell: View {
                 initialHardwareProfile: initialProfile
             )
         )
-        let initialSearchQuery = (previewConfiguration?.screen == .search && previewConfiguration?.focusDirection != .select)
+        let initialSearchQuery = Self.shouldSeedDuneSearchQuery(for: previewConfiguration)
             ? "Dune"
             : ""
         _searchViewModel = State(
@@ -120,6 +123,17 @@ struct MainNavigationShell: View {
             .environment(\.lunaSubpageVisibility, navBarVisibility.sink)
             .environment(\.lunaRoomAtmosphere, sessionStore.effectiveRoomAtmosphere)
             .environment(sessionStore.comfort)
+        } else if previewConfiguration?.screen == .person {
+            NavigationStack {
+                CustomRowBrowseView(
+                    title: PreviewMockFixtures.previewFeaturedPerson.name,
+                    pathOrRowId: PreviewMockFixtures.previewFeaturedPerson.filmographyRowPath
+                )
+            }
+            .ignoresSafeArea()
+            .environment(\.lunaSubpageVisibility, navBarVisibility.sink)
+            .environment(\.lunaRoomAtmosphere, sessionStore.effectiveRoomAtmosphere)
+            .environment(sessionStore.comfort)
         } else if previewConfiguration?.screen == .details || previewConfiguration?.screen == .detailSeasons {
             NavigationStack {
                 MediaDetailView(
@@ -163,14 +177,30 @@ struct MainNavigationShell: View {
         }
     }
 
-    private var previewSettingsCategory: SettingsCategory {
-        switch previewConfiguration?.screen {
+    nonisolated static func previewSettingsCategory(for screen: PreviewScreenTarget?) -> SettingsCategory {
+        switch screen {
         case .settingsSubtitles: return .subtitles
-        case .settingsPlayback: return .playback
         case .settingsAudio: return .advanced
         case .settingsDiagnostics: return .system
-        default: return .roomAndDisplay
+        case .settings, .settingsPlayback, .none: return .audioAndVideo
+        default: return .audioAndVideo
         }
+    }
+
+    nonisolated static func shouldSeedDuneSearchQuery(for config: PreviewLaunchConfiguration?) -> Bool {
+        config?.screen == .search && config?.focusDirection != .select
+    }
+
+    nonisolated static func shouldFocusSearchFieldOnPreview(for config: PreviewLaunchConfiguration?) -> Bool {
+        config?.screen == .search && config?.focusDirection == .select
+    }
+
+    nonisolated static func isSearchTopBarOverlayVisible(selectedTab: MainNavigationTab, isTopBarHidden: Bool) -> Bool {
+        selectedTab == .search && !isTopBarHidden
+    }
+
+    private var previewSettingsCategory: SettingsCategory {
+        Self.previewSettingsCategory(for: previewConfiguration?.screen)
     }
 
     private var mainTabbedShell: some View {
@@ -255,8 +285,12 @@ struct MainNavigationShell: View {
                         initialQuery: searchViewModel.initialQuery,
                         isRootTab: true,
                         isActiveTab: selectedTab == .search,
+                        isTopBarOverlayVisible: Self.isSearchTopBarOverlayVisible(
+                            selectedTab: selectedTab,
+                            isTopBarHidden: navBarVisibility.isTopBarHidden
+                        ),
                         previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down,
-                        previewFocusSearchField: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection != .down
+                        previewFocusSearchField: Self.shouldFocusSearchFieldOnPreview(for: previewConfiguration)
                     )
                     .toolbar(.hidden, for: .tabBar)
                     .lunaNavigationContainerBackdrop(mode: .ambient(isPaused: isPlaybackActive))
@@ -306,6 +340,9 @@ struct MainNavigationShell: View {
         )
         .environment(\.lunaRoomAtmosphere, sessionStore.effectiveRoomAtmosphere)
         .environment(sessionStore.comfort)
+        .onAppear {
+            navBarVisibility.syncActiveTab(selectedTab)
+        }
         .onChange(of: selectedTab) { _, newTab in
             if allowColdHomeCardFocus {
                 allowColdHomeCardFocus = false
@@ -336,6 +373,7 @@ struct MainNavigationShell: View {
             .preferredColorScheme(.dark)
         }
         .task {
+            navBarVisibility.syncActiveTab(selectedTab)
             if previewConfiguration?.focusDirection == .up {
                 navBarVisibility.handleMenuPressToRevealTopBar()
             }

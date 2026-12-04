@@ -91,6 +91,32 @@ public enum LunaCopy: Sendable {
     public static let storageCompactSplitLabel = "SSD/Arkiv"
     public static let searchPlaceholder = "Film, serie eller person"
     public static let searchClearActionTitle = "Tøm søk"
+    public static let searchPeopleSectionTitle = "Personer"
+    public static let searchTitlesSectionTitle = "Titler"
+    public static let searchRecentSectionTitle = "Tidligere søk"
+    public static let personFilterAllTitle = "Alle"
+    public static let personFilterMoviesTitle = "Filmer"
+    public static let personFilterSeriesTitle = "Serier"
+    public static let personFilmographyEmptyHeadline = "Ingen titler funnet for denne personen"
+    public static let castSectionTitle = "Medvirkende"
+    public static let episodeSpoilerHiddenCopy = "Handling skjult for usett episode"
+    public static let settingsTabAudioAndVideoTitle = "Lyd og bilde"
+    public static let settingsTabSubtitlesTitle = "Undertekster"
+    public static let settingsTabAdvancedTitle = "Avansert"
+    public static let settingsTabSystemTitle = "System"
+    public static let skipStepSettingTitle = "Spoling ved klikk"
+    public static let skipStepSettingSubtitle = "Hopp frem eller tilbake med venstre og høyre på Siri Remote"
+    public static let skipStepTenTitle = "10 sek"
+    public static let skipStepFifteenTitle = "15 sek"
+    public static let skipStepThirtyTitle = "30 sek"
+    public static let hideEpisodeSpoilersTitle = "Skjul episode-spoilere"
+    public static let hideEpisodeSpoilersSubtitle = "Skjuler episodebilde og handling for usette episoder"
+    public static let subtitlePlacementTitle = "Tekstplassering"
+    public static let subtitlePlacementSubtitle = "Plassering av undertekster når spillerkontrollene er skjult"
+    public static let subtitlePlacementStandardTitle = "Standard"
+    public static let subtitlePlacementCinemaLowTitle = "Lavt i kinofelt"
+    public static let playerDiagnosticsHUDTitle = "Spiller-diagnostikk (HUD)"
+    public static let audioSyncResetTitle = "Nullstill"
     public static let inlineKeySpace = "Mellomrom"
     public static let inlineKeyClear = "Tøm"
     public static let inlineKeyToggleNumbers = "123"
@@ -127,6 +153,15 @@ public enum LunaCopy: Sendable {
             fallbackCount: count,
             singular: "mediefil",
             pluralForm: "mediefiler"
+        )
+    }
+
+    public nonisolated static func titlesCount(_ count: Int) -> String {
+        localizedCount(
+            "titles_count \(Int64(count))",
+            fallbackCount: count,
+            singular: "tittel",
+            pluralForm: "titler"
         )
     }
 

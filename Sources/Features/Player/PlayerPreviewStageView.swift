@@ -20,7 +20,8 @@ struct PlayerPreviewCinemaStageView: View {
             isQuickPanelOpen: isQuickPanelOpen,
             isNerdHUDVisible: isNerdHUDVisible,
             activeSeriesOverlay: activeSeriesOverlay,
-            isScrubbing: isScrubbing
+            isScrubbing: isScrubbing,
+            placementMode: comfort.subtitlePlacement
         )
         ZStack {
             if let backdropURL = client?.resolveArtworkURL(backdropPath, target: .hero4K) {

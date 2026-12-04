@@ -89,13 +89,29 @@ public struct TvEpisodeCard: Codable, Identifiable, Equatable, Hashable, Sendabl
 }
 
 public struct TvCastMember: Codable, Identifiable, Equatable, Hashable, Sendable {
+    public let personId: Int?
     public let name: String
     public let character: String?
     public let profileUrl: String?
 
-    public var id: String { "\(name)#\(character ?? "")" }
+    public var id: String {
+        personId.map { "person:\($0)#\(character ?? "")" } ?? "\(name)#\(character ?? "")"
+    }
 
-    public init(name: String, character: String? = nil, profileUrl: String? = nil) {
+    public var filmographyRowPath: String {
+        if let personId, personId > 0 {
+            return "person:\(personId)"
+        }
+        return "person:name:\(name)"
+    }
+
+    public init(
+        personId: Int? = nil,
+        name: String,
+        character: String? = nil,
+        profileUrl: String? = nil
+    ) {
+        self.personId = personId
         self.name = name
         self.character = character
         self.profileUrl = profileUrl
@@ -295,13 +311,22 @@ public struct TvSearchResponse: Codable, Equatable, Sendable {
     public let kind: String?
     public let localCount: Int?
     public let items: [TvMediaCard]
+    public let people: [TvCastMember]?
 
-    public init(ok: Bool, query: String, kind: String? = nil, localCount: Int?, items: [TvMediaCard]) {
+    public init(
+        ok: Bool,
+        query: String,
+        kind: String? = nil,
+        localCount: Int?,
+        items: [TvMediaCard],
+        people: [TvCastMember]? = nil
+    ) {
         self.ok = ok
         self.query = query
         self.kind = kind
         self.localCount = localCount
         self.items = items
+        self.people = people
     }
 }
 

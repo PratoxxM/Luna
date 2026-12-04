@@ -54,15 +54,17 @@ public enum SeriesFlowPolicy: Sendable {
     public static func resolveMove(
         from control: SeriesPromptControl,
         direction: SeriesPromptMoveDirection,
-        hasActiveResumeBanner: Bool = false
+        hasActiveResumeBanner: Bool = false,
+        skipStepSeconds: Double = 10
     ) -> SeriesPromptMoveOutcome {
+        let step = (skipStepSeconds.isFinite && skipStepSeconds > 0) ? skipStepSeconds : 10
         switch control {
         case .playNext:
             switch direction {
             case .right:
                 return .focusControl(.dismissNext)
             case .left:
-                return .seekRelativeAndReturnToCanvas(seconds: -10, dismissResumeBanner: false)
+                return .seekRelativeAndReturnToCanvas(seconds: -step, dismissResumeBanner: false)
             case .up:
                 return .silentReturnToCanvas(dismissResumeBanner: false)
             case .down:
@@ -84,9 +86,9 @@ public enum SeriesFlowPolicy: Sendable {
         case .skipIntro:
             switch direction {
             case .left:
-                return .seekRelativeAndReturnToCanvas(seconds: -10, dismissResumeBanner: hasActiveResumeBanner)
+                return .seekRelativeAndReturnToCanvas(seconds: -step, dismissResumeBanner: hasActiveResumeBanner)
             case .right:
-                return .seekRelativeAndReturnToCanvas(seconds: 10, dismissResumeBanner: hasActiveResumeBanner)
+                return .seekRelativeAndReturnToCanvas(seconds: step, dismissResumeBanner: hasActiveResumeBanner)
             case .up:
                 return .silentReturnToCanvas(dismissResumeBanner: false)
             case .down:
@@ -100,9 +102,9 @@ public enum SeriesFlowPolicy: Sendable {
             case .down:
                 return .silentReturnToCanvas(dismissResumeBanner: false)
             case .left:
-                return .seekRelativeAndReturnToCanvas(seconds: -10, dismissResumeBanner: true)
+                return .seekRelativeAndReturnToCanvas(seconds: -step, dismissResumeBanner: true)
             case .right:
-                return .seekRelativeAndReturnToCanvas(seconds: 10, dismissResumeBanner: true)
+                return .seekRelativeAndReturnToCanvas(seconds: step, dismissResumeBanner: true)
             }
         }
     }

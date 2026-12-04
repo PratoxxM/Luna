@@ -31,7 +31,8 @@ struct SubtitleOverlayView: View {
             isQuickPanelOpen: isQuickPanelOpen,
             isNerdHUDVisible: isNerdHUDVisible,
             activeSeriesOverlay: activeSeriesOverlay,
-            isScrubbing: isScrubbing
+            isScrubbing: isScrubbing,
+            placementMode: comfort.subtitlePlacement
         )
 
         GeometryReader { geo in

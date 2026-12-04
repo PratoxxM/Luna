@@ -27,6 +27,7 @@ struct CatalogFilterBarView: View {
     @State private var sortModalToken = UUID()
     @State private var lastFocusedFilterId: String = "sort-trigger"
     @State private var sortRestoreTask: Task<Void, Never>?
+    @State private var suppressDownMoveUntil: Date = .distantPast
     @FocusState private var focusedFilterId: String?
     @Namespace private var filterBarFocusNamespace
 
@@ -144,9 +145,15 @@ struct CatalogFilterBarView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .focusScope(filterBarFocusNamespace)
         .focusSection()
-        .onChange(of: focusedFilterId) { _, newValue in
+        .onChange(of: focusedFilterId) { oldValue, newValue in
             if let newValue {
                 lastFocusedFilterId = newValue
+                if let oldValue, oldValue != newValue {
+                    let horizontalGuardUntil = Date().addingTimeInterval(0.14)
+                    if horizontalGuardUntil > suppressDownMoveUntil {
+                        suppressDownMoveUntil = horizontalGuardUntil
+                    }
+                }
             }
             onFocusPresenceChanged(newValue != nil)
         }
@@ -155,10 +162,17 @@ struct CatalogFilterBarView: View {
             isActive: isEntryActive,
             focus: $focusedFilterId,
             target: { "sort-trigger" },
-            onTrigger: onScrollToTop
+            onTrigger: {
+                let entryGuardUntil = Date().addingTimeInterval(0.22)
+                if entryGuardUntil > suppressDownMoveUntil {
+                    suppressDownMoveUntil = entryGuardUntil
+                }
+                onScrollToTop()
+            }
         )
         .onMoveCommand { direction in
             if direction == .down {
+                guard Date() >= suppressDownMoveUntil else { return }
                 onMoveDown()
             } else if direction == .up, isEntryActive {
                 onScrollToTop()

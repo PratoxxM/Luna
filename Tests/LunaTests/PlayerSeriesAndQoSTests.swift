@@ -105,9 +105,44 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
     @MainActor
     func testIsolatedStartupObservationSystemCaptionRequestDismissedNextEOFAndHeartbeatGuard() async throws {
-        let h = try SeriesVMHarness(prefix: "luna.test.series")
+        let h = try SeriesVMHarness(prefix: "luna.test.series", currentTime: 120)
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
+
+        // SubtitleOverlayView & PlayerPreviewCinemaStageView with .standard vs .cinemaLow placement
+        for (mode, expectedBottomInset) in [(SubtitlePlacementMode.standard, 74.0), (.cinemaLow, 28.0)] {
+            comfort.subtitlePlacement = mode
+            let placement = SubtitleOverlayLayout.verticalPlacement(
+                isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false,
+                activeSeriesOverlay: .none, placementMode: comfort.subtitlePlacement
+            )
+            XCTAssertEqual(placement.bottomInset, expectedBottomInset)
+            let overlayFit = UIHostingController(
+                rootView: ZStack {
+                    PlayerPreviewCinemaStageView(
+                        client: nil, backdropPath: nil, comfort: comfort,
+                        activeQuickPanel: nil, isBottomBarShown: false, isQuickPanelOpen: false
+                    )
+                    SubtitleOverlayView(engine: engine, comfort: comfort)
+                }
+            ).sizeThatFits(in: CGSize(width: 1920, height: 1080))
+            XCTAssertEqual(overlayFit.width, 1920, accuracy: 1.0)
+        }
+        comfort.subtitlePlacement = .standard
+
+        // SkipStepPreset integration with PlayerViewModel coalesced seek and touch scrub stepping
+        h.vm.activeSession = PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-skip-1")
+        h.vm.isResolving = false
+        comfort.skipStep = .thirty
+        h.vm.coalesceRelativeSeek(delta: comfort.skipStep.stepSeconds)
+        XCTAssertEqual(h.vm.coalescedSeekDelta, 30, accuracy: 0.01)
+        h.vm.beginTouchScrub()
+        h.vm.stepTouchScrub(by: -comfort.skipStep.stepSeconds)
+        XCTAssertEqual(h.vm.scrubState.targetSeconds, 90, accuracy: 0.5)
+        h.vm.cancelTouchScrub()
+        h.vm.teardownAndStop()
+        comfort.skipStep = .ten
+
         let vm = PlayerViewModel(engine: engine, comfort: comfort)
         vm.isResolving = false
 

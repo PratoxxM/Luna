@@ -7,6 +7,7 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
     case catalog
     case catalogSeries = "catalog-series"
     case customRow = "custom-row"
+    case person = "person"
     case library
     case search
     case details
@@ -48,6 +49,8 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
             return .catalogSeries
         case "custom-row", "custom_row", "customrow":
             return .customRow
+        case "person", "actor", "skuespiller":
+            return .person
         case "library", "bibliotek":
             return .library
         case "search", "sok", "søk":
@@ -111,7 +114,7 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
              .playerAudio, .playerSource, .playerPicture, .playerChapters,
              .playerSkipIntro, .playerNextEpisode, .playerError:
             return true
-        case .onboarding, .home, .homePoster, .catalog, .catalogSeries, .customRow,
+        case .onboarding, .home, .homePoster, .catalog, .catalogSeries, .customRow, .person,
              .library, .search, .details, .detailMovie, .detailSourcePicker,
              .detailSeasons, .detailMore, .detailOverview, .detailDelete,
              .settings, .settingsSubtitles, .settingsPlayback, .settingsAudio, .settingsDiagnostics:
@@ -145,7 +148,7 @@ public enum PreviewFocusDirection: String, CaseIterable, Equatable, Sendable {
     }
 }
 
-/// Parses `--preview-screen` (`home|home-poster|catalog|catalog-series|library|search|details|detail-movie|detail-source-picker|settings|player-*`)
+/// Parses `--preview-screen` (`home|home-poster|catalog|catalog-series|person|library|search|details|detail-movie|detail-source-picker|settings|player-*`)
 /// and optional `--preview-focus <up|down|left|right|select>` launch arguments for deterministic
 /// tvOS Simulator visual verification without live network dependencies.
 public struct PreviewLaunchConfiguration: Equatable, Sendable {
