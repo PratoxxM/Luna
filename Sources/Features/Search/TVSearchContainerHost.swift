@@ -130,16 +130,14 @@ struct TVSearchContainerHost<ResultsContent: View>: UIViewControllerRepresentabl
 
         func updateSearchResults(for searchController: UISearchController) {
             searchController.searchResultsController?.view.isHidden = false
-            guard !isSyncingFromSwiftUI,
-                  let hostVC,
-                  hostVC.hasCompletedPostAppearSync,
-                  !searchController.isBeingPresented else {
-                return
-            }
+            guard !isSyncingFromSwiftUI, let hostVC else { return }
             let updatedText = searchController.searchBar.text ?? ""
-            if updatedText.isEmpty && !parent.query.isEmpty && hostVC.shouldProtectInitialSeededQuery {
-                hostVC.reapplySearchBarTextIfNeeded()
-                return
+            if updatedText.isEmpty {
+                guard hostVC.hasCompletedPostAppearSync, !searchController.isBeingPresented else { return }
+                if !parent.query.isEmpty && hostVC.shouldProtectInitialSeededQuery {
+                    hostVC.reapplySearchBarTextIfNeeded()
+                    return
+                }
             }
             forwardUserEditedText(updatedText)
         }
