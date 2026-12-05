@@ -88,7 +88,6 @@ struct SearchView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .offset(y: overlayActive ? 112 : 0)
         .opacity(overlayActive ? 0.35 : 1)
-        .allowsHitTesting(!overlayActive)
         .animation(LunaFocusStyle.calmEaseOut(duration: 0.22, reduceMotion: reduceMotion), value: overlayActive)
         .onChange(of: controlFocus) { _, newFocus in
             if newFocus != nil {
@@ -104,8 +103,15 @@ struct SearchView: View {
         .onChange(of: contentEntryFocusNonce) { _, _ in
             guard isRootTab, isActiveTab else { return }
             clearPendingCardFocusHandoff()
-            controlFocus = nil
             scrollPosition.scrollTo(edge: .top)
+            let target: SearchControlFocus = .kindFilter(viewModel.selectedKind)
+            controlFocus = target
+            Task { @MainActor in
+                await Task.yield()
+                if controlFocus == nil {
+                    controlFocus = target
+                }
+            }
         }
         .lunaBottomToast(message: $viewModel.mutationErrorBanner, tone: .danger)
         .lunaNavigationContainerBackdrop(

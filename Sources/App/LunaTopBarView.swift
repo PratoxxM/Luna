@@ -187,7 +187,11 @@ struct LunaTopBarView: View {
                 selectedTab = tab
             }
             stateBox.lastHighlightedTab = tab
-            focusedTab = tab
+            if tab == .search {
+                routeDownwardToContent()
+            } else {
+                focusedTab = tab
+            }
         }
         .focused($focusedTab, equals: tab)
         .prefersDefaultFocus(selectedTab == tab, in: topBarFocusNamespace)
