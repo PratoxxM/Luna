@@ -67,8 +67,6 @@ struct SearchView: View {
         @Bindable var viewModel = viewModel
         let trimmedQuery = viewModel.trimmedQuery
 
-        let overlayActive = isRootTab && isTopBarOverlayVisible
-
         Group {
             #if os(tvOS)
             // System-owned search (field, inline keyboard, iPhone Continuity & Siri dictation):
@@ -86,9 +84,6 @@ struct SearchView: View {
             #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .offset(y: overlayActive ? 112 : 0)
-        .opacity(overlayActive ? 0.35 : 1)
-        .animation(LunaFocusStyle.calmEaseOut(duration: 0.22, reduceMotion: reduceMotion), value: overlayActive)
         .onChange(of: controlFocus) { _, newFocus in
             if newFocus != nil {
                 clearPendingCardFocusHandoff()
@@ -107,9 +102,12 @@ struct SearchView: View {
             let target: SearchControlFocus = .kindFilter(viewModel.selectedKind)
             controlFocus = target
             Task { @MainActor in
-                await Task.yield()
-                if controlFocus == nil {
-                    controlFocus = target
+                for delayNs: UInt64 in [16_000_000, 60_000_000] {
+                    try? await Task.sleep(nanoseconds: delayNs)
+                    guard !Task.isCancelled else { return }
+                    if controlFocus != target {
+                        controlFocus = target
+                    }
                 }
             }
         }
@@ -203,7 +201,12 @@ struct SearchView: View {
         .contentMargins(.zero, for: .scrollContent)
         .ignoresSafeArea(.container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.clear)
+        .background {
+            AmbientBackdropView(
+                mode: .ambient(isPaused: sessionStore.activePlaybackTarget != nil)
+            )
+            .ignoresSafeArea()
+        }
         .focusSection()
     }
 
