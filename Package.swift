@@ -62,7 +62,6 @@ let package = Package(
                 "Features/Onboarding/PairingOnboardingView.swift",
                 "Features/Player",
                 "Features/Search/SearchView.swift",
-                "Features/Search/TVSearchContainerHost.swift",
                 "Features/Settings",
                 "Features/Shared",
             ],

@@ -479,7 +479,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(scrollTopCount, 1)
         XCTAssertEqual(moveDownCount, 1)
 
-        // 3. LunaTextField & TVSearchContainerHost never auto-trigger modal system keyboard on appear/focus
+        // 3. LunaTextField never auto-trigger modal system keyboard on appear/focus
         let textFieldHost = UIHostingController(
             rootView: LunaTextField(
                 LunaCopy.searchPlaceholder,
@@ -515,50 +515,22 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         window.layoutIfNeeded()
         try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(searchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
-        let searchContainers = collectViewControllers(of: searchHost).compactMap { $0 as? UISearchContainerViewController }
-        XCTAssertEqual(searchContainers.count, 1)
-        if let container = searchContainers.first {
-            XCTAssertEqual(container.overrideUserInterfaceStyle, .dark)
-            XCTAssertEqual(container.view.backgroundColor, .clear)
-            XCTAssertFalse(container.searchController.obscuresBackgroundDuringPresentation)
-            XCTAssertNotNil(container.searchController.searchResultsController)
-            XCTAssertEqual(container.searchController.searchResultsController?.edgesForExtendedLayout, [])
-            XCTAssertFalse(container.searchController.searchResultsController?.view.isHidden ?? true)
-            container.searchController.searchBar.text = "Severance"
-            container.searchController.searchResultsUpdater?.updateSearchResults(for: container.searchController)
-            XCTAssertEqual(container.searchController.searchBar.text, "Severance")
-            XCTAssertEqual(searchVM.query, "Severance")
-        }
         XCTAssertNil(searchHost.presentedViewController)
+        XCTAssertTrue(collectViewControllers(of: searchHost).compactMap { $0 as? UISearchContainerViewController }.isEmpty)
+        searchVM.query = "Severance"
+        XCTAssertEqual(searchVM.trimmedQuery, "Severance")
 
         let duneSearchVM = SearchViewModel(initialQuery: "Dune", isRootTab: false)
         let duneSearchHost = UIHostingController(
-            rootView: SearchView(
-                viewModel: duneSearchVM,
-                initialQuery: "Dune",
-                isRootTab: false,
-                isActiveTab: true,
-                previewFocusSearchField: false
-            )
-            .environment(store)
-            .environment(store.comfort)
+            rootView: SearchView(viewModel: duneSearchVM, initialQuery: "Dune", isRootTab: false, isActiveTab: true)
+                .environment(store)
+                .environment(store.comfort)
         )
         window.rootViewController = duneSearchHost
         window.layoutIfNeeded()
-        var duneContainers: [UISearchContainerViewController] = []
-        for _ in 0..<25 {
-            try? await Task.sleep(nanoseconds: 20_000_000)
-            window.layoutIfNeeded()
-            duneContainers = collectViewControllers(of: duneSearchHost).compactMap { $0 as? UISearchContainerViewController }
-            if duneContainers.first?.searchController.viewIfLoaded?.window != nil,
-               duneContainers.first?.searchController.searchBar.text == "Dune" {
-                break
-            }
-        }
+        try? await Task.sleep(nanoseconds: 60_000_000)
         XCTAssertEqual(duneSearchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
-        XCTAssertNotNil(duneContainers.first?.searchController.viewIfLoaded?.window)
-        XCTAssertEqual(duneContainers.first?.searchController.searchBar.text, "Dune")
-        XCTAssertFalse(duneContainers.first?.searchController.searchResultsController?.view.isHidden ?? true)
+        XCTAssertEqual(duneSearchVM.query, "Dune")
         XCTAssertNil(duneSearchHost.presentedViewController)
 
         // 4. EpisodeCardView(hideSpoilers:) & CustomRowBrowseView person filmography host
