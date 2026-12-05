@@ -516,7 +516,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(searchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
         XCTAssertNil(searchHost.presentedViewController)
-        XCTAssertTrue(collectViewControllers(of: searchHost).compactMap { $0 as? UISearchContainerViewController }.isEmpty)
+        XCTAssertFalse(collectViewControllers(of: searchHost).compactMap { $0 as? UISearchContainerViewController }.isEmpty)
         searchVM.query = "Severance"
         XCTAssertEqual(searchVM.trimmedQuery, "Severance")
 
