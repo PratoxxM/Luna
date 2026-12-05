@@ -202,10 +202,8 @@ struct SearchView: View {
         .ignoresSafeArea(.container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            AmbientBackdropView(
-                mode: .ambient(isPaused: sessionStore.activePlaybackTarget != nil)
-            )
-            .ignoresSafeArea()
+            AmbientBackdropView(isPaused: sessionStore.activePlaybackTarget != nil)
+                .ignoresSafeArea()
         }
         .focusSection()
     }
