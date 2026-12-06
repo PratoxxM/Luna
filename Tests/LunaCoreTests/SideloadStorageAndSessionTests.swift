@@ -563,5 +563,23 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         let hdmiAtmos512Caps = DeviceHardwareCapabilities.makeDetectedTvCapabilities(supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true, hasHDMI: true, maxAudioChannels: 6)
         XCTAssertEqual(hdmiAtmos512Caps.supportsAtmos, true)
         XCTAssertEqual(hdmiAtmos512Caps.maxAudioChannels, 6)
+
+        // Bug 1: Unconfigured AVAudioSession (not .playback or !supportsMultichannelContent) never clamps HDMI audio to 2.0 / false
+        let unreadySessionCaps = DeviceHardwareCapabilities.makeDetectedTvCapabilities(
+            supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true,
+            hasHDMI: true, maxAudioChannels: 2, isAudioSessionMultichannelReady: false
+        )
+        XCTAssertNil(unreadySessionCaps.supportsAtmos)
+        XCTAssertNil(unreadySessionCaps.maxAudioChannels)
+        XCTAssertEqual(unreadySessionCaps.supportsDolbyVision, true)
+
+        XCTAssertNil(DeviceHardwareCapabilities.makeHDMIAudioCapabilities(isAudioSessionMultichannelReady: false, hasPureHDMIOutput: true, maxAudioChannels: 2))
+        XCTAssertNil(DeviceHardwareCapabilities.makeHDMIAudioCapabilities(isAudioSessionMultichannelReady: true, hasPureHDMIOutput: false, maxAudioChannels: 2))
+        let readyStereoHDMI = DeviceHardwareCapabilities.makeHDMIAudioCapabilities(isAudioSessionMultichannelReady: true, hasPureHDMIOutput: true, maxAudioChannels: 2)
+        XCTAssertEqual(readyStereoHDMI?.supportsAtmos, false)
+        XCTAssertEqual(readyStereoHDMI?.maxAudioChannels, 2)
+        let readyAtmosHDMI = DeviceHardwareCapabilities.makeHDMIAudioCapabilities(isAudioSessionMultichannelReady: true, hasPureHDMIOutput: true, maxAudioChannels: 32)
+        XCTAssertEqual(readyAtmosHDMI?.supportsAtmos, true)
+        XCTAssertEqual(readyAtmosHDMI?.maxAudioChannels, 32)
     }
 }

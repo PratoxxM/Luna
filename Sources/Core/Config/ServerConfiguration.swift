@@ -69,15 +69,19 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
         let display = AetherEngine.displayCapabilities
         let audio = AVAudioSession.sharedInstance()
         let maxChannels = max(audio.maximumOutputNumberOfChannels, audio.outputNumberOfChannels)
-        let hasHDMI = audio.currentRoute.outputs.contains { $0.portType == .HDMI }
+        let hasPureHDMI = PlayerAudioSessionCoordinator.isPureHDMIOutput(
+            portTypes: audio.currentRoute.outputs.map(\.portType)
+        )
+        let isMultichannelReady = PlayerAudioSessionCoordinator.isMultichannelAudioSessionReady(audio)
         return DeviceHardwareCapabilities.makeDetectedTvCapabilities(
             supportsHdr: display.supportsHDR,
             supportsDolbyVision: display.supportsDolbyVision,
             supportsHdr10: display.supportsHDR10,
             supportsHdr10Plus: nil,
             supportsHlg: display.supportsHLG,
-            hasHDMI: hasHDMI,
-            maxAudioChannels: maxChannels
+            hasHDMI: hasPureHDMI,
+            maxAudioChannels: maxChannels,
+            isAudioSessionMultichannelReady: isMultichannelReady
         )
     }
 

@@ -186,9 +186,10 @@ extension DeviceHardwareCapabilities {
         supportsHdr10Plus: Bool? = nil,
         supportsHlg: Bool?,
         hasHDMI: Bool,
-        maxAudioChannels: Int
+        maxAudioChannels: Int,
+        isAudioSessionMultichannelReady: Bool = true
     ) -> TvDeviceCapabilities {
-        let validHDMIAudio = hasHDMI && maxAudioChannels > 0
+        let validHDMIAudio = isAudioSessionMultichannelReady && hasHDMI && maxAudioChannels > 0
         return TvDeviceCapabilities(
             supportsHardwareAv1: supportsHardwareAV1,
             physicalMemoryGB: physicalMemoryGB,
@@ -199,6 +200,20 @@ extension DeviceHardwareCapabilities {
             supportsHlg: supportsHlg,
             supportsAtmos: validHDMIAudio ? (maxAudioChannels >= 6) : nil,
             maxAudioChannels: validHDMIAudio ? maxAudioChannels : nil
+        )
+    }
+
+    public static func makeHDMIAudioCapabilities(
+        isAudioSessionMultichannelReady: Bool,
+        hasPureHDMIOutput: Bool,
+        maxAudioChannels: Int
+    ) -> TvDeviceCapabilities? {
+        guard isAudioSessionMultichannelReady, hasPureHDMIOutput, maxAudioChannels > 0 else {
+            return nil
+        }
+        return TvDeviceCapabilities(
+            supportsAtmos: maxAudioChannels >= 6,
+            maxAudioChannels: maxAudioChannels
         )
     }
 }

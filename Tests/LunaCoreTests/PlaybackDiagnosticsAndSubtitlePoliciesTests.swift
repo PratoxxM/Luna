@@ -91,6 +91,41 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
             "Stereo 2.0 (decoded) · Binaural av (2.0)"
         )
 
+        XCTAssertEqual(
+            AudioRouteDiagnosticFormatter.summary(
+                portLabels: ["HDMI"], outputChannels: 32, maxChannels: 32,
+                renderingModeLabel: "Dolby Atmos", isMultichannelReady: true
+            ),
+            "HDMI · 32 ch · Dolby Atmos"
+        )
+        XCTAssertEqual(
+            AudioRouteDiagnosticFormatter.summary(
+                portLabels: ["HDMI"], outputChannels: 2, maxChannels: 32,
+                renderingModeLabel: "Stereo", isMultichannelReady: true
+            ),
+            "HDMI · 2/32 ch · Stereo"
+        )
+        XCTAssertEqual(
+            AudioRouteDiagnosticFormatter.summary(
+                portLabels: ["HDMI", "AirPlay", "HDMI"], outputChannels: 2, maxChannels: 2,
+                renderingModeLabel: "Stereo", isMultichannelReady: true
+            ),
+            "HDMI + AirPlay · 2 ch · Stereo"
+        )
+        XCTAssertEqual(
+            AudioRouteDiagnosticFormatter.summary(
+                portLabels: ["HDMI"], outputChannels: 2, maxChannels: 2,
+                renderingModeLabel: nil, isMultichannelReady: false
+            ),
+            "HDMI · 2 ch · ikke flerkanal"
+        )
+        XCTAssertNil(
+            AudioRouteDiagnosticFormatter.summary(
+                portLabels: [], outputChannels: 2, maxChannels: 2,
+                renderingModeLabel: nil, isMultichannelReady: true
+            )
+        )
+
         var counter = PlaybackStallCounter()
         counter.recordTransition(from: .normal, to: .loadingOrSeeking, suppressCounting: false)
         counter.recordTransition(from: .loadingOrSeeking, to: .rebuffering, suppressCounting: false)

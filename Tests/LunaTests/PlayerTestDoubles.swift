@@ -15,6 +15,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var videoRoute: VideoRoute
     var currentTime: Double
     var needsForegroundVideoRestore: Bool
+    var engineOwnsNativeAudioSessionActivation: Bool = false
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = []
     var activeAudioTrackIndex: Int?
     var subtitleTrackDescriptors: [SmartTrackDescriptor] = []

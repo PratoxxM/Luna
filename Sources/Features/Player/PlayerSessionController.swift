@@ -508,12 +508,14 @@ final class PlayerSessionController {
             try await transport.loadStream(url: streamURL, startPosition: startPos > 0.5 ? startPos : nil, options: options)
             try Task.checkCancellation()
             guard !didTeardown, !isDismissing else { throw CancellationError() }
-            if autoplay {
-                await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
-                try Task.checkCancellation()
-            } else {
-                host.restoreController.needsNativeAudioActivationAfterPausedRestore =
-                    PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: transport.videoRoute)
+            if !transport.engineOwnsNativeAudioSessionActivation {
+                if autoplay {
+                    await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
+                    try Task.checkCancellation()
+                } else {
+                    host.restoreController.needsNativeAudioActivationAfterPausedRestore =
+                        PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: transport.videoRoute)
+                }
             }
         } catch {
             if session.streamToken.count >= 8, session.streamToken != previousToken {

@@ -72,6 +72,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let engine = h.engine, comfort = h.comfort
 
         XCTAssertFalse(engine.deactivatesAudioSessionOnStop)
+        XCTAssertTrue(engine.nativeAudioSessionActivationEnabled)
         XCTAssertEqual(engine.maximumSubtitleAdvanceSeconds, 0)
         XCTAssertEqual(engine.maximumSubtitleDelaySeconds, 10)
         XCTAssertTrue(engine.ownsSoftwareNowPlaying && engine.ownsVideoNowPlayingSession && engine.ownsVideoNowPlayingCommands)
@@ -410,6 +411,12 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertTrue(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .loopback))
         XCTAssertTrue(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .remoteBypass))
         XCTAssertFalse(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .software))
+        XCTAssertFalse(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .loopback, engineOwnsNativeActivation: true))
+        XCTAssertFalse(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .remoteBypass, engineOwnsNativeActivation: true))
+        XCTAssertFalse(PlayerRestoreController.shouldActivateNativeAudioDuringRestore(shouldPlay: true, videoRoute: .loopback, engineOwnsNativeActivation: true))
+        XCTAssertTrue(PlayerAudioSessionCoordinator.isPureHDMIOutput(portTypes: [.HDMI]))
+        XCTAssertFalse(PlayerAudioSessionCoordinator.isPureHDMIOutput(portTypes: [.HDMI, .airPlay]))
+        XCTAssertFalse(PlayerAudioSessionCoordinator.isPureHDMIOutput(portTypes: []))
         XCTAssertTrue(PlayerAudioSessionCoordinator.isBinauralAudioRoute(portTypes: [.bluetoothA2DP]))
         XCTAssertFalse(PlayerAudioSessionCoordinator.isBinauralAudioRoute(portTypes: [.HDMI]))
 
@@ -481,6 +488,31 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertFalse(stereoOpts.audioShaping.binaural)
         XCTAssertEqual(stereoOpts.audioShaping.maxChannels, 2)
         restoreVM.teardownAndStop()
+
+        // AE#1110: When engine owns native activation, foreground restore skips redundant host setActive(true) calls
+        let activationCount = TestLockedBox<Int>(0)
+        let ownedTransport = MockPlayerTransport(state: .paused, playbackPhase: .paused, videoRoute: .loopback, currentTime: 300, needsForegroundVideoRestore: true)
+        ownedTransport.engineOwnsNativeAudioSessionActivation = true
+        let ownedVM = PlayerViewModel(
+            engine: engine, comfort: comfort, transport: ownedTransport,
+            audioActivator: MockNativeAudioActivator { _ in activationCount.withLock { $0 += 1 } },
+            bindOnInit: false
+        )
+        ownedVM.activeSession = restoreSession; ownedVM.activeClient = client; ownedVM.isResolving = false
+        ownedVM.lastForegroundPlaybackWasPlaying = true
+        ownedVM.handleScenePhaseChange(.active)
+        await ownedVM.restoreController.foregroundRestoreTask?.value
+        XCTAssertEqual(ownedTransport.reloadCallCount, 1)
+        XCTAssertEqual(ownedTransport.state, .playing)
+        XCTAssertEqual(activationCount.withLock { $0 }, 0)
+        XCTAssertFalse(ownedVM.needsNativeAudioActivationAfterPausedRestore)
+
+        ownedTransport.pause(); ownedTransport.needsForegroundVideoRestore = true; ownedVM.lastForegroundPlaybackWasPlaying = false
+        ownedVM.handleScenePhaseChange(.active)
+        await ownedVM.restoreController.foregroundRestoreTask?.value
+        XCTAssertEqual(activationCount.withLock { $0 }, 0)
+        XCTAssertFalse(ownedVM.needsNativeAudioActivationAfterPausedRestore)
+        ownedVM.teardownAndStop()
     }
 
     // MARK: - Rapid Close/Reopen Owner Guard & Background During Stall/Scrub/Restore (L-F1, L-F6)

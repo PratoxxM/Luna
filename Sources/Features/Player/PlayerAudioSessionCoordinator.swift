@@ -23,11 +23,9 @@ private final class MenuDisplayLinkTarget: NSObject {
 private actor NativeAudioSessionActivator {
     private let logger = Logger(subsystem: "local.lunacore.luna", category: "AudioSession")
 
-    /// Activates the shared `AVAudioSession` off-main for bare `AVPlayerLayer` native routes.
-    /// `AetherEngine` owns category/policy/multichannel configuration on first load and activates
-    /// `.software` / `.audio` paths itself (`activateRendererAudioSession`). When `deactivatesAudioSessionOnStop`
-    /// is enabled, final stop deactivates the session, so native `AVPlayerLayer` playback ensures
-    /// the session is active once `engine.load(...)` completes without mutating category or mode.
+    /// Fallback activation of the shared `AVAudioSession` off-main for bare `AVPlayerLayer` native routes
+    /// when `AetherEngine.nativeAudioSessionActivationEnabled` is off. Otherwise `AetherEngine` (AE#1110)
+    /// owns `.playback` / multichannel configuration and in-queue activation right before `play()`.
     func ensureActiveOffMain() {
         guard !Task.isCancelled else { return }
         do {
@@ -98,9 +96,15 @@ final class PlayerAudioSessionCoordinator {
         token == 0 || activeEngineOwnerToken == token
     }
 
-    /// Only native `AVPlayerLayer` routes (`.loopback`, `.remoteBypass`) bypass `AVPlayerViewController`
-    /// and `AetherEngine`'s renderer activation. `.software` and `.audio` are activated by the engine.
-    nonisolated static func shouldActivateNativeAudioSession(for videoRoute: VideoRoute) -> Bool {
+    /// Only native `AVPlayerLayer` routes (`.loopback`, `.remoteBypass`) need fallback host
+    /// activation when `AetherEngine.nativeAudioSessionActivationEnabled` is off. When the engine
+    /// owns native activation (AE#1110), it activates inside `SharedOutputCoordinator` right after
+    /// the display-mode play gate and strictly before `play()` / `AtmosOutputActivator`.
+    nonisolated static func shouldActivateNativeAudioSession(
+        for videoRoute: VideoRoute,
+        engineOwnsNativeActivation: Bool = false
+    ) -> Bool {
+        guard !engineOwnsNativeActivation else { return false }
         switch videoRoute {
         case .loopback, .remoteBypass:
             return true
@@ -172,16 +176,53 @@ final class PlayerAudioSessionCoordinator {
         return isBinauralAudioRoute(portTypes: outputs.map(\.portType))
     }
 
+    nonisolated static func isPureHDMIOutput(portTypes: [AVAudioSession.Port]) -> Bool {
+        !portTypes.isEmpty && portTypes.allSatisfy { $0 == .HDMI }
+    }
+
+    nonisolated static func isMultichannelAudioSessionReady(
+        _ audio: AVAudioSession = .sharedInstance()
+    ) -> Bool {
+        audio.category == .playback && audio.supportsMultichannelContent
+    }
+
     nonisolated static func currentHDMIAudioCapabilities() -> TvDeviceCapabilities? {
         let audio = AVAudioSession.sharedInstance()
         let maxChannels = max(audio.maximumOutputNumberOfChannels, audio.outputNumberOfChannels)
-        let outputs = audio.currentRoute.outputs
-        guard maxChannels > 0, outputs.contains(where: { $0.portType == .HDMI }) else {
-            return nil
-        }
-        return TvDeviceCapabilities(
-            supportsAtmos: maxChannels >= 6,
+        return DeviceHardwareCapabilities.makeHDMIAudioCapabilities(
+            isAudioSessionMultichannelReady: isMultichannelAudioSessionReady(audio),
+            hasPureHDMIOutput: isPureHDMIOutput(portTypes: audio.currentRoute.outputs.map(\.portType)),
             maxAudioChannels: maxChannels
+        )
+    }
+
+    nonisolated static func currentAudioRouteDiagnosticSummary() -> String? {
+        let audio = AVAudioSession.sharedInstance()
+        let portLabels: [String] = audio.currentRoute.outputs.map { output in
+            switch output.portType {
+            case .HDMI: return "HDMI"
+            case .airPlay: return "AirPlay"
+            case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: return "Bluetooth"
+            case .headphones: return "Hodetelefoner"
+            case .builtInSpeaker: return "Høyttaler"
+            default: return output.portType.rawValue
+            }
+        }
+        let modeLabel: String? = switch audio.renderingMode {
+        case .dolbyAtmos: "Dolby Atmos"
+        case .dolbyAudio: "Dolby Audio"
+        case .spatialAudio: "Romlyd"
+        case .surround: "Surround"
+        case .monoStereo: "Stereo"
+        case .notApplicable: nil
+        @unknown default: nil
+        }
+        return AudioRouteDiagnosticFormatter.summary(
+            portLabels: portLabels,
+            outputChannels: audio.outputNumberOfChannels,
+            maxChannels: audio.maximumOutputNumberOfChannels,
+            renderingModeLabel: modeLabel,
+            isMultichannelReady: isMultichannelAudioSessionReady(audio)
         )
     }
 

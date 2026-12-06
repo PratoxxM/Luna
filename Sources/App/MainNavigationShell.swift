@@ -425,6 +425,10 @@ struct MainNavigationShell: View {
             guard scenePhase == .active else { return }
             sessionStore.refreshDetectedDeviceCapabilities()
         }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.renderingCapabilitiesChangeNotification).receive(on: DispatchQueue.main)) { _ in
+            guard scenePhase == .active else { return }
+            sessionStore.refreshDetectedDeviceCapabilities()
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIScreen.modeDidChangeNotification).receive(on: DispatchQueue.main)) { _ in
             guard scenePhase == .active else { return }
             sessionStore.refreshDetectedDeviceCapabilities()

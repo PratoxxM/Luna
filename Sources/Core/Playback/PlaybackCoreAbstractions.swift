@@ -390,6 +390,41 @@ public enum AudioChainSummaryFormatter: Sendable {
     }
 }
 
+/// Pure-Swift live `AVAudioSession` output route summary for `NerdHUDView`, surfacing
+/// active output ports (e.g. `HDMI` vs `HDMI + AirPlay`), channel counts, and system rendering mode.
+public enum AudioRouteDiagnosticFormatter: Sendable {
+    public static func summary(
+        portLabels: [String],
+        outputChannels: Int,
+        maxChannels: Int,
+        renderingModeLabel: String?,
+        isMultichannelReady: Bool
+    ) -> String? {
+        var uniquePorts: [String] = []
+        for raw in portLabels {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, !uniquePorts.contains(trimmed) {
+                uniquePorts.append(trimmed)
+            }
+        }
+        guard !uniquePorts.isEmpty else { return nil }
+        var parts: [String] = [uniquePorts.joined(separator: " + ")]
+        let cleanOut = max(0, outputChannels)
+        let cleanMax = max(0, maxChannels)
+        if cleanOut > 0 && cleanMax > cleanOut {
+            parts.append("\(cleanOut)/\(cleanMax) ch")
+        } else if max(cleanOut, cleanMax) > 0 {
+            parts.append("\(max(cleanOut, cleanMax)) ch")
+        }
+        if !isMultichannelReady {
+            parts.append("ikke flerkanal")
+        } else if let mode = renderingModeLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !mode.isEmpty {
+            parts.append(mode)
+        }
+        return parts.joined(separator: " · ")
+    }
+}
+
 public enum PlaybackStallPhaseKind: Equatable, Sendable {
     case normal
     case loadingOrSeeking

@@ -19,6 +19,10 @@ struct LunaApp: App {
         created.ownsSoftwareNowPlaying = true
         created.ownsVideoNowPlayingSession = true
         created.ownsVideoNowPlayingCommands = true
+        // AE#1110: Luna mounts bare `AetherPlayerSurface` (`AVPlayerLayer`) without `AVPlayerViewController`,
+        // so AetherEngine must activate `AVAudioSession` after the play gate and strictly before
+        // `play()` / `AtmosOutputActivator` across loads, reloads, track switches, and interruptions.
+        created.nativeAudioSessionActivationEnabled = true
         // Luna delivers bridged/rendered PCM & object audio rather than raw E-AC-3 bitstream
         // passthrough; deactivating AVAudioSession on final stop triggers an immediate HDMI/AVR
         // link renegotiation blink when exiting an episode.

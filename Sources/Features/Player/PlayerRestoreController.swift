@@ -73,9 +73,13 @@ final class PlayerRestoreController {
 
     nonisolated static func shouldActivateNativeAudioDuringRestore(
         shouldPlay: Bool,
-        videoRoute: VideoRoute
+        videoRoute: VideoRoute,
+        engineOwnsNativeActivation: Bool = false
     ) -> Bool {
-        shouldPlay && PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: videoRoute)
+        shouldPlay && PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(
+            for: videoRoute,
+            engineOwnsNativeActivation: engineOwnsNativeActivation
+        )
     }
 
     nonisolated static func shouldAttemptForegroundVideoRestore(
@@ -418,15 +422,24 @@ final class PlayerRestoreController {
             host.trackController.syncSoftwareSubtitleDelayToTransport()
 
             needsNativeAudioActivationAfterPausedRestore = false
+            let engineOwnsNativeActivation = transport.engineOwnsNativeAudioSessionActivation
             let initialShouldPlay = currentRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay)
-            if Self.shouldActivateNativeAudioDuringRestore(shouldPlay: initialShouldPlay, videoRoute: transport.videoRoute) {
+            if Self.shouldActivateNativeAudioDuringRestore(
+                shouldPlay: initialShouldPlay,
+                videoRoute: transport.videoRoute,
+                engineOwnsNativeActivation: engineOwnsNativeActivation
+            ) {
                 await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
                 guard canContinueForegroundRestore else { return }
             }
 
             let finalShouldPlay = currentRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay)
             if finalShouldPlay {
-                if Self.shouldActivateNativeAudioDuringRestore(shouldPlay: true, videoRoute: transport.videoRoute) && !initialShouldPlay {
+                if Self.shouldActivateNativeAudioDuringRestore(
+                    shouldPlay: true,
+                    videoRoute: transport.videoRoute,
+                    engineOwnsNativeActivation: engineOwnsNativeActivation
+                ) && !initialShouldPlay {
                     await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
                     guard canContinueForegroundRestore else { return }
                 }
@@ -434,7 +447,8 @@ final class PlayerRestoreController {
             } else {
                 if transport.state != .paused { transport.pause() }
                 needsNativeAudioActivationAfterPausedRestore = PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(
-                    for: transport.videoRoute
+                    for: transport.videoRoute,
+                    engineOwnsNativeActivation: engineOwnsNativeActivation
                 )
             }
 

@@ -13,6 +13,7 @@ struct NerdHUDView: View {
 
     @State private var telemetry: LiveTelemetry?
     @State private var cacheStatus: SessionCacheStatus = .inactive
+    @State private var audioRouteSummary: String?
 
     static func formatSessionCacheBytes(_ currentForwardBytes: Int64, isInactive: Bool = false) -> String? {
         guard !isInactive, currentForwardBytes > 0 else { return nil }
@@ -67,6 +68,9 @@ struct NerdHUDView: View {
             if let obj = telemetry?.objectAudio {
                 hudRow("Objektlyd", value: "\(obj.layout.rawValue) · \(obj.activeObjects)/\(obj.objects) obj (\(obj.elevatedObjects) høyde)")
             }
+            if let audioRouteSummary {
+                hudRow("Lydutgang", value: audioRouteSummary)
+            }
             hudRow("Bitrate", value: bitrateSummary)
             hudRow("Nett / Buffer", value: bufferAndNetworkSummary)
             hudRow("Utgave / Minne", value: editionAndMemorySummary)
@@ -83,7 +87,16 @@ struct NerdHUDView: View {
             shadowY: 4
         )
         .allowsHitTesting(false)
-        .onReceive(engine.diagnostics.$liveTelemetry) { telemetry = $0 }
+        .onAppear {
+            audioRouteSummary = PlayerAudioSessionCoordinator.currentAudioRouteDiagnosticSummary()
+        }
+        .onReceive(engine.diagnostics.$liveTelemetry) { nextTelemetry in
+            telemetry = nextTelemetry
+            let nextRouteSummary = PlayerAudioSessionCoordinator.currentAudioRouteDiagnosticSummary()
+            if audioRouteSummary != nextRouteSummary {
+                audioRouteSummary = nextRouteSummary
+            }
+        }
         .onReceive(engine.diagnostics.$sessionCacheStatus) { nextStatus in
             if cacheStatus != nextStatus {
                 cacheStatus = nextStatus
