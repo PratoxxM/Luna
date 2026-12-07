@@ -504,7 +504,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
         // Two-pass subtitle styling: positive stroke-only outline pass behind clean solid fill (no negative fillStroke seams)
         let outlinedPair = SubtitleOverlayView.makePlainStyledPair(
-            "ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr, applyOutline: true
+            "ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr10, applyOutline: true
         )
         let fillAttrs = outlinedPair.fill.attributes(at: 0, effectiveRange: nil)
         XCTAssertNil(fillAttrs[.strokeWidth])
@@ -516,7 +516,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertNotNil(outlineAttrs[.shadow])
         XCTAssertEqual(outlineAttrs[.foregroundColor] as? UIColor, .clear)
         let boxedPair = SubtitleOverlayView.makePlainStyledPair(
-            "ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr, applyOutline: false
+            "ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr10, applyOutline: false
         )
         XCTAssertNil(boxedPair.outline)
         XCTAssertNil(boxedPair.fill.attributes(at: 0, effectiveRange: nil)[.strokeWidth])
