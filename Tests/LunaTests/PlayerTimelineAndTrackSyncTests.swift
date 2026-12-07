@@ -502,6 +502,25 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertTrue(SubtitleOverlayView.shouldSuppressCueUpdate(activeTrackID: 10, sourceTime: 120, activeSeekTargetSeconds: vm.activeSeekTargetSeconds))
         XCTAssertFalse(SubtitleOverlayView.shouldSuppressCueUpdate(activeTrackID: 10, sourceTime: 3599.5, activeSeekTargetSeconds: vm.activeSeekTargetSeconds))
 
+        // Two-pass subtitle styling: positive stroke-only outline pass behind clean solid fill (no negative fillStroke seams)
+        let outlinedPair = SubtitleOverlayView.makePlainStyledPair(
+            "ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr, applyOutline: true
+        )
+        let fillAttrs = outlinedPair.fill.attributes(at: 0, effectiveRange: nil)
+        XCTAssertNil(fillAttrs[.strokeWidth])
+        XCTAssertNil(fillAttrs[.strokeColor])
+        XCTAssertNil(fillAttrs[.shadow])
+        let outlineAttrs = try XCTUnwrap(outlinedPair.outline).attributes(at: 0, effectiveRange: nil)
+        XCTAssertGreaterThan((outlineAttrs[.strokeWidth] as? NSNumber)?.doubleValue ?? 0, 0)
+        XCTAssertNotNil(outlineAttrs[.strokeColor])
+        XCTAssertNotNil(outlineAttrs[.shadow])
+        XCTAssertEqual(outlineAttrs[.foregroundColor] as? UIColor, .clear)
+        let boxedPair = SubtitleOverlayView.makePlainStyledPair(
+            "ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr, applyOutline: false
+        )
+        XCTAssertNil(boxedPair.outline)
+        XCTAssertNil(boxedPair.fill.attributes(at: 0, effectiveRange: nil)[.strokeWidth])
+
         await seekGate.finish()
         await vm.chapterSeekTask?.value
         XCTAssertNil(vm.activeSeekTargetSeconds)
