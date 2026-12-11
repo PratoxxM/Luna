@@ -20,6 +20,7 @@ extension PlayerQoSReporter {
         return Self.qualitySummaryBadge(
             candidate: session.selectedCandidate,
             fallbackVideoBadge: videoRoute != .none ? videoFormatBadge : nil,
+            outputRangeAnnotation: compactOutputRangeAnnotation,
             resolvedAudioBadge: hasActiveTrackOrStereo ? audioFormatBadge : nil,
             humanAudioSummary: session.selectedCandidate.humanAudioSummary,
             effectiveSpeakerLayout: effectiveSpeakerLayoutLabel(isDTSX: activeTrack?.isDTSX == true)
@@ -29,12 +30,22 @@ extension PlayerQoSReporter {
     nonisolated static func qualitySummaryBadge(
         candidate: TvCandidateInfo,
         fallbackVideoBadge: String?,
+        outputRangeAnnotation: String? = nil,
         resolvedAudioBadge: String?,
         humanAudioSummary: String?,
         effectiveSpeakerLayout: String
     ) -> String? {
         let trimmedVideo = candidate.humanVideoSummary.trimmingCharacters(in: .whitespacesAndNewlines)
-        let videoPart = !trimmedVideo.isEmpty ? trimmedVideo : (fallbackVideoBadge ?? "")
+        let baseVideoPart = !trimmedVideo.isEmpty ? trimmedVideo : (fallbackVideoBadge ?? "")
+        let videoPart: String = {
+            guard !baseVideoPart.isEmpty,
+                  let annotation = outputRangeAnnotation?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !annotation.isEmpty,
+                  !baseVideoPart.localizedCaseInsensitiveContains(annotation) else {
+                return baseVideoPart
+            }
+            return "\(baseVideoPart) → \(annotation)"
+        }()
         let cleanLayout = effectiveSpeakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let audioPart: String?
@@ -97,19 +108,56 @@ extension PlayerQoSReporter {
         return "\(sourceLabel) → 4K MetalFX"
     }
 
+    var dynamicRangeSnapshot: VideoDynamicRangeFormatter.Snapshot {
+        let candidate = host?.sessionController.activeSession?.selectedCandidate
+        return VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: sourceDVProfile,
+            sourceDVEnhancementLayer: candidate?.dvEnhancementLayer,
+            sourceVideoRangeType: candidate?.videoRangeType,
+            sourceVideoHeight: sourceVideoHeight,
+            conversion: Self.conversionKind(dolbyVisionConversion),
+            foldState: Self.foldKind(dolbyVisionFoldState),
+            route: Self.routeKind(videoRoute),
+            dynamicRangeState: Self.outputRangeState(effectiveDynamicRangeState)
+        )
+    }
+
+    var sourceVideoProfileBadge: String {
+        VideoDynamicRangeFormatter.sourceProfileBadge(for: dynamicRangeSnapshot)
+    }
+
+    var outputDynamicRangeBadge: String {
+        VideoDynamicRangeFormatter.outputRangeBadge(
+            for: dynamicRangeSnapshot,
+            includeFoldDetail: true,
+            includeConfirmationHint: false
+        )
+    }
+
+    var hudDynamicRangeSummary: String {
+        VideoDynamicRangeFormatter.hudDynamicRangeSummary(
+            for: dynamicRangeSnapshot,
+            includeFoldDetail: true,
+            includeConfirmationHint: true
+        )
+    }
+
+    var compactOutputRangeAnnotation: String? {
+        VideoDynamicRangeFormatter.compactOutputAnnotation(for: dynamicRangeSnapshot)
+    }
+
     var videoFormatSummaryLine: String {
         var parts: [String] = []
         if sourceVideoHeight > 0 {
             parts.append(sourceVideoHeight >= 1800 ? "4K" : "\(sourceVideoHeight)p")
         }
-        switch videoFormat {
-        case .dolbyVision: parts.append("Dolby Vision")
-        case .hdr10Plus: parts.append("HDR10+")
-        case .hdr10: parts.append("HDR10")
-        case .hlg: parts.append("HLG")
-        case .sdr: parts.append("SDR")
-        @unknown default: break
-        }
+        parts.append(
+            VideoDynamicRangeFormatter.hudDynamicRangeSummary(
+                for: dynamicRangeSnapshot,
+                includeFoldDetail: false,
+                includeConfirmationHint: false
+            )
+        )
         if let fps = sourceVideoFrameRate, fps.isFinite, fps > 0 {
             let rounded = (fps * 100).rounded() / 100
             if rounded.isFinite, rounded == rounded.rounded(), let intFps = Int(exactly: rounded) {
@@ -125,22 +173,58 @@ extension PlayerQoSReporter {
     }
 
     var videoFormatBadge: String {
-        switch videoFormat {
-        case .dolbyVision:
-            if sourceDVProfile == 7 {
-                return (videoRoute == .software && dolbyVisionConversion == nil) ? "DV P7 FEL" : "DV P7"
-            }
-            if sourceDVProfile == 8 || dolbyVisionConversion == .profile7ToProfile81 {
-                return "DV P8"
-            }
-            if let p = sourceDVProfile {
-                return "DV P\(p)"
-            }
-            return "Dolby Vision"
-        case .hdr10Plus: return "HDR10+"
-        case .hdr10: return "HDR10"
-        case .hlg: return "HLG"
-        case .sdr: return sourceVideoHeight >= 2000 ? "4K SDR" : "SDR"
+        VideoDynamicRangeFormatter.hudDynamicRangeSummary(
+            for: dynamicRangeSnapshot,
+            includeFoldDetail: true,
+            includeConfirmationHint: false
+        )
+    }
+
+    nonisolated static func outputRangeKind(_ format: VideoFormat) -> VideoOutputRangeKind {
+        switch format {
+        case .sdr: return .sdr
+        case .hdr10: return .hdr10
+        case .hdr10Plus: return .hdr10Plus
+        case .hlg: return .hlg
+        case .dolbyVision: return .dolbyVision
+        }
+    }
+
+    nonisolated static func outputRangeState(_ state: VideoDynamicRangeState) -> VideoOutputRangeState {
+        switch state {
+        case .confirmed(let format):
+            return .confirmed(outputRangeKind(format))
+        case .unconfirmedSent(let format):
+            return .unconfirmedSent(outputRangeKind(format))
+        }
+    }
+
+    nonisolated static func conversionKind(_ conversion: DolbyVisionConversion?) -> VideoConversionKind {
+        switch conversion {
+        case .profile7ToProfile81: return .profile7ToProfile81
+        case nil: return .none
+        }
+    }
+
+    nonisolated static func foldKind(_ fold: DolbyVisionFoldState?) -> VideoFELFoldKind {
+        switch fold {
+        case nil: return .none
+        case .active: return .active
+        case .paused: return .paused
+        case .off: return .off
+        case .notApplicable: return .notApplicable
+        case .failed: return .failed
+        case .notBuilt: return .notBuilt
+        }
+    }
+
+    nonisolated static func routeKind(_ route: VideoRoute) -> VideoRouteKind {
+        switch route {
+        case .none: return .none
+        case .loopback: return .loopback
+        case .remoteBypass: return .remoteBypass
+        case .software: return .software
+        case .audio: return .audio
         }
     }
 

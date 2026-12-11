@@ -344,4 +344,28 @@ public enum NextEpisodeDisplayContinuityPolicy: Sendable {
         }
         return outRange == inRange && abs(outFps - inFps) <= maxFrameRateDeltaFPS + frameRateComparisonEpsilonFPS
     }
+
+    /// Continuity check for switching editions within the same movie/episode on A19/HDMI 2.1:
+    /// when `resetDisplayCriteria: false` preserved the panel mode and both editions share the same
+    /// effective dynamic range (and matching frame rate when probed), skip redundant display-switch holds.
+    public static func shouldPreserveDisplayModeForSourceSwitch(
+        outgoingDynamicRange: NextEpisodeDynamicRange?,
+        outgoingFrameRate: Double?,
+        incomingSession: TvPlaybackSession,
+        forceDolbyVisionBaseLayerOnly: Bool = false
+    ) -> Bool {
+        guard let outRange = outgoingDynamicRange,
+              let inRange = resolvedDynamicRange(
+                  for: incomingSession,
+                  forceDolbyVisionBaseLayerOnly: forceDolbyVisionBaseLayerOnly
+              ),
+              outRange == inRange else {
+            return false
+        }
+        if let outFps = outgoingFrameRate, outFps.isFinite, outFps > 0,
+           let inFps = incomingSession.tracks?.video?.frameRate, inFps.isFinite, inFps > 0 {
+            return abs(outFps - inFps) <= maxFrameRateDeltaFPS + frameRateComparisonEpsilonFPS
+        }
+        return true
+    }
 }

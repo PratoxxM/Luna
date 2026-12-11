@@ -23,7 +23,7 @@ struct SubtitleOverlayView: View {
     @State private var visibleCues: [SubtitleCue] = []
     @State private var tracks: [TrackInfo] = []
     @State private var activeTrackID: Int?
-    @State private var videoFormat: VideoFormat = .sdr
+    @State private var dynamicRangeState: VideoDynamicRangeState = .confirmed(.sdr)
 
     var body: some View {
         let placement = SubtitleOverlayLayout.verticalPlacement(
@@ -37,7 +37,7 @@ struct SubtitleOverlayView: View {
 
         GeometryReader { geo in
             if !isNativeSubtitleActive {
-                let rangeMode = SubtitleDynamicRangeMode(videoFormat: videoFormat)
+                let rangeMode = SubtitleDynamicRangeMode(dynamicRangeState: dynamicRangeState)
                 let partitioned = Self.partitionVisibleCues(
                     visibleCues,
                     relocateToTop: placement.relocateToTop,
@@ -69,7 +69,7 @@ struct SubtitleOverlayView: View {
             clockBox.lastSourceTime = engine.clock.sourceTime
             tracks = engine.subtitleTracks
             activeTrackID = engine.activeSubtitleTrackIndex
-            videoFormat = engine.videoFormat
+            dynamicRangeState = engine.dynamicRangeState
             if !engine.subtitleCues.isEmpty { installCues(engine.subtitleCues) }
         }
         .onReceive(engine.clock.$sourceTime) { time in
@@ -88,7 +88,7 @@ struct SubtitleOverlayView: View {
                 recomputeVisibleCues(at: clockBox.lastSourceTime)
             }
         }
-        .onReceive(engine.$videoFormat) { if videoFormat != $0 { videoFormat = $0 } }
+        .onReceive(engine.$dynamicRangeState) { if dynamicRangeState != $0 { dynamicRangeState = $0 } }
         .onChange(of: subtitleDelaySeconds) { _, _ in recomputeVisibleCues(at: clockBox.lastSourceTime) }
         .onChange(of: seekGeneration) { _, _ in
             clockBox.lastActiveIndices = []

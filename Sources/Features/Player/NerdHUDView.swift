@@ -61,7 +61,7 @@ struct NerdHUDView: View {
             }
 
             hudRow("Video", value: videoSummary)
-            hudRow("HDR / Rute", value: "\(qos.videoFormatBadge) · \(Self.localizedVideoRouteLabel(qos.videoRoute))")
+            hudRow("HDR / Utgang", value: "\(qos.hudDynamicRangeSummary) · \(Self.localizedVideoRouteLabel(qos.videoRoute))")
             hudRow("Dekoder", value: decoderSummary)
             hudRow("Skalering", value: upscaleSummary)
             hudRow("Lydkjede", value: audioSummary)
@@ -173,7 +173,7 @@ struct NerdHUDView: View {
             activeUpscale: qos.activeUpscale,
             lowResUpscaleMode: viewModel.comfort.lowResUpscaleMode,
             upscalesFullHDVideo: viewModel.comfort.upscalesFullHDVideo,
-            videoFormat: qos.videoFormat,
+            videoFormat: qos.effectiveOutputVideoFormat,
             sourceVideoWidth: qos.sourceVideoWidth,
             sourceVideoHeight: qos.sourceVideoHeight
         )

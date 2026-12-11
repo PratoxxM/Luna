@@ -110,16 +110,22 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(optsHigh.objectAudioRendering, .render(.l512))
         XCTAssertTrue(optsHigh.confirmAtmos)
         XCTAssertFalse(optsHigh.retainsSessionCacheAfterStop)
-        XCTAssertEqual(optsHigh.sessionCacheByteBudget, 0)
-        XCTAssertEqual(optsHigh.sessionCacheFreeReserveBytes, 2_560 * 1_048_576)
+        XCTAssertEqual(optsHigh.sessionCacheByteBudget, 1_024 * 1_048_576)
+        XCTAssertEqual(optsHigh.sessionCacheFreeReserveBytes, 2 * 1_073_741_824)
         XCTAssertEqual(optsHigh.maxConcurrentSourceRequests, 8)
-        XCTAssertEqual(optsHigh.forwardBufferSegments, 64)
+        XCTAssertEqual(optsHigh.forwardBufferSegments, 96)
+        XCTAssertEqual(optsHigh.sourceOpenPolicy, SourceOpenPolicy(firstByteTimeout: 15, sizeProbeTimeout: 25))
+        XCTAssertTrue(optsHigh.deinterlaceDecomb)
+        XCTAssertNotNil(optsHigh.ewaLanczos)
         XCTAssertFalse(optsHigh.skipsContainerAttachments || optsHigh.readsContainerAttachmentsAtOpen || optsHigh.recognizesBitmapSubtitleText)
 
         let opts7GB = buildOpts(session: hdr10Session, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 7 * 1024)
         XCTAssertEqual(opts7GB.sessionCacheByteBudget, 4 * 1_073_741_824)
         let opts4GBHeadroom = buildOpts(session: hdr10Session, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 4 * 1024)
-        XCTAssertEqual(opts4GBHeadroom.sessionCacheByteBudget, (4_096 - 2_560) * 1_048_576)
+        XCTAssertEqual(opts4GBHeadroom.sessionCacheByteBudget, (4_096 - 1_024) * 1_048_576)
+        let archiveSession = PlayerTestFixtures.makeMovieSession(source: "archive", tier: "archive", preferDualLayerDolbyVision: false, foldsDolbyVisionFEL: true)
+        let optsArchive = buildOpts(session: archiveSession, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 4 * 1024)
+        XCTAssertEqual(optsArchive.sourceOpenPolicy, SourceOpenPolicy(firstByteTimeout: 28, sizeProbeTimeout: 45))
 
         func assertDVOpts(
             _ opts: LoadOptions, dualLayer: Bool, handling: DolbyVisionHandling,
@@ -219,7 +225,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertTrue(ocrHighOpts.recognizesBitmapSubtitleText)
         XCTAssertTrue(ocrLowRAMOpts.recognizesBitmapSubtitleText && ocrLowRAMOpts.confirmAtmos)
         XCTAssertFalse(ocrLowRAMOpts.retainsSessionCacheAfterStop)
-        XCTAssertEqual(ocrLowRAMOpts.forwardBufferSegments, 32)
+        XCTAssertEqual(ocrLowRAMOpts.forwardBufferSegments, 48)
         XCTAssertEqual(ocrLowRAMOpts.sessionCacheByteBudget, 0)
 
         // 1080p SDR Lanczos vs anime lineArt & single warm playback memory mode entry
@@ -382,19 +388,20 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             client: promoClient
         )
         XCTAssertEqual(promoVM.activeSession?.sessionId, "sess-promo-2")
-        XCTAssertTrue(promoVM.sessionController.isHoldingOutgoingPicture)
-        promoVM.hasFirstFrameReadyForDisplay = true
+        XCTAssertTrue(promoTransport.events.contains("stop(false,false)"))
         XCTAssertFalse(promoVM.sessionController.isHoldingOutgoingPicture)
+        promoVM.hasFirstFrameReadyForDisplay = true
 
-        // Stale first-frame watchdog does not drop outgoing hold mid-switch
+        // Clean teardown switch shows loading state mid-load (no outgoing hold) and stops prior stream first
         promoVM.sessionController.armFirstFrameFallbackWatchdog(timeoutNanoseconds: 25_000_000)
-        var midLoadHolding = false
+        var midLoadReplacing = false
         promoTransport.onLoadStream = { _, _, _ in
             try await Task.sleep(nanoseconds: 55_000_000)
-            midLoadHolding = promoVM.sessionController.isHoldingOutgoingPicture
+            midLoadReplacing = promoVM.sessionController.isReplacingSourceItem
         }
         await promoVM.switchSource(to: "cand-3")
-        XCTAssertTrue(midLoadHolding)
+        XCTAssertTrue(midLoadReplacing)
+        XCTAssertFalse(promoVM.sessionController.isReplacingSourceItem)
         promoVM.fatalError = "Avspillingsfeil"
         XCTAssertFalse(promoVM.sessionController.isHoldingOutgoingPicture)
         promoVM.teardownAndStop()

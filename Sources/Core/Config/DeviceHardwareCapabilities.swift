@@ -28,11 +28,12 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
     public let playbackMemoryShedFloorBytes: UInt64
     public let sessionCacheByteBudget: Int
     public let sessionCacheFreeReserveBytes: Int
+    public let sessionCacheMemoryReserveBytes: Int
     public let retainsSessionCacheAfterStop: Bool
     public let defaultLowResUpscaleEnabled: Bool
     public let defaultFullHDUpscaleEnabled: Bool
 
-    public static let forwardBufferPressureThresholdBytes: UInt64 = 1_638 * 1_048_576
+    public static let forwardBufferPressureThresholdBytes: UInt64 = 1_024 * 1_048_576
     public static let minimumUsableSessionCacheBytes: UInt64 = 64 * 1_048_576
 
     public init(
@@ -56,20 +57,21 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
         self.itemDetailCacheMaxEntries = 64
         self.scrollPrefetchCardWindow = 24
         self.enableBackgroundCatalogMetadataWarmup = true
-        self.playbackMemoryShedFloorBytes = 900 * 1024 * 1024
+        self.playbackMemoryShedFloorBytes = 512 * 1024 * 1024
         self.sessionCacheByteBudget = 4 * 1_073_741_824
-        self.sessionCacheFreeReserveBytes = 2_560 * 1_048_576
+        self.sessionCacheFreeReserveBytes = 2 * 1_073_741_824
+        self.sessionCacheMemoryReserveBytes = 1_024 * 1_048_576
         self.retainsSessionCacheAfterStop = false
         self.defaultLowResUpscaleEnabled = true
         self.defaultFullHDUpscaleEnabled = true
     }
 
-    /// Bounds the A19 session segment cache budget against live `os_proc_available_memory()`
-    /// while preserving `sessionCacheFreeReserveBytes` (2,560 MiB) headroom for artwork bitmaps
-    /// and 4K Dolby Vision Profile 7 FEL decoding surfaces. Sub-segment headroom (< 64 MiB)
-    /// snaps cleanly to 0 so `SegmentCache` never thrashes on a micro-budget.
+    /// Bounds the A19 NVMe session segment cache budget against live `os_proc_available_memory()`
+    /// while preserving `sessionCacheMemoryReserveBytes` (1,024 MiB) RAM headroom for artwork bitmaps
+    /// and 4K Dolby Vision Profile 7 FEL decoding surfaces (up to 4 GiB for 80–120 Mbps 4K remuxes).
+    /// Sub-segment headroom (< 64 MiB) snaps cleanly to 0 so `SegmentCache` never thrashes on a micro-budget.
     public func sessionCacheByteBudget(availableMemoryBytes: UInt64) -> Int {
-        let reserve = UInt64(max(0, sessionCacheFreeReserveBytes))
+        let reserve = UInt64(max(0, sessionCacheMemoryReserveBytes))
         guard availableMemoryBytes > reserve else { return 0 }
         let headroom = availableMemoryBytes - reserve
         guard headroom >= Self.minimumUsableSessionCacheBytes else { return 0 }
@@ -84,14 +86,14 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
         guard availableMemoryBytes >= playbackMemoryShedFloorBytes else {
             return 0
         }
-        if availableMemoryBytes >= 1_400 * 1_048_576 {
-            return isFastLocalTier ? (32 * 1024 * 1024) : (16 * 1024 * 1024)
+        if availableMemoryBytes >= 1_024 * 1_048_576 {
+            return isFastLocalTier ? (48 * 1024 * 1024) : (24 * 1024 * 1024)
         }
-        return isFastLocalTier ? (16 * 1024 * 1024) : (8 * 1024 * 1024)
+        return isFastLocalTier ? (24 * 1024 * 1024) : (12 * 1024 * 1024)
     }
 
     public func forwardBufferSegments(availableMemoryBytes: UInt64) -> Int {
-        availableMemoryBytes >= Self.forwardBufferPressureThresholdBytes ? 64 : 32
+        availableMemoryBytes >= Self.forwardBufferPressureThresholdBytes ? 96 : 48
     }
 
     public func maxConcurrentSourceRequests(

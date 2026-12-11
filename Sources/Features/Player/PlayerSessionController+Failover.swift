@@ -316,13 +316,28 @@ extension PlayerSessionController {
         host.scrubController.clearServerTrickplayCache()
 
         let shouldAutoplay = (transport.state != .paused && host.qosReporter.playbackPhase != .paused)
+        let forceBaseLayer = (comfort.dualLayerOverride == .forceOff) || (comfort.roomProfileLock == .stua)
+        let outgoingRange = host.qosReporter.currentNextEpisodeDynamicRange(
+            outgoingSession: currentSession,
+            forceBaseLayerOnly: forceBaseLayer
+        )
+        let outgoingFps = host.qosReporter.sourceVideoFrameRate ?? currentSession.tracks?.video?.frameRate
+        releaseOutgoingPictureIfHeld()
+        embeddedFontRegistry.clearAndUnregisterAll()
+        transport.stop(resetDisplayCriteria: false, finalTeardown: false)
+        transport.discardSessionCaches(preservePrewarmedSources: true)
         skipDisplaySwitchWaitForContinuousNextEpisode = false
+        skipDisplaySwitchWaitForSourceSwitch = false
         isSwitchingSource = true
+        isReplacingSourceItem = true
         isAutomaticFailoverInProgress = true
+        hasFirstFrameReadyForDisplay = false
+        firstFrameFallbackUnlocked = false
         activeSwitchGeneration &+= 1
         let switchGeneration = activeSwitchGeneration
         startupState.resolveStageLabel = "Bytter til reservekilde…"
         startupState.resolvePercent = 70
+        await Task.yield()
 
         defer {
             if activeSwitchGeneration == switchGeneration {
@@ -376,7 +391,10 @@ extension PlayerSessionController {
                         autoplay: shouldAutoplay,
                         trackIntent: capturedIntent,
                         switchGeneration: switchGeneration,
-                        resetsSwitchingFlagsOnError: false
+                        resetsSwitchingFlagsOnError: false,
+                        outgoingDynamicRange: outgoingRange,
+                        outgoingFrameRate: outgoingFps,
+                        alreadyStoppedOutgoing: true
                     )
                     return
                 } catch where LunaCoreError.isCancellation(error) {

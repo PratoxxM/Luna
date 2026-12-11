@@ -137,7 +137,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             ArtworkPipeline.shared.enterPlaybackMemoryMode(
                 isHeavySoftwareStream: true,
                 preservedURLs: [preservedURL],
-                availableMemoryBytes: 600 * 1_048_576
+                availableMemoryBytes: 400 * 1_048_576
             )
             XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: sheddableURL, preferredMaxPixelSize: 480))
             XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: preservedURL, preferredMaxPixelSize: 1920))
@@ -444,7 +444,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         ArtworkPipeline.shared.enterPlaybackMemoryMode(isHeavySoftwareStream: true, preservedURLs: [keepURL], availableMemoryBytes: 1_500 * 1_048_576)
         XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
         XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
-        ArtworkPipeline.shared.enterPlaybackMemoryMode(isHeavySoftwareStream: true, preservedURLs: [keepURL], availableMemoryBytes: 600 * 1_048_576)
+        ArtworkPipeline.shared.enterPlaybackMemoryMode(isHeavySoftwareStream: true, preservedURLs: [keepURL], availableMemoryBytes: 400 * 1_048_576)
         XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
         XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: keepURL, preferredMaxPixelSize: 1920))
         ArtworkPipeline.shared.exitPlaybackMemoryMode()

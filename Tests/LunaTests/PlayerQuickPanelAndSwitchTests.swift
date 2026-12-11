@@ -113,7 +113,8 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(switchJSON["candidateId"] as? String, "cand-remux-2")
         XCTAssertEqual(try XCTUnwrap(switchJSON["positionSeconds"] as? Double), 1842.5, accuracy: 0.01)
 
-        XCTAssertTrue(transport.events.contains("prepareForItemReplacement"))
+        XCTAssertTrue(transport.events.contains("stop(false,false)"))
+        XCTAssertFalse(transport.events.contains("prepareForItemReplacement"))
         XCTAssertEqual(try XCTUnwrap(transport.lastLoadedStartPosition), 1842.5, accuracy: 0.01)
         XCTAssertEqual(transport.lastLoadedOptions?.objectAudioRendering, .render(.l512))
         XCTAssertEqual(try XCTUnwrap(transport.lastLoadedOptions?.audioShaping.dialogueGainDB), 4.0, accuracy: 0.01)
@@ -285,41 +286,43 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(altFetches.withLock { $0 }, 1)
         XCTAssertEqual(vm.alternativesSessionId, "sess-hold-1")
 
-        // 2. holdOutgoingPicture precedes prepareForItemReplacement and waits for firstFrame + !isAwaitingDisplaySwitch
+        // 2. Manual switch runs explicit stop(false,false) + discardSessionCaches before loadStream & skips redundant display wait when mode matches
         let stillView = AetherStillView()
         vm.sessionController.attachStillView(stillView)
         XCTAssertTrue(transport.attachedStillView === stillView)
+        transport.events.removeAll()
         vm.isAwaitingDisplaySwitch = true
         await vm.switchSource(to: "cand-remux-2")
-        let holdIdx = try XCTUnwrap(transport.events.firstIndex(of: "holdOutgoingPicture"))
-        let prepIdx = try XCTUnwrap(transport.events.firstIndex(of: "prepareForItemReplacement"))
-        XCTAssertLessThan(holdIdx, prepIdx)
-        XCTAssertTrue(vm.sessionController.isHoldingOutgoingPicture && vm.isPictureReadyForReveal)
-        vm.hasFirstFrameReadyForDisplay = true
-        XCTAssertTrue(vm.sessionController.isHoldingOutgoingPicture)
-        vm.isAwaitingDisplaySwitch = false
+        let stopIdx = try XCTUnwrap(transport.events.firstIndex(of: "stop(false,false)"))
+        let discardIdx = try XCTUnwrap(transport.events.firstIndex(of: "discardSessionCaches(true)"))
+        let loadIdx = try XCTUnwrap(transport.events.firstIndex(where: { $0.hasPrefix("loadStream(") }))
+        XCTAssertLessThan(stopIdx, discardIdx)
+        XCTAssertLessThan(discardIdx, loadIdx)
         XCTAssertFalse(vm.sessionController.isHoldingOutgoingPicture)
-
-        // 3. holdOutgoingPicture == false falls back to curtain; error & watchdog timeout release stuck holds
-        transport.holdOutgoingPictureResult = false
-        await vm.switchSource(to: "cand-remux-2")
         XCTAssertFalse(vm.isPictureReadyForReveal)
         vm.hasFirstFrameReadyForDisplay = true
         XCTAssertTrue(vm.isPictureReadyForReveal)
 
+        // 3. Cold-start load timeout cancels attempt 1, runs clean stop(false,false), and recovers on attempt 2
         let s2 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-2", headline: "4K Remux")
-        transport.holdOutgoingPictureResult = true
-        transport.onLoadStream = { _, _, _ in throw URLError(.cannotConnectToHost) }
+        vm.sessionController.coldStartTimeoutOverrideNanoseconds = 40_000_000
+        vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = 0
+        let attemptCounter = TestLockedBox(0)
+        transport.events.removeAll()
+        transport.onLoadStream = { _, _, _ in
+            let n = attemptCounter.withLock { $0 += 1; return $0 }
+            if n == 1 {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
         await vm.sessionController.applyServerSwitchedSession(s2, client: client, fallbackPosition: 250)
-        XCTAssertFalse(vm.sessionController.isHoldingOutgoingPicture)
-
+        XCTAssertEqual(attemptCounter.withLock { $0 }, 2)
+        XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-2")
+        XCTAssertNil(vm.fatalError)
+        XCTAssertGreaterThanOrEqual(transport.events.filter { $0 == "stop(false,false)" }.count, 2)
+        vm.sessionController.coldStartTimeoutOverrideNanoseconds = nil
+        vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = nil
         transport.onLoadStream = nil
-        transport.heldPictureFrameWaitSeconds = 0.05
-        await vm.sessionController.applyServerSwitchedSession(s2, client: client, fallbackPosition: 250)
-        XCTAssertTrue(vm.sessionController.isHoldingOutgoingPicture)
-        try await Task.sleep(nanoseconds: 160_000_000)
-        XCTAssertTrue(vm.firstFrameFallbackUnlocked)
-        XCTAssertFalse(vm.sessionController.isHoldingOutgoingPicture)
 
         // 4. Warm playNextEpisode fallback to slow resolveId releases held picture so curtain shows
         fallbackResolveMode.withLock { $0 = true }

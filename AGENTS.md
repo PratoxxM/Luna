@@ -2,7 +2,7 @@
 
 ## 1. Purpose & Public-Repository Security Rules
 
-`Luna` (`v3.0.0`, pure `tvOS 26.0` / Swift `6.2`) is a public, standalone tvOS client powered by `AetherEngine` (`7.79.1`) and backed by the native LunaCore TV API (`/api/tv/v2` on `:8090` / `:8920`).
+`Luna` (`v3.0.0`, pure `tvOS 26.0` / Swift `6.2`) is a public, standalone tvOS client powered by `AetherEngine` (`7.82.0`) and backed by the native LunaCore TV API (`/api/tv/v2` on `:8090` / `:8920`).
 
 Because this repository is **public on GitHub**, these rules are hard invariants:
 
@@ -37,7 +37,7 @@ To keep local Linux loops under a few seconds and tvOS Simulator builds lean, en
 
 - **Domain architecture & target map**: [`docs/architecture/CODEBASE_MODULE_MAP.md`](docs/architecture/CODEBASE_MODULE_MAP.md)
 - **Canonical Lampelys 10-foot tvOS UI/UX specification**: [`docs/LUNA_TVOS_LAMPELYS_REVIEW.md`](docs/LUNA_TVOS_LAMPELYS_REVIEW.md)
-- **Canonical `AetherEngine` (`7.79.1`) API signatures (never guess signatures)**: [`docs/aether-engine-api.md`](docs/aether-engine-api.md)
+- **Canonical `AetherEngine` (`7.82.0`) API signatures (never guess signatures)**: [`docs/aether-engine-api.md`](docs/aether-engine-api.md)
 - **App lifecycle, `--preview-screen` launch mode & single `@MainActor` engine**: `Sources/App/LunaApp.swift`, `Sources/App/PreviewLaunchConfiguration.swift`, `Sources/App/PreviewMockFixtures.swift`, `Sources/App/MainNavigationShell.swift`, `Sources/App/LunaTopBarView.swift`
 - **Discovery, pairing, A19 room lock & config**: `Sources/Core/Discovery/BonjourServerBrowser.swift`, `Sources/Core/Config/DeviceHardwareCapabilities.swift` (A19 8 GB RAM / 128 GB NVMe / Wi-Fi 7), `Sources/Core/Config/ComfortPreferenceModels.swift` (room lock: `Stua` HDR10+ 5.1.2 & `Kjellerstua` DV P7 FEL 7.1.4; calibrated paper-white HDR subtitles `1.0×`/`0.88×`/`0.78×`), `Sources/Core/Config/ServerFailoverPolicy.swift`, `Sources/Core/Config/ServerConfiguration.swift`, `Sources/Core/Config/ServerSessionCore.swift`, `Sources/Core/Config/SideloadSafeStorage.swift`
 - **Linux-testable core (`Package.swift` -> `LunaCore`)**: `Sources/Core/Networking/*`, `Sources/Core/Models/*`, `Sources/Core/Catalog/CatalogShelfIndexer.swift`, `Sources/Core/Playback/{PlaybackCoreAbstractions,PlaybackFailoverPolicy,PlaybackTrickplayPolicy,SubtitleOverlayLayout}.swift`, `Sources/Core/Cache/{DiskSWRStore,ArtworkDiskCache,BlurHashDecoder,InflightTaskCoalescer}.swift`, `Tests/LunaCoreTests/*`
@@ -52,7 +52,7 @@ Development happens on Linux/Docker without a local macOS SDK:
 2. **Keep pure business logic Linux-native (`LunaCore`)**: Non-UI networking, models, shelf indexing, SWR caching, pure ViewModels, and playback/scrub/track policies live in `Package.swift` -> `LunaCore` (`#if canImport(FoundationNetworking)` where needed) with zero `UIKit`, `SwiftUI`, `TVUIKit`, or `AVFoundation` imports so `./scripts/test-core.sh --agent` compiles and tests them locally in Docker (`swift:6.2`).
 3. **Run `./ops/bin/luna-check --agent` locally**: Completes in `< 0.3s` without network calls (`--remote` runs in CI) and validates `0644`/`0755` permissions, `<= 700 LOC`, `>= 22 pt` tvOS typography floor, sideload safety, public-repo hygiene, `VERSION` parity, and `luna-design-tokens --check`.
 4. **`project.yml` is the single source of truth for tvOS**: Never hand-edit or commit `Luna.xcodeproj` or `*.xcworkspace`. XcodeGen generates `Luna.xcodeproj` fresh inside GitHub Actions on every build.
-5. **SPM Traits via `Packages/AetherBridge`**: All `AetherEngine` version pinning (`exact: "7.79.1"`) and optional traits (`TrueHDObjectAudio`, `DTSXObjectAudio`, `DualLayerDolbyVision`, `DolbyVisionFelCurves`, `DolbyVisionStillReshaping`) MUST stay in `Packages/AetherBridge/Package.swift`.
+5. **SPM Traits via `Packages/AetherBridge`**: All `AetherEngine` version pinning (`exact: "7.82.0"`) and optional traits (`TrueHDObjectAudio`, `DTSXObjectAudio`, `DualLayerDolbyVision`, `DolbyVisionFelCurves`, `DolbyVisionStillReshaping`) MUST stay in `Packages/AetherBridge/Package.swift`.
 
 ## 7. Strict tvOS Guardrails & `AetherEngine` Host Rules
 
@@ -60,9 +60,10 @@ Development happens on Linux/Docker without a local macOS SDK:
 - **Strictly forbidden iOS-only APIs**: Never use `.navigationBarTitleDisplayMode`, bare `.onTapGesture` without focusable `Button` wrappers, `Slider`, iOS-only `Picker` `.wheel` / `.menu` styles, cold system `Material` blurs, or `UIScreen.main` (`>= 22 pt` `LunaTheme.Font.*` typography only — raw `.font(.caption/.body/...)` is blocked by `luna-check`).
 - **Explicit Focus & Remote Handling**: Manage tvOS focus explicitly with `@FocusState`, `.focusSection()`, `.prefersDefaultFocus(..., in:)`, `LunaChromelessButtonStyle` / `LunaFocusStyle`, and Siri Remote command handlers (`.onExitCommand`, `.onPlayPauseCommand`, `.onMoveCommand`, `SiriRemoteTouchSurface`). Respect tvOS overscan/action-safe margins (`90 pt` horizontal gutter, `60 pt` vertical safe margin).
 
-### tvOS 26 & `AetherEngine` (`7.79.1`) Rules
+### tvOS 26 & `AetherEngine` (`7.82.0`) Rules
 - Reuse a **single** `@MainActor` `AetherEngine` instance across the app lifetime (`LunaApp.swift`), setting `engine.maximumSubtitleAdvanceSeconds = 0` and `engine.maximumSubtitleDelaySeconds = 10` at initialization and before `engine.load(...)` so active subtitles never open a second parallel 4K HTTP stream.
-- Call `engine.prepareForItemReplacement()` for back-to-back episode transitions and seamless timecode source switches (`HeldStillPresenter`), and `engine.stop(resetDisplayCriteria: true)` when dismissing the player.
+- Call `engine.prepareForItemReplacement()` for prewarmed back-to-back episode transitions (`HeldStillPresenter`), explicit `engine.stop(resetDisplayCriteria: false, finalTeardown: false)` before switching editions or failing over (to prevent I/O and decoder contention), and `engine.stop(resetDisplayCriteria: true)` when dismissing the player.
+- Observe `engine.$dynamicRangeState` (`VideoDynamicRangeState`) and `engine.$dolbyVisionFoldState` alongside `$sourceDVProfile` and `$dolbyVisionConversion` so UI badges and HDR subtitle dimming reflect actual HDMI output rather than only source metadata.
 - Hold `ResolvingCurtainView` visible until `hasFirstFrameReadyForDisplay && !isAwaitingDisplaySwitch` (with a `180 ms` `0-RTT` silent black grace via `PlaybackCurtainPresentationPolicy` and a `5.0 s` fallback watchdog via `PlaybackCurtainWatchdog`) so prewarmed launches never flash and HDMI range/frame-rate switches never blink.
 - Use `PlaybackFailoverPolicy` (`10 s` stalled / `14 s` rebuffering, max `2` automatic attempts) for mid-stream source failover without exiting playback.
 - Observe `engine.clock` (`$currentTime`, `$sourceTime`, `$bufferedPosition`) **only** in approved leaf views (`PlayerBottomBarView`, `PlayerTimelineScrubberView`, `SubtitleOverlayView`, `SeriesFlowOverlays`), and `engine.diagnostics.$liveTelemetry` **only** in `NerdHUDView` (1 Hz), so high-frequency ticks never re-render the player hierarchy.

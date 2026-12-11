@@ -198,7 +198,9 @@ final class PlayerViewModel {
     var needsNativeAudioActivationAfterPausedRestore: Bool { get { restoreController.needsNativeAudioActivationAfterPausedRestore } set { restoreController.needsNativeAudioActivationAfterPausedRestore = newValue } }
     var pausedRestoreResumeTask: Task<Void, Never>? { restoreController.pausedRestoreResumeTask }
     var playbackPhase: PlaybackPhase { get { qosReporter.playbackPhase } set { qosReporter.playbackPhase = newValue } }
-    var videoFormat: VideoFormat { get { qosReporter.videoFormat } set { qosReporter.videoFormat = newValue } }
+    var videoFormat: VideoFormat { get { qosReporter.effectiveOutputVideoFormat } set { qosReporter.videoFormat = newValue } }
+    var dynamicRangeState: VideoDynamicRangeState { get { qosReporter.dynamicRangeState } set { qosReporter.dynamicRangeState = newValue } }
+    var dolbyVisionFoldState: DolbyVisionFoldState? { get { qosReporter.dolbyVisionFoldState } set { qosReporter.dolbyVisionFoldState = newValue } }
     var isMetalFXActive: Bool { qosReporter.isMetalFXActive }
     var activeMetalFXBadge: String? { qosReporter.activeMetalFXBadge }
     var remoteCommandToastMessage: String? { qosReporter.remoteCommandToastMessage }

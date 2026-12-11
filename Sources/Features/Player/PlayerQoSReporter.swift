@@ -13,8 +13,12 @@ final class PlayerQoSReporter {
 
     var playbackPhase: PlaybackPhase = .idle
     var videoFormat: VideoFormat = .sdr
+    var dynamicRangeState: VideoDynamicRangeState = .confirmed(.sdr) {
+        didSet { hasExplicitDynamicRangeState = true }
+    }
     var sourceDVProfile: Int?
     var dolbyVisionConversion: DolbyVisionConversion?
+    var dolbyVisionFoldState: DolbyVisionFoldState?
     var videoRoute: VideoRoute = .none
     var audioDelivery: AudioDelivery = .none
     var sourceVideoCodecName: String?
@@ -46,6 +50,7 @@ final class PlayerQoSReporter {
     @ObservationIgnored var lastTelemetrySnapshot: LiveTelemetry?
     @ObservationIgnored private var dvFallbackPolicy = DolbyVisionFallbackPolicy()
     @ObservationIgnored private var stallCounter = PlaybackStallCounter()
+    @ObservationIgnored private var hasExplicitDynamicRangeState: Bool = false
 
     var currentStallCount: Int {
         stallCounter.stallCount
@@ -66,14 +71,17 @@ final class PlayerQoSReporter {
     func configurePreviewStats(playbackPhase phase: PlaybackPhase) {
         playbackPhase = phase
         videoFormat = .dolbyVision
+        dynamicRangeState = .confirmed(.dolbyVision)
         sourceDVProfile = 7
-        videoRoute = .software
+        dolbyVisionConversion = .profile7ToProfile81
+        dolbyVisionFoldState = .active
+        videoRoute = .loopback
         audioDelivery = .bridged
         sourceVideoCodecName = "hevc"
         sourceVideoWidth = 3840
         sourceVideoHeight = 2160
         sourceVideoFrameRate = 23.976
-        activeVideoDecoder = "FFmpeg + Metal P7 FEL"
+        activeVideoDecoder = "VideoToolbox + FEL-fold"
         activeAudioDecoder = "TrueHD Atmos 7.1.4"
         suggestsHDR10BaseLayer = false
     }
@@ -124,8 +132,21 @@ final class PlayerQoSReporter {
         }
     }
 
+    /// Actual mounted display dynamic range driven by AetherEngine's `$dynamicRangeState` (7.80.0+),
+    /// with fallback to `videoFormat` when tests or previews populate `videoFormat` directly without a route.
+    var effectiveDynamicRangeState: VideoDynamicRangeState {
+        if hasExplicitDynamicRangeState {
+            return dynamicRangeState
+        }
+        return .confirmed(videoFormat)
+    }
+
+    var effectiveOutputVideoFormat: VideoFormat {
+        effectiveDynamicRangeState.videoFormat
+    }
+
     var isProfile7FELActive: Bool {
-        videoFormat == .dolbyVision && sourceDVProfile == 7 && dolbyVisionConversion == nil
+        effectiveOutputVideoFormat == .dolbyVision && sourceDVProfile == 7 && dolbyVisionConversion == nil
     }
 
     var canSwitchToHDR10BaseLayer: Bool {
@@ -137,7 +158,7 @@ final class PlayerQoSReporter {
         forceBaseLayerOnly: Bool
     ) -> NextEpisodeDynamicRange? {
         if videoRoute != .none {
-            switch videoFormat {
+            switch effectiveOutputVideoFormat {
             case .sdr: return .sdr
             case .hdr10, .hdr10Plus: return .hdr10
             case .hlg: return .hlg

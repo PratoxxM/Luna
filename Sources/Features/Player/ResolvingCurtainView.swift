@@ -89,6 +89,7 @@ struct ResolvingCurtainView: View {
             hasWarmPreparedSession: hasWarmPreparedSession,
             isAwaitingDisplaySwitch: viewModel.isAwaitingDisplaySwitch,
             isRestoringFromBackground: viewModel.isRestoringFromBackground,
+            isSwitchingSource: viewModel.isSwitchingSource,
             graceElapsed: graceElapsed
         )
     }
@@ -146,6 +147,7 @@ struct ResolvingCurtainView: View {
                     ResolvingProgressClusterLeafView(
                         startupState: viewModel.startupState,
                         isResolving: viewModel.isResolving,
+                        isSwitchingSource: viewModel.isSwitchingSource,
                         hasFirstFrameReadyForDisplay: viewModel.hasFirstFrameReadyForDisplay,
                         isAwaitingDisplaySwitch: viewModel.isAwaitingDisplaySwitch,
                         isRestoringFromBackground: viewModel.isRestoringFromBackground
@@ -210,6 +212,7 @@ private struct ResolvingProgressClusterLeafView: View {
 
     let startupState: PlayerStartupState
     let isResolving: Bool
+    let isSwitchingSource: Bool
     let hasFirstFrameReadyForDisplay: Bool
     let isAwaitingDisplaySwitch: Bool
     let isRestoringFromBackground: Bool
@@ -249,7 +252,7 @@ private struct ResolvingProgressClusterLeafView: View {
     }
 
     private var effectiveProgressFraction: Double {
-        if !isResolving {
+        if !isResolving && !isSwitchingSource {
             let startupFrac = hasFirstFrameReadyForDisplay
                 ? 1.0
                 : startupState.engineStartupFraction
@@ -264,6 +267,10 @@ private struct ResolvingProgressClusterLeafView: View {
                 return "Tilpasser skjermen…"
             }
             return "Gjenoppretter avspilling…"
+        }
+        if isSwitchingSource {
+            let stage = startupState.resolveStageLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            return stage.isEmpty ? "Bytter utgave…" : stage
         }
         if !isResolving {
             if !hasFirstFrameReadyForDisplay {

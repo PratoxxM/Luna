@@ -84,6 +84,7 @@ enum PlayerEngineConfigurator {
         options.displayCriteriaOwner = .engine
         options.untaggedVideoColor = untaggedVideoColorHint(for: session.selectedCandidate)
         options.inverseTelecine = .auto
+        options.deinterlaceDecomb = true
         options.attemptsHDRMasterOnUnprovenPanel = cfg.attemptsHDRMasterOnUnprovenPanel ?? true
 
         // Let AetherEngine inspect HDMI capabilities directly via AVPlayer.availableHDRModes
@@ -161,6 +162,11 @@ enum PlayerEngineConfigurator {
             isFastLocalTier: isFastLocalTier,
             isSameOrigin: isSameOrigin,
             serverConfigured: cfg.maxConcurrentSourceRequests
+        )
+        let openTimeouts = ColdStartLoadPolicy.sourceOpenTimeouts(isFastLocalTier: isFastLocalTier)
+        options.sourceOpenPolicy = SourceOpenPolicy(
+            firstByteTimeout: openTimeouts.firstByteTimeoutSeconds,
+            sizeProbeTimeout: openTimeouts.sizeProbeTimeoutSeconds
         )
         options.progressiveSegmentDelivery = true
         options.sessionCacheByteBudget = memoryProfile.sessionCacheByteBudget(
@@ -458,6 +464,7 @@ enum PlayerEngineConfigurator {
         )
         options.skipsContainerAttachments = false
         options.readsContainerAttachmentsAtOpen = false
+        options.deinterlaceDecomb = true
         options.recognizesBitmapSubtitleText = snapshot.recognizesBitmapSubtitleText
         options.audioDelaySeconds = snapshot.audioDelaySeconds
         options.audioShaping = snapshot.audioShaping
@@ -475,6 +482,7 @@ enum PlayerEngineConfigurator {
         options.upscalesLowResolutionVideo = policy.upscalesLowResolutionVideo
         options.upscaleScaler = policy.scaler.aetherScaler
         options.upscalesFullHDVideo = policy.upscalesFullHDVideo
+        options.ewaLanczos = (policy.scaler == .lineArt) ? nil : EWALanczosSettings()
     }
 
     nonisolated static func mapSpeakerLayout(_ raw: String?) -> SpatialSpeakerLayout {

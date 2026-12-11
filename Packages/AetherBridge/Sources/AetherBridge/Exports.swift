@@ -1,5 +1,5 @@
 @_exported import AetherEngine
 
 public enum AetherBridgeInfo {
-    public static let pinnedAetherEngineVersion = "7.79.1"
+    public static let pinnedAetherEngineVersion = "7.82.0"
 }

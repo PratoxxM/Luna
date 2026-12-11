@@ -13,6 +13,7 @@ final class PlayerSessionController {
         didSet {
             if fatalError != nil {
                 skipDisplaySwitchWaitForContinuousNextEpisode = false
+                skipDisplaySwitchWaitForSourceSwitch = false
                 stopStallWatchdog()
                 isAutomaticFailoverInProgress = false
                 cancelFirstFrameFallbackWatchdog()
@@ -75,6 +76,9 @@ final class PlayerSessionController {
     @ObservationIgnored private var hasUnclaimedTransportHold: Bool = false
     @ObservationIgnored var activeSwitchGeneration: UInt64 = 0
     @ObservationIgnored var skipDisplaySwitchWaitForContinuousNextEpisode: Bool = false
+    @ObservationIgnored var skipDisplaySwitchWaitForSourceSwitch: Bool = false
+    @ObservationIgnored var coldStartTimeoutOverrideNanoseconds: UInt64?
+    @ObservationIgnored var coldStartRetryBackoffOverrideNanoseconds: UInt64?
     @ObservationIgnored var failoverPolicy = PlaybackFailoverPolicy()
     @ObservationIgnored var stallWatchdogTask: Task<Void, Never>?
     @ObservationIgnored var failoverTask: Task<Void, Never>?
@@ -99,7 +103,9 @@ final class PlayerSessionController {
     var isTeardownCompleted: Bool { didTeardown }
 
     private var effectiveIsAwaitingDisplaySwitch: Bool {
-        skipDisplaySwitchWaitForContinuousNextEpisode ? false : isAwaitingDisplaySwitch
+        (skipDisplaySwitchWaitForContinuousNextEpisode || skipDisplaySwitchWaitForSourceSwitch)
+            ? false
+            : isAwaitingDisplaySwitch
     }
 
     var isPictureReadyForReveal: Bool {
@@ -183,9 +189,10 @@ final class PlayerSessionController {
         }
         let transitionRevealed = !isResolving && !isReplacingSourceItem && !isSwitchingSource &&
             (firstFrameFallbackUnlocked || (hasFirstFrameReadyForDisplay && !awaitingDisplaySwitch))
-        if skipDisplaySwitchWaitForContinuousNextEpisode &&
+        if (skipDisplaySwitchWaitForContinuousNextEpisode || skipDisplaySwitchWaitForSourceSwitch) &&
             (transitionRevealed || (host?.restoreController.isRestoringFromBackground == true) || fatalError != nil) {
             skipDisplaySwitchWaitForContinuousNextEpisode = false
+            skipDisplaySwitchWaitForSourceSwitch = false
             if transitionRevealed && isAwaitingDisplaySwitch {
                 isAwaitingDisplaySwitch = false
             }
@@ -275,6 +282,7 @@ final class PlayerSessionController {
         isSwitchingSource = false
         isReplacingSourceItem = false
         skipDisplaySwitchWaitForContinuousNextEpisode = false
+        skipDisplaySwitchWaitForSourceSwitch = false
         releaseOutgoingPictureIfHeld()
         embeddedFontRegistry.clearAndUnregisterAll()
         host.scrubController.clearServerTrickplayCache()
@@ -504,8 +512,26 @@ final class PlayerSessionController {
             binauralAudioActive: host.trackController.isBinauralAudioRouteActive
         )
         let startPos = overrideStartPosition ?? session.stream.startPositionSeconds ?? 0
+        let isFastLocalTier = PlaybackPrewarmBudgetPolicy.isFastLocalTier(
+            source: session.selectedCandidate.source,
+            tier: session.selectedCandidate.tier
+        )
         do {
-            try await transport.loadStream(url: streamURL, startPosition: startPos > 0.5 ? startPos : nil, options: options)
+            try await PlayerColdStartLoader.loadWithRecovery(
+                transport: transport,
+                engine: engine,
+                startupState: startupState,
+                url: streamURL,
+                startPosition: startPos > 0.5 ? startPos : nil,
+                options: options,
+                isFastLocalTier: isFastLocalTier,
+                isClosing: { [weak self] in
+                    guard let self else { return true }
+                    return self.isDismissing || self.didTeardown
+                },
+                timeoutOverrideNanoseconds: coldStartTimeoutOverrideNanoseconds,
+                retryBackoffOverrideNanoseconds: coldStartRetryBackoffOverrideNanoseconds
+            )
             try Task.checkCancellation()
             guard !didTeardown, !isDismissing else { throw CancellationError() }
             if !transport.engineOwnsNativeAudioSessionActivation {
@@ -544,12 +570,16 @@ final class PlayerSessionController {
         PlayerNowPlayingCoordinator.publish(session: session, client: client, viewModel: host)
     }
 
-    func armFirstFrameFallbackWatchdog(timeoutNanoseconds: UInt64? = nil) {
+    func armFirstFrameFallbackWatchdog(
+        timeoutNanoseconds: UInt64? = nil,
+        isSourceSwitch: Bool = false
+    ) {
         cancelFirstFrameFallbackWatchdog()
         guard !isReplacingSourceItem, !isDismissing, !didTeardown else { return }
         let effectiveSeconds = PlaybackCurtainWatchdog.effectiveFallbackTimeoutSeconds(
             isHoldingOutgoingPicture: isHoldingOutgoingPicture,
-            heldPictureFrameWaitSeconds: transport.heldPictureFrameWaitSeconds
+            heldPictureFrameWaitSeconds: transport.heldPictureFrameWaitSeconds,
+            isSwitchingSource: isSourceSwitch
         )
         let sleepNs = timeoutNanoseconds ?? UInt64((effectiveSeconds * 1_000_000_000).rounded())
         firstFrameFallbackTask = Task { @MainActor [weak self] in

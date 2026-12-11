@@ -299,5 +299,125 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: missingRange
         ))
+
+        // 6. Source-switch continuity allows missing incoming fps when dynamic range matches within same title
+        XCTAssertTrue(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayModeForSourceSwitch(
+            outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: missingFps
+        ))
+        XCTAssertTrue(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayModeForSourceSwitch(
+            outgoingDynamicRange: .dolbyVision, outgoingFrameRate: 23.976, incomingSession: dvNext
+        ))
+        XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayModeForSourceSwitch(
+            outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: dvNext
+        ))
+        XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayModeForSourceSwitch(
+            outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: palNext
+        ))
+    }
+
+    func testColdStartLoadPolicyAndCurtainSwitchGuardrails() {
+        let fastOpen = ColdStartLoadPolicy.sourceOpenTimeouts(isFastLocalTier: true)
+        XCTAssertEqual(fastOpen.firstByteTimeoutSeconds, 15)
+        XCTAssertEqual(fastOpen.sizeProbeTimeoutSeconds, 25)
+        let archiveOpen = ColdStartLoadPolicy.sourceOpenTimeouts(isFastLocalTier: false)
+        XCTAssertEqual(archiveOpen.firstByteTimeoutSeconds, 28)
+        XCTAssertEqual(archiveOpen.sizeProbeTimeoutSeconds, 45)
+
+        XCTAssertEqual(ColdStartLoadPolicy.loadTimeoutSeconds(attempt: 0, isFastLocalTier: true, isHeavyDualLayer: false), 22)
+        XCTAssertEqual(ColdStartLoadPolicy.loadTimeoutSeconds(attempt: 1, isFastLocalTier: true, isHeavyDualLayer: false), 30)
+        XCTAssertEqual(ColdStartLoadPolicy.loadTimeoutSeconds(attempt: 0, isFastLocalTier: false, isHeavyDualLayer: false), 35)
+        XCTAssertEqual(ColdStartLoadPolicy.loadTimeoutSeconds(attempt: 0, isFastLocalTier: true, isHeavyDualLayer: true), 35)
+        XCTAssertEqual(ColdStartLoadPolicy.loadTimeoutSeconds(attempt: 1, isFastLocalTier: false, isHeavyDualLayer: true), 45)
+
+        // Retry classification
+        XCTAssertTrue(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: true, category: .unknown, underlyingCode: nil, isCancellation: false))
+        XCTAssertFalse(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: true, category: .unknown, underlyingCode: nil, isCancellation: true))
+        XCTAssertTrue(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .sourceOpenFailed, underlyingCode: nil, isCancellation: false))
+        XCTAssertTrue(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .vodSourceFailed, underlyingCode: nil, isCancellation: false))
+        XCTAssertTrue(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .noPlayableTrackWithinBudget, underlyingCode: nil, isCancellation: false))
+        XCTAssertTrue(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .unknown, underlyingCode: -1001, isCancellation: false))
+        XCTAssertFalse(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .sourceOpenFailed, underlyingCode: 404, isCancellation: false))
+        XCTAssertFalse(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .sourceOpenFailed, underlyingCode: 401, isCancellation: false))
+        XCTAssertFalse(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .dolbyVisionRequiresHardware, underlyingCode: nil, isCancellation: false))
+        XCTAssertFalse(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .sourceCertificateRejected, underlyingCode: nil, isCancellation: false))
+        XCTAssertFalse(ColdStartLoadPolicy.isRetryableColdStartFailure(didTimeOut: false, category: .storageExhausted, underlyingCode: -28, isCancellation: false))
+
+        // Immediate curtain presentation during source switch (0 ms grace) & tighter 2.5 s watchdog
+        XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldShowCurtainContent(
+            hasWarmPreparedSession: true, isAwaitingDisplaySwitch: false, isSwitchingSource: true, graceElapsed: false
+        ))
+        XCTAssertEqual(PlaybackCurtainWatchdog.effectiveFallbackTimeoutSeconds(
+            isHoldingOutgoingPicture: false, heldPictureFrameWaitSeconds: 0, isSwitchingSource: true
+        ), 2.5)
+    }
+
+    func testVideoDynamicRangeFormatterDistinguishesSourceProfileFromHDMIOutput() {
+        // 1. DV P7 FEL folded to P8.1 on A19 native route (DolbyVisionFelCurves active)
+        let foldedFEL = VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: 7, sourceDVEnhancementLayer: "FEL", sourceVideoHeight: 2160,
+            conversion: .profile7ToProfile81, foldState: .active, route: .loopback,
+            dynamicRangeState: .confirmed(.dolbyVision)
+        )
+        XCTAssertEqual(VideoDynamicRangeFormatter.sourceProfileBadge(for: foldedFEL), "DV P7 FEL")
+        XCTAssertEqual(VideoDynamicRangeFormatter.outputRangeBadge(for: foldedFEL), "DV P8.1 (FEL-fold)")
+        XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: foldedFEL), "DV P7 FEL → DV P8.1 (FEL-fold)")
+        XCTAssertEqual(VideoDynamicRangeFormatter.compactOutputAnnotation(for: foldedFEL), "DV P8.1")
+
+        // 2. DV P7 FEL converted to plain P8.1 without active fold
+        let plainP81 = VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: 7, sourceDVEnhancementLayer: "FEL", sourceVideoHeight: 2160,
+            conversion: .profile7ToProfile81, foldState: .off, route: .loopback,
+            dynamicRangeState: .confirmed(.dolbyVision)
+        )
+        XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: plainP81), "DV P7 FEL → DV P8.1")
+
+        // 3. Unconfirmed tvOS HDR master waiting on Match Dynamic Range confirmation
+        let unconfirmed = VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: 7, sourceDVEnhancementLayer: "FEL", sourceVideoHeight: 2160,
+            conversion: .profile7ToProfile81, foldState: .active, route: .loopback,
+            dynamicRangeState: .unconfirmedSent(.dolbyVision)
+        )
+        XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: unconfirmed), "DV P7 FEL → DV P8.1 (FEL-fold) (venter på TV)")
+        XCTAssertEqual(VideoDynamicRangeFormatter.compactOutputAnnotation(for: unconfirmed), "DV P8.1")
+
+        // 4. DV P7 FEL played as HDR10 base-layer (Stua)
+        let stuaBaseLayer = VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: 7, sourceDVEnhancementLayer: "FEL", sourceVideoHeight: 2160,
+            conversion: .none, foldState: .none, route: .loopback,
+            dynamicRangeState: .confirmed(.hdr10)
+        )
+        XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: stuaBaseLayer), "DV P7 FEL → HDR10")
+        XCTAssertEqual(VideoDynamicRangeFormatter.compactOutputAnnotation(for: stuaBaseLayer), "HDR10")
+
+        // 5. DV P7 FEL via software dual-layer composer
+        let swComposer = VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: 7, sourceDVEnhancementLayer: "FEL", sourceVideoHeight: 2160,
+            conversion: .none, foldState: .none, route: .software,
+            dynamicRangeState: .confirmed(.dolbyVision)
+        )
+        XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: swComposer), "DV P7 FEL → Dolby Vision")
+
+        // 6. DV P8.2 served as SDR base & plain HDR10+ direct output
+        let p82SDR = VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: 8, sourceVideoHeight: 2160,
+            conversion: .none, foldState: .none, route: .loopback,
+            dynamicRangeState: .confirmed(.sdr)
+        )
+        XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: p82SDR), "DV P8.1 → SDR")
+
+        let hdr10Plus = VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: nil, sourceVideoRangeType: "HDR10+", sourceVideoHeight: 2160,
+            conversion: .none, foldState: .none, route: .loopback,
+            dynamicRangeState: .confirmed(.hdr10Plus)
+        )
+        XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: hdr10Plus), "HDR10+")
+        XCTAssertNil(VideoDynamicRangeFormatter.compactOutputAnnotation(for: hdr10Plus))
+
+        let unprobedDV = VideoDynamicRangeFormatter.Snapshot(
+            sourceDVProfile: nil, sourceVideoRangeType: "DolbyVision", sourceVideoHeight: 2160,
+            conversion: .none, foldState: .none, route: .loopback,
+            dynamicRangeState: .confirmed(.hdr10Plus)
+        )
+        XCTAssertNil(VideoDynamicRangeFormatter.compactOutputAnnotation(for: unprobedDV))
     }
 }

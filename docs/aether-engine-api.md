@@ -1,4 +1,4 @@
-# AetherEngine (`7.79.1`) — Extracted Host API Reference
+# AetherEngine (`7.82.0`) — Extracted Host API Reference
 
 Canonical signature reference extracted directly from `Luna`'s `Packages/AetherBridge` and `Sources/` integration. Use these exact signatures when modifying playback, subtitle, audio, or prewarm logic on Linux without local Xcode autocompletion.
 
@@ -10,7 +10,7 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/AetherB
 // Packages/AetherBridge/Package.swift (swift-tools-version: 6.2)
 .package(
     url: "https://github.com/superuser404notfound/AetherEngine.git",
-    exact: "7.79.1",
+    exact: "7.82.0",
     traits: [
         "TrueHDObjectAudio",
         "DTSXObjectAudio",
@@ -24,7 +24,7 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/AetherB
 @_exported import AetherEngine
 
 public enum AetherBridgeInfo {
-    public static let pinnedAetherEngineVersion = "7.79.1"
+    public static let pinnedAetherEngineVersion = "7.82.0"
 }
 ```
 
@@ -37,7 +37,7 @@ public enum AetherBridgeInfo {
 ```swift
 @MainActor
 public final class AetherEngine: ObservableObject {
-    public nonisolated static let version: String // "7.79.1"
+    public nonisolated static let version: String // "7.82.0"
     public init() throws
 
     // Static Prewarm & Display Capabilities
@@ -79,8 +79,10 @@ public final class AetherEngine: ObservableObject {
     public var needsForegroundVideoRestore: Bool { get }
 
     @Published public private(set) var videoFormat: VideoFormat
+    @Published public private(set) var dynamicRangeState: VideoDynamicRangeState
     @Published public private(set) var sourceDVProfile: Int?
     @Published public private(set) var dolbyVisionConversion: DolbyVisionConversion?
+    @Published public private(set) var dolbyVisionFoldState: DolbyVisionFoldState?
     @Published public private(set) var videoRoute: VideoRoute
     @Published public private(set) var audioDelivery: AudioDelivery
     @Published public private(set) var sourceVideoCodecName: String?
@@ -112,7 +114,7 @@ public final class AetherEngine: ObservableObject {
     public var supportsCacheBackedStills: Bool { get }
     public func scrubThumbnail(atSeconds seconds: Double, maxWidth: Int = 320) async -> CGImage?
     public func showScrubPreview(atSeconds seconds: Double, in view: AetherScrubPreviewView) async -> ScrubPreviewPlacement?
-    public func setFillPictureArea(_ rect: CGRect?, animated: Bool = false)
+    public func setFillPictureArea(_ rect: CGRect?, scaling: PictureScaling = .cover, animated: Bool = false)
 
     // Load, Reload, Held Outgoing Picture & Transport Controls
     @discardableResult
@@ -327,6 +329,10 @@ public struct LoadOptions: Sendable {
     public var upscalesLowResolutionVideo: Bool
     public var upscaleScaler: UpscaleScaler                   // .automatic | .lineArt | .lanczos
     public var upscalesFullHDVideo: Bool                      // default false; uses UpscaleScaler.lanczos on 1080p SDR
+    public var ewaLanczos: EWALanczosSettings?                // 7.82.0: radial EWA Lanczos for 720p/1080p -> 4K
+    public var deinterlaceDecomb: Bool                        // 7.80.0: bwdecomb_videotoolbox on A14+ GPU
+    public var hdr10PlusHandling: HDR10PlusHandling           // 7.82.0: .keep | .strip
+    public var sourceOpenPolicy: SourceOpenPolicy             // HTTP VOD firstByteTimeout / sizeProbeTimeout
     public var forwardBufferSegments: Int?
     public var sessionCacheByteBudget: Int?
     public var sessionCacheFreeReserveBytes: Int
@@ -392,9 +398,33 @@ public enum VideoFormat: Equatable, Sendable {
     case sdr, hdr10, hdr10Plus, dolbyVision, hlg
 }
 
+public enum VideoDynamicRangeState: Equatable, Sendable {
+    case confirmed(VideoFormat)
+    case unconfirmedSent(VideoFormat)
+    public var videoFormat: VideoFormat { get }
+}
+
 public enum DolbyVisionConversion: Equatable, Sendable {
     case profile7ToProfile81
 }
+
+public enum DolbyVisionFoldState: Equatable, Sendable {
+    case notBuilt, notApplicable, off(OffReason), active, paused(PauseReason), failed
+}
+
+public struct SourceOpenPolicy: Sendable, Equatable {
+    public let firstByteTimeout: TimeInterval
+    public let sizeProbeTimeout: TimeInterval
+    public init(firstByteTimeout: TimeInterval = 15, sizeProbeTimeout: TimeInterval = 25)
+}
+
+public struct EWALanczosSettings: Sendable, Hashable {
+    public enum Filter: String, Sendable, Hashable, CaseIterable { case ewaLanczos, ewaLanczosSharp, ewaLanczos4Sharpest }
+    public init(filter: Filter = .ewaLanczos, antiringing: Float? = nil, sigmoid: Bool = false)
+}
+
+public enum HDR10PlusHandling: String, Sendable, Equatable, CaseIterable { case keep, strip }
+public enum PictureScaling: String, Sendable, Hashable { case cover, fit }
 
 public enum VideoRoute: String, Equatable, Sendable {
     case none, loopback, remoteBypass, software, audio
@@ -590,8 +620,10 @@ public enum EngineTLS {
 
 ---
 
-## 7. `7.77.0`–`7.78.0` Host Rules (`AE#1117`, `AE#1141`–`AE#1144`, `Sodalite#256`)
+## 7. `7.77.0`–`7.82.0` Host Rules (`AE#422`, `AE#1117`, `AE#1141`–`AE#1144`, `AE#1227`–`AE#1233`, `Sodalite#256`)
 
 - **`AE#1144` / `PlaybackErrorKind.dolbyVisionRequiresHardware`**: Pure single-layer Dolby Vision without hardware decoding (e.g. AV1 DV Profile 10.0 on tvOS) fails with `.dolbyVisionRequiresHardware`; `Luna` treats it as recoverable mid-stream (`"dolby_vision_requires_hardware"`) and fails over to a room-compatible source.
 - **`AE#1141`–`AE#1143` (`nativeSubtitleSelectionState` / `timelineOrigin` / `timelineGapSeek`)**: Keep `LoadOptions.timelineOrigin = nil` for VOD; observe `nativeSubtitleSelectionState` for async native track selection; `timelineGapSeek` signals discontinuity jumps on remote HLS timelines.
-- **`AE#1117` / `Sodalite#256` (`StillOutcome` / `PictureArea*` / `setFillPictureArea`)**: `FrameExtractor.thumbnailOutcome(at:maxWidth:)` distinguishes `.yielded` (under decode pressure) from `.unavailable`; `PictureFillGeometry` & `setFillPictureArea(_:animated:)` support non-destructive letterbox crop framing.
+- **`AE#1117` / `Sodalite#256` (`StillOutcome` / `PictureArea*` / `setFillPictureArea`)**: `FrameExtractor.thumbnailOutcome(at:maxWidth:)` distinguishes `.yielded` (under decode pressure) from `.unavailable`; `PictureFillGeometry` & `setFillPictureArea(_:scaling:animated:)` support non-destructive crop framing.
+- **`AE#1227` (`$dynamicRangeState` & `$dolbyVisionFoldState`, `7.80.0`+)**: Observe `$dynamicRangeState` for actual mounted HDMI output (`.confirmed(format)` / `.unconfirmedSent(format)`) in HUD/badges and `SubtitleOverlayView`, paired with `$sourceDVProfile`, `$dolbyVisionConversion`, and `$dolbyVisionFoldState`.
+- **`7.80.0`–`7.82.0` Stability & A19 Performance (`AE#422`, `AE#1228`, `AE#1229`, `AE#1230`, `AE#1233`)**: Stage-2 stall watchdog reads rendered-position mirror off-lock; tvOS display mode check runs off main actor; software VOD packet cache reduces copies from 5 to 2; VideoToolbox format probing runs once per load; `hev1` MP4 FEL curve fold falls back to in-band VPS/SPS/PPS; `LoadOptions.ewaLanczos` and `deinterlaceDecomb` utilize A19 GPU; `LoadOptions.sourceOpenPolicy` tunes cold-source open/probe budgets.

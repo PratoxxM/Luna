@@ -12,6 +12,10 @@ public extension SubtitleDynamicRangeMode {
             self = .dolbyVision
         }
     }
+
+    init(dynamicRangeState: VideoDynamicRangeState) {
+        self.init(videoFormat: dynamicRangeState.videoFormat)
+    }
 }
 
 public extension HDRSubtitlePreset {

@@ -7,17 +7,20 @@ import Foundation
 /// - Force-unlock after `defaultFallbackTimeoutSeconds` (5.0 s) so a missed HDMI EDID notification never hangs black
 public enum PlaybackCurtainWatchdog: Sendable {
     public static let defaultFallbackTimeoutSeconds: Double = 5.0
+    public static let sourceSwitchFallbackTimeoutSeconds: Double = 2.5
 
     public static func effectiveFallbackTimeoutSeconds(
         isHoldingOutgoingPicture: Bool,
-        heldPictureFrameWaitSeconds: Double
+        heldPictureFrameWaitSeconds: Double,
+        isSwitchingSource: Bool = false
     ) -> Double {
+        let baseTimeout = isSwitchingSource ? sourceSwitchFallbackTimeoutSeconds : defaultFallbackTimeoutSeconds
         guard isHoldingOutgoingPicture,
               heldPictureFrameWaitSeconds.isFinite,
               heldPictureFrameWaitSeconds > 0 else {
-            return defaultFallbackTimeoutSeconds
+            return baseTimeout
         }
-        return min(defaultFallbackTimeoutSeconds, heldPictureFrameWaitSeconds)
+        return min(baseTimeout, heldPictureFrameWaitSeconds)
     }
 
     public static func isPictureReadyForReveal(
@@ -84,11 +87,13 @@ public enum PlaybackCurtainPresentationPolicy: Sendable {
         hasWarmPreparedSession: Bool,
         isAwaitingDisplaySwitch: Bool,
         isRestoringFromBackground: Bool = false,
+        isSwitchingSource: Bool = false,
         graceElapsed: Bool
     ) -> Bool {
         guard hasWarmPreparedSession,
               !isAwaitingDisplaySwitch,
               !isRestoringFromBackground,
+              !isSwitchingSource,
               !graceElapsed else {
             return false
         }
@@ -99,12 +104,14 @@ public enum PlaybackCurtainPresentationPolicy: Sendable {
         hasWarmPreparedSession: Bool,
         isAwaitingDisplaySwitch: Bool,
         isRestoringFromBackground: Bool = false,
+        isSwitchingSource: Bool = false,
         graceElapsed: Bool
     ) -> Bool {
         !shouldHoldSilentBlackGrace(
             hasWarmPreparedSession: hasWarmPreparedSession,
             isAwaitingDisplaySwitch: isAwaitingDisplaySwitch,
             isRestoringFromBackground: isRestoringFromBackground,
+            isSwitchingSource: isSwitchingSource,
             graceElapsed: graceElapsed
         )
     }

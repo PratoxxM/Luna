@@ -533,6 +533,7 @@ extension PlayerSessionController {
         isSwitchingSource = false
         isReplacingSourceItem = false
         skipDisplaySwitchWaitForContinuousNextEpisode = false
+        skipDisplaySwitchWaitForSourceSwitch = false
         releaseOutgoingPictureIfHeld()
         embeddedFontRegistry.clearAndUnregisterAll()
         host.cancelAllSessionTasks()
@@ -568,6 +569,7 @@ extension PlayerSessionController {
         isSwitchingSource = false
         isReplacingSourceItem = false
         skipDisplaySwitchWaitForContinuousNextEpisode = false
+        skipDisplaySwitchWaitForSourceSwitch = false
         releaseOutgoingPictureIfHeld()
         embeddedFontRegistry.clearAndUnregisterAll()
         host.cancelAllSessionTasks()
@@ -586,7 +588,7 @@ extension PlayerSessionController {
             PlayerNowPlayingCoordinator.clear(engine: engine)
             let resetOnExit = forceResetDisplayCriteria || PlayerAudioSessionCoordinator.shouldResetDisplayCriteriaOnPlayerExit(
                 menuDisplayMode: comfort.menuDisplayMode,
-                videoFormat: host.qosReporter.videoFormat,
+                videoFormat: host.qosReporter.effectiveOutputVideoFormat,
                 isForegroundActive: host.restoreController.isForegroundActive
             )
             transport.stop(resetDisplayCriteria: resetOnExit, finalTeardown: true)
@@ -595,7 +597,7 @@ extension PlayerSessionController {
                 PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
             } else {
                 if comfort.menuDisplayMode == .preserveHDR60HzQMS {
-                    PlayerAudioSessionCoordinator.shared.applyMenu60HzHDRCriteriaIfNeeded(videoFormat: host.qosReporter.videoFormat)
+                    PlayerAudioSessionCoordinator.shared.applyMenu60HzHDRCriteriaIfNeeded(videoFormat: host.qosReporter.effectiveOutputVideoFormat)
                 }
                 PlayerAudioSessionCoordinator.shared.holdDisplayCriteriaUntilBackground(engine: engine)
             }

@@ -374,8 +374,8 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             streamUrl: prewarmUrl, canClientPrewarmBytes: false, nextEpisode: nextEpSummary, source: "infinidysk", tier: "vfs",
             playbackSession: makeHDRNextSession(sessionId: "sess-ep4-warm", itemId: nextEpSummary.itemId, episode: 4, fps: 24.0)
         )
-        XCTAssertEqual(PlayerQoSReporter.nextEpisodePrewarmBudget(prewarmInfo: nvmePrewarm, fallbackCandidate: currentEp.selectedCandidate, availableMemoryBytes: 2_000 * 1_048_576), 32 * 1024 * 1024)
-        XCTAssertEqual(PlayerQoSReporter.nextEpisodePrewarmBudget(prewarmInfo: vfsPrewarm, fallbackCandidate: nil, availableMemoryBytes: 2_000 * 1_048_576), 16 * 1024 * 1024)
+        XCTAssertEqual(PlayerQoSReporter.nextEpisodePrewarmBudget(prewarmInfo: nvmePrewarm, fallbackCandidate: currentEp.selectedCandidate, availableMemoryBytes: 2_000 * 1_048_576), 48 * 1024 * 1024)
+        XCTAssertEqual(PlayerQoSReporter.nextEpisodePrewarmBudget(prewarmInfo: vfsPrewarm, fallbackCandidate: nil, availableMemoryBytes: 2_000 * 1_048_576), 24 * 1024 * 1024)
 
         // 2. handleNextEpisodePrewarm updates playbackSession on second heartbeat even when canClientPrewarmBytes == false
         vm.qosReporter.handleNextEpisodePrewarm(nvmePrewarm, client: client)
@@ -460,6 +460,23 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
         comfort.speakerLayoutOverride = .stereo
         XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K Dolby Vision P7 FEL · Stereo 2.0")
+
+        // 5b. $dynamicRangeState & $dolbyVisionFoldState separate source DV P7 FEL from actual HDMI P8.1 / HDR10 output
+        comfort.speakerLayoutOverride = .auto
+        vm.qosReporter.videoRoute = .loopback
+        vm.qosReporter.sourceDVProfile = 7
+        vm.qosReporter.dolbyVisionConversion = .profile7ToProfile81
+        vm.qosReporter.dolbyVisionFoldState = .active
+        vm.qosReporter.dynamicRangeState = .confirmed(.dolbyVision)
+        XCTAssertEqual(vm.qosReporter.sourceVideoProfileBadge, "DV P7 FEL")
+        XCTAssertEqual(vm.qosReporter.outputDynamicRangeBadge, "DV P8.1 (FEL-fold)")
+        XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → DV P8.1 (FEL-fold)")
+        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K Dolby Vision P7 FEL → DV P8.1 · 7.1.4 Atmos")
+        vm.qosReporter.dynamicRangeState = .confirmed(.hdr10)
+        vm.qosReporter.dolbyVisionConversion = nil
+        XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → HDR10")
+        XCTAssertEqual(SubtitleDynamicRangeMode(dynamicRangeState: .unconfirmedSent(.dolbyVision)), .dolbyVision)
+        XCTAssertEqual(SubtitleDynamicRangeMode(dynamicRangeState: .confirmed(.sdr)), .sdr)
         XCTAssertEqual(PlayerQoSReporter.audioFormatSummary(
             speakerLayoutOverride: .auto, configuredLayout: "2.0", isAtmos: true, isDTSX: false,
             codec: "eac3", profile: nil, channelLayout: "5.1", audioDelivery: .bridged

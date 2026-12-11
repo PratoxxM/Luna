@@ -70,8 +70,10 @@ extension PlayerViewModel {
             .store(in: &cancellables)
 
         bindQoSEquatable(engine.$videoFormat, to: \.videoFormat)
+        bindQoSEquatable(engine.$dynamicRangeState, to: \.dynamicRangeState)
         bindQoSEquatable(engine.$sourceDVProfile, to: \.sourceDVProfile)
         bindQoSEquatable(engine.$dolbyVisionConversion, to: \.dolbyVisionConversion)
+        bindQoSEquatable(engine.$dolbyVisionFoldState, to: \.dolbyVisionFoldState)
         bindQoSEquatable(engine.$videoRoute, to: \.videoRoute)
         bindQoSEquatable(engine.$audioDelivery, to: \.audioDelivery)
         bindQoSEquatable(engine.$sourceVideoCodecName, to: \.sourceVideoCodecName)

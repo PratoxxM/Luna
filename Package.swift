@@ -112,6 +112,7 @@ let package = Package(
                 "Core/Playback/PlaybackCoreAbstractions.swift",
                 "Core/Playback/PlaybackFailoverPolicy.swift",
                 "Core/Playback/PlaybackSessionPolicy.swift",
+                "Core/Playback/PlaybackStartupAndRangePolicies.swift",
                 "Core/Playback/PlaybackStopReceipt.swift",
                 "Core/Playback/PlaybackSubtitleSyncActionPolicy.swift",
                 "Core/Playback/PlaybackTrackIntent.swift",

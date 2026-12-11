@@ -343,22 +343,24 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertEqual(profile.libraryCacheMaxEntries, 72)
         XCTAssertEqual(profile.itemDetailCacheMaxEntries, 64)
         XCTAssertEqual(profile.scrollPrefetchCardWindow, 24)
-        XCTAssertEqual(profile.playbackMemoryShedFloorBytes, 900 * 1024 * 1024)
+        XCTAssertEqual(profile.playbackMemoryShedFloorBytes, 512 * 1024 * 1024)
         XCTAssertEqual(profile.sessionCacheByteBudget, Int(4 * gib))
-        XCTAssertEqual(profile.sessionCacheFreeReserveBytes, 2_560 * 1_048_576)
+        XCTAssertEqual(profile.sessionCacheFreeReserveBytes, Int(2 * gib))
+        XCTAssertEqual(profile.sessionCacheMemoryReserveBytes, 1_024 * 1_048_576)
         XCTAssertTrue(profile.enableBackgroundCatalogMetadataWarmup)
         XCTAssertTrue(profile.defaultLowResUpscaleEnabled)
         XCTAssertTrue(profile.defaultFullHDUpscaleEnabled)
         XCTAssertFalse(profile.retainsSessionCacheAfterStop)
 
-        // Presisering #3: os_proc_available_memory() bounds 4 GiB session cache above 2,560 MiB reserve
+        // A19 8 GB RAM / 128 GB NVMe: os_proc_available_memory() bounds 4 GiB session cache above 1,024 MiB RAM reserve
         XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 7 * gib), Int(4 * gib))
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 4 * gib), Int((4_096 - 2_560) * mib))
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_560 * mib), 0)
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_560 * mib + 1), 0)
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_560 * mib + 64 * mib - 1), 0)
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_560 * mib + 64 * mib), Int(64 * mib))
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_500 * mib), 0)
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 4 * gib), Int((4_096 - 1_024) * mib))
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_048 * mib), Int(1_024 * mib))
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib), 0)
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib + 1), 0)
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib + 64 * mib - 1), 0)
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib + 64 * mib), Int(64 * mib))
+        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 900 * mib), 0)
         XCTAssertEqual(
             DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(
                 procAvailableBytes: 0,
@@ -376,8 +378,8 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
             4 * gib
         )
 
-        XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 2_000 * mib), 64)
-        XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 1_500 * mib), 32)
+        XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 2_000 * mib), 96)
+        XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 900 * mib), 48)
         XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 2), 8)
         XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: false, isSameOrigin: true, serverConfigured: 2), 4)
         XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 1), 1)
@@ -387,11 +389,11 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertTrue(PlaybackPrewarmBudgetPolicy.isFastLocalTier(source: "nvme", tier: "nvme"))
         XCTAssertFalse(PlaybackPrewarmBudgetPolicy.isFastLocalTier(source: "easynews", tier: "ssd"))
         XCTAssertFalse(PlaybackPrewarmBudgetPolicy.isFastLocalTier(source: "vfs", tier: "   "))
-        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 2_000 * mib), 32 * 1024 * 1024)
-        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "vfs", tier: "vfs", memoryProfile: profile, availableMemoryBytes: 2_000 * mib), 16 * 1024 * 1024)
-        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 1_100 * mib), 16 * 1024 * 1024)
-        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "vfs", tier: "vfs", memoryProfile: profile, availableMemoryBytes: 1_100 * mib), 8 * 1024 * 1024)
-        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 800 * mib), 0)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 2_000 * mib), 48 * 1024 * 1024)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "vfs", tier: "vfs", memoryProfile: profile, availableMemoryBytes: 2_000 * mib), 24 * 1024 * 1024)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 800 * mib), 24 * 1024 * 1024)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "vfs", tier: "vfs", memoryProfile: profile, availableMemoryBytes: 800 * mib), 12 * 1024 * 1024)
+        XCTAssertEqual(PlaybackPrewarmBudgetPolicy.nextEpisodeByteBudget(source: "nvme", tier: "nvme", memoryProfile: profile, availableMemoryBytes: 400 * mib), 0)
 
         let blurCapacityProbe = ThreadSafeLRUMemoryCache<Int>(totalCostLimit: 12 * 1024 * 1024, countLimit: 1_500)
         for idx in 0..<1_505 {
