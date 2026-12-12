@@ -151,7 +151,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
         XCTAssertTrue(cancelBody.contains("\"itemId\":\"movie:tmdb:550\""))
         XCTAssertFalse(cancelBody.contains("\"cancelInflight\":true"))
 
-        // Legacy 404 fallback on /playback/cancel falls back silently to /playback/heartbeat cancelInflight
+        // Strict 4.0.0: 404 on /playback/cancel propagates directly and never falls back to /playback/heartbeat
         let legacyHost = "v2-cancel-404-\(UUID().uuidString.lowercased()).invalid"
         defer { LunaCoreMockURLProtocol.unregister(host: legacyHost) }
         let legacyBodies = CoreLockedBox<[String: String]>([:])
@@ -160,14 +160,18 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             legacyBodies.withLock { $0[url.path] = LunaCoreMockURLProtocol.bodyString(for: req) }
             let status = url.path == "/api/tv/v2/playback/cancel" ? 404 : 200
             let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil))
-            return (resp, Data((status == 404 ? #"{"error":"not_found"}"# : #"{"ok":true,"cancelled":true}"#).utf8))
+            return (resp, Data((status == 404 ? #"{"error":"not_found"}"# : #"{"ok":true}"#).utf8))
         }
-        try await LunaCoreMockURLProtocol.makeClient(host: legacyHost).cancelInflightPlayback(
-            sessionId: nil, resolveId: "res-404", itemId: "movie:tmdb:550", prepareToken: "prep-404"
-        )
-        let fbBody = legacyBodies.withLock { $0["/api/tv/v2/playback/heartbeat"] ?? "" }
-        XCTAssertTrue(fbBody.contains("\"cancelInflight\":true"))
-        XCTAssertTrue(fbBody.contains("\"resolveId\":\"res-404\""))
+        do {
+            try await LunaCoreMockURLProtocol.makeClient(host: legacyHost).cancelInflightPlayback(
+                sessionId: nil, resolveId: "res-404", itemId: "movie:tmdb:550", prepareToken: "prep-404"
+            )
+            XCTFail("Expected HTTP 404 from /playback/cancel")
+        } catch let LunaCoreError.serverMessage(status, msg) {
+            XCTAssertEqual(status, 404)
+            XCTAssertEqual(msg, "not_found")
+        }
+        XCTAssertNil(legacyBodies.withLock { $0["/api/tv/v2/playback/heartbeat"] })
 
         let attached = try await client.searchAndAttachSubtitles(sessionId: "sess-v2-1")
         XCTAssertTrue(attached.attached)

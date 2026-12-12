@@ -351,7 +351,7 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
                 gate.suspendHandlerOnWire()
                 let cand = try JSONDecoder().decode(
                     TvCandidateInfo.self,
-                    from: Data(#"{"candidateId":"nzb:flux","displayHeadline":"4K · WEB-DL · FLUX","source":"infinidysk","tier":"vfs"}"#.utf8)
+                    from: Data(#"{"candidateId":"nzb:flux","displayHeadline":"4K · WEB-DL · FLUX","releaseTitle":"Violent.Night.2022.2160p","source":"infinidysk","tier":"vfs"}"#.utf8)
                 )
                 let sess = TvPlaybackSession(
                     sessionId: "tvs_handed_over_race_1", streamToken: "sig1234567890",

@@ -52,47 +52,16 @@ extension LunaCoreClient {
             let itemId: String?
             let prepareToken: String?
         }
-        struct CancelInflightLegacyBody: Encodable, Sendable {
-            let sessionId: String?
-            let resolveId: String?
-            let itemId: String?
-            let prepareToken: String?
-            let state: String
-            let cancelInflight: Bool
-            let positionSeconds: Double
-            let durationSeconds: Double
-        }
-        do {
-            let _: TvMutationAckResponse = try await sendJSON(
-                method: "POST",
-                path: "/api/tv/v2/playback/cancel",
-                body: CancelBody(
-                    sessionId: sessionId,
-                    resolveId: resolveId,
-                    itemId: itemId,
-                    prepareToken: prepareToken
-                )
+        let _: TvMutationAckResponse = try await sendJSON(
+            method: "POST",
+            path: "/api/tv/v2/playback/cancel",
+            body: CancelBody(
+                sessionId: sessionId,
+                resolveId: resolveId,
+                itemId: itemId,
+                prepareToken: prepareToken
             )
-        } catch let LunaCoreError.serverMessage(statusCode, _) where statusCode == 404 {
-            do {
-                let _: TvMutationAckResponse = try await sendJSON(
-                    method: "POST",
-                    path: "/api/tv/v2/playback/heartbeat",
-                    body: CancelInflightLegacyBody(
-                        sessionId: sessionId,
-                        resolveId: resolveId,
-                        itemId: itemId,
-                        prepareToken: prepareToken,
-                        state: "stopped",
-                        cancelInflight: true,
-                        positionSeconds: 0,
-                        durationSeconds: 0
-                    )
-                )
-            } catch let LunaCoreError.serverMessage(fallbackStatus, _) where fallbackStatus == 404 || fallbackStatus == 410 {
-                return
-            }
-        }
+        )
     }
 
     public func resolvePlayback(

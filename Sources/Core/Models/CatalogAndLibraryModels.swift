@@ -217,19 +217,13 @@ public struct TvBootstrapServerCapabilities: Codable, Equatable, Sendable {
 }
 
 public struct TvBootstrapServerInfo: Codable, Equatable, Sendable {
-    public let name: String?
-    public let version: String?
     public let deviceWebsocketPath: String?
     public let capabilities: TvBootstrapServerCapabilities?
 
     public init(
-        name: String? = nil,
-        version: String? = nil,
         deviceWebsocketPath: String? = nil,
         capabilities: TvBootstrapServerCapabilities? = nil
     ) {
-        self.name = name
-        self.version = version
         self.deviceWebsocketPath = deviceWebsocketPath
         self.capabilities = capabilities
     }

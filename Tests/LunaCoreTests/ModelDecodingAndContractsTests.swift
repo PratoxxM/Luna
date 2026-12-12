@@ -318,14 +318,14 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertTrue(session.selectedCandidate.allowsDualLayerDolbyVisionWhenForced)
         XCTAssertFalse(session.selectedCandidate.requiresSoftwareVideoDecode(supportsHardwareAV1: true))
 
-        // Source badges & resilient numeric decoding
+        // Source badges & strict 4.0.0 canonical candidate contract
         let tiersJSON = #"""
         [
-          { "candidateId": "v1", "source": "infinidysk", "tier": "vfs" },
-          { "candidateId": "u1", "source": "usenet", "tier": "usenet" },
-          { "candidateId": "e1", "source": "easynews", "tier": "ssd" },
-          { "candidateId": "n2", "source": "nvme", "tier": "nvme", "resolution": "1080p", "videoRangeType": "SDR", "videoCodec": "av1", "channels": 2, "sizeBytes": 3221225472.0, "tvScore": 910.4, "isNorwegian": 1 },
-          { "candidateId": "n6", "source": "ssd", "tier": "nvme", "resolution": "2160p", "videoRangeType": "HDR10Plus", "videoCodec": "vp9", "audioCodec": "EAC3", "channels": 6, "tvScore": "980" }
+          { "candidateId": "v1", "displayHeadline": "4K HDR10", "releaseTitle": "Film.VFS", "source": "infinidysk", "tier": "vfs" },
+          { "candidateId": "u1", "displayHeadline": "4K HDR10", "releaseTitle": "Film.NZB", "source": "usenet", "tier": "usenet" },
+          { "candidateId": "e1", "displayHeadline": "1080p", "releaseTitle": "Film.EN", "source": "easynews", "tier": "ssd" },
+          { "candidateId": "n2", "displayHeadline": "1080p SDR", "releaseTitle": "Film.1080p.AV1", "source": "nvme", "tier": "nvme", "resolution": "1080p", "videoRangeType": "SDR", "videoCodec": "av1", "channels": "2.0", "sizeBytes": 3221225472, "tvScore": 910, "isNorwegian": true },
+          { "candidateId": "n6", "displayHeadline": "4K HDR10+ Dolby Digital+ 5.1", "releaseTitle": "Film.2160p.VP9", "source": "ssd", "tier": "nvme", "resolution": "2160p", "videoRangeType": "HDR10Plus", "videoCodec": "vp9", "audioCodec": "EAC3", "channels": "5.1", "tvScore": 980 }
         ]
         """#
         let cands = try decode([TvCandidateInfo].self, tiersJSON)
@@ -344,14 +344,16 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(cands[4].quickRowTitle(isRecommended: true), "Anbefalt · 4K HDR10+ Dolby Digital+ 5.1")
         XCTAssertTrue(cands[4].requiresSoftwareVideoDecode(supportsHardwareAV1: true))
 
-        // Out-of-range finite Doubles in decodeFlexInt & formatters never trap
-        for rawNum in ["1e30", "-1e30", "9223372036854775808.0"] {
-            let payload = #"{"candidateId":"cand-extreme","source":"nvme","dvProfile":\#(rawNum),"sizeBytes":\#(rawNum),"tvScore":\#(rawNum),"channels":\#(rawNum)}"#
-            let extremeCand = try decode(TvCandidateInfo.self, payload)
-            XCTAssertNil(extremeCand.dvProfile)
-            XCTAssertNil(extremeCand.sizeBytes)
-            XCTAssertNil(extremeCand.tvScore)
-            XCTAssertNil(extremeCand.channels)
+        // Strict 4.0.0 decoding rejects missing required fields and legacy flex types
+        for malformed in [
+            #"{"candidateId":"c1","source":"nvme"}"#,
+            #"{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme","channels":6}"#,
+            #"{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme","tvScore":"980"}"#,
+            #"{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme","tvScore":910.4}"#,
+            #"{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme","isNorwegian":1}"#,
+            #"{"candidateId":"c1","displayHeadline":"4K","releaseTitle":"R","source":"nvme","sizeBytes":1e30}"#,
+        ] {
+            XCTAssertThrowsError(try decode(TvCandidateInfo.self, malformed))
         }
         let epExtreme = TvEpisodeCard(itemId: "ep1", seasonNumber: 1, episodeNumber: 1, title: "T", runtimeSeconds: 1e30, watched: false)
         XCTAssertNil(epExtreme.formattedRuntime)
@@ -560,7 +562,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             serverConfigured: true
         ))
 
-        // 5. TvAetherConfig ignores retired legacy keys while preserving decodeFlex*, & TvBootstrapResponse.server
+        // 5. Strict 4.0.0 TvAetherConfig & TvBootstrapResponse.server ignore retired server metadata keys
         let legacyAetherJSON = #"{"preferDualLayerDolbyVision":true,"dolbyVisionHandling":"fel","matchContentEnabled":true,"audioBridgeMode":"lossless","attemptsHDRMasterOnUnprovenPanel":false,"skipsContainerAttachments":true,"serveIFramePlaylist":true,"confirmAtmos":false}"#
         let decodedCfg = try decode(TvAetherConfig.self, legacyAetherJSON)
         XCTAssertTrue(decodedCfg.preferDualLayerDolbyVision)
