@@ -208,12 +208,48 @@ public struct TvRoomDefinition: Codable, Identifiable, Equatable, Sendable {
     }
 }
 
+public struct TvBootstrapServerCapabilities: Codable, Equatable, Sendable {
+    public let deviceRealtimeWs: Bool?
+
+    public init(deviceRealtimeWs: Bool? = nil) {
+        self.deviceRealtimeWs = deviceRealtimeWs
+    }
+}
+
+public struct TvBootstrapServerInfo: Codable, Equatable, Sendable {
+    public let name: String?
+    public let version: String?
+    public let deviceWebsocketPath: String?
+    public let capabilities: TvBootstrapServerCapabilities?
+
+    public init(
+        name: String? = nil,
+        version: String? = nil,
+        deviceWebsocketPath: String? = nil,
+        capabilities: TvBootstrapServerCapabilities? = nil
+    ) {
+        self.name = name
+        self.version = version
+        self.deviceWebsocketPath = deviceWebsocketPath
+        self.capabilities = capabilities
+    }
+}
+
 public struct TvBootstrapResponse: Codable, Equatable, Sendable {
     public let ok: Bool
+    public let server: TvBootstrapServerInfo?
     public let device: TvPairedDeviceInfo
     public let defaultRooms: [TvRoomDefinition]?
 
-    public init(ok: Bool, device: TvPairedDeviceInfo, defaultRooms: [TvRoomDefinition]? = nil) {
-        self.ok = ok; self.device = device; self.defaultRooms = defaultRooms
+    public init(
+        ok: Bool,
+        device: TvPairedDeviceInfo,
+        defaultRooms: [TvRoomDefinition]? = nil,
+        server: TvBootstrapServerInfo? = nil
+    ) {
+        self.ok = ok
+        self.server = server
+        self.device = device
+        self.defaultRooms = defaultRooms
     }
 }

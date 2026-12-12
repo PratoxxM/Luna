@@ -34,114 +34,57 @@ extension PlayerTrackController {
     func searchAndAttachSubtitles() {
         let priorHDRTask = takeAndCancelPendingHDRSwitchTask()
         let priorUpscaleTask = takeAndCancelPendingUpscaleReloadTask()
+        let priorLateTask = takeAndCancelPendingLateSubtitlesAttachTask()
         let priorSubtitleTask = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: false)
         let expectedGeneration = subtitleActionGeneration
         subtitleActionTask = Task { @MainActor [weak self] in
-            await priorHDRTask?.value
-            await priorUpscaleTask?.value
-            await priorSubtitleTask?.value
+            await priorHDRTask?.value; await priorUpscaleTask?.value
+            await priorLateTask?.value; await priorSubtitleTask?.value
             guard !Task.isCancelled, let self, self.subtitleActionGeneration == expectedGeneration else { return }
-            if priorSubtitleTask != nil {
-                self.isSearchingSubtitles = false
-                self.isAutoAligningSubtitles = false
-            }
+            if priorSubtitleTask != nil { isSearchingSubtitles = false; isAutoAligningSubtitles = false }
             _ = await self.performSearchAndAttachSubtitles(expectedGeneration: expectedGeneration)
-            if self.subtitleActionGeneration == expectedGeneration {
-                self.subtitleActionTask = nil
-            }
+            if self.subtitleActionGeneration == expectedGeneration { self.subtitleActionTask = nil }
         }
     }
 
     @discardableResult
     func performSearchAndAttachSubtitles(expectedGeneration: UInt64? = nil) async -> Bool {
-        guard !Task.isCancelled,
-              expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-              let host,
-              !host.sessionController.isDismissing,
-              !host.sessionController.isTeardownCompleted,
-              let client = host.sessionController.activeClient,
-              let session = host.sessionController.activeSession,
-              !isSearchingSubtitles,
-              !isAutoAligningSubtitles else {
-            return false
-        }
+        guard let session = activeSubtitleActionSession(expectedGeneration: expectedGeneration),
+              let client = host?.sessionController.activeClient else { return false }
         isSearchingSubtitles = true
         subtitleActionStatusMessage = LunaCopy.searchingSubtitlesTitle
-        defer {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration {
-                isSearchingSubtitles = false
-                subtitleActionTask = nil
-            }
-        }
-
+        defer { finishSubtitleActionTask(expectedGeneration: expectedGeneration, isSearch: true) }
         do {
-            let langs = PlaybackSubtitleSyncActionPolicy.preferredSearchLanguages(
-                originalLanguage: session.item.originalLanguage
-            )
-            let res = try await client.searchAndAttachSubtitles(
-                sessionId: session.sessionId,
-                languages: langs,
-                forced: false,
-                cleanSdh: true
-            )
+            let langs = PlaybackSubtitleSyncActionPolicy.preferredSearchLanguages(originalLanguage: session.item.originalLanguage)
+            let res = try await client.searchAndAttachSubtitles(sessionId: session.sessionId, languages: langs, forced: false, cleanSdh: true)
             try Task.checkCancellation()
-            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-                  !host.sessionController.isDismissing,
-                  !host.sessionController.isTeardownCompleted,
-                  let currentSession = host.sessionController.activeSession,
-                  currentSession.sessionId == session.sessionId else {
+            guard let currentSession = activeSubtitleActionSession(expectedGeneration: expectedGeneration, requiredSessionId: session.sessionId) else {
                 return false
             }
             let mergedExternals = PlaybackSubtitleSyncActionPolicy.mergedExternalSubtitles(
-                existing: currentSession.tracks?.externalSubtitles ?? [],
-                response: res
+                existing: currentSession.tracks?.externalSubtitles ?? [], response: res
             )
             guard res.attached || !mergedExternals.isEmpty else {
                 subtitleActionStatusMessage = LunaCopy.noSubtitlesFoundStatus
                 return false
             }
-            let updatedSession = updatingSessionTracks(
-                currentSession,
-                externalSubtitles: mergedExternals,
-                subtitleDelayMs: res.subtitleDelayMs ?? currentSession.subtitleDelayMs
-            )
-            host.sessionController.activeSession = updatedSession
-            if let delayMs = res.subtitleDelayMs {
-                applyAndPersistSubtitleDelayMs(delayMs, syncToServer: false)
-            }
+            let updatedSession = updatingSessionTracks(currentSession, externalSubtitles: mergedExternals, subtitleDelayMs: res.subtitleDelayMs ?? currentSession.subtitleDelayMs)
+            host?.sessionController.activeSession = updatedSession
+            if let delayMs = res.subtitleDelayMs { applyAndPersistSubtitleDelayMs(delayMs, syncToServer: false) }
             try await reloadExternalSubtitlesInPlace(session: updatedSession, client: client)
             try Task.checkCancellation()
-            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-                  !host.sessionController.isDismissing,
-                  !host.sessionController.isTeardownCompleted,
-                  host.sessionController.activeSession?.sessionId == session.sessionId else {
+            guard activeSubtitleActionSession(expectedGeneration: expectedGeneration, requiredSessionId: session.sessionId) != nil else {
                 return false
             }
             if !engine.subtitleTracks.isEmpty { subtitleTracks = engine.subtitleTracks }
             let descriptors = effectiveSubtitleDescriptors()
             let targetID = SmartTrackRuleEngine.selectBestSubtitleID(forLanguage: "nob", in: descriptors)
-                ?? descriptors.last(where: { $0.isExternal })?.id
-                ?? descriptors.last?.id
-            if let targetID {
-                selectSubtitleManually(targetID)
-            }
+                ?? descriptors.last(where: { $0.isExternal })?.id ?? descriptors.last?.id
+            if let targetID { selectSubtitleManually(targetID) }
             subtitleActionStatusMessage = LunaCopy.subtitleAttachedStatus
             return true
-        } catch where LunaCoreError.isCancellation(error) || Task.isCancelled {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-               !host.sessionController.isDismissing,
-               !host.sessionController.isTeardownCompleted,
-               host.sessionController.activeSession?.sessionId == session.sessionId {
-                subtitleActionStatusMessage = nil
-            }
-            return false
         } catch {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-               !host.sessionController.isDismissing,
-               !host.sessionController.isTeardownCompleted,
-               host.sessionController.activeSession?.sessionId == session.sessionId {
-                subtitleActionStatusMessage = LunaCopy.friendlyErrorMessage(error, fallback: LunaCopy.noSubtitlesFoundStatus)
-            }
+            handleSubtitleActionError(error, expectedGeneration: expectedGeneration, sessionId: session.sessionId, fallback: LunaCopy.noSubtitlesFoundStatus)
             return false
         }
     }
@@ -149,75 +92,40 @@ extension PlayerTrackController {
     func autoAlignActiveSubtitle() {
         let priorHDRTask = takeAndCancelPendingHDRSwitchTask()
         let priorUpscaleTask = takeAndCancelPendingUpscaleReloadTask()
+        let priorLateTask = takeAndCancelPendingLateSubtitlesAttachTask()
         let priorSubtitleTask = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: false)
         let expectedGeneration = subtitleActionGeneration
         subtitleActionTask = Task { @MainActor [weak self] in
-            await priorHDRTask?.value
-            await priorUpscaleTask?.value
-            await priorSubtitleTask?.value
+            await priorHDRTask?.value; await priorUpscaleTask?.value
+            await priorLateTask?.value; await priorSubtitleTask?.value
             guard !Task.isCancelled, let self, self.subtitleActionGeneration == expectedGeneration else { return }
-            if priorSubtitleTask != nil {
-                self.isSearchingSubtitles = false
-                self.isAutoAligningSubtitles = false
-            }
+            if priorSubtitleTask != nil { isSearchingSubtitles = false; isAutoAligningSubtitles = false }
             _ = await self.performAutoAlignActiveSubtitle(expectedGeneration: expectedGeneration)
-            if self.subtitleActionGeneration == expectedGeneration {
-                self.subtitleActionTask = nil
-            }
+            if self.subtitleActionGeneration == expectedGeneration { self.subtitleActionTask = nil }
         }
     }
 
     @discardableResult
     func performAutoAlignActiveSubtitle(expectedGeneration: UInt64? = nil) async -> Bool {
-        guard !Task.isCancelled,
-              expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-              let host,
-              !host.sessionController.isDismissing,
-              !host.sessionController.isTeardownCompleted,
-              let client = host.sessionController.activeClient,
-              let session = host.sessionController.activeSession,
-              !isAutoAligningSubtitles,
-              !isSearchingSubtitles else {
-            return false
-        }
+        guard let session = activeSubtitleActionSession(expectedGeneration: expectedGeneration),
+              let client = host?.sessionController.activeClient else { return false }
         let descriptors = effectiveSubtitleDescriptors()
         let activeSubID = activeSubtitleTrackIndex ?? transport.activeSubtitleTrackIndex
         let activeSub = descriptors.first(where: { $0.id == activeSubID })
-        let matchedExt = PlaybackSubtitleSyncActionPolicy.matchingExternalSubtitle(
-            for: activeSub,
-            in: session.tracks?.externalSubtitles ?? []
+        let matchedExt = PlaybackSubtitleSyncActionPolicy.matchingExternalSubtitle(for: activeSub, in: session.tracks?.externalSubtitles ?? [])
+        let resolvedTrackIndex: Int? = matchedExt != nil ? activeSub?.id : PlaybackSubtitleSyncActionPolicy.resolvedEmbeddedTrackIndex(
+            for: activeSub, embeddedSubtitles: session.tracks?.embeddedSubtitles ?? [], allDescriptors: descriptors
         )
-        let resolvedTrackIndex: Int? = matchedExt != nil
-            ? activeSub?.id
-            : PlaybackSubtitleSyncActionPolicy.resolvedEmbeddedTrackIndex(
-                for: activeSub,
-                embeddedSubtitles: session.tracks?.embeddedSubtitles ?? [],
-                allDescriptors: descriptors
-            )
         isAutoAligningSubtitles = true
         subtitleActionStatusMessage = LunaCopy.autoAligningSubtitlesTitle
-        defer {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration {
-                isAutoAligningSubtitles = false
-                subtitleActionTask = nil
-            }
-        }
-
+        defer { finishSubtitleActionTask(expectedGeneration: expectedGeneration, isSearch: false) }
         do {
             let res = try await client.autoAlignSubtitles(
-                sessionId: session.sessionId,
-                subtitleId: matchedExt?.id,
-                trackIndex: resolvedTrackIndex,
-                language: activeSub?.language,
-                subtitleDelayMs: nil,
-                applyToFile: matchedExt != nil
+                sessionId: session.sessionId, subtitleId: matchedExt?.id, trackIndex: resolvedTrackIndex,
+                language: activeSub?.language, subtitleDelayMs: nil, applyToFile: matchedExt != nil
             )
             try Task.checkCancellation()
-            guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-                  !host.sessionController.isDismissing,
-                  !host.sessionController.isTeardownCompleted,
-                  let currentSession = host.sessionController.activeSession,
-                  currentSession.sessionId == session.sessionId else {
+            guard let currentSession = activeSubtitleActionSession(expectedGeneration: expectedGeneration, requiredSessionId: session.sessionId) else {
                 return false
             }
             guard res.applied else {
@@ -226,44 +134,126 @@ extension PlayerTrackController {
             }
             applyAndPersistSubtitleDelayMs(res.subtitleDelayMs, syncToServer: false)
             if let updatedSub = res.subtitle, res.appliedToFile != false {
-                let merged = PlaybackSubtitleSyncActionPolicy.mergedAlignedSubtitle(
-                    existing: currentSession.tracks?.externalSubtitles ?? [],
-                    updated: updatedSub
-                )
-                let updatedSession = updatingSessionTracks(
-                    currentSession,
-                    externalSubtitles: merged,
-                    subtitleDelayMs: res.subtitleDelayMs
-                )
-                host.sessionController.activeSession = updatedSession
+                let merged = PlaybackSubtitleSyncActionPolicy.mergedAlignedSubtitle(existing: currentSession.tracks?.externalSubtitles ?? [], updated: updatedSub)
+                let updatedSession = updatingSessionTracks(currentSession, externalSubtitles: merged, subtitleDelayMs: res.subtitleDelayMs)
+                host?.sessionController.activeSession = updatedSession
                 try await reloadExternalSubtitlesInPlace(session: updatedSession, client: client)
                 try Task.checkCancellation()
-                guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-                      !host.sessionController.isDismissing,
-                      !host.sessionController.isTeardownCompleted,
-                      host.sessionController.activeSession?.sessionId == session.sessionId else {
+                guard activeSubtitleActionSession(expectedGeneration: expectedGeneration, requiredSessionId: session.sessionId) != nil else {
                     return false
                 }
             }
-            let formattedOffset = PlaybackSyncTimingPolicy.formatSignedDelayMs(subtitleDelayMs)
-            subtitleActionStatusMessage = "\(LunaCopy.subtitlesAlignedStatus) · \(formattedOffset)"
+            subtitleActionStatusMessage = "\(LunaCopy.subtitlesAlignedStatus) · \(PlaybackSyncTimingPolicy.formatSignedDelayMs(subtitleDelayMs))"
             return true
-        } catch where LunaCoreError.isCancellation(error) || Task.isCancelled {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-               !host.sessionController.isDismissing,
-               !host.sessionController.isTeardownCompleted,
-               host.sessionController.activeSession?.sessionId == session.sessionId {
-                subtitleActionStatusMessage = nil
-            }
-            return false
         } catch {
-            if expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
-               !host.sessionController.isDismissing,
-               !host.sessionController.isTeardownCompleted,
-               host.sessionController.activeSession?.sessionId == session.sessionId {
-                subtitleActionStatusMessage = LunaCopy.friendlyErrorMessage(error, fallback: LunaCopy.subtitlesAlignFailedStatus)
-            }
+            handleSubtitleActionError(error, expectedGeneration: expectedGeneration, sessionId: session.sessionId, fallback: LunaCopy.subtitlesAlignFailedStatus)
             return false
+        }
+    }
+
+    func attachLateExternalSubtitles(sessionId: String, externalSubtitles: [TvExternalSubtitle]) {
+        guard !externalSubtitles.isEmpty,
+              let host,
+              !host.sessionController.isDismissing,
+              !host.sessionController.isTeardownCompleted,
+              let currentSession = host.sessionController.activeSession,
+              currentSession.sessionId == sessionId else {
+            return
+        }
+        let existing = currentSession.tracks?.externalSubtitles ?? []
+        let merged = PlaybackSubtitleSyncActionPolicy.mergedExternalSubtitles(existing: existing, incoming: externalSubtitles)
+        guard merged != existing else { return }
+
+        host.sessionController.activeSession = updatingSessionTracks(
+            currentSession, externalSubtitles: merged, subtitleDelayMs: currentSession.subtitleDelayMs
+        )
+        guard !isSearchingSubtitles, !isAutoAligningSubtitles else { return }
+
+        let priorLateTask = takeAndCancelPendingLateSubtitlesAttachTask()
+        let activeUpscaleTask = upscaleReloadTask
+        let activeHDRTask = hdrBaseLayerSwitchTask
+        let activeSubTask = subtitleActionTask
+        let expectedGeneration = lateSubtitlesAttachGeneration
+        lateSubtitlesAttachTask = Task { @MainActor [weak self] in
+            await priorLateTask?.value
+            await activeUpscaleTask?.value
+            await activeHDRTask?.value
+            await activeSubTask?.value
+            guard !Task.isCancelled, let self, self.lateSubtitlesAttachGeneration == expectedGeneration else { return }
+            _ = await self.performAttachLateExternalSubtitles(sessionId: sessionId, expectedGeneration: expectedGeneration)
+            if self.lateSubtitlesAttachGeneration == expectedGeneration {
+                self.lateSubtitlesAttachTask = nil
+            }
+        }
+    }
+
+    @discardableResult
+    func performAttachLateExternalSubtitles(sessionId: String, expectedGeneration: UInt64? = nil) async -> Bool {
+        guard !Task.isCancelled,
+              expectedGeneration == nil || lateSubtitlesAttachGeneration == expectedGeneration,
+              canCommitLiveTrackAdjustment,
+              let host,
+              !host.restoreController.isRestoringFromBackground,
+              !isSearchingSubtitles, !isAutoAligningSubtitles,
+              previewSubtitleOptions.isEmpty,
+              let client = host.sessionController.activeClient,
+              let currentSession = host.sessionController.activeSession,
+              currentSession.sessionId == sessionId else {
+            return false
+        }
+        do {
+            try await reloadExternalSubtitlesInPlace(session: currentSession, client: client, preservePausedState: true)
+            try Task.checkCancellation()
+            guard expectedGeneration == nil || lateSubtitlesAttachGeneration == expectedGeneration,
+                  !host.sessionController.isDismissing,
+                  !host.sessionController.isTeardownCompleted,
+                  host.sessionController.activeSession?.sessionId == sessionId else {
+                return false
+            }
+            if !engine.subtitleTracks.isEmpty { subtitleTracks = engine.subtitleTracks }
+            if !userManuallySelectedSubtitle && (comfort.smartNordicSubtitleRule || preferNorwegianAudio) {
+                applySmartSubtitleRule()
+            }
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func activeSubtitleActionSession(expectedGeneration: UInt64?, requiredSessionId: String? = nil) -> TvPlaybackSession? {
+        guard !Task.isCancelled,
+              expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+              let host,
+              !host.sessionController.isDismissing,
+              !host.sessionController.isTeardownCompleted,
+              let session = host.sessionController.activeSession else {
+            return nil
+        }
+        if let requiredSessionId {
+            return session.sessionId == requiredSessionId ? session : nil
+        }
+        guard !isSearchingSubtitles, !isAutoAligningSubtitles else { return nil }
+        return session
+    }
+
+    private func finishSubtitleActionTask(expectedGeneration: UInt64?, isSearch: Bool) {
+        guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration else { return }
+        if isSearch { isSearchingSubtitles = false } else { isAutoAligningSubtitles = false }
+        subtitleActionTask = nil
+    }
+
+    private func handleSubtitleActionError(_ error: Error, expectedGeneration: UInt64?, sessionId: String, fallback: String) {
+        guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
+              let host,
+              !host.sessionController.isDismissing,
+              !host.sessionController.isTeardownCompleted,
+              host.sessionController.activeSession?.sessionId == sessionId else {
+            return
+        }
+        if LunaCoreError.isCancellation(error) || Task.isCancelled {
+            subtitleActionStatusMessage = nil
+        } else {
+            subtitleActionStatusMessage = LunaCopy.friendlyErrorMessage(error, fallback: fallback)
         }
     }
 
@@ -276,12 +266,14 @@ extension PlayerTrackController {
         }
         let priorUpscaleTask = takeAndCancelPendingUpscaleReloadTask()
         let priorSubtitleTask = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: true)
+        let priorLateTask = takeAndCancelPendingLateSubtitlesAttachTask()
         let priorHDRTask = takeAndCancelPendingHDRSwitchTask(clearPreSwitchOverride: false)
         let expectedGeneration = hdrBaseLayerSwitchGeneration
         hdrBaseLayerSwitchTask = Task { @MainActor [weak self] in
             await priorUpscaleTask?.value
             await priorHDRTask?.value
             await priorSubtitleTask?.value
+            await priorLateTask?.value
             guard !Task.isCancelled, let self, self.hdrBaseLayerSwitchGeneration == expectedGeneration else { return }
             await self.performSwitchToHDR10BaseLayer(expectedGeneration: expectedGeneration)
         }
@@ -339,13 +331,21 @@ extension PlayerTrackController {
         }
     }
 
-    private func reloadExternalSubtitlesInPlace(session: TvPlaybackSession, client: LunaCoreClient) async throws {
+    private func reloadExternalSubtitlesInPlace(
+        session: TvPlaybackSession,
+        client: LunaCoreClient,
+        preservePausedState: Bool = false
+    ) async throws {
         if pendingTrackIntentAppliedAudio {
             clearPendingTrackIntent()
         }
         let extTracks = PlayerEngineConfigurator.externalSubtitleTracks(for: session, client: client)
+        let autoplayOverride: Bool? = preservePausedState
+            ? (transport.state != .paused && host?.qosReporter.playbackPhase != .paused)
+            : nil
         try await reloadEngineWithCurrentComfort(
             session: session,
+            autoplayOverride: autoplayOverride,
             externalSubtitlesOverride: extTracks
         )
         try Task.checkCancellation()
@@ -536,5 +536,40 @@ extension PlayerTrackController {
             clearPendingTrackIntent()
         }
         return true
+    }
+
+    var drawerAudioOptions: [PlayerDrawerAudioOption] {
+        if !previewAudioOptions.isEmpty { return previewAudioOptions }
+        return audioTracks.map {
+            PlayerDrawerAudioOption(
+                id: $0.id, languageCode: $0.language, rawTitle: $0.name, codec: $0.codec,
+                profile: $0.profile, channelLayout: $0.channelLayout, channels: Int($0.channels),
+                isAtmos: $0.isAtmos, isDTSX: $0.isDTSX, isCommentary: $0.isCommentary
+            )
+        }
+    }
+
+    var drawerSubtitleOptions: [PlayerDrawerSubtitleOption] {
+        if !previewSubtitleOptions.isEmpty { return previewSubtitleOptions }
+        return subtitleTracks.map {
+            PlayerDrawerSubtitleOption(
+                id: $0.id, languageCode: $0.language, rawTitle: $0.name,
+                isForced: $0.isForced, isHearingImpaired: $0.isHearingImpaired, isExternal: $0.isExternal
+            )
+        }
+    }
+
+    func activeChapter(at timeSeconds: Double) -> PlaybackChapter? {
+        guard !chapters.isEmpty, timeSeconds.isFinite else { return nil }
+        return chapters.first { timeSeconds >= $0.startSeconds && timeSeconds < $0.endSeconds }
+            ?? chapters.last { timeSeconds >= $0.startSeconds }
+    }
+
+    func rebuildMergedChapters() {
+        let probeCh = host?.sessionController.activeSession?.chapters
+            ?? host?.sessionController.activeSession?.tracks?.chapters ?? []
+        let dur = host?.sessionController.effectiveDurationSeconds ?? durationSeconds
+        let merged = PlaybackChapter.merge(probeChapters: probeCh, engineChapters: engineChapters, mediaDuration: dur)
+        if chapters != merged { chapters = merged }
     }
 }

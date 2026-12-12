@@ -249,6 +249,48 @@ final class SharedTestEngineScope {
     }
 }
 
+@MainActor
+struct PlayerVMTestHarness {
+    let host: String
+    let scope: IsolatedDefaultsScope
+    let engineScope: SharedTestEngineScope
+    let comfort: ComfortPreferences
+    let prefStore: PlaybackPreferenceStore
+    let transport: FakePlayerTransport
+    let client: LunaCoreClient
+    let vm: PlayerViewModel
+    var engine: AetherEngine { engineScope.engine }
+
+    init(
+        hostPrefix: String = "luna-vm",
+        scopePrefix: String,
+        currentTime: Double = 0,
+        configured: Bool = true,
+        streamPrewarmer: any NextEpisodeStreamPrewarming = AetherNextEpisodeStreamPrewarmer()
+    ) throws {
+        self.host = "\(hostPrefix)-\(UUID().uuidString.lowercased()).local"
+        self.scope = try IsolatedDefaultsScope(prefix: scopePrefix)
+        self.engineScope = try SharedTestEngineScope(configured: configured)
+        self.comfort = ComfortPreferences(defaults: scope.defaults)
+        self.prefStore = PlaybackPreferenceStore(suiteName: scope.suiteName)
+        self.transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: currentTime)
+        self.client = try MockURLProtocol.makeClient(host: host)
+        self.vm = PlayerViewModel(
+            engine: engineScope.engine, comfort: comfort, transport: transport,
+            preferenceStore: prefStore, streamPrewarmer: streamPrewarmer, bindOnInit: false
+        )
+        self.vm.activeClient = client
+    }
+
+    func cleanup(hosts extraHosts: [String] = []) {
+        MockURLProtocol.unregister(host: host)
+        extraHosts.forEach(MockURLProtocol.unregister(host:))
+        ArtworkPipeline.shared.exitPlaybackMemoryMode()
+        engineScope.stop()
+        scope.cleanup()
+    }
+}
+
 enum PlayerTestFixtures {
     static func makeMovieSession(
         sessionId: String = "sess-movie-1",
@@ -282,7 +324,6 @@ enum PlayerTestFixtures {
         dolbyVisionHandling: String = "automatic",
         objectAudioMode: String = "render",
         objectAudioLayout: String? = nil,
-        skipsContainerAttachments: Bool? = nil,
         generatesBackgroundScrubPreviews: Bool? = nil
     ) -> TvPlaybackSession {
         TvPlaybackSession(
@@ -316,7 +357,6 @@ enum PlayerTestFixtures {
                 matchContentEnabled: true,
                 objectAudioRendering: objectAudioLayout.map { TvObjectAudioConfig(mode: objectAudioMode, layout: $0) },
                 audioBridgeMode: "lossless",
-                skipsContainerAttachments: skipsContainerAttachments,
                 generatesBackgroundScrubPreviews: generatesBackgroundScrubPreviews
             )
         )
@@ -376,6 +416,19 @@ enum PlayerTestFixtures {
     static func sessionJSONObject(_ session: TvPlaybackSession) throws -> Any {
         let data = try JSONEncoder().encode(session)
         return try JSONSerialization.jsonObject(with: data)
+    }
+
+    static func sessionPayload(
+        _ session: TvPlaybackSession,
+        status: String? = nil,
+        resolveId: String? = nil,
+        extra: [String: Any] = [:]
+    ) throws -> Data {
+        var obj: [String: Any] = ["ok": true, "playbackSession": try sessionJSONObject(session)]
+        if let status { obj["status"] = status }
+        if let resolveId { obj["resolveId"] = resolveId }
+        for (k, v) in extra { obj[k] = v }
+        return try JSONSerialization.data(withJSONObject: obj)
     }
 
     static func makeImageData(utType: String = "public.png", width: Int = 16, height: Int = 16) throws -> Data {
@@ -449,6 +502,10 @@ final class MockURLProtocol: URLProtocol {
         return out
     }
 
+    static func bodyString(for request: URLRequest) -> String {
+        String(data: bodyData(for: request), encoding: .utf8) ?? ""
+    }
+
     static func makeClient(
         host: String,
         scheme: String = "http",
@@ -471,6 +528,10 @@ final class MockURLProtocol: URLProtocol {
             session: session,
             imageSession: session
         )
+    }
+
+    static func okResponse(_ url: URL, _ data: Data = Data(#"{"ok":true}"#.utf8), status: Int = 200) throws -> (HTTPURLResponse, Data) {
+        (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)), data)
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
@@ -509,5 +570,97 @@ final class MockURLProtocol: URLProtocol {
     override func stopLoading() {
         let task = Self.activeTasks.withLock { $0.removeValue(forKey: ObjectIdentifier(self)) }
         task?.cancel()
+    }
+}
+
+final class TrackTestSpyPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
+    let state = TestLockedBox<(registered: [String], unregistered: [String])>(([], []))
+    func registerStreamSecret(_ secret: String) { state.withLock { $0.registered.append(secret) } }
+    func unregisterStreamSecret(_ secret: String) { state.withLock { $0.unregistered.append(secret) } }
+    func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {}
+}
+
+final class SpyNextEpisodePrewarmer: NextEpisodeStreamPrewarming, @unchecked Sendable {
+    struct Call: Equatable, Sendable { let url: URL; let token: String?; let byteBudget: Int }
+    let calls = TestLockedBox<[Call]>([])
+    let prewarmedURLs = TestLockedBox<Set<URL>>([])
+
+    func isPrewarmed(url: URL) -> Bool {
+        prewarmedURLs.withLock { $0.contains(url) }
+    }
+
+    func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
+        calls.withLock { $0.append(Call(url: url, token: httpHeaders["Authorization"], byteBudget: byteBudget)) }
+        _ = prewarmedURLs.withLock { $0.insert(url) }
+    }
+}
+
+@MainActor
+final class AsyncCancellingReloadTransport: PlayerTransportControlling {
+    var state: PlaybackState = .playing
+    var playbackPhase: PlaybackPhase = .playing
+    var currentTime: Double = 42
+    var needsForegroundVideoRestore: Bool = false
+    var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = [
+        PlaybackAudioTrackDescriptor(id: 0, name: "Japanese TrueHD", codec: "truehd", language: "jpn", channels: 8),
+    ]
+    var activeAudioTrackIndex: Int? = 0
+    var subtitleTrackDescriptors: [SmartTrackDescriptor] = [
+        SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true),
+    ]
+    var activeSubtitleTrackIndex: Int? = 10
+    var reloadCallCount: Int = 0
+    var activeReloadCount: Int = 0
+    var maxConcurrentReloads: Int = 0
+    var lastReloadedOptions: LoadOptions?
+    private var call1StartedContinuation: CheckedContinuation<Void, Never>?
+    private var call1Started = false
+    private var call1Continuation: CheckedContinuation<Void, Error>?
+    private var call1Cancelled = false
+
+    func play() {}
+    func pause() {}
+    func togglePlayPause() {}
+    func seek(to seconds: Double, exact: Bool) async {}
+    func setAudioDelay(_ seconds: Double) {}
+    func stop(resetDisplayCriteria: Bool, finalTeardown: Bool) {}
+
+    func waitUntilFirstReloadStarts() async {
+        if call1Started { return }
+        await withCheckedContinuation { call1StartedContinuation = $0 }
+    }
+
+    private func completeCancelledFirstReloadAfterYield() {
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self else { return }
+            self.call1Cancelled = true
+            let cont = self.call1Continuation
+            self.call1Continuation = nil
+            cont?.resume(throwing: CancellationError())
+        }
+    }
+
+    func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws {
+        var options = lastReloadedOptions ?? LoadOptions()
+        change(&options)
+        reloadCallCount += 1
+        let callIndex = reloadCallCount
+        activeReloadCount += 1
+        maxConcurrentReloads = max(maxConcurrentReloads, activeReloadCount)
+        defer { activeReloadCount -= 1 }
+        if callIndex == 1 {
+            call1Started = true
+            call1StartedContinuation?.resume()
+            call1StartedContinuation = nil
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                    if call1Cancelled { cont.resume(throwing: CancellationError()) } else { call1Continuation = cont }
+                }
+            } onCancel: { [weak self] in
+                Task { @MainActor in self?.completeCancelledFirstReloadAfterYield() }
+            }
+        }
+        lastReloadedOptions = options
     }
 }

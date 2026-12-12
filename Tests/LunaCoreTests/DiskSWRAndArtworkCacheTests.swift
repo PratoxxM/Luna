@@ -383,7 +383,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 2), 8)
         XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: false, isSameOrigin: true, serverConfigured: 2), 4)
         XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 1), 1)
-        XCTAssertEqual(SideloadSafeStorage.currentAppVersionString(), "3.0.0")
+        XCTAssertEqual(SideloadSafeStorage.currentAppVersionString(), "4.0.0")
 
         // PlaybackPrewarmBudgetPolicy
         XCTAssertTrue(PlaybackPrewarmBudgetPolicy.isFastLocalTier(source: "nvme", tier: "nvme"))

@@ -7,45 +7,6 @@ import XCTest
 @testable import Luna
 
 final class PlayerSeriesAndQoSTests: XCTestCase {
-    @MainActor
-    private struct SeriesVMHarness {
-        let scope: IsolatedDefaultsScope
-        let engineScope: SharedTestEngineScope
-        let comfort: ComfortPreferences
-        let transport: MockPlayerTransport
-        let vm: PlayerViewModel
-        var engine: AetherEngine { engineScope.engine }
-
-        init(prefix: String, currentTime: Double = 0) throws {
-            self.scope = try IsolatedDefaultsScope(prefix: prefix)
-            self.engineScope = try SharedTestEngineScope()
-            self.comfort = ComfortPreferences(defaults: scope.defaults)
-            self.transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: currentTime)
-            self.vm = PlayerViewModel(
-                engine: engineScope.engine, comfort: comfort, transport: transport,
-                preferenceStore: PlaybackPreferenceStore(suiteName: scope.suiteName), bindOnInit: false
-            )
-        }
-
-        func cleanup(hosts: [String] = []) {
-            hosts.forEach(MockURLProtocol.unregister(host:))
-            ArtworkPipeline.shared.exitPlaybackMemoryMode()
-            engineScope.stop()
-            scope.cleanup()
-        }
-    }
-
-    private static func okResponse(_ url: URL, _ data: Data = Data(#"{"ok":true}"#.utf8), status: Int = 200) throws -> (HTTPURLResponse, Data) {
-        (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)), data)
-    }
-
-    private func sessionPayload(_ session: TvPlaybackSession, status: String? = nil, resolveId: String? = nil) throws -> Data {
-        var obj: [String: Any] = ["ok": true, "playbackSession": try PlayerTestFixtures.sessionJSONObject(session)]
-        if let status { obj["status"] = status }
-        if let resolveId { obj["resolveId"] = resolveId }
-        return try JSONSerialization.data(withJSONObject: obj)
-    }
-
     // MARK: - PGS Bitmap Lifting, OCR Cue Placement & Quick-Panel / NerdHUD Geometry
 
     @MainActor
@@ -104,7 +65,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
     @MainActor
     func testIsolatedStartupObservationSystemCaptionRequestDismissedNextEOFAndHeartbeatGuard() async throws {
-        let h = try SeriesVMHarness(prefix: "luna.test.series", currentTime: 120)
+        let h = try PlayerVMTestHarness(scopePrefix: "luna.test.series", currentTime: 120)
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
 
@@ -194,36 +155,26 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             defer { MockURLProtocol.unregister(host: host) }
             let gate = TestStepGate()
             let log = TestLockedBox<[String]>([])
-            MockURLProtocol.registerAsync(host: host) { request in
-                let url = try XCTUnwrap(request.url)
-                let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-                let bodyStr = String(data: MockURLProtocol.bodyData(for: request), encoding: .utf8) ?? ""
+            MockURLProtocol.registerAsync(host: host) { req in
+                let url = try XCTUnwrap(req.url), bodyStr = MockURLProtocol.bodyString(for: req)
                 if url.path == "/api/tv/v2/playback/heartbeat", bodyStr.contains("\"state\":\"playing\"") {
                     await gate.wait(label: "hb", log: log)
-                    return (resp, Data(hbPrewarmBody.utf8))
+                    return try MockURLProtocol.okResponse(url, Data(hbPrewarmBody.utf8))
                 }
-                return (resp, Data(#"{"ok":true,"state":"stopped"}"#.utf8))
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"state":"stopped"}"#.utf8))
             }
-
-            let guardVM = PlayerViewModel(
-                engine: engine, comfort: comfort,
-                transport: MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120),
-                preferenceStore: PlaybackPreferenceStore(suiteName: h.scope.suiteName), bindOnInit: false
-            )
+            let guardVM = PlayerViewModel(engine: engine, comfort: comfort, transport: FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120), preferenceStore: h.prefStore, bindOnInit: false)
             guardVM.activeClient = try MockURLProtocol.makeClient(host: host)
             guardVM.activeSession = PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-hb-1")
-            guardVM.isResolving = false
-            guardVM.qosReporter.playbackPhase = .playing
+            guardVM.isResolving = false; guardVM.qosReporter.playbackPhase = .playing
 
             let hbTask = Task { @MainActor in await guardVM.qosReporter.sendHeartbeatOnce(overrideState: nil) }
             await gate.waitUntilStarted()
             if triggerTeardown { guardVM.sessionController.teardownAndStop() } else { guardVM.sessionController.prepareForDismissal() }
-            await gate.finish()
-            _ = await hbTask.value
-
-            XCTAssertNil(guardVM.qosReporter.prewarmedNextEpisodeStreamToken)
-            XCTAssertNil(guardVM.qosReporter.prewarmedNextEpisodeSessionId)
-            XCTAssertNil(guardVM.qosReporter.remoteCommandToastMessage)
+            await gate.finish(); _ = await hbTask.value
+            XCTAssertNil(guardVM.nextEpisodePrewarmer.prewarmedNextEpisodeStreamToken)
+            XCTAssertNil(guardVM.nextEpisodePrewarmer.prewarmedNextEpisodeSessionId)
+            XCTAssertNil(guardVM.remoteCommandToastMessage)
         }
     }
 
@@ -231,30 +182,20 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
     @MainActor
     func testQoSStallHeartbeatsMemoryPressureBinauralObservationAndEmbeddedFonts() async throws {
-        let host = "qos-stall-\(UUID().uuidString.lowercased()).local"
-        let h = try SeriesVMHarness(prefix: "luna.v1.test.qos", currentTime: 120)
-        defer { h.cleanup(hosts: [host]) }
+        let h = try PlayerVMTestHarness(hostPrefix: "qos-stall", scopePrefix: "luna.v1.test.qos", currentTime: 120)
+        defer { h.cleanup() }
         let comfort = h.comfort, transport = h.transport, vm = h.vm
-
         let nextSummary = TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s2:e4", season: 2, episode: 4, title: "Woe's Hollow")
-        let switchedData = try sessionPayload(PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-switched-2", nextEpisode: nextSummary))
-        let nextData = try sessionPayload(
-            PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-next-3", itemId: "episode:tmdb:95396:s2:e4", episode: 4),
-            resolveId: "res-next"
-        )
-
-        MockURLProtocol.register(host: host) { request in
-            let url = try XCTUnwrap(request.url)
-            if url.path.contains("/switch") { return try Self.okResponse(url, switchedData) }
-            if url.path == "/api/tv/v2/playback/resolve" { return try Self.okResponse(url, nextData) }
-            return try Self.okResponse(url, Data(#"{"ok":true,"state":"playing"}"#.utf8))
+        let switchedData = try PlayerTestFixtures.sessionPayload(PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-switched-2", nextEpisode: nextSummary))
+        let nextData = try PlayerTestFixtures.sessionPayload(PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-next-3", itemId: "episode:tmdb:95396:s2:e4", episode: 4), resolveId: "res-next")
+        MockURLProtocol.register(host: h.host) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path.contains("/switch") { return try MockURLProtocol.okResponse(url, switchedData) }
+            if url.path == "/api/tv/v2/playback/resolve" { return try MockURLProtocol.okResponse(url, nextData) }
+            return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"state":"playing"}"#.utf8))
         }
-
-        vm.activeClient = try MockURLProtocol.makeClient(host: host)
         vm.activeSession = PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-initial-1", nextEpisode: nextSummary)
-        vm.isResolving = false
-        vm.qosReporter.playbackPhase = .playing
-        vm.qosReporter.lastObservedPhase = .playing
+        vm.isResolving = false; vm.qosReporter.playbackPhase = .playing; vm.qosReporter.lastObservedPhase = .playing
 
         // Stall counter increments on playback stalls, ignores restore transitions, and resets on switch / next episode
         vm.qosReporter.recordPlaybackPhaseTransition(from: .playing, to: .rebuffering, isTransientTransition: false)
@@ -284,8 +225,8 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(vm.qosReporter.currentStallCount, 0)
         XCTAssertEqual(transport.lastDiscardPreservePrewarmedSources, false)
 
-        vm.qosReporter.prewarmedNextEpisodeItemId = nextSummary.itemId
-        vm.qosReporter.prewarmedNextEpisodeSessionId = "sess-next-prewarm-handoff"
+        vm.nextEpisodePrewarmer.prewarmedNextEpisodeItemId = nextSummary.itemId
+        vm.nextEpisodePrewarmer.prewarmedNextEpisodeSessionId = "sess-next-prewarm-handoff"
         let discardCountBeforeHandoff = transport.discardSessionCachesCallCount
         vm.playNextEpisode(nextSummary)
         await vm.sessionController.resolveTask?.value
@@ -319,7 +260,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     @MainActor
     func testNextEpisodeZeroRTTPrewarmHandoffAndDel4RoomQualityFormatting() async throws {
         let host = "next-0rtt-\(UUID().uuidString.lowercased()).local"
-        let h = try SeriesVMHarness(prefix: "luna.v1.test.m2", currentTime: 3000)
+        let h = try PlayerVMTestHarness(scopePrefix: "luna.v1.test.m2", currentTime: 3000)
         defer { h.cleanup(hosts: [host]) }
         let comfort = h.comfort, transport = h.transport, vm = h.vm
 
@@ -339,16 +280,16 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
         let resolveGate = TestStepGate(), resolveLog = TestLockedBox<[String]>([]), resolvePrepareTokens = TestLockedBox<[String?]>([])
         let warmEp4Session = makeHDRNextSession(sessionId: "sess-ep4-warm", itemId: nextEpSummary.itemId, episode: 4, fps: 24.0)
-        let resolveSuccessData = try sessionPayload(warmEp4Session, status: "ready", resolveId: "res-ep4-warm")
+        let resolveSuccessData = try PlayerTestFixtures.sessionPayload(warmEp4Session, status: "ready", resolveId: "res-ep4-warm")
         MockURLProtocol.registerAsync(host: host) { request in
             let url = try XCTUnwrap(request.url)
             if url.path == "/api/tv/v2/playback/resolve" {
                 let bodyObj = try? JSONSerialization.jsonObject(with: MockURLProtocol.bodyData(for: request)) as? [String: Any]
                 resolvePrepareTokens.withLock { $0.append(bodyObj?["prepareToken"] as? String) }
                 await resolveGate.wait(label: "resolve", log: resolveLog)
-                return try Self.okResponse(url, resolveSuccessData)
+                return try MockURLProtocol.okResponse(url, resolveSuccessData)
             }
-            return try Self.okResponse(url, Data(#"{"ok":true,"state":"playing"}"#.utf8))
+            return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"state":"playing"}"#.utf8))
         }
 
         let client = try MockURLProtocol.makeClient(host: host)
@@ -372,33 +313,33 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             streamUrl: prewarmUrl, canClientPrewarmBytes: false, nextEpisode: nextEpSummary, source: "infinidysk", tier: "vfs",
             playbackSession: makeHDRNextSession(sessionId: "sess-ep4-warm", itemId: nextEpSummary.itemId, episode: 4, fps: 24.0)
         )
-        XCTAssertEqual(PlayerQoSReporter.nextEpisodePrewarmBudget(prewarmInfo: nvmePrewarm, fallbackCandidate: currentEp.selectedCandidate, availableMemoryBytes: 2_000 * 1_048_576), 48 * 1024 * 1024)
-        XCTAssertEqual(PlayerQoSReporter.nextEpisodePrewarmBudget(prewarmInfo: vfsPrewarm, fallbackCandidate: nil, availableMemoryBytes: 2_000 * 1_048_576), 24 * 1024 * 1024)
+        XCTAssertEqual(PlayerNextEpisodePrewarmer.nextEpisodePrewarmBudget(prewarmInfo: nvmePrewarm, fallbackCandidate: currentEp.selectedCandidate, availableMemoryBytes: 2_000 * 1_048_576), 48 * 1024 * 1024)
+        XCTAssertEqual(PlayerNextEpisodePrewarmer.nextEpisodePrewarmBudget(prewarmInfo: vfsPrewarm, fallbackCandidate: nil, availableMemoryBytes: 2_000 * 1_048_576), 24 * 1024 * 1024)
 
         // 2. handleNextEpisodePrewarm updates playbackSession on second heartbeat even when canClientPrewarmBytes == false
-        vm.qosReporter.handleNextEpisodePrewarm(nvmePrewarm, client: client)
-        XCTAssertEqual(vm.qosReporter.prewarmedNextEpisodeSessionId, "sess-ep4-warm")
-        XCTAssertTrue(vm.qosReporter.prewarmedNextEpisodeSecretRegistered)
-        XCTAssertNil(vm.qosReporter.prewarmedNextEpisodeSession)
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(nvmePrewarm, client: client)
+        XCTAssertEqual(vm.nextEpisodePrewarmer.prewarmedNextEpisodeSessionId, "sess-ep4-warm")
+        XCTAssertTrue(vm.nextEpisodePrewarmer.prewarmedNextEpisodeSecretRegistered)
+        XCTAssertNil(vm.nextEpisodePrewarmer.prewarmedNextEpisodeSession)
 
-        vm.qosReporter.handleNextEpisodePrewarm(vfsPrewarm, client: client)
-        XCTAssertEqual(vm.qosReporter.prewarmedNextEpisodeSession?.sessionId, "sess-ep4-warm")
-        XCTAssertEqual(vm.qosReporter.prewarmedNextEpisodeSession?.tracks?.video?.frameRate, 24.0)
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(vfsPrewarm, client: client)
+        XCTAssertEqual(vm.nextEpisodePrewarmer.prewarmedNextEpisodeSession?.sessionId, "sess-ep4-warm")
+        XCTAssertEqual(vm.nextEpisodePrewarmer.prewarmedNextEpisodeSession?.tracks?.video?.frameRate, 24.0)
 
-        let mismatch = vm.qosReporter.consumePrewarmForNextEpisode(itemId: "episode:other")
+        let mismatch = vm.nextEpisodePrewarmer.consumePrewarmForNextEpisode(itemId: "episode:other")
         XCTAssertNil(mismatch.matchedSessionId)
         XCTAssertNil(mismatch.preparedSession)
         XCTAssertFalse(mismatch.secretRegistered)
 
         // 3. Re-arm & test unregisterPrewarmSecretOnTeardown
-        vm.qosReporter.handleNextEpisodePrewarm(vfsPrewarm, client: client)
-        vm.qosReporter.unregisterPrewarmSecretOnTeardown()
-        XCTAssertNil(vm.qosReporter.prewarmedNextEpisodeSession)
-        XCTAssertNil(vm.qosReporter.prewarmedNextEpisodeSessionId)
-        XCTAssertFalse(vm.qosReporter.prewarmedNextEpisodeSecretRegistered)
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(vfsPrewarm, client: client)
+        vm.nextEpisodePrewarmer.unregisterPrewarmSecretOnTeardown()
+        XCTAssertNil(vm.nextEpisodePrewarmer.prewarmedNextEpisodeSession)
+        XCTAssertNil(vm.nextEpisodePrewarmer.prewarmedNextEpisodeSessionId)
+        XCTAssertFalse(vm.nextEpisodePrewarmer.prewarmedNextEpisodeSecretRegistered)
 
         // 4. Warm 0-RTT playNextEpisode mounts immediately while /resolve is gated & clears continuity flag on reveal
-        vm.qosReporter.handleNextEpisodePrewarm(vfsPrewarm, client: client)
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(vfsPrewarm, client: client)
         vm.sessionController.isAwaitingDisplaySwitch = true
         vm.sessionController.hasFirstFrameReadyForDisplay = true
         let mounted = expectation(description: "0-RTT next episode mounts")
@@ -506,13 +447,13 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     @MainActor
     func testSeriesRapidSkippingAndExitAfterPrewarmStopsAbandonedSessions() async throws {
         let host = "skip-prewarm-\(UUID().uuidString.lowercased()).local"
-        let h = try SeriesVMHarness(prefix: "luna.v1.test.skip", currentTime: 2900)
+        let h = try PlayerVMTestHarness(scopePrefix: "luna.v1.test.skip", currentTime: 2900)
         defer { h.cleanup(hosts: [host]) }
         let vm = h.vm
 
         let stoppedSids = TestLockedBox<Set<String>>([])
-        let ep3Data = try sessionPayload(PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-ep3", itemId: "ep3", episode: 3), status: "ready", resolveId: "r-ep3")
-        let ep4Data = try sessionPayload(PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-ep4", itemId: "ep4", episode: 4), status: "ready", resolveId: "r-ep4")
+        let ep3Data = try PlayerTestFixtures.sessionPayload(PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-ep3", itemId: "ep3", episode: 3), status: "ready", resolveId: "r-ep3")
+        let ep4Data = try PlayerTestFixtures.sessionPayload(PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-ep4", itemId: "ep4", episode: 4), status: "ready", resolveId: "r-ep4")
         MockURLProtocol.register(host: host) { req in
             let url = try XCTUnwrap(req.url)
             let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
@@ -542,18 +483,18 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         }
 
         // Skip 1: prewarm for ep2 discarded on mismatch when skipping to ep3
-        vm.qosReporter.handleNextEpisodePrewarm(makePrewarm(itemId: "ep2", sessionId: "prewarm-ep2", episode: 2), client: client)
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(makePrewarm(itemId: "ep2", sessionId: "prewarm-ep2", episode: 2), client: client)
         vm.playNextEpisode(TvNextEpisodeSummary(itemId: "ep3", season: 2, episode: 3, title: "E3"))
         await vm.sessionController.resolveTask?.value
 
         // Skip 2: replaced prewarm stops prior prewarm-ep4-a, then playNextEpisode(ep4) stops sess-ep3
-        vm.qosReporter.handleNextEpisodePrewarm(makePrewarm(itemId: "ep4", sessionId: "prewarm-ep4-a", episode: 4), client: client)
-        vm.qosReporter.handleNextEpisodePrewarm(makePrewarm(itemId: "ep4", sessionId: "prewarm-ep4-b", episode: 4), client: client)
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(makePrewarm(itemId: "ep4", sessionId: "prewarm-ep4-a", episode: 4), client: client)
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(makePrewarm(itemId: "ep4", sessionId: "prewarm-ep4-b", episode: 4), client: client)
         vm.playNextEpisode(TvNextEpisodeSummary(itemId: "ep4", season: 2, episode: 4, title: "E4"))
         await vm.sessionController.resolveTask?.value
 
         // Skip 3 + exit after 85% prewarm: abandonedPrewarmSessionId stops prewarm-ep5 on teardown
-        vm.qosReporter.handleNextEpisodePrewarm(makePrewarm(itemId: "ep5", sessionId: "prewarm-ep5", episode: 5), client: client)
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(makePrewarm(itemId: "ep5", sessionId: "prewarm-ep5", episode: 5), client: client)
         XCTAssertEqual(vm.sessionController.captureStopSnapshot().abandonedPrewarmSessionId, "prewarm-ep5")
         vm.prepareForDismissal()
         let done = expectation(description: "teardown stops active and abandoned prewarm sessions")
@@ -573,7 +514,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     func testColdMountDVFailoverStartupServerFailoverAndMidStream410Renewal() async throws {
         let badHost = "unreachable-\(UUID().uuidString.lowercased()).local"
         let goodHost = "failover-ok-\(UUID().uuidString.lowercased()).local"
-        let h = try SeriesVMHarness(prefix: "luna.v1.test.fo410", currentTime: 540)
+        let h = try PlayerVMTestHarness(scopePrefix: "luna.v1.test.fo410", currentTime: 540)
         defer { h.cleanup(hosts: [badHost, goodHost]) }
         let transport = h.transport, vm = h.vm
 
@@ -583,8 +524,8 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         let dvSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-dv-p10", candidateId: "cand-dv-p10", videoRangeType: "DOVI", videoCodec: "av1", dvProfile: 10)
         let hdrFallback = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hdr-fo", candidateId: "cand-hdr10", videoRangeType: "HDR10", videoCodec: "hevc")
         let renewed410 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-renewed-410", candidateId: "cand-renewed")
-        let dvSwitchData = try sessionPayload(hdrFallback)
-        let resolveData = try sessionPayload(renewed410, status: "ready", resolveId: "res-410")
+        let dvSwitchData = try PlayerTestFixtures.sessionPayload(hdrFallback)
+        let resolveData = try PlayerTestFixtures.sessionPayload(renewed410, status: "ready", resolveId: "res-410")
 
         let switchReasons = TestLockedBox<[String]>([])
         let switchMode = TestLockedBox("dv_ok")
@@ -595,12 +536,12 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
                 let body = try? JSONSerialization.jsonObject(with: MockURLProtocol.bodyData(for: req)) as? [String: Any]
                 if let r = body?["reason"] as? String { switchReasons.withLock { $0.append(r) } }
                 if switchMode.withLock({ $0 }) == "expired_410" {
-                    return try Self.okResponse(url, Data(#"{"error":"session_ended"}"#.utf8), status: 410)
+                    return try MockURLProtocol.okResponse(url, Data(#"{"error":"session_ended"}"#.utf8), status: 410)
                 }
-                return try Self.okResponse(url, dvSwitchData)
+                return try MockURLProtocol.okResponse(url, dvSwitchData)
             }
-            if url.path == "/api/tv/v2/playback/resolve" { return try Self.okResponse(url, resolveData) }
-            return try Self.okResponse(url)
+            if url.path == "/api/tv/v2/playback/resolve" { return try MockURLProtocol.okResponse(url, resolveData) }
+            return try MockURLProtocol.okResponse(url)
         }
 
         let badClient = try MockURLProtocol.makeClient(host: badHost)
@@ -665,5 +606,74 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(transport.events.filter { $0 == "discardSessionCaches(true)" }.count, 2)
         XCTAssertNil(vm.fatalError)
         vm.teardownAndStop()
+    }
+
+    @MainActor
+    func testMilestone2PrewarmReadyLateSubtitlesAndRemoteCommands() async throws {
+        let spy = SpyNextEpisodePrewarmer()
+        let h = try PlayerVMTestHarness(hostPrefix: "m2-ws", scopePrefix: "luna.v1.test.m2ws", currentTime: 400, streamPrewarmer: spy)
+        MockURLProtocol.register(host: h.host) { try MockURLProtocol.okResponse(try XCTUnwrap($0.url)) }
+        defer { h.cleanup() }
+        let vm = h.vm, transport = h.transport
+        h.comfort.smartNordicSubtitleRule = true
+        vm.activeSession = PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-m2-1", itemId: "ep:1")
+        vm.isResolving = false
+
+        // 1. WS prewarm.ready triggers immediate 48 MiB prewarm; heartbeat is idempotent; mismatch ignored; refreshed re-arms
+        let nextEp = TvNextEpisodeSummary(itemId: "ep:2", season: 2, episode: 2, title: "E2")
+        func mkPW(_ sid: String, _ tok: String) -> TvNextEpisodePrewarmInfo {
+            TvNextEpisodePrewarmInfo(itemId: "ep:2", sessionId: sid, streamToken: tok, streamUrl: "/api/tv/v2/stream/\(sid)/tok/v.mkv", canClientPrewarmBytes: true, nextEpisode: nextEp, source: "nvme", tier: "nvme")
+        }
+        let p1 = mkPW("sess-m2-2a", "tok_m2_prewarm_1234"), p2 = mkPW("sess-m2-2b", "tok_m2_prewarm_5678")
+        vm.handleDeviceSocketEvent(.prewarmReady(sessionId: "sess-wrong", parentSessionId: "sess-wrong", refreshed: false, nextEpisodePrewarm: p1, serverTime: nil))
+        XCTAssertNil(vm.nextEpisodePrewarmer.nextEpisodePrewarmTask)
+        vm.handleDeviceSocketEvent(.prewarmReady(sessionId: "sess-m2-1", parentSessionId: "sess-m2-1", refreshed: false, nextEpisodePrewarm: p1, serverTime: nil))
+        await vm.nextEpisodePrewarmer.nextEpisodePrewarmTask?.value
+        vm.nextEpisodePrewarmer.handleNextEpisodePrewarm(p1, client: h.client)
+        await vm.nextEpisodePrewarmer.nextEpisodePrewarmTask?.value
+        XCTAssertEqual(spy.calls.withLock { $0.map(\.byteBudget) }, [48 * 1024 * 1024])
+        vm.handleDeviceSocketEvent(.prewarmReady(sessionId: "sess-m2-1", parentSessionId: "sess-m2-1", refreshed: true, nextEpisodePrewarm: p2, serverTime: nil))
+        await vm.nextEpisodePrewarmer.nextEpisodePrewarmTask?.value
+        XCTAssertEqual(spy.calls.withLock { $0.count }, 2)
+
+        // 2. playback.subtitles_attached preserves paused/playing state & manual choice
+        transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 0, name: "English", codec: "eac3", language: "eng", channels: 6)]
+        transport.activeAudioTrackIndex = 0
+        var seenAutoplay: [Bool] = []
+        transport.onReloadAtCurrentPosition = { opts in
+            seenAutoplay.append(opts.autoplay)
+            transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 9, name: "Norsk", codec: "srt", language: "nob", isExternal: true)]
+        }
+        let sub1 = TvExternalSubtitle(id: "ext-1", url: "/sub/1.srt", language: "nob", name: "Norsk")
+        let sub2 = TvExternalSubtitle(id: "ext-2", url: "/sub/2.srt", language: "eng", name: "English")
+        vm.handleDeviceSocketEvent(.subtitlesAttached(sessionId: "sess-wrong", externalSubtitles: [sub1], serverTime: nil))
+        XCTAssertNil(vm.trackController.lateSubtitlesAttachTask)
+        transport.state = .paused; vm.playbackPhase = .paused
+        vm.handleDeviceSocketEvent(.subtitlesAttached(sessionId: "sess-m2-1", externalSubtitles: [sub1], serverTime: nil))
+        await vm.trackController.lateSubtitlesAttachTask?.value
+        XCTAssertEqual(seenAutoplay, [false]); XCTAssertEqual(vm.activeSubtitleTrackIndex, 9)
+        vm.trackController.selectSubtitleManually(99)
+        transport.state = .playing; vm.playbackPhase = .playing
+        vm.handleDeviceSocketEvent(.subtitlesAttached(sessionId: "sess-m2-1", externalSubtitles: [sub1, sub2], serverTime: nil))
+        await vm.trackController.lateSubtitlesAttachTask?.value
+        XCTAssertEqual(seenAutoplay, [false, true]); XCTAssertEqual(vm.activeSubtitleTrackIndex, 99)
+
+        // 3. Remote commands: pause, play, commandId dedup across WS + heartbeat, stop_for_handoff
+        var dismissed = false
+        vm.remoteCommandHandler.onRemoteDismissRequested = { dismissed = true }
+        func fireCmd(_ id: String, _ cmd: TvPendingCommand, until ready: () -> Bool) async {
+            vm.handleDeviceSocketEvent(.playbackCommand(sessionId: "sess-m2-1", commandId: id, command: cmd, serverTime: nil))
+            for _ in 0..<50 where !ready() { await Task.yield(); try? await Task.sleep(nanoseconds: 2_000_000) }
+        }
+        await fireCmd("cmd-p1", TvPendingCommand(type: "pause", commandId: "cmd-p1")) { transport.state == .paused }
+        XCTAssertEqual(transport.state, .paused)
+        await fireCmd("cmd-pl1", TvPendingCommand(type: "play", commandId: "cmd-pl1")) { transport.state == .playing }
+        XCTAssertEqual(transport.state, .playing)
+        await fireCmd("cmd-once", TvPendingCommand(type: "pause", commandId: "cmd-once")) { transport.state == .paused }
+        transport.state = .playing
+        await vm.handleHeartbeatPendingCommand(TvPendingCommand(type: "pause", commandId: "cmd-once"), client: h.client, currentPosition: 400)
+        XCTAssertEqual(transport.state, .playing)
+        await fireCmd("cmd-ho", TvPendingCommand(type: "stop_for_handoff", commandId: "cmd-ho", targetRoomName: "Kjellerstua")) { dismissed }
+        XCTAssertTrue(dismissed); XCTAssertEqual(vm.remoteCommandToastMessage, "Flyttet til Kjellerstua")
     }
 }

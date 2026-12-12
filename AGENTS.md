@@ -2,7 +2,7 @@
 
 ## 1. Purpose & Public-Repository Security Rules
 
-`Luna` (`v3.0.0`, pure `tvOS 26.0` / Swift `6.2`) is a public, standalone tvOS client powered by `AetherEngine` (`7.82.0`) and backed by the native LunaCore TV API (`/api/tv/v2` on `:8090` / `:8920`).
+`Luna` (`v4.0.0`, pure `tvOS 26.0` / Swift `6.2`) is a public, standalone tvOS client powered by `AetherEngine` (`7.82.0`) and backed by the native LunaCore TV API (`/api/tv/v2` on `:8090` / `:8920`).
 
 Because this repository is **public on GitHub**, these rules are hard invariants:
 

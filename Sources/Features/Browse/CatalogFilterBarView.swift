@@ -9,6 +9,7 @@ struct CatalogFilterBarView: View {
     nonisolated static let trailingMaskFadeWidth: CGFloat = 56
 
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     let categoryTitle: String
     let availableGenres: [TvGenreChip]
@@ -218,6 +219,9 @@ struct CatalogFilterBarView: View {
             } else {
                 subpageVisibility.leaveModal(sortModalToken)
             }
+        }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            showSortSheet = false
         }
         .onDisappear {
             sortRestoreTask?.cancel()

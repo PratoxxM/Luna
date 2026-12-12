@@ -50,6 +50,7 @@ enum PreviewDetailAutoOpenSheet: Equatable, Sendable {
 struct MediaDetailView: View {
     @Environment(AppSessionStore.self) private var sessionStore
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
     @Environment(\.dismiss) private var dismiss
 
     let mediaType: String
@@ -376,6 +377,15 @@ struct MediaDetailView: View {
                     viewModel.requestDeleteTitle()
                 }
             }
+        }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            viewModel.pendingDeleteTarget = nil
+            viewModel.sourcePickerContext = nil
+            viewModel.showMoreSheet = false
+            viewModel.showFullOverviewSheet = false
+            selectedCastMember = nil
+            viewModel.handleDisappear(sessionContext: sessionStore)
+            dismiss()
         }
         .onChange(of: sessionStore.homeRefreshNonce) { _, newNonce in
             viewModel.handleHomeRefreshNonceChange(newNonce)

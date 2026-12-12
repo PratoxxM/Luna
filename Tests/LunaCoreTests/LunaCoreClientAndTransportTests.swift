@@ -56,6 +56,8 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
                 return try respond(200, #"{"ok":true,"prepareToken":"prep-v2","playbackSession":\#(sessionJSON)}"#)
             case ("POST", "/api/tv/v2/playback/heartbeat"):
                 return try respond(200, #"{"ok":true,"sessionId":"sess-v2-1","state":"playing","watchCompleted":true,"subtitleDelayMs":-150}"#)
+            case ("POST", "/api/tv/v2/playback/cancel"):
+                return try respond(200, #"{"ok":true,"cancelled":true}"#)
             case ("POST", "/api/tv/v2/playback/sess-v2-1/subtitles/search-and-attach"):
                 return try respond(200, #"{"ok":true,"sessionId":"sess-v2-1","attached":true,"status":"attached","provider":"subdl","subtitleDelayMs":200,"externalSubtitles":[{"id":"ext-sub-nob-0","url":"/api/tv/v2/subtitles/sess-v2-1/sig/0/nob.srt","format":"srt","language":"nob","name":"Norsk"}]}"#)
             case ("POST", "/api/tv/v2/playback/sess-v2-1/subtitles/auto-align"):
@@ -142,11 +144,30 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             prepareToken: "prep-uuid-42"
         )
         let prepBody = capturedBodies.withLock { $0["/api/tv/v2/playback/prepare"] ?? "" }
-        let cancelBody = capturedBodies.withLock { $0["/api/tv/v2/playback/heartbeat"] ?? "" }
+        let cancelBody = capturedBodies.withLock { $0["/api/tv/v2/playback/cancel"] ?? "" }
         XCTAssertTrue(prepBody.contains("\"prepareToken\":\"prep-uuid-42\""))
-        XCTAssertTrue(cancelBody.contains("\"cancelInflight\":true"))
         XCTAssertTrue(cancelBody.contains("\"resolveId\":\"res-77\""))
         XCTAssertTrue(cancelBody.contains("\"prepareToken\":\"prep-uuid-42\""))
+        XCTAssertTrue(cancelBody.contains("\"itemId\":\"movie:tmdb:550\""))
+        XCTAssertFalse(cancelBody.contains("\"cancelInflight\":true"))
+
+        // Legacy 404 fallback on /playback/cancel falls back silently to /playback/heartbeat cancelInflight
+        let legacyHost = "v2-cancel-404-\(UUID().uuidString.lowercased()).invalid"
+        defer { LunaCoreMockURLProtocol.unregister(host: legacyHost) }
+        let legacyBodies = CoreLockedBox<[String: String]>([:])
+        LunaCoreMockURLProtocol.register(host: legacyHost) { req in
+            let url = try XCTUnwrap(req.url)
+            legacyBodies.withLock { $0[url.path] = LunaCoreMockURLProtocol.bodyString(for: req) }
+            let status = url.path == "/api/tv/v2/playback/cancel" ? 404 : 200
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil))
+            return (resp, Data((status == 404 ? #"{"error":"not_found"}"# : #"{"ok":true,"cancelled":true}"#).utf8))
+        }
+        try await LunaCoreMockURLProtocol.makeClient(host: legacyHost).cancelInflightPlayback(
+            sessionId: nil, resolveId: "res-404", itemId: "movie:tmdb:550", prepareToken: "prep-404"
+        )
+        let fbBody = legacyBodies.withLock { $0["/api/tv/v2/playback/heartbeat"] ?? "" }
+        XCTAssertTrue(fbBody.contains("\"cancelInflight\":true"))
+        XCTAssertTrue(fbBody.contains("\"resolveId\":\"res-404\""))
 
         let attached = try await client.searchAndAttachSubtitles(sessionId: "sess-v2-1")
         XCTAssertTrue(attached.attached)

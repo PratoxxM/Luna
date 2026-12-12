@@ -55,13 +55,15 @@ final class PlayerTrackController {
     @ObservationIgnored var hdrBaseLayerPreSwitchOverride: DualLayerOverrideMode?
     @ObservationIgnored var subtitleActionTask: Task<Void, Never>?
     @ObservationIgnored var subtitleActionGeneration: UInt64 = 0
+    @ObservationIgnored var lateSubtitlesAttachTask: Task<Void, Never>?
+    @ObservationIgnored var lateSubtitlesAttachGeneration: UInt64 = 0
     @ObservationIgnored var pendingTrackIntent: PlaybackTrackIntent?
     @ObservationIgnored var pendingTrackIntentAppliedAudio: Bool = false
     @ObservationIgnored var pendingTrackIntentAppliedSubtitle: Bool = false
     @ObservationIgnored var pendingTrackIntentSawSubtitlePublish: Bool = false
 
     var hasInFlightReload: Bool {
-        upscaleReloadTask != nil || hdrBaseLayerSwitchTask != nil || subtitleActionTask != nil
+        upscaleReloadTask != nil || hdrBaseLayerSwitchTask != nil || subtitleActionTask != nil || lateSubtitlesAttachTask != nil
     }
 
     init(
@@ -150,12 +152,22 @@ final class PlayerTrackController {
         return prior
     }
 
+    @discardableResult
+    func takeAndCancelPendingLateSubtitlesAttachTask() -> Task<Void, Never>? {
+        lateSubtitlesAttachGeneration &+= 1
+        let prior = lateSubtitlesAttachTask
+        prior?.cancel()
+        lateSubtitlesAttachTask = nil
+        return prior
+    }
+
     func prepareForEngineMount() -> Int {
         audioDelayCommitTask?.cancel(); audioDelayCommitTask = nil
         hasPendingAudioDelayCommit = false
         _ = takeAndCancelPendingUpscaleReloadTask()
         _ = takeAndCancelPendingHDRSwitchTask()
         _ = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: true)
+        _ = takeAndCancelPendingLateSubtitlesAttachTask()
         clearPendingTrackIntent()
         isWirelessAudioRouteActive = PlayerAudioSessionCoordinator.currentOutputUsesWirelessCompensation()
         isBinauralAudioRouteActive = PlayerAudioSessionCoordinator.currentOutputUsesBinauralAudio()
@@ -254,7 +266,7 @@ final class PlayerTrackController {
 
     func resetAudioDelay() { applyAudioDelayMs(0, debounceEngineCommit: false) }
 
-    private var canCommitLiveTrackAdjustment: Bool {
+    var canCommitLiveTrackAdjustment: Bool {
         guard let host else { return false }
         let sc = host.sessionController
         return !sc.isResolving && !sc.isSwitchingSource && !sc.isDismissing && !sc.isTeardownCompleted
@@ -510,6 +522,7 @@ final class PlayerTrackController {
         guard canCommitLiveTrackAdjustment, previewAudioOptions.isEmpty else { return }
         let priorHDRTask = takeAndCancelPendingHDRSwitchTask()
         let priorSubtitleTask = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: true)
+        let priorLateTask = takeAndCancelPendingLateSubtitlesAttachTask()
         let priorUpscaleTask = takeAndCancelPendingUpscaleReloadTask()
         let expectedGeneration = upscaleReloadGeneration
         upscaleReloadTask = Task { @MainActor [weak self] in
@@ -517,6 +530,7 @@ final class PlayerTrackController {
             await priorHDRTask?.value
             await priorUpscaleTask?.value
             await priorSubtitleTask?.value
+            await priorLateTask?.value
             guard !Task.isCancelled, let self, self.upscaleReloadGeneration == expectedGeneration else { return }
             await self.performLiveEngineOptionsReload(expectedGeneration: expectedGeneration)
             if self.upscaleReloadGeneration == expectedGeneration {
@@ -549,41 +563,6 @@ final class PlayerTrackController {
         }
     }
 
-    var drawerAudioOptions: [PlayerDrawerAudioOption] {
-        if !previewAudioOptions.isEmpty { return previewAudioOptions }
-        return audioTracks.map {
-            PlayerDrawerAudioOption(
-                id: $0.id, languageCode: $0.language, rawTitle: $0.name, codec: $0.codec,
-                profile: $0.profile, channelLayout: $0.channelLayout, channels: Int($0.channels),
-                isAtmos: $0.isAtmos, isDTSX: $0.isDTSX, isCommentary: $0.isCommentary
-            )
-        }
-    }
-
-    var drawerSubtitleOptions: [PlayerDrawerSubtitleOption] {
-        if !previewSubtitleOptions.isEmpty { return previewSubtitleOptions }
-        return subtitleTracks.map {
-            PlayerDrawerSubtitleOption(
-                id: $0.id, languageCode: $0.language, rawTitle: $0.name,
-                isForced: $0.isForced, isHearingImpaired: $0.isHearingImpaired, isExternal: $0.isExternal
-            )
-        }
-    }
-
-    func activeChapter(at timeSeconds: Double) -> PlaybackChapter? {
-        guard !chapters.isEmpty, timeSeconds.isFinite else { return nil }
-        return chapters.first { timeSeconds >= $0.startSeconds && timeSeconds < $0.endSeconds }
-            ?? chapters.last { timeSeconds >= $0.startSeconds }
-    }
-
-    func rebuildMergedChapters() {
-        let probeCh = host?.sessionController.activeSession?.chapters
-            ?? host?.sessionController.activeSession?.tracks?.chapters ?? []
-        let dur = host?.sessionController.effectiveDurationSeconds ?? durationSeconds
-        let merged = PlaybackChapter.merge(probeChapters: probeCh, engineChapters: engineChapters, mediaDuration: dur)
-        if chapters != merged { chapters = merged }
-    }
-
     func cancelTasks() {
         smartRuleTask?.cancel(); smartRuleTask = nil
         audioDelayCommitTask?.cancel(); audioDelayCommitTask = nil
@@ -591,6 +570,7 @@ final class PlayerTrackController {
         _ = takeAndCancelPendingUpscaleReloadTask()
         _ = takeAndCancelPendingHDRSwitchTask()
         _ = takeAndCancelPendingSubtitleActionTask(clearBusyFlags: true)
+        _ = takeAndCancelPendingLateSubtitlesAttachTask()
         clearPendingTrackIntent()
     }
 }

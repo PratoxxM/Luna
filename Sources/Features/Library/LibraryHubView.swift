@@ -11,6 +11,7 @@ struct LibraryHubView: View {
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaScrollToTopNonce) private var scrollToTopNonce
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     let isActiveTab: Bool
     var onSelectTab: ((MainNavigationTab) -> Void)? = nil
@@ -192,6 +193,12 @@ struct LibraryHubView: View {
         }
         .onChange(of: sessionStore.homeRefreshNonce) { _, newNonce in
             viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isActiveTab, session: sessionStore)
+        }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            showSortSheet = false
+            pendingDeleteTarget = nil
+            selectedCard = nil
+            selectedCustomList = nil
         }
         .onDisappear {
             clearEntryCardHandoff()

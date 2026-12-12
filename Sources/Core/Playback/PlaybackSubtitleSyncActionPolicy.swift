@@ -18,14 +18,9 @@ public enum PlaybackSubtitleSyncActionPolicy: Sendable {
 
     public static func mergedExternalSubtitles(
         existing: [TvExternalSubtitle],
-        response: TvSubtitleSearchAttachResponse
+        incoming: [TvExternalSubtitle]
     ) -> [TvExternalSubtitle] {
         var result = existing
-        var incoming = response.externalSubtitles
-        if let primary = response.subtitle,
-           !incoming.contains(where: { $0.id == primary.id && $0.url == primary.url }) {
-            incoming.insert(primary, at: 0)
-        }
         for item in incoming {
             if let idx = result.firstIndex(where: { $0.id == item.id || $0.url == item.url }) {
                 result[idx] = item
@@ -34,6 +29,18 @@ public enum PlaybackSubtitleSyncActionPolicy: Sendable {
             }
         }
         return result
+    }
+
+    public static func mergedExternalSubtitles(
+        existing: [TvExternalSubtitle],
+        response: TvSubtitleSearchAttachResponse
+    ) -> [TvExternalSubtitle] {
+        var incoming = response.externalSubtitles
+        if let primary = response.subtitle,
+           !incoming.contains(where: { $0.id == primary.id && $0.url == primary.url }) {
+            incoming.insert(primary, at: 0)
+        }
+        return mergedExternalSubtitles(existing: existing, incoming: incoming)
     }
 
     public static func mergedAlignedSubtitle(

@@ -113,6 +113,17 @@ public final class LunaCoreSessionPool: Sendable {
         )
     }
 
+    public func deviceEventWebSocketSession(for baseURL: URL, allowSelfSignedLanTLS: Bool) -> URLSession {
+        makeOrReuseSession(
+            for: baseURL,
+            allowSelfSignedLanTLS: allowSelfSignedLanTLS,
+            lane: "ws-device",
+            maxConnections: 2,
+            requestTimeout: 60,
+            resourceTimeout: 604_800
+        )
+    }
+
     public func externalArtworkSession() -> URLSession {
         let key = "external|artwork"
         return sessions.withLock { map in

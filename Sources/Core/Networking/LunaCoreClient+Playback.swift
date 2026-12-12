@@ -46,7 +46,13 @@ extension LunaCoreClient {
         itemId: String? = nil,
         prepareToken: String? = nil
     ) async throws {
-        struct CancelInflightBody: Encodable, Sendable {
+        struct CancelBody: Encodable, Sendable {
+            let sessionId: String?
+            let resolveId: String?
+            let itemId: String?
+            let prepareToken: String?
+        }
+        struct CancelInflightLegacyBody: Encodable, Sendable {
             let sessionId: String?
             let resolveId: String?
             let itemId: String?
@@ -56,20 +62,37 @@ extension LunaCoreClient {
             let positionSeconds: Double
             let durationSeconds: Double
         }
-        let _: TvMutationAckResponse = try await sendJSON(
-            method: "POST",
-            path: "/api/tv/v2/playback/heartbeat",
-            body: CancelInflightBody(
-                sessionId: sessionId,
-                resolveId: resolveId,
-                itemId: itemId,
-                prepareToken: prepareToken,
-                state: "stopped",
-                cancelInflight: true,
-                positionSeconds: 0,
-                durationSeconds: 0
+        do {
+            let _: TvMutationAckResponse = try await sendJSON(
+                method: "POST",
+                path: "/api/tv/v2/playback/cancel",
+                body: CancelBody(
+                    sessionId: sessionId,
+                    resolveId: resolveId,
+                    itemId: itemId,
+                    prepareToken: prepareToken
+                )
             )
-        )
+        } catch let LunaCoreError.serverMessage(statusCode, _) where statusCode == 404 {
+            do {
+                let _: TvMutationAckResponse = try await sendJSON(
+                    method: "POST",
+                    path: "/api/tv/v2/playback/heartbeat",
+                    body: CancelInflightLegacyBody(
+                        sessionId: sessionId,
+                        resolveId: resolveId,
+                        itemId: itemId,
+                        prepareToken: prepareToken,
+                        state: "stopped",
+                        cancelInflight: true,
+                        positionSeconds: 0,
+                        durationSeconds: 0
+                    )
+                )
+            } catch let LunaCoreError.serverMessage(fallbackStatus, _) where fallbackStatus == 404 || fallbackStatus == 410 {
+                return
+            }
+        }
     }
 
     public func resolvePlayback(

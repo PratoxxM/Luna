@@ -3,7 +3,10 @@ import Observation
 
 extension ServerSessionCore {
     @discardableResult
-    public func probeAndFailoverServerURLIfNeeded(timeoutSeconds: TimeInterval = 3.0) async -> Bool {
+    public func probeAndFailoverServerURLIfNeeded(
+        timeoutSeconds: TimeInterval = 3.0,
+        reconnectDeviceSocket: Bool = true
+    ) async -> Bool {
         guard isPaired, let currentPrimary = serverBaseURL else { return false }
         let startEpoch = pairingEpoch
         let candidates = ServerFailoverPolicy.orderedFailoverCandidates(
@@ -35,7 +38,10 @@ extension ServerSessionCore {
                 defaults.set(candidate.absoluteString, forKey: SideloadSafeStorage.serverURLKey)
                 applyEngineTLSPolicy()
                 rebuildCachedClient()
-                syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms)
+                syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms, server: boot.server)
+                if reconnectDeviceSocket {
+                    syncDeviceEventSocketState(forceReconnect: true)
+                }
                 homeRefreshNonce &+= 1
                 return true
             } catch LunaCoreError.unauthorized {
@@ -58,7 +64,20 @@ extension ServerSessionCore {
         return false
     }
 
-    public func syncFromBootstrap(_ device: TvPairedDeviceInfo, defaultRooms: [TvRoomDefinition]? = nil) {
+    public func syncFromBootstrap(
+        _ device: TvPairedDeviceInfo,
+        defaultRooms: [TvRoomDefinition]? = nil,
+        server: TvBootstrapServerInfo? = nil
+    ) {
+        if let server {
+            if let wsPath = server.deviceWebsocketPath?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !wsPath.isEmpty {
+                deviceWebsocketPath = wsPath
+            }
+            if let supported = server.capabilities?.deviceRealtimeWs {
+                isDeviceRealtimeWsSupported = supported
+            }
+        }
         var clientInputsChanged = false
         if device.deviceName != deviceName {
             self.deviceName = device.deviceName
@@ -269,7 +288,8 @@ extension ServerSessionCore {
             do {
                 let boot = try await client.fetchBootstrap()
                 guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
-                syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms)
+                syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms, server: boot.server)
+                syncDeviceEventSocketState()
             } catch LunaCoreError.unauthorized {
                 guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
                 unpairDevice()

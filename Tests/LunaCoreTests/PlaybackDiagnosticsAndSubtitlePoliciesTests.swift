@@ -455,4 +455,94 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - DeviceEventSocket Wire Contracts, Reconnect Backoff, Dedup & Late Subtitle Merge
+
+    @MainActor
+    func testDeviceEventSocketWireContractsLifecycleAndLateSubtitleMerge() async throws {
+        // 1. Decode every WS envelope type + encodePing/encodeCommandAck
+        let hello = try DeviceEventSocket.decodeEventData(Data(#"{"type":"device.hello","deviceId":"dev-1","roomName":"Kjellerstua","pingIntervalMs":25000,"serverTime":"2026-12-12T10:00:00Z"}"#.utf8))
+        guard case .hello(let devId, let room, _, let pingMs) = hello else { return XCTFail("Expected hello") }
+        XCTAssertEqual(devId, "dev-1"); XCTAssertEqual(room, "Kjellerstua"); XCTAssertEqual(pingMs, 25000)
+
+        let pong = try DeviceEventSocket.decodeEventData(Data(#"{"type":"pong","serverTime":"2026-12-12T10:00:01Z"}"#.utf8))
+        guard case .pong = pong else { return XCTFail("Expected pong") }
+
+        let prof = try DeviceEventSocket.decodeEventData(Data(#"{"type":"device.profile_updated","deviceId":"dev-1","device":{"deviceId":"dev-1","deviceName":"TV","roomName":"Stua","hardwareProfile":"hdr10-512"}}"#.utf8))
+        guard case .profileUpdated(_, let updDev, _) = prof else { return XCTFail("Expected profileUpdated") }
+        XCTAssertEqual(updDev?.roomName, "Stua")
+
+        let handoff = try DeviceEventSocket.decodeEventData(Data(#"{"type":"playback.command","sessionId":"","commandId":"c-ho-1","command":{"type":"start_handoff","commandId":"c-ho-1","itemId":"movie:tmdb:550","title":"Fight Club","startPositionSeconds":915.5,"candidateId":"cand-2","prepareToken":"prep-9"}}"#.utf8))
+        guard case .playbackCommand(_, let hoId, let hoCmd, _) = handoff else { return XCTFail("Expected playbackCommand") }
+        XCTAssertEqual(hoId, "c-ho-1"); XCTAssertEqual(hoCmd.type, "start_handoff"); XCTAssertEqual(hoCmd.resolvedStartPositionSeconds, 915.5)
+
+        let acked = try DeviceEventSocket.decodeEventData(Data(#"{"type":"command.acked","sessionId":"s1","commandId":"c1","cleared":true}"#.utf8))
+        XCTAssertEqual(acked, .commandAcked(sessionId: "s1", commandId: "c1", cleared: true))
+
+        let subsEvt = try DeviceEventSocket.decodeEventData(Data(#"{"type":"playback.subtitles_attached","sessionId":"s1","externalSubtitles":[{"id":"e1","url":"/s/1.srt","language":"nob","name":"Norsk"}]}"#.utf8))
+        guard case .subtitlesAttached(let subSid, let subList, _) = subsEvt else { return XCTFail("Expected subtitlesAttached") }
+        XCTAssertEqual(subSid, "s1"); XCTAssertEqual(subList.count, 1)
+
+        let pwEvt = try DeviceEventSocket.decodeEventData(Data(#"{"type":"prewarm.ready","sessionId":"s1","parentSessionId":"s1","refreshed":true,"nextEpisodePrewarm":{"itemId":"ep:2","sessionId":"s2","streamToken":"tok_12345678","streamUrl":"/s2.mkv","canClientPrewarmBytes":true,"source":"nvme","tier":"nvme"}}"#.utf8))
+        guard case .prewarmReady(_, let pSid, let refreshed, let pwInfo, _) = pwEvt else { return XCTFail("Expected prewarmReady") }
+        XCTAssertEqual(pSid, "s1"); XCTAssertTrue(refreshed); XCTAssertEqual(pwInfo.sessionId, "s2")
+        XCTAssertEqual(try DeviceEventSocket.decodeEventData(Data(#"{"type":"future.event"}"#.utf8)), .unknown(type: "future.event"))
+        XCTAssertTrue(DeviceEventSocket.encodePingJSON().contains(#""type":"ping""#))
+        XCTAssertTrue(DeviceEventSocket.encodeCommandAckJSON(sessionId: "s1", commandId: "c1").contains(#""commandId":"c1""#))
+
+        // 2. Exponential backoff + 20% jitter & Command Deduplicator LRU
+        XCTAssertEqual(DeviceSocketReconnectPolicy.delaySeconds(attempt: 0, jitterUnit: 0.5), 1.0, accuracy: 0.001)
+        XCTAssertEqual(DeviceSocketReconnectPolicy.delaySeconds(attempt: 2, jitterUnit: 0.0), 3.2, accuracy: 0.001)
+        XCTAssertEqual(DeviceSocketReconnectPolicy.delaySeconds(attempt: 10, jitterUnit: 1.0), 36.0, accuracy: 0.001)
+
+        var dedup = DeviceCommandDeduplicator(maxEntries: 2)
+        XCTAssertTrue(dedup.claim(commandId: nil)); XCTAssertTrue(dedup.claim(commandId: " "))
+        XCTAssertTrue(dedup.claim(commandId: "c1")); XCTAssertFalse(dedup.claim(commandId: "c1"))
+        XCTAssertTrue(dedup.claim(commandId: "c2")); XCTAssertTrue(dedup.claim(commandId: "c3"))
+        XCTAssertFalse(dedup.hasSeen(commandId: "c1")); XCTAssertTrue(dedup.claim(commandId: "c1"))
+        dedup.reset(); XCTAssertFalse(dedup.hasSeen(commandId: "c3"))
+
+        // 3. DeviceEventSocket lifecycle: hello -> command.ack -> disconnect + failover probe -> unauthorized stop
+        let conn1 = MockDeviceWSConnection(), conn2 = MockDeviceWSConnection(), conn3 = MockDeviceWSConnection()
+        conn1.pushText(#"{"type":"device.hello","deviceId":"dev-1","roomName":"Kjellerstua","pingIntervalMs":120000}"#)
+        conn2.pushText(#"{"type":"device.hello","deviceId":"dev-1","roomName":"Stua","pingIntervalMs":120000}"#)
+        conn3.pushError(DeviceEventSocketDisconnectReason.revoked)
+        let received = CoreLockedBox<[TvDeviceSocketEvent]>([])
+        let unauthCount = CoreLockedBox(0), failoverCount = CoreLockedBox(0), sleepLog = CoreLockedBox<[UInt64]>([])
+        let transport = MockDeviceWSTransport { _, idx in idx == 1 ? conn1 : (idx == 2 ? conn2 : conn3) }
+        let baseURL = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920"))
+        let socket = DeviceEventSocket(
+            transport: transport, defaultPingIntervalSeconds: 120, pongTimeoutSeconds: 120,
+            jitterProvider: { 0.5 },
+            sleepNanoseconds: { ns in
+                if ns >= 100_000_000_000 { try await Task.sleep(nanoseconds: ns) }
+                else { sleepLog.withLock { $0.append(ns) } }
+            },
+            connectionProvider: { DeviceEventSocketConnectionConfig(baseURL: baseURL, headers: ["Authorization": "Bearer t"], allowSelfSignedLanTLS: true) },
+            onEvent: { evt in received.withLock { $0.append(evt) } },
+            onUnauthorized: { unauthCount.withLock { $0 += 1 } },
+            onFailoverProbe: { failoverCount.withLock { $0 += 1; return $0 == 1 } }
+        )
+        socket.start()
+        for _ in 0..<80 where received.withLock({ $0.isEmpty }) || !socket.isConnected { try? await Task.sleep(nanoseconds: 5_000_000) }
+        socket.sendCommandAck(sessionId: "s1", commandId: "cmd-7")
+        for _ in 0..<50 where conn1.state.withLock({ $0.sentTexts.isEmpty }) { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(conn1.state.withLock { $0.sentTexts.first ?? "" }.contains("cmd-7"))
+        conn1.pushError(URLError(.networkConnectionLost))
+        for _ in 0..<80 where received.withLock({ $0.count }) < 2 { try? await Task.sleep(nanoseconds: 5_000_000) }
+        conn2.pushError(URLError(.networkConnectionLost))
+        for _ in 0..<80 where unauthCount.withLock({ $0 }) == 0 { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(failoverCount.withLock { $0 }, 2); XCTAssertEqual(unauthCount.withLock { $0 }, 1); XCTAssertFalse(socket.isRunning)
+        XCTAssertTrue(sleepLog.withLock { $0.contains(1_000_000_000) })
+
+        // 4. Late .srt subtitle deduplication/merging preserves order and replaces updates by id/url
+        let merged = PlaybackSubtitleSyncActionPolicy.mergedExternalSubtitles(
+            existing: [TvExternalSubtitle(id: "e1", url: "/s/1.srt", language: "nob", name: "Old")],
+            incoming: [
+                TvExternalSubtitle(id: "e1", url: "/s/1b.srt", language: "nob", name: "New"),
+                TvExternalSubtitle(id: "e2", url: "/s/2.srt", language: "eng", name: "English"),
+            ]
+        )
+        XCTAssertEqual(merged.map(\.name), ["New", "English"])
+    }
 }

@@ -559,5 +559,17 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             requiresSoftwareVideoDecode: av1Cand.requiresSoftwareVideoDecode(supportsHardwareAV1: true),
             serverConfigured: true
         ))
+
+        // 5. TvAetherConfig ignores retired legacy keys while preserving decodeFlex*, & TvBootstrapResponse.server
+        let legacyAetherJSON = #"{"preferDualLayerDolbyVision":true,"dolbyVisionHandling":"fel","matchContentEnabled":true,"audioBridgeMode":"lossless","attemptsHDRMasterOnUnprovenPanel":false,"skipsContainerAttachments":true,"serveIFramePlaylist":true,"confirmAtmos":false}"#
+        let decodedCfg = try decode(TvAetherConfig.self, legacyAetherJSON)
+        XCTAssertTrue(decodedCfg.preferDualLayerDolbyVision)
+        XCTAssertTrue(decodedCfg.matchContentEnabled)
+        XCTAssertEqual(decodedCfg.audioBridgeMode, "lossless")
+
+        let bootstrapJSON = #"{"ok":true,"device":{"deviceId":"d1","deviceName":"TV","roomName":"Kjellerstua","hardwareProfile":"dv-fel-714"},"server":{"name":"LunaCore","version":"7.0.0","deviceWebsocketPath":"/api/tv/v2/ws/device","capabilities":{"deviceRealtimeWs":true}}}"#
+        let bootstrap = try decode(TvBootstrapResponse.self, bootstrapJSON)
+        XCTAssertEqual(bootstrap.server?.deviceWebsocketPath, "/api/tv/v2/ws/device")
+        XCTAssertEqual(bootstrap.server?.capabilities?.deviceRealtimeWs, true)
     }
 }

@@ -45,7 +45,7 @@ public enum SideloadSafeStorage {
     internal static let keychainService = "luna.v1.credentials"
     internal static let tokenAccount = "device_bearer_token"
     internal static let fallbackPrefix = "luna.v1.keychain_fallback."
-    public static let appMarketingVersion = "3.0.0"
+    public static let appMarketingVersion = "4.0.0"
 
     public static func ensurePersistentDeviceID(defaults: UserDefaults = .standard) -> String {
         if let existing = defaults.string(forKey: deviceIDKey), !existing.isEmpty {

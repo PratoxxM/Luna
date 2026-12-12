@@ -75,7 +75,6 @@ enum PlayerEngineConfigurator {
             cfgPreferDualLayer: cfg.preferDualLayerDolbyVision,
             cfgFoldsFEL: cfg.foldsDolbyVisionFEL ?? true,
             cfgDolbyVisionHandling: cfg.dolbyVisionHandling,
-            cfgConfirmAtmos: cfg.confirmAtmos ?? true,
             to: &options
         )
 
@@ -85,7 +84,7 @@ enum PlayerEngineConfigurator {
         options.untaggedVideoColor = untaggedVideoColorHint(for: session.selectedCandidate)
         options.inverseTelecine = .auto
         options.deinterlaceDecomb = true
-        options.attemptsHDRMasterOnUnprovenPanel = cfg.attemptsHDRMasterOnUnprovenPanel ?? true
+        options.attemptsHDRMasterOnUnprovenPanel = true
 
         // Let AetherEngine inspect HDMI capabilities directly via AVPlayer.availableHDRModes
         options.panelPresentsDolbyVision = false
@@ -147,7 +146,7 @@ enum PlayerEngineConfigurator {
             requiresSoftwareVideoDecode: session.selectedCandidate.requiresSoftwareVideoDecode(),
             serverConfigured: cfg.generatesBackgroundScrubPreviews
         )
-        options.serveIFramePlaylist = cfg.serveIFramePlaylist ?? false
+        options.serveIFramePlaylist = false
 
         let sourceLower = session.selectedCandidate.source
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -202,7 +201,6 @@ enum PlayerEngineConfigurator {
         cfgPreferDualLayer: Bool,
         cfgFoldsFEL: Bool,
         cfgDolbyVisionHandling: String,
-        cfgConfirmAtmos: Bool,
         to options: inout LoadOptions
     ) {
         let resolvedRoom = roomProfileLock.resolveEffectiveRoomProfile(
@@ -252,9 +250,7 @@ enum PlayerEngineConfigurator {
         options.hdr10PlusHandling = (dualLayerOverride == .forceOff && !options.preferHDR10PlusOverForcedDolbyVision)
             ? .strip
             : .keep
-        options.confirmAtmos = (resolvedRoom.hardwareProfile == HardwareProfilePreset.dvFel714.rawValue)
-            ? true
-            : cfgConfirmAtmos
+        options.confirmAtmos = true
     }
 
     nonisolated static func resolvedEffectiveSpeakerLayout(
@@ -377,7 +373,6 @@ enum PlayerEngineConfigurator {
         let basePreferDualLayerDolbyVision: Bool
         let baseFoldsDolbyVisionFEL: Bool
         let baseDolbyVisionHandling: String
-        let baseConfirmAtmos: Bool
         let recognizesBitmapSubtitleText: Bool
         let audioDelaySeconds: Double
         let audioShaping: AudioShaping
@@ -421,7 +416,6 @@ enum PlayerEngineConfigurator {
             basePreferDualLayerDolbyVision: session?.aetherConfig.preferDualLayerDolbyVision ?? false,
             baseFoldsDolbyVisionFEL: session?.aetherConfig.foldsDolbyVisionFEL ?? true,
             baseDolbyVisionHandling: session?.aetherConfig.dolbyVisionHandling ?? "automatic",
-            baseConfirmAtmos: session?.aetherConfig.confirmAtmos ?? true,
             recognizesBitmapSubtitleText: comfort.effectiveRecognizesBitmapSubtitleText(),
             audioDelaySeconds: audioDelaySeconds,
             audioShaping: comfort.buildAudioShaping(
@@ -462,7 +456,6 @@ enum PlayerEngineConfigurator {
             cfgPreferDualLayer: session?.aetherConfig.preferDualLayerDolbyVision ?? snapshot.basePreferDualLayerDolbyVision,
             cfgFoldsFEL: session?.aetherConfig.foldsDolbyVisionFEL ?? snapshot.baseFoldsDolbyVisionFEL,
             cfgDolbyVisionHandling: session?.aetherConfig.dolbyVisionHandling ?? snapshot.baseDolbyVisionHandling,
-            cfgConfirmAtmos: session?.aetherConfig.confirmAtmos ?? snapshot.baseConfirmAtmos,
             to: &options
         )
         options.skipsContainerAttachments = false

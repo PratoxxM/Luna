@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct DetailSeasonsSectionView: View {
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
+
     let detail: TvItemDetail
     let seasons: [TvSeasonSummary]
     @Binding var selectedSeasonNumber: Int
@@ -229,6 +231,9 @@ struct DetailSeasonsSectionView: View {
                 }
             )
             .preferredColorScheme(.dark)
+        }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            showSeasonPickerSheet = false
         }
     }
 

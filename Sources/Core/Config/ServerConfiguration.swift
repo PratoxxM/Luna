@@ -152,6 +152,19 @@ public final class AppSessionStore {
         set { core.activePlaybackTarget = newValue }
     }
 
+    public var pendingHandoffPlaybackTarget: PlaybackLaunchRequest? {
+        get { core.pendingHandoffPlaybackTarget }
+        set { core.pendingHandoffPlaybackTarget = newValue }
+    }
+
+    public var handoffDismissNonce: Int {
+        core.handoffDismissNonce
+    }
+
+    public var isDeviceEventSocketConnected: Bool {
+        core.isDeviceEventSocketConnected
+    }
+
     public var lastPlaybackStopReceipt: PlaybackStopReceipt? {
         core.lastPlaybackStopReceipt
     }
@@ -273,8 +286,36 @@ public final class AppSessionStore {
         )
     }
 
-    public func syncFromBootstrap(_ device: TvPairedDeviceInfo, defaultRooms: [TvRoomDefinition]? = nil) {
-        core.syncFromBootstrap(device, defaultRooms: defaultRooms)
+    public func syncFromBootstrap(
+        _ device: TvPairedDeviceInfo,
+        defaultRooms: [TvRoomDefinition]? = nil,
+        server: TvBootstrapServerInfo? = nil
+    ) {
+        core.syncFromBootstrap(device, defaultRooms: defaultRooms, server: server)
+    }
+
+    public func setAppForegroundActive(_ active: Bool) {
+        core.setAppForegroundActive(active)
+    }
+
+    public func registerActivePlayerEventHandler(
+        token: UUID,
+        handler: @escaping @MainActor (TvDeviceSocketEvent) -> Void
+    ) {
+        core.registerActivePlayerEventHandler(token: token, handler: handler)
+    }
+
+    public func unregisterActivePlayerEventHandler(token: UUID) {
+        core.unregisterActivePlayerEventHandler(token: token)
+    }
+
+    @discardableResult
+    public func claimDeviceCommand(commandId: String?) -> Bool {
+        core.claimDeviceCommand(commandId: commandId)
+    }
+
+    public func promotePendingHandoffPlaybackTarget() {
+        core.promotePendingHandoffPlaybackTarget()
     }
 
     public func setRoomAndProfile(roomName: String, hardwareProfile: String) {

@@ -99,6 +99,10 @@ final class PlayerSessionController {
 
     func bindHost(_ host: PlayerViewModel) { self.host = host }
     func markAlternativesLoaded(forSessionId sessionId: String) { alternativesSessionId = sessionId }
+    func clearAlternativesState() {
+        alternatives = []
+        alternativesSessionId = nil
+    }
     var isTeardownCompleted: Bool { didTeardown }
 
     private var effectiveIsAwaitingDisplaySwitch: Bool {
@@ -270,7 +274,9 @@ final class PlayerSessionController {
         nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
 
         host.qosReporter.cancelTasks()
-        host.qosReporter.unregisterPrewarmSecretOnTeardown()
+        host.nextEpisodePrewarmer.unregisterPrewarmSecretOnTeardown()
+        host.remoteCommandHandler.cancelTasks()
+        host.remoteCommandHandler.resetDeduplicator()
         host.scrubController.cancelTasks()
         host.scrubController.resetScrubStateOnSessionChange()
         host.restoreController.resetTransientTransitionState()
@@ -330,149 +336,6 @@ final class PlayerSessionController {
         activeClient = client
         resolveTask = Task { @MainActor [weak self] in
             await self?.runResolveAndLoad(request: request, client: client)
-        }
-    }
-
-    func playNextEpisode(_ next: TvNextEpisodeSummary) {
-        guard let host, let client = activeClient, let current = activeSession else { return }
-        host.restoreController.resetTransientTransitionState()
-        resolveTask?.cancel()
-        activeResolveId = nil
-        pendingInflightPrepareTask?.cancel()
-        pendingInflightPrepareTask = nil
-        pendingInflightPrepareToken = nil
-        let handoff = host.qosReporter.consumePrewarmForNextEpisode(itemId: next.itemId, client: client)
-        let matchedSessionId = handoff.matchedSessionId ?? handoff.preparedSession?.sessionId
-        pendingHandedOverSessionId = matchedSessionId
-        if let nextTok = handoff.streamToken, nextTok.count >= 8 {
-            if matchedSessionId != nil {
-                if let oldTok = registeredStreamToken, oldTok.count >= 8, oldTok != nextTok {
-                    EngineLog.unregisterSecret(oldTok)
-                }
-                if !handoff.secretRegistered && registeredStreamToken != nextTok {
-                    _ = EngineLog.registerSecret(nextTok)
-                }
-                registeredStreamToken = nextTok
-            } else {
-                EngineLog.unregisterSecret(nextTok)
-            }
-        }
-        switchSourceTask?.cancel()
-        switchSourceTask = nil
-        renewSessionTask?.cancel()
-        renewSessionTask = nil
-        phaseHeartbeatTask?.cancel()
-        phaseHeartbeatTask = nil
-        activeSwitchGeneration &+= 1
-        let switchGeneration = activeSwitchGeneration
-        didRenewExpiredSession = false
-        resetFailoverState()
-        cancelFirstFrameFallbackWatchdog()
-        isSwitchingSource = false
-        isReplacingSourceItem = false
-        let forceBaseLayer = (comfort.dualLayerOverride == .forceOff) || (comfort.roomProfileLock == .stua)
-        skipDisplaySwitchWaitForContinuousNextEpisode = handoff.preparedSession.map {
-            NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
-                outgoingDynamicRange: host.qosReporter.currentNextEpisodeDynamicRange(
-                    outgoingSession: current,
-                    forceBaseLayerOnly: forceBaseLayer
-                ),
-                outgoingFrameRate: host.qosReporter.sourceVideoFrameRate ?? current.tracks?.video?.frameRate,
-                incomingSession: $0,
-                forceDolbyVisionBaseLayerOnly: forceBaseLayer
-            )
-        } ?? false
-        host.qosReporter.cancelHeartbeatOnly()
-        host.qosReporter.resetTelemetryForSession()
-        embeddedFontRegistry.clearAndUnregisterAll()
-        host.scrubController.clearServerTrickplayCache()
-
-        let seriesName = current.item.seriesTitle
-        let cleanNextTitle = EpisodeTitleFormatter.nonGenericEpisodeTitle(
-            next.title, seriesTitle: seriesName, season: next.season, episode: next.episode
-        ) ?? ""
-        let req = PlaybackLaunchRequest(
-            itemId: next.itemId, title: cleanNextTitle, seriesTitle: seriesName,
-            season: next.season, episode: next.episode, startPositionSeconds: 0,
-            prepareToken: matchedSessionId,
-            preparedSession: handoff.preparedSession,
-            preparedStreamSecretRegistered: matchedSessionId != nil && handoff.secretRegistered,
-            backdropUrl: next.stillUrl ?? current.item.backdropUrl, logoUrl: current.item.logoUrl
-        )
-        currentRequest = req
-        alternativesLoadTask?.cancel(); alternativesLoadTask = nil
-        alternativesLoadingSessionId = nil
-        alternativesPrefetchTask?.cancel(); alternativesPrefetchTask = nil
-        isLoadingAlternatives = false
-        alternatives = []
-        alternativesSessionId = nil
-        host.trackController.resetForNewLaunch(itemId: next.itemId)
-        startupState.resolveHeadline = nil
-        startupState.resolvePercent = 12
-        startupState.resolveStageLabel = "Starter neste episode…"
-
-        let prevSessionId = current.sessionId
-        let finalPos = max(0, transport.currentTime)
-        let finalDur = max(0, effectiveDurationSeconds)
-        let isCompleted = PlaybackSessionPolicy.isPlaybackCompleted(
-            positionSeconds: finalPos, durationSeconds: finalDur,
-            playbackEnded: host.qosReporter.playbackPhase == .ended,
-            chapters: host.trackController.chapters
-        )
-        activeSession = nil
-
-        Task.detached(priority: .utility) {
-            _ = try? await client.sendHeartbeat(
-                sessionId: prevSessionId, state: "stopped",
-                positionSeconds: finalPos, durationSeconds: finalDur,
-                completed: isCompleted ? true : nil
-            )
-        }
-
-        if matchedSessionId != nil {
-            transport.pause()
-            resolveTask = Task { @MainActor [weak self] in
-                guard let self else { return }
-                var holdToken: UInt64?
-                var handoffHoldToFirstFrameGate = false
-                defer {
-                    if !handoffHoldToFirstFrameGate {
-                        self.releaseOutgoingPicture(ifMatching: holdToken)
-                        if self.activeSwitchGeneration == switchGeneration {
-                            self.isReplacingSourceItem = false
-                        }
-                    }
-                }
-                holdToken = await self.beginOutgoingPictureHold()
-                guard !Task.isCancelled, !self.isDismissing, !self.didTeardown else { return }
-                self.cancelFirstFrameFallbackWatchdog()
-                self.isReplacingSourceItem = true
-                self.isResolving = true
-                self.hasFirstFrameReadyForDisplay = false
-                self.firstFrameFallbackUnlocked = false
-                self.transport.prepareForItemReplacement()
-                self.transport.discardSessionCaches(preservePrewarmedSources: true)
-                await self.runResolveAndLoad(request: req, client: client)
-                if !Task.isCancelled, !self.isDismissing, !self.didTeardown,
-                   self.fatalError == nil, self.activeSession != nil {
-                    handoffHoldToFirstFrameGate = true
-                    self.isReplacingSourceItem = false
-                    if self.isHoldingOutgoingPicture || !self.isPictureReadyForReveal {
-                        self.armFirstFrameFallbackWatchdog()
-                    }
-                    self.evaluateOutgoingPictureRelease()
-                }
-            }
-        } else {
-            releaseOutgoingPictureIfHeld()
-            isResolving = true
-            hasFirstFrameReadyForDisplay = false
-            firstFrameFallbackUnlocked = false
-            transport.prepareForItemReplacement()
-            transport.discardSessionCaches(preservePrewarmedSources: false)
-            resolveTask = Task { @MainActor [weak self] in
-                await self?.runResolveAndLoad(request: req, client: client)
-            }
         }
     }
 

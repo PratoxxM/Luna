@@ -583,4 +583,81 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertEqual(readyAtmosHDMI?.supportsAtmos, true)
         XCTAssertEqual(readyAtmosHDMI?.maxAudioChannels, 32)
     }
+
+    @MainActor
+    func testDeviceEventSocketLifecycleProfileUpdatedAndStartHandoff() async throws {
+        let suite = "luna.v1.test.devws.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let host = "devws-\(UUID().uuidString.lowercased()).invalid"
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
+        defer {
+            LunaCoreMockURLProtocol.unregister(host: host)
+            defaults.removePersistentDomain(forName: suite)
+        }
+
+        let conn = MockDeviceWSConnection()
+        conn.pushText(#"{"type":"device.hello","deviceId":"dev-x","roomName":"Kjellerstua","pingIntervalMs":60000}"#)
+        let transport = MockDeviceWSTransport { _, _ in conn }
+        let spy = SpySessionPlatformAdapter()
+        let core = ServerSessionCore(defaults: defaults, platform: spy, deviceEventTransport: transport)
+        let baseURL = try XCTUnwrap(URL(string: "https://\(host):8920"))
+        core.completePairing(
+            baseURL: baseURL,
+            token: "tok-devws-12345678",
+            pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714")
+        )
+        XCTAssertFalse(core.isDeviceEventSocketConnected)
+
+        core.setAppForegroundActive(true)
+        for _ in 0..<80 where !core.isDeviceEventSocketConnected { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(core.isDeviceEventSocketConnected)
+        XCTAssertEqual(transport.configs.withLock { $0.first?.wsPath }, "/api/tv/v2/ws/device")
+
+        let nonceBefore = core.homeRefreshNonce
+        let ignoredDevice = TvPairedDeviceInfo(deviceId: "other-device", deviceName: "X", roomName: "Stua", hardwareProfile: "hdr10-512")
+        core.handleIncomingDeviceEvent(.profileUpdated(deviceId: "other-device", device: ignoredDevice, serverTime: nil))
+        XCTAssertEqual(core.roomName, "Kjellerstua")
+
+        let updatedDevice = TvPairedDeviceInfo(
+            deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Stua", hardwareProfile: "hdr10-512",
+            overrides: TvDeviceOverrides(dualLayerOverride: "auto", speakerLayoutOverride: "auto", roomProfileLock: "stua")
+        )
+        core.handleIncomingDeviceEvent(.profileUpdated(deviceId: core.deviceID, device: updatedDevice, serverTime: nil))
+        XCTAssertEqual(core.roomName, "Stua")
+        XCTAssertEqual(core.hardwareProfile, "hdr10-512")
+        XCTAssertEqual(core.homeRefreshNonce, nonceBefore + 1)
+
+        var forwardedEvents: [TvDeviceSocketEvent] = []
+        let token = UUID()
+        core.registerActivePlayerEventHandler(token: token) { forwardedEvents.append($0) }
+        core.handleIncomingDeviceEvent(.playbackCommand(sessionId: "sess-1", commandId: "cmd-ws-1", command: TvPendingCommand(type: "pause", commandId: "cmd-ws-1"), serverTime: nil))
+        for _ in 0..<50 where conn.state.withLock({ $0.sentTexts.isEmpty }) { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(conn.state.withLock { $0.sentTexts.first ?? "" }.contains("cmd-ws-1"))
+        XCTAssertEqual(forwardedEvents.count, 1)
+        XCTAssertFalse(core.claimDeviceCommand(commandId: "cmd-ws-1"))
+
+        let dismissBefore = core.handoffDismissNonce
+        let handoffCmd = TvPendingCommand(
+            type: "start_handoff", commandId: "cmd-ho-1", itemId: "movie:tmdb:550", title: "Fight Club",
+            startPositionSeconds: 1234, candidateId: "cand-2", prepareToken: "prep-ho-1"
+        )
+        core.handleIncomingDeviceEvent(.playbackCommand(sessionId: "", commandId: "cmd-ho-1", command: handoffCmd, serverTime: nil))
+        XCTAssertEqual(core.handoffDismissNonce, dismissBefore + 1)
+        XCTAssertEqual(core.pendingHandoffPlaybackTarget?.itemId, "movie:tmdb:550")
+        XCTAssertEqual(core.pendingHandoffPlaybackTarget?.startPositionSeconds, 1234)
+        XCTAssertEqual(core.pendingHandoffPlaybackTarget?.candidateId, "cand-2")
+        XCTAssertEqual(core.pendingHandoffPlaybackTarget?.prepareToken, "prep-ho-1")
+
+        core.promotePendingHandoffPlaybackTarget()
+        XCTAssertNil(core.pendingHandoffPlaybackTarget)
+        XCTAssertEqual(core.activePlaybackTarget?.itemId, "movie:tmdb:550")
+
+        core.setAppForegroundActive(false)
+        XCTAssertFalse(core.isDeviceEventSocketConnected)
+        XCTAssertTrue(conn.state.withLock { $0.closeCodes.contains(1000) })
+    }
 }

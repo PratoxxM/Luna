@@ -279,27 +279,38 @@ public struct TvAetherConfig: Codable, Equatable, Sendable {
     public let foldsDolbyVisionFEL: Bool?
     public let dolbyVisionHandling: String
     public let matchContentEnabled: Bool
-    public let attemptsHDRMasterOnUnprovenPanel: Bool?
     public let objectAudioRendering: TvObjectAudioConfig?
     public let audioBridgeMode: String
     public let preferredAudioLanguages: [String]?
     public let preferredSubtitleLanguages: [String]?
-    public let skipsContainerAttachments: Bool?
     public let generatesBackgroundScrubPreviews: Bool?
-    public let serveIFramePlaylist: Bool?
-    public let confirmAtmos: Bool?
     public let maxConcurrentSourceRequests: Int?
     public let declaredDurationSeconds: Double?
 
-    public init(preferDualLayerDolbyVision: Bool, foldsDolbyVisionFEL: Bool? = nil, dolbyVisionHandling: String, matchContentEnabled: Bool, attemptsHDRMasterOnUnprovenPanel: Bool? = nil, objectAudioRendering: TvObjectAudioConfig? = nil, audioBridgeMode: String, preferredAudioLanguages: [String]? = nil, preferredSubtitleLanguages: [String]? = nil, skipsContainerAttachments: Bool? = nil, generatesBackgroundScrubPreviews: Bool? = nil, serveIFramePlaylist: Bool? = nil, confirmAtmos: Bool? = nil, maxConcurrentSourceRequests: Int? = nil, declaredDurationSeconds: Double? = nil) {
+    public init(
+        preferDualLayerDolbyVision: Bool,
+        foldsDolbyVisionFEL: Bool? = nil,
+        dolbyVisionHandling: String,
+        matchContentEnabled: Bool,
+        objectAudioRendering: TvObjectAudioConfig? = nil,
+        audioBridgeMode: String,
+        preferredAudioLanguages: [String]? = nil,
+        preferredSubtitleLanguages: [String]? = nil,
+        generatesBackgroundScrubPreviews: Bool? = nil,
+        maxConcurrentSourceRequests: Int? = nil,
+        declaredDurationSeconds: Double? = nil
+    ) {
         self.preferDualLayerDolbyVision = preferDualLayerDolbyVision
-        self.foldsDolbyVisionFEL = foldsDolbyVisionFEL; self.dolbyVisionHandling = dolbyVisionHandling
-        self.matchContentEnabled = matchContentEnabled; self.attemptsHDRMasterOnUnprovenPanel = attemptsHDRMasterOnUnprovenPanel
-        self.objectAudioRendering = objectAudioRendering; self.audioBridgeMode = audioBridgeMode
-        self.preferredAudioLanguages = preferredAudioLanguages; self.preferredSubtitleLanguages = preferredSubtitleLanguages
-        self.skipsContainerAttachments = skipsContainerAttachments; self.generatesBackgroundScrubPreviews = generatesBackgroundScrubPreviews
-        self.serveIFramePlaylist = serveIFramePlaylist; self.confirmAtmos = confirmAtmos
-        self.maxConcurrentSourceRequests = maxConcurrentSourceRequests; self.declaredDurationSeconds = declaredDurationSeconds
+        self.foldsDolbyVisionFEL = foldsDolbyVisionFEL
+        self.dolbyVisionHandling = dolbyVisionHandling
+        self.matchContentEnabled = matchContentEnabled
+        self.objectAudioRendering = objectAudioRendering
+        self.audioBridgeMode = audioBridgeMode
+        self.preferredAudioLanguages = preferredAudioLanguages
+        self.preferredSubtitleLanguages = preferredSubtitleLanguages
+        self.generatesBackgroundScrubPreviews = generatesBackgroundScrubPreviews
+        self.maxConcurrentSourceRequests = maxConcurrentSourceRequests
+        self.declaredDurationSeconds = declaredDurationSeconds
     }
 }
 
@@ -475,13 +486,72 @@ public struct TvVfsTelemetry: Codable, Equatable, Sendable {
 
 public struct TvPendingCommand: Codable, Equatable, Sendable {
     public let type: String
+    public let commandId: String?
     public let language: String?
     public let issuedAt: String?
     public let switchedAt: String?
     public let playbackSession: TvPlaybackSession?
+    public let itemId: String?
+    public let title: String?
+    public let seriesTitle: String?
+    public let season: Int?
+    public let episode: Int?
+    public let positionSeconds: Double?
+    public let startPositionSeconds: Double?
+    public let candidateId: String?
+    public let prepareToken: String?
+    public let backdropUrl: String?
+    public let logoUrl: String?
+    public let sourceRoomName: String?
+    public let targetRoomName: String?
+    public let reason: String?
 
-    public init(type: String, language: String? = nil, issuedAt: String? = nil, switchedAt: String? = nil, playbackSession: TvPlaybackSession? = nil) {
-        self.type = type; self.language = language; self.issuedAt = issuedAt; self.switchedAt = switchedAt; self.playbackSession = playbackSession
+    public var resolvedStartPositionSeconds: Double? {
+        startPositionSeconds ?? positionSeconds
+    }
+
+    public init(
+        type: String,
+        commandId: String? = nil,
+        language: String? = nil,
+        issuedAt: String? = nil,
+        switchedAt: String? = nil,
+        playbackSession: TvPlaybackSession? = nil,
+        itemId: String? = nil,
+        title: String? = nil,
+        seriesTitle: String? = nil,
+        season: Int? = nil,
+        episode: Int? = nil,
+        positionSeconds: Double? = nil,
+        startPositionSeconds: Double? = nil,
+        candidateId: String? = nil,
+        prepareToken: String? = nil,
+        backdropUrl: String? = nil,
+        logoUrl: String? = nil,
+        sourceRoomName: String? = nil,
+        targetRoomName: String? = nil,
+        reason: String? = nil
+    ) {
+        self.type = type
+        self.commandId = commandId
+        self.language = language
+        self.issuedAt = issuedAt
+        self.switchedAt = switchedAt
+        self.playbackSession = playbackSession
+        self.itemId = itemId
+        self.title = title
+        self.seriesTitle = seriesTitle
+        self.season = season
+        self.episode = episode
+        self.positionSeconds = positionSeconds
+        self.startPositionSeconds = startPositionSeconds
+        self.candidateId = candidateId
+        self.prepareToken = prepareToken
+        self.backdropUrl = backdropUrl
+        self.logoUrl = logoUrl
+        self.sourceRoomName = sourceRoomName
+        self.targetRoomName = targetRoomName
+        self.reason = reason
     }
 }
 

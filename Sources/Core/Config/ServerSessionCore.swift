@@ -96,6 +96,8 @@ public final class ServerSessionCore {
     }
 
     public var activePlaybackTarget: PlaybackLaunchRequest? = nil
+    public var pendingHandoffPlaybackTarget: PlaybackLaunchRequest? = nil
+    public internal(set) var handoffDismissNonce: Int = 0
     public var lastPlaybackStopReceipt: PlaybackStopReceipt? {
         stopReceiptStore.lastReceipt
     }
@@ -119,8 +121,16 @@ public final class ServerSessionCore {
     @ObservationIgnored internal var pairedEquipmentLabel: String? = nil
     @ObservationIgnored internal var pairedSpeakerLayout: String? = nil
     @ObservationIgnored public internal(set) var pairingEpoch: UInt64 = 0
-    @ObservationIgnored private let isPreviewSession: Bool
+    @ObservationIgnored internal let isPreviewSession: Bool
     @ObservationIgnored public private(set) var appliedTLSConfiguredHost: String?
+    @ObservationIgnored internal var deviceEventSocket: DeviceEventSocket?
+    @ObservationIgnored internal let deviceEventTransport: any DeviceEventWebSocketTransport
+    @ObservationIgnored internal var isAppForegroundActive: Bool = false
+    @ObservationIgnored internal var deviceWebsocketPath: String = "/api/tv/v2/ws/device"
+    @ObservationIgnored internal var isDeviceRealtimeWsSupported: Bool = true
+    @ObservationIgnored internal var commandDeduplicator = DeviceCommandDeduplicator()
+    @ObservationIgnored internal var activePlayerEventToken: UUID?
+    @ObservationIgnored internal var activePlayerEventHandler: (@MainActor (TvDeviceSocketEvent) -> Void)?
 
     public var isPaired: Bool {
         serverBaseURL != nil && !(deviceToken ?? "").isEmpty
@@ -192,10 +202,12 @@ public final class ServerSessionCore {
 
     public init(
         defaults: UserDefaults = .standard,
-        platform: any SessionPlatformAdapting = NoopSessionPlatformAdapter()
+        platform: any SessionPlatformAdapting = NoopSessionPlatformAdapter(),
+        deviceEventTransport: any DeviceEventWebSocketTransport = URLSessionDeviceEventWebSocketTransport()
     ) {
         self.defaults = defaults
         self.platform = platform
+        self.deviceEventTransport = deviceEventTransport
         self.isPreviewSession = false
         self.comfort = ComfortPreferences(defaults: defaults)
         self.deviceID = SideloadSafeStorage.ensurePersistentDeviceID(defaults: defaults)
@@ -266,6 +278,7 @@ public final class ServerSessionCore {
         }
         self.defaults = ephemeralDefaults
         self.platform = platform
+        self.deviceEventTransport = URLSessionDeviceEventWebSocketTransport()
         self.isPreviewSession = true
         let previewComfort = ComfortPreferences(defaults: ephemeralDefaults)
         if previewConfiguration.screen == .playerNextEpisode || previewConfiguration.screen == .playerNerdHud {
@@ -478,6 +491,10 @@ public final class ServerSessionCore {
         applyEngineTLSPolicy()
         rebuildCachedClient()
         syncComfortRoomSpeakerLayout()
+        pendingHandoffPlaybackTarget = nil
+        commandDeduplicator.reset()
+        isDeviceRealtimeWsSupported = true
+        syncDeviceEventSocketState(forceReconnect: true)
         homeRefreshNonce &+= 1
     }
 
@@ -489,6 +506,13 @@ public final class ServerSessionCore {
         profileSyncTask = nil
         capabilitiesSyncTask?.cancel()
         capabilitiesSyncTask = nil
+        deviceEventSocket?.stop()
+        activePlayerEventToken = nil
+        activePlayerEventHandler = nil
+        pendingHandoffPlaybackTarget = nil
+        commandDeduplicator.reset()
+        deviceWebsocketPath = "/api/tv/v2/ws/device"
+        isDeviceRealtimeWsSupported = true
         if let old = deviceToken, old.count >= 8 {
             platform.unregisterSecret(old)
         }

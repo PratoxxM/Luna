@@ -331,6 +331,7 @@ struct MainNavigationShell: View {
             )
         )
         .environment(\.lunaRoomAtmosphere, sessionStore.effectiveRoomAtmosphere)
+        .environment(\.lunaHandoffDismissNonce, sessionStore.handoffDismissNonce)
         .environment(sessionStore.comfort)
         .onAppear {
             navBarVisibility.syncActiveTab(selectedTab)
@@ -369,17 +370,38 @@ struct MainNavigationShell: View {
             if previewConfiguration?.focusDirection == .up {
                 navBarVisibility.handleMenuPressToRevealTopBar()
             }
+            if previewConfiguration == nil {
+                sessionStore.setAppForegroundActive(scenePhase == .active)
+            }
             if sessionStore.activePlaybackTarget == nil {
                 PlayerAudioSessionCoordinator.shared.sampleMenuRefreshRateIfIdle(hasActivePlayback: false)
             }
             sessionStore.refreshDetectedDeviceCapabilities()
             await refreshBootstrapProfile()
         }
+        .task(id: sessionStore.pendingHandoffPlaybackTarget?.id) {
+            guard sessionStore.pendingHandoffPlaybackTarget != nil else { return }
+            if sessionStore.activePlaybackTarget != nil {
+                sessionStore.activePlaybackTarget = nil
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            } else if navBarVisibility.isModalActive || navBarVisibility.isSubpageActive {
+                try? await Task.sleep(nanoseconds: 220_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            sessionStore.promotePendingHandoffPlaybackTarget()
+        }
         .task(id: bootstrapRefreshNonce) {
             guard bootstrapRefreshNonce > 0 else { return }
             await refreshBootstrapProfile()
         }
         .onChange(of: scenePhase) { _, phase in
+            if previewConfiguration == nil {
+                if phase == .background {
+                    sessionStore.setAppForegroundActive(false)
+                } else if phase == .active {
+                    sessionStore.setAppForegroundActive(true)
+                }
+            }
             if phase == .background {
                 capabilitySettleTask?.cancel()
                 capabilitySettleTask = nil

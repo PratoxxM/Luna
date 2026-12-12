@@ -7,6 +7,7 @@ struct HomeView: View {
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaScrollToTopNonce) private var scrollToTopNonce
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     let isActiveTab: Bool
     var previewFocusPosterRow: Bool = false
@@ -267,6 +268,11 @@ struct HomeView: View {
         }
         .onChange(of: sessionStore.homeRefreshNonce) { _, newNonce in
             viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isActiveTab, session: sessionStore)
+        }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            sourcePickerContext = nil
+            selectedCard = nil
+            selectedSeeAllRow = nil
         }
         .onChange(of: scenePhase) { _, phase in
             viewModel.handleForegroundTransition(

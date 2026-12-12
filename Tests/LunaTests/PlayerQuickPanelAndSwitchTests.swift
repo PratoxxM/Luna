@@ -6,71 +6,27 @@ import XCTest
 @testable import Luna
 
 final class PlayerQuickPanelAndSwitchTests: XCTestCase {
-    @MainActor
-    private struct QuickPanelHarness {
-        let host: String
-        let scope: IsolatedDefaultsScope
-        let engineScope: SharedTestEngineScope
-        let comfort: ComfortPreferences
-        let prefStore: PlaybackPreferenceStore
-        let transport: FakePlayerTransport
-        let client: LunaCoreClient
-        let vm: PlayerViewModel
-
-        init(hostPrefix: String, scopePrefix: String, currentTime: Double = 0) throws {
-            self.host = "\(hostPrefix)-\(UUID().uuidString.lowercased()).local"
-            self.scope = try IsolatedDefaultsScope(prefix: scopePrefix)
-            self.engineScope = try SharedTestEngineScope()
-            self.comfort = ComfortPreferences(defaults: scope.defaults)
-            self.prefStore = PlaybackPreferenceStore(suiteName: scope.suiteName)
-            self.transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: currentTime)
-            self.client = try MockURLProtocol.makeClient(host: host)
-            self.vm = PlayerViewModel(
-                engine: engineScope.engine, comfort: comfort, transport: transport,
-                preferenceStore: prefStore, bindOnInit: false
-            )
-            self.vm.activeClient = client
-        }
-
-        func cleanup() {
-            MockURLProtocol.unregister(host: host)
-            ArtworkPipeline.shared.exitPlaybackMemoryMode()
-            engineScope.stop()
-            scope.cleanup()
-        }
-    }
-
-    private static func okResponse(_ url: URL, _ data: Data = Data(#"{"ok":true}"#.utf8), status: Int = 200) throws -> (HTTPURLResponse, Data) {
-        (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)), data)
-    }
-
-    private func sessionJSON(_ session: TvPlaybackSession, extra: [String: Any] = [:]) throws -> Data {
-        var obj: [String: Any] = ["ok": true, "playbackSession": try PlayerTestFixtures.sessionJSONObject(session)]
-        for (k, v) in extra { obj[k] = v }
-        return try JSONSerialization.data(withJSONObject: obj)
-    }
-
     // MARK: - Seamless Source/Room Switch & Track Intent Preservation
 
     @MainActor
     func testSwitchSourcePreservesTimecodeTrackLanguageSubtitleDelayAndSpeakerLayout() async throws {
-        let h = try QuickPanelHarness(hostPrefix: "switch-source", scopePrefix: "luna.test.switch", currentTime: 1842.5)
+        let h = try PlayerVMTestHarness(hostPrefix: "switch-source", scopePrefix: "luna.test.switch", currentTime: 1842.5)
         defer { h.cleanup() }
         let comfort = h.comfort, transport = h.transport, vm = h.vm
 
         let switchedSession = PlayerTestFixtures.makeMovieSession(
             sessionId: "sess-switch-1", candidateId: "cand-remux-2", headline: "4K HDR10+ TrueHD Atmos", objectAudioLayout: "7.1.4"
         )
-        let switchedData = try sessionJSON(switchedSession)
+        let switchedData = try PlayerTestFixtures.sessionPayload(switchedSession)
         let switchBodies = TestLockedBox<[Data]>([])
 
         MockURLProtocol.register(host: h.host) { request in
             let url = try XCTUnwrap(request.url)
             if url.path.hasSuffix("/switch") {
                 switchBodies.withLock { $0.append(MockURLProtocol.bodyData(for: request)) }
-                return try Self.okResponse(url, switchedData)
+                return try MockURLProtocol.okResponse(url, switchedData)
             }
-            return try Self.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-switch-1","state":"playing"}"#.utf8))
+            return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-switch-1","state":"playing"}"#.utf8))
         }
 
         comfort.speakerLayoutOverride = .atmos512
@@ -132,7 +88,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
 
     @MainActor
     func testQuickPanelTabsSofaSubtitlesAutoAlignAndHDR10BaseLayerFallback() async throws {
-        let h = try QuickPanelHarness(hostPrefix: "quickpanel-subs", scopePrefix: "luna.v1.test.qp")
+        let h = try PlayerVMTestHarness(hostPrefix: "quickpanel-subs", scopePrefix: "luna.v1.test.qp")
         defer { h.cleanup() }
         let comfort = h.comfort, transport = h.transport, client = h.client, vm = h.vm
 
@@ -140,13 +96,13 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         MockURLProtocol.register(host: h.host) { request in
             let url = try XCTUnwrap(request.url)
             if url.path.hasSuffix("/subtitles/search-and-attach") {
-                return try Self.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-qp-1","attached":true,"status":"attached","subtitle":{"id":"ext-nob-1","url":"/api/tv/v2/subtitles/sess-qp-1/0/nob.srt","format":"srt","language":"nob","name":"Norsk (SubDL)","isDefault":true},"externalSubtitles":[{"id":"ext-nob-1","url":"/api/tv/v2/subtitles/sess-qp-1/0/nob.srt","format":"srt","language":"nob","name":"Norsk (SubDL)","isDefault":true}],"subtitleDelayMs":200}"#.utf8))
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-qp-1","attached":true,"status":"attached","subtitle":{"id":"ext-nob-1","url":"/api/tv/v2/subtitles/sess-qp-1/0/nob.srt","format":"srt","language":"nob","name":"Norsk (SubDL)","isDefault":true},"externalSubtitles":[{"id":"ext-nob-1","url":"/api/tv/v2/subtitles/sess-qp-1/0/nob.srt","format":"srt","language":"nob","name":"Norsk (SubDL)","isDefault":true}],"subtitleDelayMs":200}"#.utf8))
             }
             if url.path.hasSuffix("/subtitles/auto-align") {
                 autoAlignBodies.withLock { $0.append(MockURLProtocol.bodyData(for: request)) }
-                return try Self.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-qp-1","applied":true,"mode":"reference_srt","offsetMs":-150,"scale":1.0,"subtitleDelayMs":-150}"#.utf8))
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-qp-1","applied":true,"mode":"reference_srt","offsetMs":-150,"scale":1.0,"subtitleDelayMs":-150}"#.utf8))
             }
-            return try Self.okResponse(url)
+            return try MockURLProtocol.okResponse(url)
         }
 
         transport.audioTrackDescriptors = [
@@ -246,12 +202,12 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
 
     @MainActor
     func testLoadAlternativesCoalescingAndOutgoingPictureHoldSwitchAndNextEpisodeGuards() async throws {
-        let h = try QuickPanelHarness(hostPrefix: "switch-hold", scopePrefix: "luna.test.holdswitch", currentTime: 500)
+        let h = try PlayerVMTestHarness(hostPrefix: "switch-hold", scopePrefix: "luna.test.holdswitch", currentTime: 500)
         defer { h.cleanup() }
         let comfort = h.comfort, transport = h.transport, client = h.client, vm = h.vm
 
         let altGate = TestStepGate(), altLog = TestLockedBox<[String]>([]), altFetches = TestLockedBox(0), fallbackResolveMode = TestLockedBox(false)
-        let switchedData = try sessionJSON(PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-remux-2", headline: "4K DV FEL"))
+        let switchedData = try PlayerTestFixtures.sessionPayload(PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-remux-2", headline: "4K DV FEL"))
         let ep2Obj = try PlayerTestFixtures.sessionJSONObject(PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-ep2", itemId: "ep-2", episode: 2))
         let ep2ReadyData = try JSONSerialization.data(withJSONObject: ["ok": true, "status": "ready", "resolveId": "res-next-ep2", "playbackSession": ep2Obj])
         let ep2FallbackData = try JSONSerialization.data(withJSONObject: ["type": "resolve.ready", "resolveId": "res-next-fb", "playbackSession": ep2Obj])
@@ -261,16 +217,16 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
             if url.path.hasSuffix("/alternatives") {
                 altFetches.withLock { $0 += 1 }
                 await altGate.wait(label: "alt", log: altLog)
-                return try Self.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-hold-1","roomName":"Kjellerstua","hardwareProfile":"dv-fel-714","activeCandidateId":"cand-1","alternatives":[{"candidateId":"cand-1","displayHeadline":"4K HDR10","releaseTitle":"Dune.2160p","source":"nvme"}]}"#.utf8))
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-hold-1","roomName":"Kjellerstua","hardwareProfile":"dv-fel-714","activeCandidateId":"cand-1","alternatives":[{"candidateId":"cand-1","displayHeadline":"4K HDR10","releaseTitle":"Dune.2160p","source":"nvme"}]}"#.utf8))
             }
-            if url.path.hasSuffix("/switch") { return try Self.okResponse(url, switchedData) }
+            if url.path.hasSuffix("/switch") { return try MockURLProtocol.okResponse(url, switchedData) }
             if url.path == "/api/tv/v2/playback/resolve" {
-                return try Self.okResponse(url, fallbackResolveMode.withLock { $0 }
+                return try MockURLProtocol.okResponse(url, fallbackResolveMode.withLock { $0 }
                     ? Data(#"{"ok":true,"status":"resolving","resolveId":"res-next-fb","wsPath":"/api/tv/v2/ws/playback/res-next-fb"}"#.utf8)
                     : ep2ReadyData)
             }
-            if url.path == "/api/tv/v2/playback/resolve/res-next-fb" { return try Self.okResponse(url, ep2FallbackData) }
-            return try Self.okResponse(url)
+            if url.path == "/api/tv/v2/playback/resolve/res-next-fb" { return try MockURLProtocol.okResponse(url, ep2FallbackData) }
+            return try MockURLProtocol.okResponse(url)
         }
 
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-1", headline: "4K WEB-DL")
@@ -354,8 +310,8 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         vm.activeSession = PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-ep1", itemId: "ep-1", season: 1, episode: 1, nextEpisode: nextEp)
         vm.isResolving = false
         vm.hasFirstFrameReadyForDisplay = true
-        vm.qosReporter.prewarmedNextEpisodeItemId = "ep-2"
-        vm.qosReporter.prewarmedNextEpisodeSessionId = "prep-ep2"
+        vm.nextEpisodePrewarmer.prewarmedNextEpisodeItemId = "ep-2"
+        vm.nextEpisodePrewarmer.prewarmedNextEpisodeSessionId = "prep-ep2"
         let releaseExp = expectation(description: "Fallback resolveId releases outgoing hold")
         transport.onReleaseOutgoingPicture = { releaseExp.fulfill() }
         vm.playNextEpisode(nextEp)
@@ -388,14 +344,14 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
 
     @MainActor
     func testAutomaticMidStreamFailoverWatchdogImmunityExhaustionAndAsyncTrackIntent() async throws {
-        let h = try QuickPanelHarness(hostPrefix: "failover-player", scopePrefix: "luna.v1.test.failover", currentTime: 420)
+        let h = try PlayerVMTestHarness(hostPrefix: "failover-player", scopePrefix: "luna.v1.test.failover", currentTime: 420)
         defer { h.cleanup() }
         let transport = h.transport, vm = h.vm
 
         let switchGate = TestStepGate(), switchLog = TestLockedBox<[String]>([])
         let switchBodies = TestLockedBox<[Data]>([]), heartbeats = TestLockedBox<[String]>([]), serverMode = TestLockedBox("failover_ok")
 
-        let cand2Data = try sessionJSON(
+        let cand2Data = try PlayerTestFixtures.sessionPayload(
             PlayerTestFixtures.makeMovieSession(sessionId: "sess-fo-1", candidateId: "cand-2", headline: "4K HDR10 Reserve"),
             extra: ["failoverInfo": [
                 "mode": "failover", "reason": "playback_error", "failedCandidateId": "cand-1",
@@ -410,14 +366,14 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
                 let mode = serverMode.withLock { $0 }
                 if mode == "gate_ok" { await switchGate.wait(label: "switch", log: switchLog) }
                 if mode == "conflict" {
-                    return try Self.okResponse(url, Data(#"{"ok":false,"code":"no_failover_candidate","error":"Ingen reservekilde"}"#.utf8), status: 409)
+                    return try MockURLProtocol.okResponse(url, Data(#"{"ok":false,"code":"no_failover_candidate","error":"Ingen reservekilde"}"#.utf8), status: 409)
                 }
-                return try Self.okResponse(url, cand2Data)
+                return try MockURLProtocol.okResponse(url, cand2Data)
             }
             if url.path.hasSuffix("/heartbeat") {
                 heartbeats.withLock { $0.append(String(data: MockURLProtocol.bodyData(for: req), encoding: .utf8) ?? "") }
             }
-            return try Self.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-fo-1","state":"playing"}"#.utf8))
+            return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-fo-1","state":"playing"}"#.utf8))
         }
 
         transport.audioTrackDescriptors = [
@@ -552,7 +508,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
 
     @MainActor
     func testLatePromoteAfterSwitchUnauthorizedAndStaleSubtitleSessionGuards() async throws {
-        let h = try QuickPanelHarness(hostPrefix: "chaos-switch", scopePrefix: "luna.v1.test.swchaos", currentTime: 100)
+        let h = try PlayerVMTestHarness(hostPrefix: "chaos-switch", scopePrefix: "luna.v1.test.swchaos", currentTime: 100)
         defer { h.cleanup() }
         let transport = h.transport, client = h.client, vm = h.vm
 
@@ -560,24 +516,24 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         let prepSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-prep-1", candidateId: "cand-1")
         let latePromo = PlayerTestFixtures.makeMovieSession(sessionId: "sess-late-promo-9", streamToken: "tok_late_promo_secret_9", candidateId: "cand-9")
         let switched = PlayerTestFixtures.makeMovieSession(sessionId: "sess-switch-2", candidateId: "cand-2")
-        let promoData = try sessionJSON(latePromo, extra: ["status": "ready", "resolveId": "res-p9"])
-        let switchData = try sessionJSON(switched)
+        let promoData = try PlayerTestFixtures.sessionPayload(latePromo, extra: ["status": "ready", "resolveId": "res-p9"])
+        let switchData = try PlayerTestFixtures.sessionPayload(switched)
 
         MockURLProtocol.registerAsync(host: h.host) { req in
             let url = try XCTUnwrap(req.url)
-            if url.path == "/api/tv/v2/playback/resolve" { await promoteGate.wait(label: "promote", log: gateLog); return try Self.okResponse(url, promoData) }
-            if url.path.hasSuffix("/switch") { return try Self.okResponse(url, switchData) }
+            if url.path == "/api/tv/v2/playback/resolve" { await promoteGate.wait(label: "promote", log: gateLog); return try MockURLProtocol.okResponse(url, promoData) }
+            if url.path.hasSuffix("/switch") { return try MockURLProtocol.okResponse(url, switchData) }
             if url.path.hasSuffix("/subtitles/search-and-attach") {
                 await subGate.wait(label: "sub", log: gateLog)
-                return try Self.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-switch-2","attached":true,"status":"attached","externalSubtitles":[{"id":"e1","url":"/sub.srt","language":"nob","name":"Norsk"}]}"#.utf8))
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-switch-2","attached":true,"status":"attached","externalSubtitles":[{"id":"e1","url":"/sub.srt","language":"nob","name":"Norsk"}]}"#.utf8))
             }
             if url.path.hasSuffix("/subtitles/auto-align") {
                 await subGate.wait(label: "align", log: gateLog)
-                return try Self.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-switch-2","applied":true,"offsetMs":-300,"subtitleDelayMs":-300}"#.utf8))
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-switch-2","applied":true,"offsetMs":-300,"subtitleDelayMs":-300}"#.utf8))
             }
             if url.path.hasSuffix("/heartbeat"), let obj = try? JSONSerialization.jsonObject(with: MockURLProtocol.bodyData(for: req)) as? [String: Any],
                obj["state"] as? String == "stopped", let sid = obj["sessionId"] as? String { stoppedSids.withLock { _ = $0.insert(sid) } }
-            return try Self.okResponse(url)
+            return try MockURLProtocol.okResponse(url)
         }
 
         // 1. L-F2: late promoteTask after /switch ignores promoted session & stops bypassed sessionId
@@ -619,15 +575,15 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
 
     @MainActor
     func testManualSwitchErrorFallbackAndColdStartLoadLoaderFailurePaths() async throws {
-        let h = try QuickPanelHarness(hostPrefix: "sw-err-cs", scopePrefix: "luna.v1.test.swerr", currentTime: 333)
+        let h = try PlayerVMTestHarness(hostPrefix: "sw-err-cs", scopePrefix: "luna.v1.test.swerr", currentTime: 333)
         defer { h.cleanup() }
         let transport = h.transport, client = h.client, vm = h.vm
         MockURLProtocol.register(host: h.host) { req in
             let url = try XCTUnwrap(req.url)
             if url.path.hasSuffix("/switch") {
-                return try Self.okResponse(url, Data(#"{"error":"switch_failed"}"#.utf8), status: 500)
+                return try MockURLProtocol.okResponse(url, Data(#"{"error":"switch_failed"}"#.utf8), status: 500)
             }
-            return try Self.okResponse(url)
+            return try MockURLProtocol.okResponse(url)
         }
 
         // 1. handleManualSwitchError remounts fallback session + sets transient banner, then fatalError if fallback fails

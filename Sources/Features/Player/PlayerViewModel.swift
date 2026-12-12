@@ -19,6 +19,8 @@ final class PlayerViewModel {
     let scrubController: PlayerScrubController
     let restoreController: PlayerRestoreController
     let qosReporter: PlayerQoSReporter
+    let remoteCommandHandler: PlayerRemoteCommandHandler
+    let nextEpisodePrewarmer: PlayerNextEpisodePrewarmer
 
     @ObservationIgnored var cancellables = Set<AnyCancellable>()
     @ObservationIgnored var didBindEnginePublishers: Bool = false
@@ -28,6 +30,7 @@ final class PlayerViewModel {
         comfort: ComfortPreferences,
         transport: (any PlayerTransportControlling)? = nil,
         preferenceStore: PlaybackPreferenceStore = PlaybackPreferenceStore(),
+        streamPrewarmer: any NextEpisodeStreamPrewarming = AetherNextEpisodeStreamPrewarmer(),
         bindOnInit: Bool = true
     ) {
         let resolvedTransport = transport ?? AetherEngineTransport(engine: engine)
@@ -50,12 +53,20 @@ final class PlayerViewModel {
         self.qosReporter = PlayerQoSReporter(
             comfort: comfort, transport: resolvedTransport
         )
+        self.remoteCommandHandler = PlayerRemoteCommandHandler(
+            transport: resolvedTransport
+        )
+        self.nextEpisodePrewarmer = PlayerNextEpisodePrewarmer(
+            streamPrewarmer: streamPrewarmer
+        )
 
         self.sessionController.bindHost(self)
         self.trackController.bindHost(self)
         self.scrubController.bindHost(self)
         self.restoreController.bindHost(self)
         self.qosReporter.bindHost(self)
+        self.remoteCommandHandler.bindHost(self)
+        self.nextEpisodePrewarmer.bindHost(self)
 
         if bindOnInit { bindEnginePublishersIfNeeded() }
     }
@@ -198,7 +209,7 @@ final class PlayerViewModel {
     var dolbyVisionFoldState: DolbyVisionFoldState? { get { qosReporter.dolbyVisionFoldState } set { qosReporter.dolbyVisionFoldState = newValue } }
     var isMetalFXActive: Bool { qosReporter.isMetalFXActive }
     var activeMetalFXBadge: String? { qosReporter.activeMetalFXBadge }
-    var remoteCommandToastMessage: String? { qosReporter.remoteCommandToastMessage }
+    var remoteCommandToastMessage: String? { remoteCommandHandler.remoteCommandToastMessage }
     var suggestsHDR10BaseLayer: Bool { qosReporter.suggestsHDR10BaseLayer }
     var canSwitchToHDR10BaseLayer: Bool { qosReporter.canSwitchToHDR10BaseLayer }
 
@@ -206,7 +217,45 @@ final class PlayerViewModel {
     func handleScenePhaseChange(_ phase: ScenePhase) { restoreController.handleScenePhaseChange(phase) }
     func togglePlayPause() { restoreController.togglePlayPause() }
     func handleHeartbeatPendingCommand(_ cmd: TvPendingCommand, client: LunaCoreClient?, currentPosition: Double) async {
-        await qosReporter.handleHeartbeatPendingCommand(cmd, client: client, currentPosition: currentPosition)
+        await remoteCommandHandler.handleRemoteCommand(
+            cmd,
+            expectedSessionId: activeSession?.sessionId,
+            client: client,
+            currentPosition: currentPosition,
+            alreadyClaimed: false
+        )
+    }
+
+    func handleDeviceSocketEvent(_ event: TvDeviceSocketEvent, alreadyClaimed: Bool = false) {
+        switch event {
+        case .playbackCommand(let sessionId, _, let command, _):
+            let pos = max(0, transport.currentTime)
+            let client = activeClient
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.remoteCommandHandler.handleRemoteCommand(
+                    command,
+                    expectedSessionId: sessionId,
+                    client: client,
+                    currentPosition: pos,
+                    alreadyClaimed: alreadyClaimed
+                )
+            }
+        case .prewarmReady(let sessionId, let parentSessionId, _, let prewarmInfo, _):
+            guard let client = activeClient else { return }
+            nextEpisodePrewarmer.handlePrewarmReadyEvent(
+                parentSessionId: parentSessionId ?? sessionId,
+                prewarmInfo: prewarmInfo,
+                client: client
+            )
+        case .subtitlesAttached(let sessionId, let externalSubtitles, _):
+            trackController.attachLateExternalSubtitles(
+                sessionId: sessionId,
+                externalSubtitles: externalSubtitles
+            )
+        case .hello, .pong, .profileUpdated, .commandAcked, .unknown:
+            break
+        }
     }
 
     func cancelAllSessionTasks() {
@@ -215,6 +264,8 @@ final class PlayerViewModel {
         trackController.cancelTasks()
         sessionController.cancelSessionTasks()
         qosReporter.cancelTasks()
+        remoteCommandHandler.cancelTasks()
+        nextEpisodePrewarmer.cancelTasks()
     }
 
     // MARK: - Static Restore Helpers

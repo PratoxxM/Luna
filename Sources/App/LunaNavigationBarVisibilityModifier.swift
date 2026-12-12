@@ -12,6 +12,10 @@ private struct LunaContentEntryFocusNonceKey: EnvironmentKey {
     static let defaultValue: Int = 0
 }
 
+private struct LunaHandoffDismissNonceKey: EnvironmentKey {
+    static let defaultValue: Int = 0
+}
+
 public extension EnvironmentValues {
     var lunaSubpageVisibility: LunaSubpageVisibilitySink {
         get { self[LunaSubpageVisibilitySinkKey.self] }
@@ -26,6 +30,11 @@ public extension EnvironmentValues {
     var lunaContentEntryFocusNonce: Int {
         get { self[LunaContentEntryFocusNonceKey.self] }
         set { self[LunaContentEntryFocusNonceKey.self] = newValue }
+    }
+
+    var lunaHandoffDismissNonce: Int {
+        get { self[LunaHandoffDismissNonceKey.self] }
+        set { self[LunaHandoffDismissNonceKey.self] = newValue }
     }
 }
 

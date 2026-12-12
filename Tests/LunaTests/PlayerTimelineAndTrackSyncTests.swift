@@ -6,97 +6,6 @@ import UIKit
 import XCTest
 @testable import Luna
 
-private final class TrackTestSpyPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
-    let state = TestLockedBox<(registered: [String], unregistered: [String])>(([], []))
-
-    func registerStreamSecret(_ secret: String) {
-        state.withLock { $0.registered.append(secret) }
-    }
-
-    func unregisterStreamSecret(_ secret: String) {
-        state.withLock { $0.unregistered.append(secret) }
-    }
-
-    func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {}
-}
-
-@MainActor
-private final class AsyncCancellingReloadTransport: PlayerTransportControlling {
-    var state: PlaybackState = .playing
-    var playbackPhase: PlaybackPhase = .playing
-    var currentTime: Double = 42
-    var needsForegroundVideoRestore: Bool = false
-    var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = [
-        PlaybackAudioTrackDescriptor(id: 0, name: "Japanese TrueHD", codec: "truehd", language: "jpn", channels: 8),
-    ]
-    var activeAudioTrackIndex: Int? = 0
-    var subtitleTrackDescriptors: [SmartTrackDescriptor] = [
-        SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true),
-    ]
-    var activeSubtitleTrackIndex: Int? = 10
-
-    var reloadCallCount: Int = 0
-    var activeReloadCount: Int = 0
-    var maxConcurrentReloads: Int = 0
-    var lastReloadedOptions: LoadOptions?
-
-    private var call1StartedContinuation: CheckedContinuation<Void, Never>?
-    private var call1Started: Bool = false
-    private var call1Continuation: CheckedContinuation<Void, Error>?
-    private var call1Cancelled: Bool = false
-
-    func play() {}
-    func pause() {}
-    func togglePlayPause() {}
-    func seek(to seconds: Double, exact: Bool) async {}
-    func setAudioDelay(_ seconds: Double) {}
-    func stop(resetDisplayCriteria: Bool, finalTeardown: Bool) {}
-
-    func waitUntilFirstReloadStarts() async {
-        if call1Started { return }
-        await withCheckedContinuation { call1StartedContinuation = $0 }
-    }
-
-    private func completeCancelledFirstReloadAfterYield() {
-        Task { @MainActor [weak self] in
-            await Task.yield()
-            guard let self else { return }
-            self.call1Cancelled = true
-            let cont = self.call1Continuation
-            self.call1Continuation = nil
-            cont?.resume(throwing: CancellationError())
-        }
-    }
-
-    func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws {
-        var options = lastReloadedOptions ?? LoadOptions()
-        change(&options)
-        reloadCallCount += 1
-        let callIndex = reloadCallCount
-        activeReloadCount += 1
-        maxConcurrentReloads = max(maxConcurrentReloads, activeReloadCount)
-        defer { activeReloadCount -= 1 }
-
-        if callIndex == 1 {
-            call1Started = true
-            call1StartedContinuation?.resume()
-            call1StartedContinuation = nil
-            try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-                    if call1Cancelled {
-                        cont.resume(throwing: CancellationError())
-                    } else {
-                        call1Continuation = cont
-                    }
-                }
-            } onCancel: { [weak self] in
-                Task { @MainActor in self?.completeCancelledFirstReloadAfterYield() }
-            }
-        }
-        lastReloadedOptions = options
-    }
-}
-
 final class PlayerTimelineAndTrackSyncTests: XCTestCase {
     // MARK: - Scrub Commit Ordering, Paused Commit, Ring-Hold & OSD OLED Rest
 
@@ -672,7 +581,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         let loadsBefore = transport.events.filter { $0.hasPrefix("loadStream") }.count
         await vm.handleHeartbeatPendingCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: switchedSession), client: client, currentPosition: 100)
         await vm.sessionController.switchSourceTask?.value
-        XCTAssertNil(vm.qosReporter.remoteCommandToastMessage)
+        XCTAssertNil(vm.remoteCommandToastMessage)
         XCTAssertEqual(transport.events.filter { $0.hasPrefix("loadStream") }.count, loadsBefore)
 
         let newerRevSession = PlayerTestFixtures.makeMovieSession(
@@ -681,7 +590,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         )
         await vm.handleHeartbeatPendingCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: newerRevSession), client: client, currentPosition: 100)
         await vm.sessionController.switchSourceTask?.value
-        XCTAssertEqual(vm.qosReporter.remoteCommandToastMessage, "Byttet utgave fra iPhone")
+        XCTAssertEqual(vm.remoteCommandToastMessage, "Byttet utgave fra iPhone")
         XCTAssertEqual(vm.activeSession?.stream.url, newerRevSession.stream.url)
         XCTAssertEqual(transport.events.filter { $0.hasPrefix("loadStream") }.count, loadsBefore + 1)
     }

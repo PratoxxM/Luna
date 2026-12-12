@@ -258,3 +258,235 @@ actor DiskSWRTestGate {
         return try await operation()
     }
 }
+
+// MARK: - Detail & SourcePicker Test Doubles
+
+final class SpyDetailPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
+    let lock = Mutex<State>(State())
+
+    struct State: Sendable {
+        var registeredSecrets: [String] = []
+        var unregisteredSecrets: [String] = []
+        var prewarmedURLs: [URL] = []
+        var holdPrewarmForCancellation = false
+        var prewarmStartCount = 0
+        var prewarmCancelledCount = 0
+    }
+
+    func registerStreamSecret(_ secret: String) {
+        lock.withLock { $0.registeredSecrets.append(secret) }
+    }
+
+    func unregisterStreamSecret(_ secret: String) {
+        lock.withLock { $0.unregisteredSecrets.append(secret) }
+    }
+
+    func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
+        let shouldHold = lock.withLock { state -> Bool in
+            state.prewarmedURLs.append(url)
+            state.prewarmStartCount += 1
+            return state.holdPrewarmForCancellation
+        }
+        if shouldHold {
+            await withTaskCancellationHandler {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            } onCancel: {
+                lock.withLock { $0.prewarmCancelledCount += 1 }
+            }
+        }
+    }
+}
+
+@MainActor
+final class LinuxDetailSessionContext: MediaDetailSessionContext {
+    var roomName: String = "Kjellerstua"
+    var hardwareProfile: String = "dv-fel-714"
+    var homeRefreshNonce: Int = 1
+    var activePlaybackTarget: PlaybackLaunchRequest?
+    var keepDisplayModeInMenuAfterPlayback: Bool = false
+    var client: LunaCoreClient?
+    let receiptStore = PlaybackStopReceiptStore()
+    let spyPrewarmer = SpyDetailPrewarmer()
+    var disappearCalls: [(Bool, Bool)] = []
+    var unpairCount: Int = 0
+    var onProbeAndFailover: (@MainActor () async -> Bool)?
+
+    var lastPlaybackStopReceipt: PlaybackStopReceipt? { receiptStore.lastReceipt }
+    var detailStreamPrewarmer: any DetailStreamPrewarming { spyPrewarmer }
+
+    func makeClient() -> LunaCoreClient? { client }
+    func notifyContentMutated() { homeRefreshNonce &+= 1 }
+    func unpairDevice() { unpairCount += 1 }
+    func probeAndFailoverServerURLIfNeeded() async -> Bool {
+        if let onProbeAndFailover {
+            return await onProbeAndFailover()
+        }
+        return false
+    }
+    func awaitPlaybackStopReceipt(for itemId: String, timeout: Duration) async -> PlaybackStopReceipt? {
+        await receiptStore.awaitReceipt(for: itemId, timeout: timeout)
+    }
+    func awaitPlaybackStopReceipt(
+        for itemId: String,
+        timeout: Duration,
+        recordedAfter: Date?,
+        excluding preLaunchReceipt: PlaybackStopReceipt?
+    ) async -> PlaybackStopReceipt? {
+        await receiptStore.awaitReceipt(
+            for: itemId,
+            timeout: timeout,
+            recordedAfter: recordedAfter,
+            excluding: preLaunchReceipt
+        )
+    }
+    func handleDetailDisappear(isLaunchingPlayback: Bool, isShowingSourcePicker: Bool) {
+        disappearCalls.append((isLaunchingPlayback, isShowingSourcePicker))
+    }
+}
+
+final class MockSourcePickerClient: SourcePickerSessionClient, @unchecked Sendable {
+    let lock = Mutex<State>(State())
+
+    struct State: Sendable {
+        var use404ForItemCandidates = false
+        var cancelAlternatives = false
+        var stoppedSessions: [String] = []
+    }
+
+    private let candidate = TvCandidateInfo(
+        candidateId: "cand-1",
+        displayHeadline: "4K HDR10+ TrueHD Atmos",
+        releaseTitle: "Film.2024.2160p",
+        source: "nvme",
+        tier: "nvme",
+        resolution: "2160p",
+        videoRangeType: "HDR10Plus",
+        dvProfile: nil,
+        dvEnhancementLayer: nil,
+        audioCodec: "TrueHD Atmos",
+        sizeBytes: 53_687_091_200,
+        tvScore: 1500,
+        isActive: true,
+        explanationChips: nil,
+        releaseGroup: nil,
+        isNorwegian: false
+    )
+
+    func preparePlayback(
+        itemId: String,
+        title: String,
+        seriesTitle: String?,
+        startPositionSeconds: Double?,
+        prepareToken: String?
+    ) async throws -> TvPrepareResponse {
+        let session = TvPlaybackSession(
+            sessionId: "sess-fallback-1",
+            streamToken: "stream-tok-12345678",
+            roomName: "Kjellerstua",
+            hardwareProfile: "dv-fel-714",
+            item: TvPlaybackItemContext(itemId: itemId, mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: title, seriesTitle: seriesTitle),
+            selectedCandidate: candidate,
+            stream: TvStreamEndpoint(url: "/api/tv/v2/streams/sess-fallback-1/master", supportsByteRanges: true, canClientPrewarmBytes: true),
+            aetherConfig: TvAetherConfig(preferDualLayerDolbyVision: true, dolbyVisionHandling: "fel", matchContentEnabled: true, audioBridgeMode: "objectAudio")
+        )
+        return TvPrepareResponse(ok: true, prepareToken: "prep-fallback-1", playbackSession: session)
+    }
+
+    func cancelInflightPlayback(sessionId: String?, resolveId: String?, itemId: String?, prepareToken: String?) async throws {}
+
+    func fetchAlternatives(sessionId: String) async throws -> TvAlternativesResponse {
+        if lock.withLock({ $0.cancelAlternatives }) {
+            throw NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)
+        }
+        return TvAlternativesResponse(ok: true, sessionId: sessionId, roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", activeCandidateId: "cand-1", alternatives: [candidate])
+    }
+
+    func fetchItemCandidates(itemId: String, title: String, seriesTitle: String?) async throws -> TvAlternativesResponse {
+        if lock.withLock({ $0.use404ForItemCandidates }) {
+            throw LunaCoreError.serverMessage(404, "Not found")
+        }
+        return TvAlternativesResponse(ok: true, sessionId: "", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", activeCandidateId: "cand-1", alternatives: [candidate])
+    }
+
+    func sendHeartbeat(sessionId: String, state: String, positionSeconds: Double, durationSeconds: Double, completed: Bool?) async throws -> TvHeartbeatResponse {
+        if state == "stopped" {
+            lock.withLock { $0.stoppedSessions.append(sessionId) }
+        }
+        return TvHeartbeatResponse(ok: true, sessionId: sessionId, state: state)
+    }
+}
+
+// MARK: - Mock Device Event WebSocket Transport
+
+final class MockDeviceWSConnection: DeviceEventWebSocketConnection, @unchecked Sendable {
+    enum Inbound { case text(String), error(Error) }
+    struct State {
+        var queue: [Inbound] = []
+        var waiter: CheckedContinuation<String, Error>?
+        var sentTexts: [String] = []
+        var closeCodes: [Int] = []
+    }
+    let state = Mutex(State())
+
+    func pushText(_ text: String) {
+        let cont = state.withLock { s -> CheckedContinuation<String, Error>? in
+            if let w = s.waiter { s.waiter = nil; return w }
+            s.queue.append(.text(text)); return nil
+        }
+        cont?.resume(returning: text)
+    }
+
+    func pushError(_ err: Error) {
+        let cont = state.withLock { s -> CheckedContinuation<String, Error>? in
+            if let w = s.waiter { s.waiter = nil; return w }
+            s.queue.append(.error(err)); return nil
+        }
+        cont?.resume(throwing: err)
+    }
+
+    func receiveText() async throws -> String {
+        if let item = state.withLock({ s -> Inbound? in s.queue.isEmpty ? nil : s.queue.removeFirst() }) {
+            switch item {
+            case .text(let t): return t
+            case .error(let e): throw e
+            }
+        }
+        return try await withCheckedThrowingContinuation { cont in
+            let immediate = state.withLock { s -> Inbound? in
+                if !s.queue.isEmpty { return s.queue.removeFirst() }
+                s.waiter = cont; return nil
+            }
+            if let immediate {
+                switch immediate {
+                case .text(let t): cont.resume(returning: t)
+                case .error(let e): cont.resume(throwing: e)
+                }
+            }
+        }
+    }
+
+    func sendText(_ text: String) async throws { state.withLock { $0.sentTexts.append(text) } }
+
+    func close(code: Int, reason: String?) {
+        let waiter = state.withLock { s -> CheckedContinuation<String, Error>? in
+            s.closeCodes.append(code)
+            let w = s.waiter; s.waiter = nil; return w
+        }
+        waiter?.resume(throwing: DeviceEventSocketDisconnectReason.closed(code: code))
+    }
+}
+
+final class MockDeviceWSTransport: DeviceEventWebSocketTransport, @unchecked Sendable {
+    typealias ConnectHandler = @Sendable (DeviceEventSocketConnectionConfig, Int) async throws -> MockDeviceWSConnection
+    let configs = CoreLockedBox<[DeviceEventSocketConnectionConfig]>([])
+    let connectCount = CoreLockedBox(0)
+    private let handler: ConnectHandler
+
+    init(handler: @escaping ConnectHandler) { self.handler = handler }
+
+    func connect(config: DeviceEventSocketConnectionConfig) async throws -> any DeviceEventWebSocketConnection {
+        configs.withLock { $0.append(config) }
+        let idx = connectCount.withLock { $0 += 1; return $0 }
+        return try await handler(config, idx)
+    }
+}

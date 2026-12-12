@@ -317,6 +317,16 @@ extension PlayerContainerView {
         if isPreviewMode {
             configurePreviewState(client: client)
         } else {
+            let handlerToken = deviceEventHandlerToken
+            viewModel.remoteCommandHandler.shouldExecuteCommand = { [weak store] commandId in
+                store?.claimDeviceCommand(commandId: commandId) ?? true
+            }
+            viewModel.remoteCommandHandler.onRemoteDismissRequested = {
+                closePlayer()
+            }
+            store.registerActivePlayerEventHandler(token: handlerToken) { [weak vm] event in
+                vm?.handleDeviceSocketEvent(event, alreadyClaimed: true)
+            }
             viewModel.start(request: initialRequest, client: client)
         }
     }
@@ -369,6 +379,7 @@ extension PlayerContainerView {
     func handleDisappear() {
         osd.disarmAllTimers()
         guard !isPreviewMode else { return }
+        sessionStore.unregisterActivePlayerEventHandler(token: deviceEventHandlerToken)
         let store = sessionStore
         let epochAtDisappear = store.pairingEpoch
         let invalidatedItemId = viewModel.activeSession?.item.itemId ?? initialRequest.itemId
@@ -393,6 +404,9 @@ extension PlayerContainerView {
 
     func closePlayer() {
         osd.disarmAllTimers()
+        if !isPreviewMode {
+            sessionStore.unregisterActivePlayerEventHandler(token: deviceEventHandlerToken)
+        }
         viewModel.prepareForDismissal()
         onDismiss()
     }

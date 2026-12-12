@@ -8,29 +8,6 @@ import XCTest
 
 final class PlayerLifecycleAndRestoreTests: XCTestCase {
     @MainActor
-    private struct LifecycleHarness {
-        let host: String
-        let scope: IsolatedDefaultsScope
-        let engineScope: SharedTestEngineScope
-        let comfort: ComfortPreferences
-        var engine: AetherEngine { engineScope.engine }
-
-        init(hostPrefix: String, scopePrefix: String, configured: Bool = true) throws {
-            self.host = "\(hostPrefix)-\(UUID().uuidString.lowercased()).local"
-            self.scope = try IsolatedDefaultsScope(prefix: scopePrefix)
-            self.engineScope = try SharedTestEngineScope(configured: configured)
-            self.comfort = ComfortPreferences(defaults: scope.defaults)
-        }
-
-        func cleanup() {
-            MockURLProtocol.unregister(host: host)
-            ArtworkPipeline.shared.exitPlaybackMemoryMode()
-            engineScope.stop()
-            scope.cleanup()
-        }
-    }
-
-    @MainActor
     private func buildOpts(
         session: TvPlaybackSession, client: LunaCoreClient, comfort: ComfortPreferences,
         delay: Double = 0, displayCaps: DisplayCapabilities = AetherEngine.displayCapabilities, deviceCaps: TvDeviceCapabilities? = nil,
@@ -53,21 +30,15 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &opts)
     }
 
-    private static func okResponse(_ url: URL, _ data: Data = Data(#"{"ok":true}"#.utf8), status: Int = 200) throws -> (HTTPURLResponse, Data) {
-        (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)), data)
-    }
-
     private func readyResolveJSON(_ session: TvPlaybackSession, resolveId: String) throws -> Data {
-        try JSONSerialization.data(withJSONObject: [
-            "ok": true, "status": "ready", "resolveId": resolveId, "playbackSession": try PlayerTestFixtures.sessionJSONObject(session),
-        ])
+        try PlayerTestFixtures.sessionPayload(session, status: "ready", resolveId: resolveId)
     }
 
     // MARK: - Shared Engine Invariants, NowPlaying, LoadOptions & Memory Mode
 
     @MainActor
     func testSharedEngineLoadOptionsUpscaleAttachmentsAndPlaybackMemoryMode() async throws {
-        let h = try LifecycleHarness(hostPrefix: "warm-memory", scopePrefix: "luna.test.opts")
+        let h = try PlayerVMTestHarness(hostPrefix: "warm-memory", scopePrefix: "luna.test.opts")
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
 
@@ -97,7 +68,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let client = try MockURLProtocol.makeClient(host: h.host)
         let hdr10Session = PlayerTestFixtures.makeMovieSession(
             sizeBytes: 64_424_509_440, declaredDurationSeconds: 9960,
-            preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true, objectAudioLayout: "5.1.2", skipsContainerAttachments: true
+            preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true, objectAudioLayout: "5.1.2"
         )
         let hdr10OnlyCaps = DisplayCapabilities(supportsHDR: true, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true)
         let optsHigh = buildOpts(
@@ -259,7 +230,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let resolveRespData = try readyResolveJSON(sdr1080, resolveId: "res-warm")
         MockURLProtocol.register(host: h.host) { req in
             let url = try XCTUnwrap(req.url)
-            return try Self.okResponse(url, url.path == "/api/tv/v2/playback/resolve" ? resolveRespData : Data(#"{"ok":true}"#.utf8))
+            return try MockURLProtocol.okResponse(url, url.path == "/api/tv/v2/playback/resolve" ? resolveRespData : Data(#"{"ok":true}"#.utf8))
         }
 
         let purgeCount = TestLockedBox(0)
@@ -289,7 +260,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
     @MainActor
     func testDismissalOwnerGuardMenuDisplayModeDeallocationAndStopReceipt() async throws {
-        let h = try LifecycleHarness(hostPrefix: "player-abort", scopePrefix: "luna.test.dismiss", configured: false)
+        let h = try PlayerVMTestHarness(hostPrefix: "player-abort", scopePrefix: "luna.test.dismiss", configured: false)
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
 
@@ -344,13 +315,13 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             let url = try XCTUnwrap(request.url)
             if url.path == "/api/tv/v2/playback/resolve" {
                 await resolveGate.wait(label: "resolve", log: gateLog)
-                return try Self.okResponse(url, Data(#"{"ok":false,"status":"failed","resolveId":"r1"}"#.utf8))
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":false,"status":"failed","resolveId":"r1"}"#.utf8))
             }
             if url.path == "/api/tv/v2/playback/heartbeat" {
                 stoppedHeartbeats.withLock { $0 += 1 }
-                return try Self.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-ep-1","state":"stopped","watchCompleted":true}"#.utf8))
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-ep-1","state":"stopped","watchCompleted":true}"#.utf8))
             }
-            return try Self.okResponse(url)
+            return try MockURLProtocol.okResponse(url)
         }
 
         let client = try MockURLProtocol.makeClient(host: h.host)
@@ -373,7 +344,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
     @MainActor
     func testOutgoingPictureHoldWarmPromotionAndStaleWatchdogGuards() async throws {
-        let h = try LifecycleHarness(hostPrefix: "warm-promo", scopePrefix: "luna.test.hold")
+        let h = try PlayerVMTestHarness(hostPrefix: "warm-promo", scopePrefix: "luna.test.hold")
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
 
@@ -385,9 +356,9 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
         MockURLProtocol.register(host: h.host) { request in
             let url = try XCTUnwrap(request.url)
-            if url.path == "/api/tv/v2/playback/resolve" { return try Self.okResponse(url, promoData) }
-            if url.path.hasSuffix("/switch") { return try Self.okResponse(url, switchData) }
-            return try Self.okResponse(url)
+            if url.path == "/api/tv/v2/playback/resolve" { return try MockURLProtocol.okResponse(url, promoData) }
+            if url.path.hasSuffix("/switch") { return try MockURLProtocol.okResponse(url, switchData) }
+            return try MockURLProtocol.okResponse(url)
         }
 
         let promoTransport = MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 100)
@@ -423,7 +394,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
     @MainActor
     func testAudioSessionQMSMenuCriteriaPausedRestoreOrderingAndForegroundRestore() async throws {
-        let h = try LifecycleHarness(hostPrefix: "restore-subs", scopePrefix: "luna.test.restore")
+        let h = try PlayerVMTestHarness(hostPrefix: "restore-subs", scopePrefix: "luna.test.restore")
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
 
@@ -479,7 +450,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
     @MainActor
     func testRapidCloseReopenOwnerGuardAndBackgroundDuringStallScrubRestore() async throws {
-        let h = try LifecycleHarness(hostPrefix: "chaos-life", scopePrefix: "luna.v1.test.life")
+        let h = try PlayerVMTestHarness(hostPrefix: "chaos-life", scopePrefix: "luna.v1.test.life")
         defer { h.cleanup() }
         let s1 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-own-1", itemId: "movie:tmdb:550", title: "Fight Club")
         let s2 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-own-2", itemId: "movie:tmdb:693134", title: "Dune")
@@ -488,9 +459,9 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         MockURLProtocol.register(host: h.host) { req in
             let url = try XCTUnwrap(req.url)
             if url.path == "/api/tv/v2/playback/resolve" {
-                return try Self.okResponse(url, (String(data: MockURLProtocol.bodyData(for: req), encoding: .utf8) ?? "").contains("693134") ? d2 : d1)
+                return try MockURLProtocol.okResponse(url, (String(data: MockURLProtocol.bodyData(for: req), encoding: .utf8) ?? "").contains("693134") ? d2 : d1)
             }
-            return try Self.okResponse(url)
+            return try MockURLProtocol.okResponse(url)
         }
         let client = try MockURLProtocol.makeClient(host: h.host), comfort = h.comfort
         let vm1 = PlayerViewModel(engine: h.engine, comfort: comfort, transport: MockPlayerTransport(), bindOnInit: false)
@@ -534,7 +505,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
     @MainActor
     func testResolvingErrorIsolationFallbackToggleAndLongPause410Renewal() async throws {
-        let h = try LifecycleHarness(hostPrefix: "restore-410", scopePrefix: "luna.v1.test.r410")
+        let h = try PlayerVMTestHarness(hostPrefix: "restore-410", scopePrefix: "luna.v1.test.r410")
         defer { h.cleanup() }
         let comfort = h.comfort, client = try MockURLProtocol.makeClient(host: h.host)
         let sOld = PlayerTestFixtures.makeMovieSession(sessionId: "sess-expired")
@@ -545,13 +516,13 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             let url = try XCTUnwrap(req.url)
             if url.path == "/api/tv/v2/playback/heartbeat" {
                 let code = String(decoding: MockURLProtocol.bodyData(for: req), as: UTF8.self).contains("sess-expired") ? 410 : 200
-                return try Self.okResponse(url, Data(#"{"error":"session_ended"}"#.utf8), status: code)
+                return try MockURLProtocol.okResponse(url, Data(#"{"error":"session_ended"}"#.utf8), status: code)
             }
             if url.path == "/api/tv/v2/playback/resolve" {
                 await resolveGate.wait(label: "resolve", log: gateLog)
-                return try Self.okResponse(url, resolveData)
+                return try MockURLProtocol.okResponse(url, resolveData)
             }
-            return try Self.okResponse(url)
+            return try MockURLProtocol.okResponse(url)
         }
 
         // 1. .error during isResolving (502 on stop()) is ignored; 2. Play/Pause preserved during isFallbackRestoreInFlight
@@ -581,7 +552,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
     @MainActor
     func testExpiredSessionRenewalDeduplicationAndPhaseHeartbeats() async throws {
-        let h = try LifecycleHarness(hostPrefix: "renew-hb", scopePrefix: "luna.test.renewhb")
+        let h = try PlayerVMTestHarness(hostPrefix: "renew-hb", scopePrefix: "luna.test.renewhb")
         defer { h.cleanup() }
         let client = try MockURLProtocol.makeClient(host: h.host)
         let s1 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hb-1")
@@ -598,7 +569,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             if url.path == "/api/tv/v2/playback/resolve" {
                 resolveCount.withLock { $0 += 1 }
                 if gateResolve.withLock({ $0 }) { await resolveGate.wait(label: "resolve", log: gateLog) }
-                return try Self.okResponse(url, resolveData)
+                return try MockURLProtocol.okResponse(url, resolveData)
             }
             if url.path == "/api/tv/v2/playback/heartbeat" {
                 let body = try? JSONSerialization.jsonObject(with: MockURLProtocol.bodyData(for: req)) as? [String: Any]
@@ -606,9 +577,9 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
                 let comp = (body?["completed"] as? Bool) ?? false
                 hbStates.withLock { $0.append((st, comp)) }
                 let respJSON = Data(#"{"ok":true,"sessionId":"sess-hb-2","state":"\#(st.isEmpty ? "playing" : st)"}"#.utf8)
-                return try Self.okResponse(url, respJSON, status: hbStatus.withLock { $0 })
+                return try MockURLProtocol.okResponse(url, respJSON, status: hbStatus.withLock { $0 })
             }
-            return try Self.okResponse(url)
+            return try MockURLProtocol.okResponse(url)
         }
 
         let transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120)

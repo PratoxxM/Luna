@@ -19,6 +19,7 @@ struct PlayerContainerView: View {
 
     @State var viewModel: PlayerViewModel
     @State var osd = PlayerOSDCoordinator()
+    @State var deviceEventHandlerToken = UUID()
 
     @FocusState var isCanvasFocused: Bool
     @Namespace var playerFocusNamespace
