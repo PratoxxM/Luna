@@ -41,6 +41,47 @@ public enum OriginalLanguageTrackSelector: Sendable {
         }
     }
 
+    public static func selectPreloadAudioStreamIndex(
+        in sessionTracks: TvSessionTracks?,
+        originalLanguage: String?,
+        preferNorwegianAudio: Bool = false,
+        effectiveSpeakerLayout: String? = nil,
+        trackIntent: PlaybackTrackIntent? = nil
+    ) -> Int32? {
+        guard let sessionTracks,
+              let audio = sessionTracks.audio,
+              !audio.isEmpty else {
+            return nil
+        }
+        let confidence = (sessionTracks.probeConfidence ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        guard confidence != "release_parser" else {
+            return nil
+        }
+        let descriptors = audio.map(PlaybackAudioTrackDescriptor.init(sessionTrack:))
+        let pickedID: Int?
+        if let trackIntent, case .matching = trackIntent.audioIntent {
+            pickedID = trackIntent.resolve(
+                audioTracks: descriptors,
+                currentActiveAudioID: nil,
+                subtitleTracks: [],
+                smartNordicRuleEnabled: false
+            ).selectedAudioTrackID
+        } else {
+            pickedID = selectPreferredAudioTrack(
+                in: descriptors,
+                originalLanguage: originalLanguage,
+                preferNorwegianAudio: preferNorwegianAudio,
+                effectiveSpeakerLayout: effectiveSpeakerLayout
+            )?.id
+        }
+        guard let pickedID, pickedID >= 0, let exact = Int32(exactly: pickedID) else {
+            return nil
+        }
+        return exact
+    }
+
     public static func selectPreferredAudioTrack(
         in tracks: [PlaybackAudioTrackDescriptor],
         originalLanguage: String?,

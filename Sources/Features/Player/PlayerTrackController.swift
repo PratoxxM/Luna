@@ -499,10 +499,12 @@ final class PlayerTrackController {
             guard let session, let client = host?.sessionController.activeClient else { return nil }
             return PlayerEngineConfigurator.externalSubtitleTracks(for: session, client: client)
         }()
+        let resolvedAutoplay = autoplayOverride
+            ?? (transport.state != .paused && host?.qosReporter.playbackPhase != .paused)
         engine.maximumSubtitleAdvanceSeconds = 0
         engine.maximumSubtitleDelaySeconds = 10
         try await transport.reloadAtCurrentPosition { options in
-            if let autoplayOverride { options.autoplay = autoplayOverride }
+            options.autoplay = resolvedAutoplay
             PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)
             if let extSubs { options.externalSubtitles = extSubs }
         }

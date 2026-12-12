@@ -344,7 +344,8 @@ final class PlayerSessionController {
         client: LunaCoreClient,
         overrideStartPosition: Double?,
         autoplay: Bool = true,
-        trackIntent: PlaybackTrackIntent? = nil
+        trackIntent: PlaybackTrackIntent? = nil,
+        maxAutomaticColdStartRetries: Int = ColdStartLoadPolicy.maxAutomaticRetries
     ) async throws {
         guard let host, let streamURL = client.buildAbsoluteURL(session.stream.url) else {
             throw LunaCoreError.invalidURL(session.stream.url)
@@ -377,6 +378,13 @@ final class PlayerSessionController {
             preferNorwegianAudio: preferNorwegian,
             binauralAudioActive: host.trackController.isBinauralAudioRouteActive
         )
+        let preferredAudioStreamIndex = OriginalLanguageTrackSelector.selectPreloadAudioStreamIndex(
+            in: session.tracks,
+            originalLanguage: session.item.originalLanguage,
+            preferNorwegianAudio: preferNorwegian,
+            effectiveSpeakerLayout: host.trackController.resolvedEffectiveSpeakerLayout,
+            trackIntent: trackIntent
+        )
         let startPos = overrideStartPosition ?? session.stream.startPositionSeconds ?? 0
         let isFastLocalTier = PlaybackPrewarmBudgetPolicy.isFastLocalTier(
             source: session.selectedCandidate.source,
@@ -390,11 +398,13 @@ final class PlayerSessionController {
                 url: streamURL,
                 startPosition: startPos > 0.5 ? startPos : nil,
                 options: options,
+                audioSourceStreamIndex: preferredAudioStreamIndex,
                 isFastLocalTier: isFastLocalTier,
                 isClosing: { [weak self] in
                     guard let self else { return true }
                     return self.isDismissing || self.didTeardown
                 },
+                maxAutomaticRetries: maxAutomaticColdStartRetries,
                 timeoutOverrideNanoseconds: coldStartTimeoutOverrideNanoseconds,
                 retryBackoffOverrideNanoseconds: coldStartRetryBackoffOverrideNanoseconds
             )

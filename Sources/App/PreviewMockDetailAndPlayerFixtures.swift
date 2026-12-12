@@ -191,7 +191,7 @@ extension PreviewMockFixtures {
     static func playerLaunchRequest(for screen: PreviewScreenTarget) -> PlaybackLaunchRequest {
         let startSeconds: Double? = {
             switch screen {
-            case .playerSkipIntro, .playerNextEpisode:
+            case .playerNextEpisode:
                 return 0
             default:
                 return 1122
@@ -307,7 +307,7 @@ extension PreviewMockFixtures {
 
     static func playerSession(for screen: PreviewScreenTarget) -> TvPlaybackSession {
         let primaryCandidate = previewCandidates[0]
-        let startSeconds: Double = (screen == .playerSkipIntro || screen == .playerNextEpisode) ? 0 : 1122
+        let startSeconds: Double = screen == .playerNextEpisode ? 0 : 1122
         let probeChapters = [
             TvProbeChapter(index: 0, idString: "ch-0", title: "Sammendrag", startSeconds: 0, endSeconds: 45, kind: "recap"),
             TvProbeChapter(index: 1, idString: "ch-1", title: "Introduksjon", startSeconds: 45, endSeconds: 135, kind: "intro"),

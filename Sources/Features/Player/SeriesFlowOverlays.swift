@@ -1,10 +1,10 @@
 import SwiftUI
 import AetherBridge
 
-/// Isolated leaf view for series & movie continuity («Hopp over intro», «Hopp til etter rulletekst»,
+/// Isolated leaf view for series & movie continuity («Hopp til etter rulletekst»,
 /// «Neste episode» & «Start på nytt»).
 ///
-/// - Automatically focuses newly revealed bottom-right prompts (`Hopp over intro` / `Neste episode`)
+/// - Automatically focuses newly revealed bottom-right prompts (`Hopp til etter rulletekst` / `Neste episode`)
 ///   during normal playback for 1-click Center activation, while never auto-focusing `Start på nytt`.
 /// - Keeps the `10 → 0 s` `Neste episode` countdown completely isolated inside `@State` (`0 Hz` on `PlayerContainerView`).
 struct SeriesFlowOverlays: View {
@@ -30,7 +30,6 @@ struct SeriesFlowOverlays: View {
 
     @FocusState var focusedPromptControl: SeriesPromptControl?
     @State var clockBox = SeriesFlowClockBox()
-    @State var activeIntro: PlaybackChapter?
     @State var activeStingerChapter: PlaybackChapter?
     @State var activeStingerTargetSeconds: Double?
     @State var showNextButton: Bool = false
@@ -38,7 +37,7 @@ struct SeriesFlowOverlays: View {
     @State var lastOverlayKind: ActiveSeriesOverlayKind = .none
     @State var autoFocusTarget: SeriesPromptControl?
     @State var autoFocusNonce: Int = 0
-    @State var dismissedIntroChapterIDs: Set<String> = []
+    @State var dismissedStingerChapterIDs: Set<String> = []
     @State var handledResumeSessionID: String?
     @State var activeResumeStartSeconds: Double?
     @State var isResumeAutoHideArmed: Bool = false
@@ -60,7 +59,6 @@ struct SeriesFlowOverlays: View {
         let cardTransition: AnyTransition = reduceMotion
             ? .opacity
             : .scale(scale: 0.94).combined(with: .opacity)
-        let activeSkip = activeIntro ?? activeStingerChapter
 
         ZStack {
             if let resumeSecs {
@@ -100,23 +98,21 @@ struct SeriesFlowOverlays: View {
                             }
                         )
                         .transition(cardTransition)
-                    } else if let skipChapter = activeSkip {
-                        let stingerTarget = (activeStingerChapter?.id == skipChapter.id) ? activeStingerTargetSeconds : nil
+                    } else if let stingerChapter = activeStingerChapter,
+                              let stingerTarget = activeStingerTargetSeconds {
                         SeriesSkipPromptPillView(
-                            chapter: skipChapter,
-                            isPromptFocused: focusedPromptControl == .skipIntro,
-                            labelOverride: stingerTarget != nil ? LunaCopy.skipToPostCreditsTitle : nil,
+                            chapter: stingerChapter,
+                            isPromptFocused: focusedPromptControl == .skipToPostCredits,
+                            labelOverride: LunaCopy.skipToPostCreditsTitle,
                             focusBinding: $focusedPromptControl
                         ) {
-                            let target = stingerTarget ?? max(chapterStartFloor(skipChapter), skipChapter.endSeconds - 0.15)
-                            dismissedIntroChapterIDs.insert(skipChapter.id)
-                            activeIntro = nil
+                            dismissedStingerChapterIDs.insert(stingerChapter.id)
                             activeStingerChapter = nil
                             activeStingerTargetSeconds = nil
                             focusedPromptControl = nil
                             syncOverlayAndPromptFlags()
                             onReturnFocusToCanvas()
-                            viewModel.seekToPosition(target, exact: true)
+                            viewModel.seekToPosition(stingerTarget, exact: true)
                         }
                         .transition(cardTransition)
                     }
@@ -126,15 +122,11 @@ struct SeriesFlowOverlays: View {
             }
         }
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: showNextButton)
-        .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: activeSkip?.id)
+        .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: activeStingerChapter?.id)
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: resumeSecs != nil)
         .opacity(isResting ? 0 : 1)
         .allowsHitTesting(!isResting)
         .disabled(isResting)
-    }
-
-    private func chapterStartFloor(_ chapter: PlaybackChapter) -> Double {
-        chapter.startSeconds + 1.0
     }
 
     private func withPromptObservers<Content: View>(_ content: Content) -> some View {
@@ -174,8 +166,8 @@ struct SeriesFlowOverlays: View {
                     countdownState.beginIfNeeded(autoPlayEnabled: enabled)
                 }
             }
-            .onChange(of: (activeIntro ?? activeStingerChapter)?.id) { _, newID in
-                if newID == nil && focusedPromptControl == .skipIntro {
+            .onChange(of: activeStingerChapter?.id) { _, newID in
+                if newID == nil && focusedPromptControl == .skipToPostCredits {
                     autoFocusTarget = nil
                     focusedPromptControl = nil
                     onReturnFocusToCanvas()
@@ -271,14 +263,10 @@ struct SeriesFlowOverlays: View {
 @MainActor
 final class SeriesFlowClockBox {
     var currentTime: Double = 0
-    var enteredIntroAtWallTime: Date?
-    var trackedIntroChapterID: String?
     var enteredCreditsAtWallTime: Date?
 
     func reset(initialTime: Double) {
         currentTime = initialTime
-        enteredIntroAtWallTime = nil
-        trackedIntroChapterID = nil
         enteredCreditsAtWallTime = nil
     }
 }

@@ -40,7 +40,7 @@ protocol PlayerTransportControlling: AnyObject {
     @discardableResult func holdOutgoingPicture() async -> Bool
     func releaseOutgoingPicture()
     func prepareForItemReplacement()
-    func loadStream(url: URL, startPosition: Double?, options: LoadOptions) async throws
+    func loadStream(url: URL, startPosition: Double?, options: LoadOptions, audioSourceStreamIndex: Int32?) async throws
     func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws
     func stop(resetDisplayCriteria: Bool, finalTeardown: Bool)
     func discardSessionCaches(preservePrewarmedSources: Bool)
@@ -61,7 +61,7 @@ extension PlayerTransportControlling {
     @discardableResult func holdOutgoingPicture() async -> Bool { false }
     func releaseOutgoingPicture() {}
     func prepareForItemReplacement() {}
-    func loadStream(url _: URL, startPosition _: Double?, options _: LoadOptions) async throws {}
+    func loadStream(url _: URL, startPosition _: Double?, options _: LoadOptions, audioSourceStreamIndex _: Int32?) async throws {}
     func reloadAtCurrentPosition(applying _: (inout LoadOptions) -> Void) async throws {}
     func discardSessionCaches(preservePrewarmedSources _: Bool) {}
 }
@@ -202,8 +202,13 @@ final class AetherEngineTransport: PlayerTransportControlling {
         engine.prepareForItemReplacement()
     }
 
-    func loadStream(url: URL, startPosition: Double?, options: LoadOptions) async throws {
-        _ = try await engine.load(url: url, startPosition: startPosition, options: options)
+    func loadStream(url: URL, startPosition: Double?, options: LoadOptions, audioSourceStreamIndex: Int32?) async throws {
+        _ = try await engine.load(
+            url: url,
+            startPosition: startPosition,
+            options: options,
+            audioSourceStreamIndex: audioSourceStreamIndex
+        )
     }
 
     func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws {

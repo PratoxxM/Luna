@@ -492,10 +492,7 @@ final class MediaDetailViewModel {
                 episode: ep.episodeNumber,
                 episodeCode: ep.seasonEpisodeCode
             ) ?? ""
-            let startPos: Double? = {
-                guard let prog = ep.progress else { return 0 }
-                return prog.percent < 90 ? prog.positionSeconds : 0
-            }()
+            let startPos = Self.effectiveStartPosition(for: ep)
             self.preResolve.schedule(
                 targetItemId: ep.itemId,
                 title: cleanTitle,

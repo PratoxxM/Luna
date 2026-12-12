@@ -30,12 +30,24 @@ extension MediaDetailViewModel {
         )
     }
 
+    nonisolated static func effectiveStartPosition(for ep: TvEpisodeCard) -> Double {
+        guard let prog = ep.progress,
+              prog.positionSeconds.isFinite,
+              prog.positionSeconds > 0,
+              prog.percent.isFinite,
+              prog.percent < 90 else {
+            return 0
+        }
+        return prog.positionSeconds
+    }
+
     func playEpisode(_ ep: TvEpisodeCard) {
         guard let detail, ep.isUpcoming != true else { return }
         ItemDetailMemoryCache.invalidate(itemId: itemId, tmdbId: detail.ids.tmdb)
+        let startPos = Self.effectiveStartPosition(for: ep)
         let handoff = preResolve.consumeHandoffForPlayback(
             itemId: ep.itemId,
-            startPosition: ep.progress?.positionSeconds,
+            startPosition: startPos,
             client: refreshedClient()
         )
         let cleanEpisodeTitle = EpisodeTitleFormatter.nonGenericEpisodeTitle(
@@ -51,7 +63,7 @@ extension MediaDetailViewModel {
             seriesTitle: detail.title,
             season: ep.seasonNumber,
             episode: ep.episodeNumber,
-            startPositionSeconds: ep.progress?.positionSeconds,
+            startPositionSeconds: startPos,
             prepareToken: handoff.prepareToken,
             preparedSession: handoff.preparedSession,
             inflightPrepareTask: handoff.inflightPrepareTask,
@@ -83,6 +95,7 @@ extension MediaDetailViewModel {
 
     func openEpisodeSourcePicker(_ ep: TvEpisodeCard) {
         guard let detail, ep.isUpcoming != true else { return }
+        let startPos = Self.effectiveStartPosition(for: ep)
         let cleanEpisodeTitle = EpisodeTitleFormatter.nonGenericEpisodeTitle(
             ep.title,
             seriesTitle: detail.title,
@@ -96,10 +109,10 @@ extension MediaDetailViewModel {
             seriesTitle: detail.title,
             season: ep.seasonNumber,
             episode: ep.episodeNumber,
-            startPositionSeconds: ep.progress?.positionSeconds,
+            startPositionSeconds: startPos,
             existingPrepareToken: preResolve.matchingToken(
                 for: ep.itemId,
-                startPosition: ep.progress?.positionSeconds
+                startPosition: startPos
             ),
             backdropUrl: ep.stillUrl ?? detail.backdropUrl,
             logoUrl: detail.logoUrl
@@ -283,8 +296,8 @@ extension MediaDetailViewModel {
             let startPos: Double?
             if rewatchFromStart {
                 startPos = 0
-            } else if let epProg = matchingEp?.progress {
-                startPos = epProg.percent < 90 ? epProg.positionSeconds : 0
+            } else if let matchingEp, matchingEp.progress != nil {
+                startPos = Self.effectiveStartPosition(for: matchingEp)
             } else if let itemProg = item.progress,
                       itemProg.season == s,
                       itemProg.episode == e,

@@ -18,7 +18,8 @@ extension PlayerSessionController {
         resetsSwitchingFlagsOnError: Bool = true,
         outgoingDynamicRange: NextEpisodeDynamicRange? = nil,
         outgoingFrameRate: Double? = nil,
-        alreadyStoppedOutgoing: Bool = false
+        alreadyStoppedOutgoing: Bool = false,
+        maxAutomaticColdStartRetries: Int = ColdStartLoadPolicy.maxAutomaticRetries
     ) async throws {
         guard let host else { return }
         var didCompleteMount = false
@@ -71,7 +72,8 @@ extension PlayerSessionController {
             client: client,
             overrideStartPosition: overrideStartPosition,
             autoplay: autoplay,
-            trackIntent: trackIntent
+            trackIntent: trackIntent,
+            maxAutomaticColdStartRetries: maxAutomaticColdStartRetries
         )
         if skipDisplaySwitchWaitForSourceSwitch && isAwaitingDisplaySwitch {
             isAwaitingDisplaySwitch = false

@@ -511,4 +511,74 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         await loadTask?.value
         XCTAssertFalse(cancelVM.isLoading)
     }
+
+    @MainActor
+    func testEffectiveStartPositionAndWatchedEpisodePreResolveReuse() async throws {
+        let host = "ep-90pct-\(UUID().uuidString.lowercased()).local"
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+
+        let unwatchedEp = TvEpisodeCard(itemId: "episode:tmdb:95396:s1:e1", seasonNumber: 1, episodeNumber: 1, title: "E1", watched: false, progress: nil)
+        let resumedEp = TvEpisodeCard(itemId: "episode:tmdb:95396:s1:e2", seasonNumber: 1, episodeNumber: 2, title: "E2", watched: false, progress: TvWatchProgress(positionSeconds: 420, durationSeconds: 2800, percent: 15))
+        let boundary90Ep = TvEpisodeCard(itemId: "episode:tmdb:95396:s1:e3", seasonNumber: 1, episodeNumber: 3, title: "E3", watched: true, progress: TvWatchProgress(positionSeconds: 2520, durationSeconds: 2800, percent: 90))
+        let watched95Ep = TvEpisodeCard(itemId: "episode:tmdb:95396:s1:e4", seasonNumber: 1, episodeNumber: 4, title: "E4", watched: true, progress: TvWatchProgress(positionSeconds: 2900, durationSeconds: 3000, percent: 95))
+        let nanEp = TvEpisodeCard(itemId: "episode:tmdb:95396:s1:e5", seasonNumber: 1, episodeNumber: 5, title: "E5", watched: false, progress: TvWatchProgress(positionSeconds: .nan, durationSeconds: 2800, percent: 10))
+
+        XCTAssertEqual(MediaDetailViewModel.effectiveStartPosition(for: unwatchedEp), 0)
+        XCTAssertEqual(MediaDetailViewModel.effectiveStartPosition(for: resumedEp), 420)
+        XCTAssertEqual(MediaDetailViewModel.effectiveStartPosition(for: boundary90Ep), 0)
+        XCTAssertEqual(MediaDetailViewModel.effectiveStartPosition(for: watched95Ep), 0)
+        XCTAssertEqual(MediaDetailViewModel.effectiveStartPosition(for: nanEp), 0)
+
+        let preparedPositions = CoreLockedBox<[Double?]>([])
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/api/tv/v2/playback/prepare" {
+                let obj = try? JSONSerialization.jsonObject(with: LunaCoreMockURLProtocol.bodyData(for: req)) as? [String: Any]
+                preparedPositions.withLock { $0.append(obj?["startPositionSeconds"] as? Double) }
+                let sess = CoreTestFixtures.makeSession(
+                    sessionId: "sess-watched-ep4",
+                    streamToken: "tok-watched-12345678",
+                    itemId: watched95Ep.itemId,
+                    mediaType: "episode",
+                    tmdbId: 95396,
+                    title: "E4",
+                    seriesTitle: "Severance",
+                    season: 1,
+                    episode: 4
+                )
+                let data = try JSONEncoder().encode(TvPrepareResponse(ok: true, prepareToken: "prep-watched-ep4", playbackSession: sess))
+                return (resp, data)
+            }
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
+
+        let ctx = LinuxDetailSessionContext()
+        ctx.client = LunaCoreMockURLProtocol.makeClient(host: host)
+        let vm = MediaDetailViewModel(mediaType: "series", itemId: "series:tmdb:95396", initialTitle: "Severance")
+        vm.bind(sessionContext: ctx)
+        vm.detail = TvItemDetail(
+            itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
+            title: "Severance", inWatchlist: false, watched: false, selectedSeason: 1,
+            nextUp: TvNextUpPointer(season: 1, episode: 4),
+            episodes: [watched95Ep]
+        )
+        vm.episodes = [watched95Ep]
+        vm.handleEpisodeFocusChanged(watched95Ep)
+        for _ in 0..<80 where !vm.preResolve.isPreResolvedReady {
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+        XCTAssertTrue(vm.preResolve.isPreResolvedReady)
+        XCTAssertEqual(preparedPositions.withLock { $0.last ?? nil }, 0)
+
+        vm.openEpisodeSourcePicker(watched95Ep)
+        XCTAssertEqual(vm.sourcePickerContext?.startPositionSeconds, 0)
+        XCTAssertEqual(vm.sourcePickerContext?.existingPrepareToken, "prep-watched-ep4")
+        vm.sourcePickerContext = nil
+
+        vm.playEpisode(watched95Ep)
+        XCTAssertEqual(ctx.activePlaybackTarget?.startPositionSeconds, 0)
+        XCTAssertEqual(ctx.activePlaybackTarget?.prepareToken, "prep-watched-ep4")
+        XCTAssertEqual(ctx.activePlaybackTarget?.preparedSession?.sessionId, "sess-watched-ep4")
+    }
 }

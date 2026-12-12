@@ -202,7 +202,7 @@ extension PlayerTrackController {
             return false
         }
         do {
-            try await reloadExternalSubtitlesInPlace(session: currentSession, client: client, preservePausedState: true)
+            try await reloadExternalSubtitlesInPlace(session: currentSession, client: client)
             try Task.checkCancellation()
             guard expectedGeneration == nil || lateSubtitlesAttachGeneration == expectedGeneration,
                   !host.sessionController.isDismissing,
@@ -333,19 +333,15 @@ extension PlayerTrackController {
 
     private func reloadExternalSubtitlesInPlace(
         session: TvPlaybackSession,
-        client: LunaCoreClient,
-        preservePausedState: Bool = false
+        client: LunaCoreClient
     ) async throws {
         if pendingTrackIntentAppliedAudio {
             clearPendingTrackIntent()
         }
         let extTracks = PlayerEngineConfigurator.externalSubtitleTracks(for: session, client: client)
-        let autoplayOverride: Bool? = preservePausedState
-            ? (transport.state != .paused && host?.qosReporter.playbackPhase != .paused)
-            : nil
         try await reloadEngineWithCurrentComfort(
             session: session,
-            autoplayOverride: autoplayOverride,
+            autoplayOverride: nil,
             externalSubtitlesOverride: extTracks
         )
         try Task.checkCancellation()

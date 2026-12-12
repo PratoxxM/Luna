@@ -21,6 +21,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var lastAudioDelaySeconds: Double?
     var lastSubtitleDelaySeconds: Double?
     var lastLoadedStartPosition: Double?
+    var lastLoadedAudioSourceStreamIndex: Int32?
     var lastLoadedOptions: LoadOptions?
     var lastReloadedOptions: LoadOptions?
     var reloadCallCount: Int = 0
@@ -127,8 +128,9 @@ final class MockPlayerTransport: PlayerTransportControlling {
         events.append("prepareForItemReplacement")
     }
 
-    func loadStream(url: URL, startPosition: Double?, options: LoadOptions) async throws {
+    func loadStream(url: URL, startPosition: Double?, options: LoadOptions, audioSourceStreamIndex: Int32?) async throws {
         lastLoadedStartPosition = startPosition
+        lastLoadedAudioSourceStreamIndex = audioSourceStreamIndex
         lastLoadedOptions = options
         if let startPosition { currentTime = startPosition }
         state = options.autoplay ? .playing : .paused

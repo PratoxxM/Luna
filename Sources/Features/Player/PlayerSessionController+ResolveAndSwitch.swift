@@ -275,8 +275,25 @@ extension PlayerSessionController {
                 autoplay: autoplay
             )
         } catch {
+            if LunaCoreError.isCancellation(error) {
+                throw error
+            }
+            if case LunaCoreError.unauthorized = error {
+                throw error
+            }
+            let mountErrInfo = engine.errorInfo
+            let mountCategory = mountErrInfo.map { PlayerResolvePipeline.errorCategory(for: $0.kind) } ?? .unknown
+            let serverCode: Int? = if case LunaCoreError.serverMessage(let code, _) = error { code } else { nil }
+            let underlyingCode = mountErrInfo?.underlyingCode ?? (error as? URLError)?.errorCode ?? serverCode
+            let rawMessage = mountErrInfo?.message ?? error.localizedDescription
+            let isRecoverableColdMount = PlaybackFailoverPolicy.isRecoverableMidStreamError(
+                category: mountCategory,
+                underlyingCode: underlyingCode,
+                ffmpegErrorCode: mountErrInfo?.ffmpegErrorCode,
+                rawMessage: rawMessage
+            )
             if !Task.isCancelled, !isTeardownCompleted, !isDismissing,
-               engine.errorInfo?.kind == .dolbyVisionRequiresHardware,
+               isRecoverableColdMount,
                request.candidateId == nil, failoverPolicy.canAttemptAutomaticFailover {
                 activeSession = resolvedSession
                 isResolving = false
@@ -284,8 +301,10 @@ extension PlayerSessionController {
                 isReplacingSourceItem = true
                 isAutomaticFailoverInProgress = true
                 await attemptAutomaticStreamFailover(
-                    reason: PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware),
-                    fallbackErrorMessage: PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: engine.errorInfo)
+                    reason: PlaybackFailoverPolicy.serverReason(for: mountCategory),
+                    fallbackErrorMessage: PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: mountErrInfo),
+                    overrideFrozenPosition: request.startPositionSeconds ?? resolvedSession.stream.startPositionSeconds,
+                    autoplayOverride: autoplay
                 )
                 if fatalError == nil && activeSession != nil { host.qosReporter.startHeartbeatLoop() }
                 return

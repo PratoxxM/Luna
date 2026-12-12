@@ -137,6 +137,70 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(ranked714.map(\.id), [1, 2, 3, 4, 5, 7, 6])
     }
 
+    func testPreloadAudioStreamIndexSelectionAndRoomRanking() {
+        let probedTracks = TvSessionTracks(
+            probeConfidence: "cached_ffprobe",
+            audio: [
+                TvSessionAudioTrack(streamIndex: 1, codec: "aac", profile: "LC", channels: 2, language: "eng", displayTitle: "Director Commentary", isDefault: true),
+                TvSessionAudioTrack(streamIndex: 2, codec: "dts", profile: "DTS-HD MA", channels: 8, language: "jpn", displayTitle: "Japanese 7.1"),
+                TvSessionAudioTrack(streamIndex: 3, codec: "truehd", profile: "TrueHD Atmos", spatialFormat: "DolbyAtmos", channels: 8, language: "ja-JP", displayTitle: "Japanese Atmos"),
+                TvSessionAudioTrack(streamIndex: 4, codec: "eac3", profile: "DD+", channels: 6, language: "nob", displayTitle: "Norsk 5.1"),
+                TvSessionAudioTrack(streamIndex: 5, codec: "eac3", profile: "DD+ Atmos", spatialFormat: "DolbyAtmos", channels: 6, language: "jpn", displayTitle: "Japanese DD+ Atmos"),
+            ]
+        )
+
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreloadAudioStreamIndex(
+                in: probedTracks, originalLanguage: "ja", preferNorwegianAudio: false, effectiveSpeakerLayout: "7.1.4"
+            ),
+            3
+        )
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreloadAudioStreamIndex(
+                in: probedTracks, originalLanguage: "ja", preferNorwegianAudio: true, effectiveSpeakerLayout: "7.1.4"
+            ),
+            4
+        )
+
+        // Room layout parity: Stua (5.1.2) prefers DD+ Atmos over non-object 7.1 DTS-HD MA; Kjellerstua (7.1.4) prefers 7.1 DTS-HD MA
+        let roomComparisonTracks = TvSessionTracks(
+            probeConfidence: "cached_ffprobe",
+            audio: [
+                TvSessionAudioTrack(streamIndex: 2, codec: "dts", profile: "DTS-HD MA", channels: 8, language: "eng", displayTitle: "English 7.1"),
+                TvSessionAudioTrack(streamIndex: 5, codec: "eac3", spatialFormat: "DolbyAtmos", channels: 6, language: "eng", displayTitle: "English Atmos"),
+            ]
+        )
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreloadAudioStreamIndex(
+                in: roomComparisonTracks, originalLanguage: "eng", effectiveSpeakerLayout: "5.1.2"
+            ),
+            5
+        )
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreloadAudioStreamIndex(
+                in: roomComparisonTracks, originalLanguage: "eng", effectiveSpeakerLayout: "7.1.4"
+            ),
+            2
+        )
+
+        // Explicit PlaybackTrackIntent overrides original-language preference during switch/failover
+        let explicitIntent = PlaybackTrackIntent(
+            audioIntent: .matching(languageCode: "nob", isCommentary: false, prefersObjectAudio: false, preferredChannels: 6),
+            subtitleIntent: .automatic
+        )
+        XCTAssertEqual(
+            OriginalLanguageTrackSelector.selectPreloadAudioStreamIndex(
+                in: probedTracks, originalLanguage: "ja", effectiveSpeakerLayout: "7.1.4", trackIntent: explicitIntent
+            ),
+            4
+        )
+
+        // Unprobed release_parser tracks and empty audio lists return nil
+        let syntheticTracks = TvSessionTracks(probeConfidence: "release_parser", audio: probedTracks.audio)
+        XCTAssertNil(OriginalLanguageTrackSelector.selectPreloadAudioStreamIndex(in: syntheticTracks, originalLanguage: "ja"))
+        XCTAssertNil(OriginalLanguageTrackSelector.selectPreloadAudioStreamIndex(in: TvSessionTracks(probeConfidence: "cached_ffprobe", audio: []), originalLanguage: "ja"))
+    }
+
     // MARK: - PlaybackTrackIntent, Sync Timing, HDR Presets, QuickPanel Tabs & Cue Index
 
     func testPlaybackTrackIntentSyncTimingHDRPresetsQuickPanelAndSubtitleCueIndex() {

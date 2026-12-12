@@ -555,4 +555,128 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertEqual(vm.activeSession?.stream.url, newerRevSession.stream.url)
         XCTAssertEqual(transport.events.filter { $0.hasPrefix("loadStream") }.count, loadsBefore + 1)
     }
+
+    @MainActor
+    func testPreloadAudioStreamColdStartFailoverAndPausedLiveReloads() async throws {
+        let h = try PlayerVMTestHarness(hostPrefix: "sprint1", scopePrefix: "luna.v1.test.sprint1", currentTime: 222)
+        defer { h.cleanup() }
+        let vm = h.vm, transport = h.transport, comfort = h.comfort, host = h.host
+        comfort.smartNordicSubtitleRule = true
+        vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = 0
+
+        let probedSession = PlayerTestFixtures.makeMovieSession(
+            sessionId: "sess-p1", originalLanguage: "ja", candidateId: "cand-1", startPositionSeconds: 321,
+            tracks: TvSessionTracks(probeConfidence: "cached_ffprobe", audio: [
+                TvSessionAudioTrack(streamIndex: 0, codec: "aac", channels: 2, language: "eng", displayTitle: "English", isDefault: true),
+                TvSessionAudioTrack(streamIndex: 2, codec: "truehd", profile: "TrueHD Atmos", spatialFormat: "DolbyAtmos", channels: 8, language: "jpn", displayTitle: "Japanese Atmos"),
+            ])
+        )
+        let backupSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-p1", candidateId: "cand-2", startPositionSeconds: 321)
+        let backup3Session = PlayerTestFixtures.makeMovieSession(sessionId: "sess-p1", candidateId: "cand-3", startPositionSeconds: 321)
+        let syntheticSession = PlayerTestFixtures.makeMovieSession(
+            sessionId: "sess-syn", originalLanguage: "ja", candidateId: "cand-syn",
+            tracks: TvSessionTracks(probeConfidence: "release_parser", audio: probedSession.tracks?.audio)
+        )
+        let switchIdx = TestLockedBox(0), switchCalls = TestLockedBox(0), modeBox = TestLockedBox("probed")
+        let p1Data = try PlayerTestFixtures.sessionPayload(probedSession, status: "ready", resolveId: "r-p1")
+        let synData = try PlayerTestFixtures.sessionPayload(syntheticSession, status: "ready", resolveId: "r-syn")
+        let b2Data = try PlayerTestFixtures.sessionPayload(backupSession)
+        let b3Data = try PlayerTestFixtures.sessionPayload(backup3Session)
+        MockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path == "/api/tv/v2/playback/resolve" {
+                return try MockURLProtocol.okResponse(url, modeBox.withLock { $0 } == "syn" ? synData : p1Data)
+            }
+            if url.path.hasSuffix("/switch") {
+                switchCalls.withLock { $0 += 1 }
+                let idx = switchIdx.withLock { let cur = $0; $0 += 1; return cur }
+                return try MockURLProtocol.okResponse(url, idx == 0 ? b2Data : b3Data)
+            }
+            if url.path.hasSuffix("/subtitles/auto-align") {
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-p1","applied":true,"offsetMs":-100,"subtitleDelayMs":-100,"subtitle":{"id":"ext-1","url":"/sub/1.srt","format":"srt","language":"nob","name":"Norsk"}}"#.utf8))
+            }
+            if url.path.hasSuffix("/subtitles/search-and-attach") {
+                return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-p1","attached":true,"status":"attached","subtitle":{"id":"ext-1","url":"/sub/1.srt","format":"srt","language":"nob","name":"Norsk"},"subtitleDelayMs":0}"#.utf8))
+            }
+            return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"state":"playing"}"#.utf8))
+        }
+
+        // 1. Preloaded audioSourceStreamIndex + frame-0 subtitle rule suppression during resolving / warm mount
+        transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 0, name: "English", codec: "eac3", language: "eng", channels: 6)]
+        transport.activeAudioTrackIndex = 0
+        let sub9 = [TrackInfo(id: 9, name: "Norsk", codec: "srt", language: "nob", channels: 0, isDefault: false)]
+        vm.handlePublishedSubtitleTracks(sub9)
+        XCTAssertNil(transport.activeSubtitleTrackIndex)
+        vm.isResolving = false
+        vm.sessionController.isSpeculativeWarmMountInFlight = true
+        vm.handlePublishedSubtitleTracks(sub9)
+        XCTAssertNil(transport.activeSubtitleTrackIndex)
+        vm.sessionController.isSpeculativeWarmMountInFlight = false
+        vm.handlePublishedSubtitleTracks(sub9)
+        XCTAssertEqual(transport.activeSubtitleTrackIndex, 9)
+        transport.audioTrackDescriptors = []; transport.activeAudioTrackIndex = nil; transport.activeSubtitleTrackIndex = nil
+
+        vm.start(request: PlaybackLaunchRequest(itemId: probedSession.item.itemId, title: probedSession.item.title, startPositionSeconds: 321), client: h.client)
+        await vm.sessionController.resolveTask?.value
+        XCTAssertEqual(transport.lastLoadedAudioSourceStreamIndex, 2)
+
+        modeBox.withLock { $0 = "syn" }
+        vm.start(request: PlaybackLaunchRequest(itemId: syntheticSession.item.itemId, title: syntheticSession.item.title), client: h.client)
+        await vm.sessionController.resolveTask?.value
+        XCTAssertNil(transport.lastLoadedAudioSourceStreamIndex)
+
+        // 2. Cold-start failover on recoverable error + maxAutomaticRetries=0 in failover + candidateId opt-out
+        modeBox.withLock { $0 = "probed" }
+        var loadCalls = 0
+        transport.onLoadStream = { _, _, _ in
+            loadCalls += 1
+            if loadCalls <= 2 { throw URLError(.timedOut) } // 2 retries for cand-1 -> cold failover to cand-2
+        }
+        vm.start(request: PlaybackLaunchRequest(itemId: probedSession.item.itemId, title: probedSession.item.title, startPositionSeconds: 321), client: h.client)
+        await vm.sessionController.resolveTask?.value
+        XCTAssertNil(vm.fatalError)
+        XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-2")
+        XCTAssertEqual(try XCTUnwrap(transport.lastLoadedStartPosition), 321, accuracy: 0.5)
+        XCTAssertEqual(loadCalls, 3)
+
+        loadCalls = 0; switchIdx.withLock { $0 = 0 }; switchCalls.withLock { $0 = 0 }
+        transport.onLoadStream = { _, _, _ in loadCalls += 1; throw URLError(.timedOut) }
+        vm.start(request: PlaybackLaunchRequest(itemId: probedSession.item.itemId, title: probedSession.item.title, startPositionSeconds: 321), client: h.client)
+        await vm.sessionController.resolveTask?.value
+        XCTAssertNotNil(vm.fatalError)
+        XCTAssertEqual(loadCalls, 4) // 2 attempts on cand-1 + 1 each on cand-2 & cand-3 (maxAutomaticRetries=0)
+
+        loadCalls = 0; switchCalls.withLock { $0 = 0 }
+        vm.start(request: PlaybackLaunchRequest(itemId: probedSession.item.itemId, title: probedSession.item.title, candidateId: "cand-1"), client: h.client)
+        await vm.sessionController.resolveTask?.value
+        XCTAssertNotNil(vm.fatalError)
+        XCTAssertEqual(switchCalls.withLock { $0 }, 0)
+
+        // 3. Paused live reloads preserve autoplay == false across all 5 actions; playing preserves true
+        transport.onLoadStream = nil
+        vm.activeSession = probedSession; vm.isResolving = false; vm.fatalError = nil
+        transport.state = .paused; vm.qosReporter.playbackPhase = .paused
+        transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true)]
+        vm.trackController.activeSubtitleTrackIndex = 10
+        vm.trackController.setMetalFXModeLive(.off)
+        await vm.trackController.upscaleReloadTask?.value
+        XCTAssertEqual(transport.lastReloadedOptions?.autoplay, false)
+        vm.trackController.setSpeakerLayoutLive(.atmos512)
+        await vm.trackController.upscaleReloadTask?.value
+        XCTAssertEqual(transport.lastReloadedOptions?.autoplay, false)
+        await vm.trackController.performSwitchToHDR10BaseLayer()
+        XCTAssertEqual(transport.lastReloadedOptions?.autoplay, false)
+        let didSearchSub = await vm.trackController.performSearchAndAttachSubtitles()
+        XCTAssertTrue(didSearchSub)
+        XCTAssertEqual(transport.lastReloadedOptions?.autoplay, false)
+        let didAlignSub = await vm.trackController.performAutoAlignActiveSubtitle()
+        XCTAssertTrue(didAlignSub)
+        XCTAssertEqual(transport.lastReloadedOptions?.autoplay, false)
+
+        transport.state = .playing; vm.qosReporter.playbackPhase = .playing
+        comfort.dualLayerOverride = .auto
+        await vm.trackController.performSwitchToHDR10BaseLayer()
+        XCTAssertEqual(transport.lastReloadedOptions?.autoplay, true)
+        vm.teardownAndStop()
+    }
 }

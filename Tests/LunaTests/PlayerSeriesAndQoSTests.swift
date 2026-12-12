@@ -595,13 +595,13 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         }
         transport.onLoadStream = { _, _, _ in
             loadAttempts += 1
-            if loadAttempts <= 2 { throw URLError(.timedOut) }
+            if loadAttempts <= 1 { throw URLError(.timedOut) }
         }
         await vm.sessionController.attemptAutomaticStreamFailover(reason: "playback_error", fallbackErrorMessage: "fail")
         vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = nil
         XCTAssertTrue(stopSawGuards)
-        XCTAssertEqual(loadAttempts, 3)
-        XCTAssertEqual(transport.events.filter { $0 == "stop(false,false)" }.count, 3)
+        XCTAssertEqual(loadAttempts, 2)
+        XCTAssertEqual(transport.events.filter { $0 == "stop(false,false)" }.count, 2)
         XCTAssertEqual(transport.events.filter { $0 == "discardSessionCaches(true)" }.count, 2)
         XCTAssertNil(vm.fatalError)
         vm.teardownAndStop()

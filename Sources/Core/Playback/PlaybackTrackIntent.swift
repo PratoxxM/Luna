@@ -95,6 +95,45 @@ public struct PlaybackAudioTrackDescriptor: Identifiable, Equatable, Sendable {
     }
     #endif
 
+    public init(sessionTrack: TvSessionAudioTrack) {
+        let rawCodec = (sessionTrack.codec ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawProfile = (sessionTrack.profile ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = (sessionTrack.displayTitle ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let spatialLower = (sessionTrack.spatialFormat ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let profileLower = rawProfile.lowercased()
+        let titleLower = title.lowercased()
+        let combinedCodec: String = {
+            if rawCodec.isEmpty { return rawProfile }
+            if !rawProfile.isEmpty,
+               (profileLower.contains("dts-hd") || profileLower.contains("dtshd") || profileLower.contains("truehd") || profileLower.contains("mlp") || profileLower.contains("eac3")) {
+                return "\(rawCodec) \(rawProfile)"
+            }
+            return rawCodec
+        }()
+        let combinedLower = "\(combinedCodec.lowercased()) \(profileLower) \(titleLower) \(spatialLower)"
+        let detectedAtmos = spatialLower.contains("atmos") || profileLower.contains("atmos") || titleLower.contains("atmos")
+        let detectedDTSX = spatialLower.contains("dtsx")
+            || combinedLower.contains("dtsx")
+            || combinedLower.contains("dts:x")
+            || combinedLower.contains("dts-x")
+        let detectedCommentary = titleLower.contains("commentary")
+            || titleLower.contains("kommentar")
+            || titleLower.contains("director's")
+            || titleLower.contains("audio description")
+            || titleLower.contains("descriptive")
+        self.init(
+            id: sessionTrack.streamIndex,
+            name: title,
+            codec: combinedCodec.isEmpty ? "eac3" : combinedCodec,
+            language: sessionTrack.language,
+            channels: sessionTrack.channels ?? 0,
+            isAtmos: detectedAtmos,
+            isDTSX: detectedDTSX,
+            isCommentary: detectedCommentary,
+            isDefault: sessionTrack.isDefault ?? false
+        )
+    }
+
     public var asSmartDescriptor: SmartTrackDescriptor {
         SmartTrackDescriptor(
             id: id,

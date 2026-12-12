@@ -3,8 +3,8 @@ import SwiftUI
 extension SeriesFlowOverlays {
     func isTargetStillMounted(_ target: SeriesPromptControl) -> Bool {
         switch target {
-        case .skipIntro:
-            return (activeIntro != nil || activeStingerChapter != nil) && !showNextButton && !isResting
+        case .skipToPostCredits:
+            return activeStingerChapter != nil && !showNextButton && !isResting
         case .playNext, .dismissNext:
             return showNextButton && viewModel.activeSession?.nextEpisode != nil && !isResting
         case .restartFromBeginning:
@@ -27,8 +27,8 @@ extension SeriesFlowOverlays {
             requestPromptFocus(.restartFromBeginning)
         } else if showNextButton {
             requestPromptFocus(.playNext)
-        } else if activeIntro != nil || activeStingerChapter != nil {
-            requestPromptFocus(.skipIntro)
+        } else if activeStingerChapter != nil {
+            requestPromptFocus(.skipToPostCredits)
         }
     }
 
@@ -88,13 +88,13 @@ extension SeriesFlowOverlays {
     func resetForNewSession() {
         clockBox.reset(initialTime: viewModel.previewPlayheadOverrideSeconds ?? max(0, viewModel.engine.currentTime))
         dismissedNextForSessionID = nil
-        dismissedIntroChapterIDs.removeAll()
+        dismissedStingerChapterIDs.removeAll()
         countdownState.resetForNewSession()
         lastOverlayKind = .none
         autoFocusTarget = nil
         isResumeAutoHideArmed = false
         activeResumeStartSeconds = nil
-        activeIntro = nil
+        activeStingerChapter = nil
         activeStingerChapter = nil
         activeStingerTargetSeconds = nil
         showNextButton = false
@@ -110,7 +110,7 @@ extension SeriesFlowOverlays {
         guard viewModel.previewPlayheadOverrideSeconds == nil else { return }
         let hasContinuityTargets = viewModel.activeSession?.nextEpisode != nil ||
             viewModel.chapters.contains(where: {
-                $0.kind == .intro || $0.kind == .recap || $0.kind == .credits || $0.kind == .postCredits
+                $0.kind == .credits || $0.kind == .postCredits
             })
         guard hasContinuityTargets else { return }
         guard abs(t - clockBox.currentTime) >= 0.5 || t < 1.0 else { return }
@@ -121,22 +121,6 @@ extension SeriesFlowOverlays {
     // MARK: - Continuity & Stinger Evaluation
 
     func evaluateContinuityState(at t: Double) {
-        if let tracked = clockBox.trackedIntroChapterID,
-           let ch = viewModel.chapters.first(where: { $0.id == tracked }),
-           (t < ch.startSeconds || t >= ch.endSeconds - 1.5) {
-            clockBox.trackedIntroChapterID = nil
-            clockBox.enteredIntroAtWallTime = nil
-        }
-
-        let nextIntro = computeSkippableChapter(at: t)
-        if let nextIntro, nextIntro.id != clockBox.trackedIntroChapterID {
-            clockBox.trackedIntroChapterID = nextIntro.id
-            clockBox.enteredIntroAtWallTime = Date()
-        }
-        if activeIntro != nextIntro {
-            activeIntro = nextIntro
-        }
-
         let stingerEval = computePostCreditsStinger(at: t)
         let eligible = computeNextEpisodeWindowEligible(at: t)
         if eligible && clockBox.enteredCreditsAtWallTime == nil {
@@ -150,10 +134,6 @@ extension SeriesFlowOverlays {
         if let stinger = stingerEval,
            (viewModel.activeSession?.nextEpisode == nil || hasExplicitPostCredits) {
             nextVisible = false
-            if stinger.chapter.id != clockBox.trackedIntroChapterID {
-                clockBox.trackedIntroChapterID = stinger.chapter.id
-                clockBox.enteredIntroAtWallTime = Date()
-            }
             if activeStingerChapter != stinger.chapter || activeStingerTargetSeconds != stinger.target {
                 activeStingerChapter = stinger.chapter
                 activeStingerTargetSeconds = stinger.target
@@ -169,27 +149,6 @@ extension SeriesFlowOverlays {
         syncOverlayAndPromptFlags()
     }
 
-    func computeSkippableChapter(at timeSeconds: Double) -> PlaybackChapter? {
-        guard let ch = viewModel.chapters.first(where: {
-            ($0.kind == .intro || $0.kind == .recap) &&
-            $0.durationSeconds >= 8 &&
-            timeSeconds >= $0.startSeconds &&
-            timeSeconds < ($0.endSeconds - 2.0)
-        }) else {
-            return nil
-        }
-        guard !dismissedIntroChapterIDs.contains(ch.id) else { return nil }
-
-        if focusedPromptControl != .skipIntro,
-           !isBottomBarVisible,
-           let entered = clockBox.enteredIntroAtWallTime,
-           clockBox.trackedIntroChapterID == ch.id,
-           Date().timeIntervalSince(entered) > 14.0 {
-            return nil
-        }
-        return ch
-    }
-
     private func computePostCreditsStinger(at timeSeconds: Double) -> (chapter: PlaybackChapter, target: Double)? {
         let authoritativeDuration = SeriesFlowEligibility.authoritativeStreamDurationSeconds(
             engineDurationSeconds: viewModel.durationSeconds,
@@ -203,14 +162,7 @@ extension SeriesFlowOverlays {
         let creditsChapter = viewModel.chapters.first(where: {
             $0.kind == .credits && timeSeconds >= $0.startSeconds && timeSeconds < ($0.endSeconds - 1.5)
         }),
-        !dismissedIntroChapterIDs.contains(creditsChapter.id) else {
-            return nil
-        }
-        if focusedPromptControl != .skipIntro,
-           !isBottomBarVisible,
-           let entered = clockBox.enteredIntroAtWallTime,
-           clockBox.trackedIntroChapterID == creditsChapter.id,
-           Date().timeIntervalSince(entered) > 14.0 {
+        !dismissedStingerChapterIDs.contains(creditsChapter.id) else {
             return nil
         }
         return (creditsChapter, target)
@@ -292,10 +244,10 @@ extension SeriesFlowOverlays {
     }
 
     func syncOverlayAndPromptFlags() {
-        let hasSkip = (activeIntro != nil || activeStingerChapter != nil)
+        let hasSkip = (activeStingerChapter != nil)
         let nextKind = ActiveSeriesOverlayKind.resolve(
             showNextEpisodeCard: showNextButton && viewModel.activeSession?.nextEpisode != nil,
-            hasActiveIntro: hasSkip,
+            hasActivePostCreditsSkip: hasSkip,
             isResting: isResting
         )
         let prevKind = lastOverlayKind
@@ -330,9 +282,8 @@ extension SeriesFlowOverlays {
             countdownState.cancelForSession()
             dismissedNextForSessionID = sid
             showNextButton = false
-        } else if let skip = activeIntro ?? activeStingerChapter {
-            dismissedIntroChapterIDs.insert(skip.id)
-            activeIntro = nil
+        } else if let stinger = activeStingerChapter {
+            dismissedStingerChapterIDs.insert(stinger.id)
             activeStingerChapter = nil
             activeStingerTargetSeconds = nil
         }

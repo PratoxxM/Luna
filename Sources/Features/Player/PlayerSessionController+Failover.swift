@@ -264,7 +264,9 @@ extension PlayerSessionController {
 
     func attemptAutomaticStreamFailover(
         reason: String,
-        fallbackErrorMessage: String
+        fallbackErrorMessage: String,
+        overrideFrozenPosition: Double? = nil,
+        autoplayOverride: Bool? = nil
     ) async {
         guard !Task.isCancelled else { return }
         guard let host, let client = activeClient, var currentSession = activeSession,
@@ -278,7 +280,10 @@ extension PlayerSessionController {
         activeResolveId = nil
 
         let scrubTarget = host.scrubController.isScrubbing ? host.scrubController.scrubState.targetSeconds : nil
-        let rawFrozenPosition = host.scrubController.activeSeekTargetSeconds ?? scrubTarget ?? transport.currentTime
+        let rawFrozenPosition = overrideFrozenPosition
+            ?? host.scrubController.activeSeekTargetSeconds
+            ?? scrubTarget
+            ?? transport.currentTime
         let frozenPosition = max(0, rawFrozenPosition.isFinite ? rawFrozenPosition : 0)
 
         host.trackController.flushPendingAudioDelayCommitIfNeeded()
@@ -288,7 +293,8 @@ extension PlayerSessionController {
         host.scrubController.resetScrubStateOnSessionChange()
         host.scrubController.clearServerTrickplayCache()
 
-        let shouldAutoplay = (transport.state != .paused && host.qosReporter.playbackPhase != .paused)
+        let shouldAutoplay = autoplayOverride
+            ?? (transport.state != .paused && host.qosReporter.playbackPhase != .paused)
         let forceBaseLayer = (comfort.dualLayerOverride == .forceOff) || (comfort.roomProfileLock == .stua)
         let outgoingRange = host.qosReporter.currentNextEpisodeDynamicRange(
             outgoingSession: currentSession,
@@ -374,7 +380,8 @@ extension PlayerSessionController {
                         resetsSwitchingFlagsOnError: false,
                         outgoingDynamicRange: outgoingRange,
                         outgoingFrameRate: outgoingFps,
-                        alreadyStoppedOutgoing: true
+                        alreadyStoppedOutgoing: true,
+                        maxAutomaticColdStartRetries: 0
                     )
                     return
                 } catch where LunaCoreError.isCancellation(error) {

@@ -17,14 +17,7 @@ struct SeriesSkipPromptPillView: View {
         if let override, !override.isEmpty {
             return override
         }
-        switch kind {
-        case .recap:
-            return "Hopp over sammendrag"
-        case .credits, .postCredits:
-            return LunaCopy.skipToPostCreditsTitle
-        case .intro, .chapter:
-            return "Hopp over intro"
-        }
+        return LunaCopy.skipToPostCreditsTitle
     }
 
     var body: some View {
@@ -48,7 +41,7 @@ struct SeriesSkipPromptPillView: View {
                 prominence: .glassPill,
                 action: onSkip
             )
-            .focused(focusBinding, equals: .skipIntro)
+            .focused(focusBinding, equals: .skipToPostCredits)
         }
         .shadow(
             color: LunaTheme.pureBlack.opacity(0.56),

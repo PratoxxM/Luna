@@ -33,7 +33,13 @@ public enum SeriesFlowEligibility: Sendable {
         guard authoritativeDurationSeconds > 90, currentTime > 30 else {
             return false
         }
+        let inPostCredits = chapters.contains {
+            $0.kind == .postCredits && currentTime >= $0.startSeconds && currentTime < $0.endSeconds
+        }
         let remaining = authoritativeDurationSeconds - currentTime
+        if inPostCredits {
+            return remaining <= 8.0 && remaining >= -5.0
+        }
         if remaining <= 30.0 && remaining >= -5.0 {
             return true
         }

@@ -11,21 +11,22 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .playNext, direction: .down), .focusQuickActions(dismissResumeBanner: false))
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .dismissNext, direction: .left), .focusControl(.playNext))
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .dismissNext, direction: .right), .noOp)
-        XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .skipIntro, direction: .right, hasActiveResumeBanner: true), .seekRelativeAndReturnToCanvas(seconds: 10, dismissResumeBanner: true))
+        XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .skipToPostCredits, direction: .right, hasActiveResumeBanner: true), .seekRelativeAndReturnToCanvas(seconds: 10, dismissResumeBanner: true))
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .playNext, direction: .left, skipStepSeconds: 15), .seekRelativeAndReturnToCanvas(seconds: -15, dismissResumeBanner: false))
-        XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .skipIntro, direction: .right, hasActiveResumeBanner: false, skipStepSeconds: 30), .seekRelativeAndReturnToCanvas(seconds: 30, dismissResumeBanner: false))
+        XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .skipToPostCredits, direction: .right, hasActiveResumeBanner: false, skipStepSeconds: 30), .seekRelativeAndReturnToCanvas(seconds: 30, dismissResumeBanner: false))
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .restartFromBeginning, direction: .left, skipStepSeconds: 30), .seekRelativeAndReturnToCanvas(seconds: -30, dismissResumeBanner: true))
         XCTAssertEqual(SeriesFlowPolicy.resolveMove(from: .restartFromBeginning, direction: .down), .silentReturnToCanvas(dismissResumeBanner: false))
 
-        XCTAssertEqual(ActiveSeriesOverlayKind.resolve(showNextEpisodeCard: true, hasActiveIntro: true, isResting: false), .nextEpisodeCard)
-        XCTAssertEqual(ActiveSeriesOverlayKind.resolve(showNextEpisodeCard: true, hasActiveIntro: true, isResting: true), .none)
+        XCTAssertEqual(ActiveSeriesOverlayKind.resolve(showNextEpisodeCard: true, hasActivePostCreditsSkip: true, isResting: false), .nextEpisodeCard)
+        XCTAssertEqual(ActiveSeriesOverlayKind.resolve(showNextEpisodeCard: true, hasActivePostCreditsSkip: true, isResting: true), .none)
+        XCTAssertEqual(ActiveSeriesOverlayKind.resolve(showNextEpisodeCard: false, hasActivePostCreditsSkip: true, isResting: false), .skipPrompt)
 
         XCTAssertEqual(
             SeriesFlowPolicy.autoFocusTargetOnOverlayTransition(
                 previousKind: .none, newKind: .skipPrompt, isPlaying: true, isBottomBarVisible: false,
                 isResting: false, isQuickPanelOpen: false, isQuickActionsModeActive: false, isScrubbing: false
             ),
-            .skipIntro
+            .skipToPostCredits
         )
         XCTAssertNil(
             SeriesFlowPolicy.autoFocusTargetOnOverlayTransition(
@@ -80,6 +81,9 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         ]
         XCTAssertEqual(SeriesFlowEligibility.postCreditsSkipTargetSeconds(currentTime: 6050, authoritativeDurationSeconds: 6320, chapters: trailing), 6240)
         XCTAssertNil(SeriesFlowEligibility.postCreditsSkipTargetSeconds(currentTime: 6245, authoritativeDurationSeconds: 6320, chapters: trailing))
+        // Suppress Next Episode prompt inside .postCredits stinger until <= 8 s remaining
+        XCTAssertFalse(SeriesFlowEligibility.shouldShowNextEpisodePrompt(hasNextEpisode: true, isDismissedForCurrentSession: false, currentTime: 6300, authoritativeDurationSeconds: 6320, chapters: trailing))
+        XCTAssertTrue(SeriesFlowEligibility.shouldShowNextEpisodePrompt(hasNextEpisode: true, isDismissedForCurrentSession: false, currentTime: 6305, authoritativeDurationSeconds: 6312, chapters: trailing))
 
         let midStingerProbes = try JSONDecoder().decode([TvProbeChapter].self, from: Data(#"""
         [{"id":"m","title":"Ch 1","startSeconds":0,"endSeconds":6000,"kind":"chapter"},{"id":"cr","title":"End Credits","startSeconds":6000,"endSeconds":6320,"kind":"credits"},{"id":"ps","title":"Mid-Credits Stinger","startSeconds":6200,"endSeconds":6260,"kind":"post_credits"}]

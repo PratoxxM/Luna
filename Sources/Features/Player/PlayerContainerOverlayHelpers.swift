@@ -358,10 +358,6 @@ extension PlayerContainerView {
                 targetSeconds: 2145,
                 previewImage: PreviewMockURLProtocol.makeScrubPreviewImage()
             )
-        } else if targetScreen == .playerSkipIntro {
-            viewModel.playbackPhase = .playing
-            viewModel.previewPlayheadOverrideSeconds = 68
-            osd.showBottomBar = false
         } else if targetScreen == .playerNextEpisode {
             viewModel.playbackPhase = .playing
             viewModel.previewPlayheadOverrideSeconds = 3158

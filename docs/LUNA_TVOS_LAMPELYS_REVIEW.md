@@ -1,7 +1,7 @@
 # Luna tvOS: Lampelys komponentstandard (10-foot UI)
 
 > **Gjelder:** Luna `v3.0.0` (`tvOS 26.0`, `1920×1080` / 4K `@2x`) på Apple TV 4K (A19, 8 GB RAM, 128 GB NVMe, Wi-Fi 7) i to låste rom: **`Stua`** (HDR10+ `5.1.2` `living`) og **`Kjellerstua`** (Dolby Vision Profile 7 FEL `7.1.4` `cinema`).
-> **Dekning:** `32` skjermer i `PreviewScreenTarget` (`6` standard i `.github/workflows/tvos-vision.yml`: `home,catalog,library,details,player-osd,settings`). Kalibrerte paper-white HDR-undertekster (`1.0×`/`0.88×`/`0.78×` + single-pass GPU-skygge), `0-RTT` prewarm (`180 ms`), og mid-stream failover (`10 s`/`14 s`, maks 2 forsøk).
+> **Dekning:** `31` skjermer i `PreviewScreenTarget` (`6` standard i `.github/workflows/tvos-vision.yml`: `home,catalog,library,details,player-osd,settings`). Kalibrerte paper-white HDR-undertekster (`1.0×`/`0.88×`/`0.78×` + single-pass GPU-skygge), `0-RTT` prewarm (`180 ms`), og mid-stream failover (`10 s`/`14 s`, maks 2 forsøk).
 > **Søsterdokument:** `LunaCore` iPhone-PWA-designsystem (eget repo). Samme prinsipper: maks én ramme, én variant per komponenttype, maks én badge, ingen forklarende undertitler.
 
 ---
@@ -108,7 +108,7 @@ Fokusskala `1.05` på et `260 pt`-kort gir `6.5 pt` vekst per side (`x = 83.5 > 
 
 ---
 
-## 3. Akseptanseinvarianter (32 skjermer)
+## 3. Akseptanseinvarianter (31 skjermer)
 
 1. **Fokus:** Kun `LunaFocusStyle` eller trykk-skala i `LunaChromelessButtonStyle` bruker `scaleEffect` (`1.0` / `1.04` / `1.05`).
 2. **Gull = fokus:** Ingen ufokusert kontroll har `playFocusGradient`- eller `primaryAmberGradient`-fyll; `amber` brukes kun til fokus, primærikon, valgt-hake, fremdrift og scrubbing.
@@ -117,4 +117,4 @@ Fokusskala `1.05` på et `260 pt`-kort gir `6.5 pt` vekst per side (`x = 83.5 > 
 5. **Størrelser:** To arkbredder (`880`/`1240`), to panelbredder (`740`/`920`), og vertikal rytme fra `sectionGap`/`headerGap`/`blockGap`/`gridRowGap`.
 6. **Romnavn:** `roomName` forekommer i `Text(...)` bare i toppbaren og romvelgeren.
 7. **Fokusflyt:** Fokuskartet i §2 holder på alle seks faner; ingen etikett endrer tekst ved fokus, og ingen tom tilstand mangler fokusmål.
-8. **Porter & 32-skjerms paritet:** `./ops/bin/luna-check --agent` (`<= 700 LOC`, `0644`/`0755`) og `./scripts/test-core.sh --agent` passerer. Preview-sandkassen (`1920 × 1080`, `?guides=1`) og alle `32` `PreviewScreenTarget`-skjermer (`tvos-vision`) rendrer uten clipping mot `90/60`-guidene.
+8. **Porter & 31-skjerms paritet:** `./ops/bin/luna-check --agent` (`<= 700 LOC`, `0644`/`0755`) og `./scripts/test-core.sh --agent` passerer. Preview-sandkassen (`1920 × 1080`, `?guides=1`) og alle `31` `PreviewScreenTarget`-skjermer (`tvos-vision`) rendrer uten clipping mot `90/60`-guidene.

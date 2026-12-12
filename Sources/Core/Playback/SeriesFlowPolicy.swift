@@ -9,14 +9,14 @@ public enum ActiveSeriesOverlayKind: String, CaseIterable, Equatable, Sendable {
 
     public static func resolve(
         showNextEpisodeCard: Bool,
-        hasActiveIntro: Bool,
+        hasActivePostCreditsSkip: Bool,
         isResting: Bool
     ) -> ActiveSeriesOverlayKind {
         guard !isResting else { return .none }
         if showNextEpisodeCard {
             return .nextEpisodeCard
         }
-        if hasActiveIntro {
+        if hasActivePostCreditsSkip {
             return .skipPrompt
         }
         return .none
@@ -25,7 +25,7 @@ public enum ActiveSeriesOverlayKind: String, CaseIterable, Equatable, Sendable {
 
 public enum SeriesPromptControl: String, Hashable, Equatable, Sendable {
     case restartFromBeginning
-    case skipIntro
+    case skipToPostCredits
     case playNext
     case dismissNext
 }
@@ -83,7 +83,7 @@ public enum SeriesFlowPolicy: Sendable {
                 return .focusQuickActions(dismissResumeBanner: false)
             }
 
-        case .skipIntro:
+        case .skipToPostCredits:
             switch direction {
             case .left:
                 return .seekRelativeAndReturnToCanvas(seconds: -step, dismissResumeBanner: hasActiveResumeBanner)
@@ -136,7 +136,7 @@ public enum SeriesFlowPolicy: Sendable {
         }
         switch newKind {
         case .skipPrompt:
-            return .skipIntro
+            return .skipToPostCredits
         case .nextEpisodeCard:
             return .playNext
         case .none:

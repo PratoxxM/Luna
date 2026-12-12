@@ -19,12 +19,15 @@ enum PlayerColdStartLoader {
         url: URL,
         startPosition: Double?,
         options: LoadOptions,
+        audioSourceStreamIndex: Int32? = nil,
         isFastLocalTier: Bool,
         isClosing: @escaping @MainActor () -> Bool,
+        maxAutomaticRetries: Int = ColdStartLoadPolicy.maxAutomaticRetries,
         timeoutOverrideNanoseconds: UInt64? = nil,
         retryBackoffOverrideNanoseconds: UInt64? = nil
     ) async throws {
-        let maxAttempts = ColdStartLoadPolicy.maxAutomaticRetries + 1
+        let retries = max(0, maxAutomaticRetries)
+        let maxAttempts = retries + 1
         let isHeavyDualLayer = options.preferDualLayerDolbyVision || options.foldsDolbyVisionFEL
         for attempt in 0..<maxAttempts {
             let timeoutNs = timeoutOverrideNanoseconds ?? ColdStartLoadPolicy.loadTimeoutNanoseconds(
@@ -38,6 +41,7 @@ enum PlayerColdStartLoader {
                     url: url,
                     startPosition: startPosition,
                     options: options,
+                    audioSourceStreamIndex: audioSourceStreamIndex,
                     timeoutNanoseconds: timeoutNs
                 )
                 return
@@ -48,7 +52,7 @@ enum PlayerColdStartLoader {
                 let errInfo = engine.errorInfo
                 let category = errInfo.map { PlayerResolvePipeline.errorCategory(for: $0.kind) } ?? .unknown
                 let underlyingCode = errInfo?.underlyingCode ?? (error as? URLError)?.errorCode
-                let canRetry = attempt < ColdStartLoadPolicy.maxAutomaticRetries
+                let canRetry = attempt < retries
                     && ColdStartLoadPolicy.isRetryableColdStartFailure(
                         didTimeOut: didTimeOut,
                         category: category,
@@ -81,10 +85,16 @@ enum PlayerColdStartLoader {
         url: URL,
         startPosition: Double?,
         options: LoadOptions,
+        audioSourceStreamIndex: Int32?,
         timeoutNanoseconds: UInt64
     ) async throws {
         let loadTask = Task { @MainActor in
-            try await transport.loadStream(url: url, startPosition: startPosition, options: options)
+            try await transport.loadStream(
+                url: url,
+                startPosition: startPosition,
+                options: options,
+                audioSourceStreamIndex: audioSourceStreamIndex
+            )
         }
         let timedOutFlag = TimeoutFlag()
         let timerTask = Task { @MainActor in

@@ -154,6 +154,8 @@ extension PlayerViewModel {
             return
         }
         if comfort.smartNordicSubtitleRule &&
+            !sessionController.isResolving &&
+            !sessionController.isSpeculativeWarmMountInFlight &&
             !sessionController.isSwitchingSource &&
             !trackController.userManuallySelectedSubtitle &&
             !trackController.subtitleTracks.isEmpty {
@@ -169,6 +171,8 @@ extension PlayerViewModel {
             return
         }
         if comfort.smartNordicSubtitleRule &&
+            !sessionController.isResolving &&
+            !sessionController.isSpeculativeWarmMountInFlight &&
             !sessionController.isSwitchingSource &&
             !trackController.userManuallySelectedSubtitle &&
             !tracks.isEmpty {
