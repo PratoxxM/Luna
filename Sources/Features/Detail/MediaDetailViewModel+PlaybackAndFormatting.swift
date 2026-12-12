@@ -113,87 +113,18 @@ extension MediaDetailViewModel {
         context target: SourcePickerContext
     ) {
         ItemDetailMemoryCache.invalidate(itemId: itemId, tmdbId: detail?.ids.tmdb)
-        let currentClient = refreshedClient()
-        var effectiveToken: String? = reusedToken
-        var effectiveCandidateId: String? = reusedToken == nil ? picked.candidateId : nil
-        var handedOverSession: TvPlaybackSession? = nil
-        var handedOverInflight: Task<TvPrepareResponse?, Never>? = nil
-        var handedOverInflightToken: String? = nil
-        var handedOverSecretRegistered = false
-
-        if reusedToken == SourcePickerTokenPolicy.adoptInflightDefaultSentinel {
-            let handoff = preResolve.consumeHandoffForPlayback(
-                itemId: target.itemId,
-                startPosition: target.startPositionSeconds,
-                client: currentClient
-            )
-            if let readySession = handoff.preparedSession,
-               readySession.selectedCandidate.candidateId == picked.candidateId {
-                effectiveToken = handoff.prepareToken ?? readySession.sessionId
-                effectiveCandidateId = nil
-                handedOverSession = readySession
-                handedOverSecretRegistered = handoff.preparedStreamSecretRegistered
-            } else if handoff.inflightPrepareTask != nil {
-                effectiveToken = nil
-                effectiveCandidateId = nil
-                handedOverInflight = handoff.inflightPrepareTask
-                handedOverInflightToken = handoff.inflightPrepareToken
-            } else {
-                if handoff.preparedStreamSecretRegistered {
-                    preResolve.unregisterHandedOverSecret(handoff.preparedSession?.streamToken)
-                }
-                if let mismatchedSid = handoff.preparedSession?.sessionId ?? handoff.prepareToken,
-                   !mismatchedSid.isEmpty,
-                   let currentClient {
-                    DetailPreResolveController.stopSessionDetached(sessionId: mismatchedSid, client: currentClient)
-                }
-                effectiveToken = nil
-                effectiveCandidateId = picked.candidateId
-            }
-        } else if let reusedToken {
-            if let createdPreparedSession {
-                preResolve.discardPreparedSession(
-                    excludingSessionId: createdPreparedSession.sessionId,
-                    client: currentClient
-                )
-                handedOverSession = createdPreparedSession
-            } else {
-                let handoff = preResolve.consumeHandoffForPlayback(
-                    itemId: target.itemId,
-                    startPosition: target.startPositionSeconds,
-                    client: currentClient
-                )
-                if handoff.preparedSession == nil {
-                    preResolve.discardPreparedSession(
-                        excludingSessionId: reusedToken,
-                        client: currentClient
-                    )
-                }
-                handedOverSession = handoff.preparedSession
-                handedOverInflight = handoff.inflightPrepareTask
-                handedOverInflightToken = handoff.inflightPrepareToken
-                handedOverSecretRegistered = handoff.preparedStreamSecretRegistered
-            }
-        } else {
-            preResolve.discardPreparedSession(client: currentClient)
-        }
-        sourcePickerContext = nil
-        sessionContext?.activePlaybackTarget = PlaybackLaunchRequest(
-            itemId: target.itemId,
-            title: target.title,
-            seriesTitle: target.seriesTitle,
-            season: target.season,
-            episode: target.episode,
-            startPositionSeconds: target.startPositionSeconds,
-            candidateId: effectiveCandidateId,
-            prepareToken: effectiveToken,
-            preparedSession: handedOverSession,
-            inflightPrepareTask: handedOverInflight,
-            inflightPrepareToken: handedOverInflightToken,
-            preparedStreamSecretRegistered: handedOverSecretRegistered,
-            backdropUrl: target.backdropUrl ?? detail?.backdropUrl,
-            logoUrl: target.logoUrl ?? detail?.logoUrl
+        let launchRequest = SourcePickerTokenPolicy.makeLaunchRequest(
+            picked: picked,
+            reusedPrepareToken: reusedToken,
+            createdPreparedSession: createdPreparedSession,
+            context: target,
+            preResolve: preResolve,
+            client: refreshedClient(),
+            fallbackBackdropUrl: detail?.backdropUrl,
+            fallbackLogoUrl: detail?.logoUrl
         )
+        sourcePickerContext = nil
+        sessionContext?.activePlaybackTarget = launchRequest
     }
 
     func prepareForDeletePreflight() {
@@ -248,6 +179,9 @@ extension MediaDetailViewModel {
         if target.isWholeTitle {
             detailLoadTask?.cancel()
             detailLoadTask = nil
+            seasonLoadTask?.cancel()
+            seasonLoadTask = nil
+            seasonSelectToken &+= 1
             if let sessionContext {
                 lastSeenRefreshNonce = sessionContext.homeRefreshNonce &+ 1
                 sessionContext.notifyContentMutated()

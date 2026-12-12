@@ -35,6 +35,8 @@ final class PlayerQoSReporter {
     @ObservationIgnored let transport: any PlayerTransportControlling
 
     @ObservationIgnored var heartbeatTask: Task<Void, Never>?
+    @ObservationIgnored var subtitleDelaySyncTask: Task<Void, Never>?
+    @ObservationIgnored var subtitleDelaySyncDebounceNs: UInt64 = 700_000_000
     @ObservationIgnored var transientBannerTask: Task<Void, Never>?
     @ObservationIgnored var remoteCommandToastTask: Task<Void, Never>?
     @ObservationIgnored var nextEpisodePrewarmTask: Task<Void, Never>?
@@ -46,6 +48,7 @@ final class PlayerQoSReporter {
     @ObservationIgnored var prewarmedNextEpisodeSecretRegistered: Bool = false
     @ObservationIgnored var lastObservedPhase: PlaybackPhase = .idle
     @ObservationIgnored var lastReportedServerState: String?
+    @ObservationIgnored var lastSyncedSubtitleDelayMs: Int?
     @ObservationIgnored var didObserveEndedSessionOnServer: Bool = false
     @ObservationIgnored var lastTelemetrySnapshot: LiveTelemetry?
     @ObservationIgnored private var dvFallbackPolicy = DolbyVisionFallbackPolicy()
@@ -90,6 +93,9 @@ final class PlayerQoSReporter {
         currentPhase: PlaybackPhase = .idle,
         preserveLastReportedServerState: Bool = false
     ) {
+        subtitleDelaySyncTask?.cancel()
+        subtitleDelaySyncTask = nil
+        lastSyncedSubtitleDelayMs = nil
         stallCounter.reset()
         lastObservedPhase = currentPhase
         if !preserveLastReportedServerState {
@@ -98,6 +104,68 @@ final class PlayerQoSReporter {
         didObserveEndedSessionOnServer = false
         lastTelemetrySnapshot = nil
         resetDolbyVisionFallback()
+    }
+
+    func seedServerSubtitleDelayMs(_ serverDelayMs: Int?) {
+        subtitleDelaySyncTask?.cancel()
+        subtitleDelaySyncTask = nil
+        lastSyncedSubtitleDelayMs = PlaybackSyncTimingPolicy.clampSubtitleDelayMs(serverDelayMs ?? 0)
+    }
+
+    func recordServerSyncedSubtitleDelayMs(_ delayMs: Int) {
+        subtitleDelaySyncTask?.cancel()
+        subtitleDelaySyncTask = nil
+        lastSyncedSubtitleDelayMs = PlaybackSyncTimingPolicy.clampSubtitleDelayMs(delayMs)
+    }
+
+    func scheduleSubtitleDelaySyncIfNeeded() {
+        subtitleDelaySyncTask?.cancel()
+        subtitleDelaySyncTask = nil
+        guard let host,
+              !host.sessionController.isDismissing,
+              !host.sessionController.isTeardownCompleted,
+              !host.sessionController.isResolving,
+              !host.sessionController.isSwitchingSource,
+              host.sessionController.activeClient != nil,
+              let expectedSid = host.sessionController.activeSession?.sessionId else {
+            return
+        }
+        let debounceNs = subtitleDelaySyncDebounceNs
+        subtitleDelaySyncTask = Task { @MainActor [weak self] in
+            if debounceNs > 0 {
+                try? await Task.sleep(nanoseconds: debounceNs)
+            }
+            guard !Task.isCancelled,
+                  let self,
+                  let host = self.host,
+                  !host.sessionController.isDismissing,
+                  !host.sessionController.isTeardownCompleted,
+                  !host.sessionController.isResolving,
+                  !host.sessionController.isSwitchingSource,
+                  let session = host.sessionController.activeSession,
+                  session.sessionId == expectedSid else {
+                return
+            }
+            switch self.playbackPhase {
+            case .ended, .idle, .error:
+                self.subtitleDelaySyncTask = nil
+                return
+            default:
+                break
+            }
+            let baseline = self.effectiveServerSubtitleDelayBaseline(for: session)
+            if host.trackController.subtitleDelayMs != baseline {
+                await self.sendHeartbeatOnce(overrideState: nil, expectedSessionId: expectedSid)
+            }
+            if !Task.isCancelled {
+                self.subtitleDelaySyncTask = nil
+            }
+        }
+    }
+
+    private func effectiveServerSubtitleDelayBaseline(for session: TvPlaybackSession) -> Int {
+        lastSyncedSubtitleDelayMs
+            ?? PlaybackSyncTimingPolicy.clampSubtitleDelayMs(session.subtitleDelayMs ?? session.tracks?.subtitleDelayMs ?? 0)
     }
 
     func recordPlaybackPhaseTransition(
@@ -252,6 +320,8 @@ final class PlayerQoSReporter {
         let pos = max(0, transport.currentTime)
         let dur = max(0, host.sessionController.effectiveDurationSeconds)
         let delayMs = host.trackController.subtitleDelayMs
+        let serverBaseline = effectiveServerSubtitleDelayBaseline(for: session)
+        let subtitleDelayPayload: Int? = (stateString != "stopped" && delayMs != serverBaseline) ? delayMs : nil
         let stallCount = stallCounter.stallCount
         let qosPayload: TvPlaybackQosPayload? = {
             if let snapshot = lastTelemetrySnapshot {
@@ -280,7 +350,7 @@ final class PlayerQoSReporter {
                 positionSeconds: pos,
                 durationSeconds: dur,
                 completed: completed ? true : nil,
-                subtitleDelayMs: delayMs != 0 ? delayMs : nil,
+                subtitleDelayMs: subtitleDelayPayload,
                 qos: qosPayload
             )
             guard !Task.isCancelled,
@@ -291,6 +361,13 @@ final class PlayerQoSReporter {
                 return false
             }
             lastReportedServerState = stateString
+            if stateString != "stopped" {
+                if let persisted = hb.subtitleDelayMs {
+                    lastSyncedSubtitleDelayMs = PlaybackSyncTimingPolicy.clampSubtitleDelayMs(persisted)
+                } else if let sent = subtitleDelayPayload {
+                    lastSyncedSubtitleDelayMs = sent
+                }
+            }
             if let vfs = hb.vfsTelemetry, lastVfsTelemetry != vfs {
                 lastVfsTelemetry = vfs
             }
@@ -431,6 +508,12 @@ final class PlayerQoSReporter {
         switch cmd.type {
         case "reload_switched_stream":
             guard let switchedSession = cmd.playbackSession, let client else { return }
+            guard !PlayerSessionController.isAlreadyMountedSwitchedSession(
+                activeSession: host.sessionController.activeSession,
+                incomingSession: switchedSession
+            ) else {
+                return
+            }
             showRemoteCommandToast("Byttet utgave fra iPhone")
             host.sessionController.triggerServerSwitchedSession(
                 switchedSession,
@@ -522,11 +605,13 @@ final class PlayerQoSReporter {
 
     func cancelHeartbeatOnly() {
         heartbeatTask?.cancel(); heartbeatTask = nil
+        subtitleDelaySyncTask?.cancel(); subtitleDelaySyncTask = nil
         lastReportedServerState = nil
     }
 
     func cancelTasks() {
         heartbeatTask?.cancel(); heartbeatTask = nil
+        subtitleDelaySyncTask?.cancel(); subtitleDelaySyncTask = nil
         transientBannerTask?.cancel(); transientBannerTask = nil
         remoteCommandToastTask?.cancel(); remoteCommandToastTask = nil
         remoteCommandToastMessage = nil

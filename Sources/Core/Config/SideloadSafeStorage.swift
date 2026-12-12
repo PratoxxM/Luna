@@ -40,6 +40,7 @@ public enum SideloadSafeStorage {
     public static let recentSearchesKey = "luna.v1.recent_searches"
     public static let preferNorwegianAudioPrefix = "luna.v1.playback.norwegian_audio."
     public static let candidateSubtitleDelayPrefix = "luna.v1.playback.subtitle_delay."
+    public static let candidateSubtitleDelayIndexKey = "luna.v1.playback.subtitle_delay_index"
 
     internal static let keychainService = "luna.v1.credentials"
     internal static let tokenAccount = "device_bearer_token"

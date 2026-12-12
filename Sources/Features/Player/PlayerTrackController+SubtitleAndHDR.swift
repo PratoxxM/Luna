@@ -107,7 +107,7 @@ extension PlayerTrackController {
             )
             host.sessionController.activeSession = updatedSession
             if let delayMs = res.subtitleDelayMs {
-                applyAndPersistSubtitleDelayMs(delayMs)
+                applyAndPersistSubtitleDelayMs(delayMs, syncToServer: false)
             }
             try await reloadExternalSubtitlesInPlace(session: updatedSession, client: client)
             try Task.checkCancellation()
@@ -224,7 +224,7 @@ extension PlayerTrackController {
                 subtitleActionStatusMessage = PlaybackSubtitleSyncActionPolicy.friendlyAlignReasonMessage(res.reason)
                 return false
             }
-            applyAndPersistSubtitleDelayMs(res.subtitleDelayMs)
+            applyAndPersistSubtitleDelayMs(res.subtitleDelayMs, syncToServer: false)
             if let updatedSub = res.subtitle, res.appliedToFile != false {
                 let merged = PlaybackSubtitleSyncActionPolicy.mergedAlignedSubtitle(
                     existing: currentSession.tracks?.externalSubtitles ?? [],

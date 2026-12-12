@@ -497,6 +497,12 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(decodedOmitted.roomName, "")
         XCTAssertEqual(decodedOmitted.hardwareProfile, "")
 
+        let switchAlreadyJSON = #"{"ok":true,"switched":false,"alreadySwitched":true,"playbackSession":{"sessionId":"s-sw","streamToken":"tok-12345678","item":{"itemId":"m:1","mediaType":"movie","ids":{"tmdb":1},"title":"T"},"selectedCandidate":{"candidateId":"c2","displayHeadline":"4K","releaseTitle":"R","source":"nvme"},"stream":{"url":"/api/tv/v2/stream/s-sw/tok/rev-deadbeef__movie.mkv"},"aetherConfig":{"preferDualLayerDolbyVision":false,"dolbyVisionHandling":"automatic","matchContentEnabled":true,"audioBridgeMode":"lossless"}}}"#
+        let decodedSwitch = try decode(TvSwitchResponse.self, switchAlreadyJSON)
+        XCTAssertEqual(decodedSwitch.switched, false)
+        XCTAssertEqual(decodedSwitch.alreadySwitched, true)
+        XCTAssertTrue(decodedSwitch.playbackSession.stream.url.contains("/rev-deadbeef__movie.mkv"))
+
         // 3. /api/tv/v2/ws/playback/ route + 304 / 410 HTTP contracts
         let resolveStart = try decode(TvResolveStartResponse.self, #"{"ok":true,"resolveId":"res-778","wsPath":"/api/tv/v2/ws/playback/res-778"}"#)
         let baseURL = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920"))

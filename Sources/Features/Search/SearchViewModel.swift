@@ -222,7 +222,8 @@ public final class SearchViewModel {
     public func executeSearch(
         trimmed: String,
         session: any SearchSessionContext,
-        generation: UInt64? = nil
+        generation: UInt64? = nil,
+        didAttemptFailover: Bool = false
     ) async {
         guard let client = session.makeSearchClient() else {
             if generation == nil || generation == searchGeneration {
@@ -257,6 +258,21 @@ public final class SearchViewModel {
         } catch LunaCoreError.unauthorized {
             guard !Task.isCancelled, (generation == nil || generation == searchGeneration) else { return }
             session.unpairDevice()
+        } catch where ServerFailoverPolicy.isFailoverEligibleError(error) {
+            if !didAttemptFailover, await session.probeAndFailoverServerURLIfNeeded() {
+                guard !Task.isCancelled, (generation == nil || generation == searchGeneration) else { return }
+                lastSeenRefreshNonce = session.homeRefreshNonce
+                await executeSearch(
+                    trimmed: trimmed,
+                    session: session,
+                    generation: generation,
+                    didAttemptFailover: true
+                )
+                return
+            }
+            guard !Task.isCancelled, (generation == nil || generation == searchGeneration) else { return }
+            errorMessage = LunaCopy.friendlyErrorMessage(error)
+            hasCompletedSearchForCurrentQuery = (trimmed == trimmedQuery && requestedKind == selectedKind)
         } catch {
             guard !Task.isCancelled, (generation == nil || generation == searchGeneration) else { return }
             errorMessage = LunaCopy.friendlyErrorMessage(error)
@@ -311,30 +327,7 @@ public final class SearchViewModel {
             )
         }
         do {
-            let s = card.directPlayTarget?.season ?? card.nextUp?.season ?? card.progress?.season
-            let e = card.directPlayTarget?.episode ?? card.nextUp?.episode ?? card.progress?.episode
-            if card.mediaType == "series" && (nextWatched || card.directPlayTarget?.season != nil),
-               let s, let e {
-                try await client.setWatched(
-                    watched: nextWatched,
-                    mediaType: "episode",
-                    ids: card.ids,
-                    title: card.title,
-                    year: card.year,
-                    season: s,
-                    episode: e
-                )
-            } else {
-                try await client.setWatched(
-                    watched: nextWatched,
-                    mediaType: card.mediaType,
-                    ids: card.ids,
-                    title: card.title,
-                    year: card.year,
-                    season: nil,
-                    episode: nil
-                )
-            }
+            try await client.setWatchedResolvingSeriesTarget(for: card, watched: nextWatched)
             ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
             lastSeenRefreshNonce = session.homeRefreshNonce &+ 1
             session.notifyContentMutated()

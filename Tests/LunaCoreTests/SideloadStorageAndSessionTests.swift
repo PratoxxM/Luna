@@ -116,9 +116,10 @@ final class SideloadStorageAndSessionTests: XCTestCase {
             SideloadSafeStorage.recentSearchesKey,
             SideloadSafeStorage.preferNorwegianAudioPrefix,
             SideloadSafeStorage.candidateSubtitleDelayPrefix,
+            SideloadSafeStorage.candidateSubtitleDelayIndexKey,
         ]
-        XCTAssertEqual(allKeys.count, 29)
-        XCTAssertEqual(Set(allKeys).count, 29)
+        XCTAssertEqual(allKeys.count, 30)
+        XCTAssertEqual(Set(allKeys).count, 30)
         for key in allKeys {
             XCTAssertTrue(key.hasPrefix("luna.v1."), "Key \(key) must keep luna.v1. namespace")
             XCTAssertFalse(key.contains("local.lunacore"))

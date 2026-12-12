@@ -158,7 +158,7 @@ struct MediaDetailView: View {
                                 onSelectSeason: { seasonNumber in
                                     lastFocusedEpisodeID = nil
                                     restoreFocusEpisodeID = nil
-                                    Task { await viewModel.selectSeason(seasonNumber) }
+                                    viewModel.scheduleSelectSeason(seasonNumber)
                                 },
                                 onEpisodeFocused: { ep in
                                     lastFocusedEpisodeID = ep.id

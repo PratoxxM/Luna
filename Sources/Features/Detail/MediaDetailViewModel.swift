@@ -14,6 +14,7 @@ protocol MediaDetailSessionContext: AnyObject {
     func makeClient() -> LunaCoreClient?
     func notifyContentMutated()
     func unpairDevice()
+    func probeAndFailoverServerURLIfNeeded() async -> Bool
     func awaitPlaybackStopReceipt(for itemId: String, timeout: Duration) async -> PlaybackStopReceipt?
     func awaitPlaybackStopReceipt(
         for itemId: String,
@@ -27,6 +28,7 @@ protocol MediaDetailSessionContext: AnyObject {
 extension MediaDetailSessionContext {
     var lastPlaybackStopReceipt: PlaybackStopReceipt? { nil }
     var detailStreamPrewarmer: any DetailStreamPrewarming { NoopDetailStreamPrewarmer() }
+    func probeAndFailoverServerURLIfNeeded() async -> Bool { false }
     func awaitPlaybackStopReceipt(for itemId: String, timeout: Duration) async -> PlaybackStopReceipt? {
         nil
     }
@@ -70,8 +72,10 @@ final class MediaDetailViewModel {
     @ObservationIgnored var postPlaybackReloadGeneration: UInt64 = 0
     @ObservationIgnored var episodePreResolveTask: Task<Void, Never>?
     @ObservationIgnored var detailLoadTask: Task<Void, Never>?
+    @ObservationIgnored var seasonLoadTask: Task<Void, Never>?
     @ObservationIgnored var detailLoadGeneration: UInt64 = 0
     @ObservationIgnored var seasonLoadGeneration: UInt64 = 0
+    @ObservationIgnored var seasonSelectToken: UInt64 = 0
     @ObservationIgnored var loadedScopeKey: String?
     @ObservationIgnored var stopReceiptTimeout: Duration = .seconds(3)
     @ObservationIgnored var lastPlaybackLaunchAt: Date?
@@ -174,6 +178,9 @@ final class MediaDetailViewModel {
             episodePreResolveTask = nil
             detailLoadTask?.cancel()
             detailLoadTask = nil
+            seasonLoadTask?.cancel()
+            seasonLoadTask = nil
+            seasonSelectToken &+= 1
         } else if let oldTarget {
             // Await the player's `PlaybackStopReceipt` directly (`0 ms` when already emitted)
             // across both the launched itemId (e.g. episode) and the detail itemId (e.g. series),
@@ -424,7 +431,11 @@ final class MediaDetailViewModel {
         episodePreResolveTask = nil
         detailLoadTask?.cancel()
         detailLoadTask = nil
+        seasonLoadTask?.cancel()
+        seasonLoadTask = nil
+        seasonSelectToken &+= 1
         seasonLoadGeneration &+= 1
+        isLoadingEpisodes = false
 
         let isLaunchingPlayback = self.sessionContext?.activePlaybackTarget != nil
         let currentClient = refreshedClient()
@@ -442,6 +453,19 @@ final class MediaDetailViewModel {
 
     func reloadFromError() async {
         await runSerializedDetailLoad(preserveSeason: false)
+    }
+
+    func scheduleSelectSeason(_ seasonNumber: Int) {
+        seasonLoadTask?.cancel()
+        seasonSelectToken &+= 1
+        let token = seasonSelectToken
+        seasonLoadTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.selectSeason(seasonNumber)
+            if self.seasonSelectToken == token {
+                self.seasonLoadTask = nil
+            }
+        }
     }
 
     func selectSeason(_ seasonNumber: Int) async {

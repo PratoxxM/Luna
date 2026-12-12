@@ -304,6 +304,26 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertTrue(store.preferNorwegianAudio(forItemId: "movie:tmdb:4"))
         XCTAssertEqual(store.subtitleDelayMs(forCandidateId: "cand-10"), 500)
 
+        // LRU cap evicts oldest entries while promoting updated entries and sweeping legacy keys
+        let lruSuite = "luna.v1.test.prefstore.lru.\(UUID().uuidString)"
+        let lruDefaults = try XCTUnwrap(UserDefaults(suiteName: lruSuite))
+        defer { lruDefaults.removePersistentDomain(forName: lruSuite) }
+        lruDefaults.set(450, forKey: "\(SideloadSafeStorage.candidateSubtitleDelayPrefix)cand-legacy")
+        let boundedStore = PlaybackPreferenceStore(suiteName: lruSuite, maxSubtitleDelayEntries: 3)
+        boundedStore.setSubtitleDelayMs(100, forCandidateId: "cand-1")
+        boundedStore.setSubtitleDelayMs(200, forCandidateId: "cand-2")
+        XCTAssertTrue(boundedStore.hasStoredSubtitleDelay(forCandidateId: "cand-legacy"))
+        boundedStore.setSubtitleDelayMs(150, forCandidateId: "cand-1") // promote cand-1 to MRU
+        boundedStore.setSubtitleDelayMs(300, forCandidateId: "cand-3")
+        XCTAssertFalse(boundedStore.hasStoredSubtitleDelay(forCandidateId: "cand-legacy"))
+        boundedStore.setSubtitleDelayMs(250, forCandidateId: "cand-2") // promote cand-2 to MRU
+        boundedStore.setSubtitleDelayMs(400, forCandidateId: "cand-4")
+        XCTAssertFalse(boundedStore.hasStoredSubtitleDelay(forCandidateId: "cand-1"))
+        XCTAssertTrue(boundedStore.hasStoredSubtitleDelay(forCandidateId: "cand-2"))
+        XCTAssertTrue(boundedStore.hasStoredSubtitleDelay(forCandidateId: "cand-3"))
+        XCTAssertTrue(boundedStore.hasStoredSubtitleDelay(forCandidateId: "cand-4"))
+        XCTAssertEqual(lruDefaults.stringArray(forKey: SideloadSafeStorage.candidateSubtitleDelayIndexKey), ["cand-3", "cand-2", "cand-4"])
+
         let chapters = [PlaybackChapter(id: "c1", index: 0, title: "Rulletekst", startSeconds: 5000, endSeconds: 5300, kind: .credits)]
         XCTAssertTrue(PlaybackSessionPolicy.isPlaybackCompleted(positionSeconds: 5100, durationSeconds: 5400, playbackEnded: false, chapters: chapters))
         XCTAssertEqual(PlaybackSessionPolicy.inferredMediaType(sessionMediaType: nil, requestItemId: "episode:tmdb:1:s1:e1", requestSeason: 1, requestEpisode: 1), "episode")

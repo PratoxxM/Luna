@@ -444,21 +444,14 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
 
     @MainActor
     func testSearchTopBarOverlayAndLibraryLoadScrollHelpers() async throws {
-        // 1. MainNavigationShell.isSearchTopBarOverlayVisible + LunaNavigationBarVisibility
-        XCTAssertTrue(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: false))
-        XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: true))
-        for tab in MainNavigationTab.allCases where tab != .search {
-            XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: tab, isTopBarHidden: false))
-            XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: tab, isTopBarHidden: true))
-        }
-
+        // 1. LunaNavigationBarVisibility keeps top bar hidden on .search until Up / Menu reveal
         let visibility = LunaNavigationBarVisibility()
         visibility.syncActiveTab(.search)
-        XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: visibility.isTopBarHidden))
+        XCTAssertTrue(visibility.isTopBarHidden)
         visibility.handleUpNavigationToRevealTopBar(now: Date(timeIntervalSinceReferenceDate: 4_000))
-        XCTAssertTrue(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: visibility.isTopBarHidden))
+        XCTAssertFalse(visibility.isTopBarHidden)
         visibility.requestContentEntryFocus(for: .search)
-        XCTAssertFalse(MainNavigationShell.isSearchTopBarOverlayVisible(selectedTab: .search, isTopBarHidden: visibility.isTopBarHidden))
+        XCTAssertTrue(visibility.isTopBarHidden)
 
         // 2. LibraryHubView.shouldScrollToTopOnLoadCompletion + UIWindow render
         XCTAssertTrue(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: false, entryCardID: nil))

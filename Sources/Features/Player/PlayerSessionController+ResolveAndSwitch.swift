@@ -532,12 +532,25 @@ extension PlayerSessionController {
         }
     }
 
+    nonisolated static func isAlreadyMountedSwitchedSession(
+        activeSession: TvPlaybackSession?,
+        incomingSession: TvPlaybackSession
+    ) -> Bool {
+        guard let activeSession else { return false }
+        return activeSession.sessionId == incomingSession.sessionId
+            && activeSession.stream.url == incomingSession.stream.url
+            && activeSession.selectedCandidate.candidateId == incomingSession.selectedCandidate.candidateId
+    }
+
     func triggerServerSwitchedSession(
         _ switchedSession: TvPlaybackSession,
         client: LunaCoreClient,
         fallbackPosition: Double
     ) {
-        guard !isSwitchingSource, !isResolving, !isDismissing, !didTeardown else { return }
+        guard !isSwitchingSource, !isResolving, !isDismissing, !didTeardown,
+              !Self.isAlreadyMountedSwitchedSession(activeSession: activeSession, incomingSession: switchedSession) else {
+            return
+        }
         switchSourceTask?.cancel()
         switchSourceTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -554,7 +567,10 @@ extension PlayerSessionController {
         client: LunaCoreClient,
         fallbackPosition: Double
     ) async {
-        guard let host, !isSwitchingSource, !isResolving, !isDismissing, !didTeardown else { return }
+        guard let host, !isSwitchingSource, !isResolving, !isDismissing, !didTeardown,
+              !Self.isAlreadyMountedSwitchedSession(activeSession: activeSession, incomingSession: switchedSession) else {
+            return
+        }
         let priorSession = activeSession
         let prep = prepareManualSwitch(
             host: host, stageLabel: "Bytter utgave valgt fra iPhone…", percent: 65,

@@ -460,4 +460,61 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         XCTAssertEqual(row.rowId, "person:505710")
         XCTAssertTrue(capturedQuery.withLock { $0 }?.contains("/api/tv/v2/rows/person:505710?offset=0&limit=80&kind=movie") == true)
     }
+
+    @MainActor
+    func testCatalogAndLibraryFailoverRecovery() async throws {
+        CatalogBrowseMemoryCache.shared.clear()
+        LibraryBrowseMemoryCache.shared.clear()
+        defer {
+            CatalogBrowseMemoryCache.shared.clear()
+            LibraryBrowseMemoryCache.shared.clear()
+        }
+
+        let card = cardForSplitCount("failover-1")
+        let catResp = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: 1, limit: 24, hasMore: false, items: [card])
+        let libCounts = TvLibraryCounts(watchlist: 0, localTotal: 1, nvme: 1, archive: 0, vfs: 0, customLists: 0)
+        let libResp = TvLibraryResponse(ok: true, section: "local", counts: libCounts, watchlist: [], localItems: [card])
+
+        let catClient = HomeEdgeMockClient()
+        let catSession = HomeEdgeTabSession(client: catClient)
+        var catFailovers = 0
+        catClient.lock.withLock { s in
+            s.catalogHandlers = [
+                { _, _, _, _ in throw URLError(.cannotConnectToHost) },
+                { _, _, _, _ in .updated(payload: catResp, etag: "\"fo-cat\"", rawPayloadData: Data()) },
+            ]
+        }
+        catSession.onProbeAndFailover = {
+            catFailovers += 1
+            catSession.serverBaseURL = URL(string: "http://failover-cat.local:8090")
+            catSession.homeRefreshNonce &+= 1
+            return true
+        }
+        let catVM = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
+        await catVM.handleActivation(session: catSession, isActive: true)
+        XCTAssertEqual(catFailovers, 1)
+        XCTAssertEqual(catVM.items.map(\.itemId), [card.itemId])
+        XCTAssertNil(catVM.errorMessage)
+
+        let libClient = HomeEdgeMockClient()
+        let libSession = HomeEdgeTabSession(client: libClient)
+        var libFailovers = 0
+        libClient.lock.withLock { s in
+            s.libraryHandlers = [
+                { _, _, _, _ in throw URLError(.timedOut) },
+                { _, _, _, _ in .updated(payload: libResp, etag: "\"fo-lib\"", rawPayloadData: Data()) },
+            ]
+        }
+        libSession.onProbeAndFailover = {
+            libFailovers += 1
+            libSession.serverBaseURL = URL(string: "http://failover-lib.local:8090")
+            libSession.homeRefreshNonce &+= 1
+            return true
+        }
+        let libVM = LibraryViewModel()
+        await libVM.handleActivation(session: libSession, isActiveTab: true)
+        XCTAssertEqual(libFailovers, 1)
+        XCTAssertEqual(libVM.localItems.map(\.itemId), [card.itemId])
+        XCTAssertNil(libVM.errorMessage)
+    }
 }

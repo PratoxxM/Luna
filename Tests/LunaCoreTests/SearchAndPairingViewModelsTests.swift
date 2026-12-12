@@ -15,6 +15,7 @@ private final class MockSearchClient: SearchClientProviding, @unchecked Sendable
         var suspendedQueries: Set<String> = []
         var pendingContinuations: [String: CheckedContinuation<Void, Never>] = [:]
         var peopleByQuery: [String: [TvCastMember]] = [:]
+        var nextSearchError: (any Error)? = nil
     }
 
     func suspendQuery(_ query: String) {
@@ -30,9 +31,14 @@ private final class MockSearchClient: SearchClientProviding, @unchecked Sendable
     }
 
     func searchFull(query: String, limit: Int, kind: String) async throws -> TvSearchResponse {
-        let (delay, shouldSuspend) = lock.withLock { s -> (UInt64, Bool) in
+        let (delay, shouldSuspend, injectedError) = lock.withLock { s -> (UInt64, Bool, (any Error)?) in
             s.startedQueries.append(query)
-            return (s.searchDelayNanoseconds, s.suspendedQueries.contains(query))
+            let err = s.nextSearchError
+            s.nextSearchError = nil
+            return (s.searchDelayNanoseconds, s.suspendedQueries.contains(query), err)
+        }
+        if let injectedError {
+            throw injectedError
         }
         if shouldSuspend {
             await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
@@ -88,6 +94,7 @@ private final class MockSearchSession: SearchSessionContext {
     var hasActivePlayback: Bool = false
     var recent: [String] = []
     let client: MockSearchClient
+    var onProbeAndFailover: (@MainActor () async -> Bool)?
 
     init(client: MockSearchClient) {
         self.client = client
@@ -99,6 +106,12 @@ private final class MockSearchSession: SearchSessionContext {
     func makeSearchClient() -> (any SearchClientProviding)? { client }
     func notifyContentMutated() { homeRefreshNonce &+= 1 }
     func unpairDevice() {}
+    func probeAndFailoverServerURLIfNeeded() async -> Bool {
+        if let onProbeAndFailover {
+            return await onProbeAndFailover()
+        }
+        return false
+    }
     func loadRecentSearches() -> [String] {
         SideloadSafeStorage.sanitizeRecentSearches(recent)
     }
@@ -512,5 +525,26 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
             "http://media.example.test:8090"
         )
         XCTAssertNil(ServerFailoverPolicy.normalizeServerURL("ftp://media.example.test"))
+    }
+
+    @MainActor
+    func testSearchFailoverRecovery() async throws {
+        // SearchViewModel recovers via probeAndFailoverServerURLIfNeeded on transport errors
+        let searchClient = MockSearchClient()
+        searchClient.lock.withLock { $0.nextSearchError = URLError(.cannotConnectToHost) }
+        let searchSession = MockSearchSession(client: searchClient)
+        var searchFailovers = 0
+        searchSession.onProbeAndFailover = {
+            searchFailovers += 1
+            searchSession.serverBaseURL = URL(string: "http://search-failover.local:8090")
+            searchSession.homeRefreshNonce &+= 1
+            return true
+        }
+        let searchVM = SearchViewModel(isRootTab: true)
+        searchVM.query = "Oppenheimer"
+        await searchVM.handleSearchTrigger(session: searchSession, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertEqual(searchFailovers, 1)
+        XCTAssertNil(searchVM.errorMessage)
+        XCTAssertEqual(searchVM.results.map(\.title), ["Dune: Oppenheimer"])
     }
 }

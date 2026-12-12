@@ -324,6 +324,7 @@ extension PlayerSessionController {
         }
 
         var terminalErrorMessage = fallbackErrorMessage
+        var didRefundAlreadySwitched = false
 
         while failoverPolicy.canAttemptAutomaticFailover {
             guard !Task.isCancelled, !isDismissing, !didTeardown,
@@ -344,6 +345,10 @@ extension PlayerSessionController {
                     excludeCandidateIds: excludeIds,
                     reason: reason
                 )
+                if switchResponse.alreadySwitched == true, !didRefundAlreadySwitched {
+                    didRefundAlreadySwitched = true
+                    failoverPolicy.refundAttemptIfAlreadySwitched()
+                }
                 if let info = switchResponse.failoverInfo {
                     var excluded = info.excludedCandidateIds ?? []
                     if let blacklisted = info.blacklistedCandidateId {

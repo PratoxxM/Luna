@@ -529,30 +529,7 @@ public final class HomeViewModel {
         guard let client = session.makeHomeClient() else { return }
         let nextWatched = !(card.progress?.watched ?? false)
         do {
-            let s = card.directPlayTarget?.season ?? card.nextUp?.season ?? card.progress?.season
-            let e = card.directPlayTarget?.episode ?? card.nextUp?.episode ?? card.progress?.episode
-            if card.mediaType == "series" && (nextWatched || card.directPlayTarget?.season != nil),
-               let s, let e {
-                try await client.setWatched(
-                    watched: nextWatched,
-                    mediaType: "episode",
-                    ids: card.ids,
-                    title: card.title,
-                    year: card.year,
-                    season: s,
-                    episode: e
-                )
-            } else {
-                try await client.setWatched(
-                    watched: nextWatched,
-                    mediaType: card.mediaType,
-                    ids: card.ids,
-                    title: card.title,
-                    year: card.year,
-                    season: nil,
-                    episode: nil
-                )
-            }
+            try await client.setWatchedResolvingSeriesTarget(for: card, watched: nextWatched)
             ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
             await markLocalMutationAndRevalidate(session: session)
         } catch LunaCoreError.unauthorized {

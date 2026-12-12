@@ -48,6 +48,12 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
         return triedCandidateIds
     }
 
+    public mutating func refundAttemptIfAlreadySwitched() {
+        if automaticAttemptCount > 0 {
+            automaticAttemptCount -= 1
+        }
+    }
+
     public mutating func recordExcludedCandidateIds(_ ids: [String]) {
         for rawId in ids {
             let trimmed = rawId.trimmingCharacters(in: .whitespacesAndNewlines)

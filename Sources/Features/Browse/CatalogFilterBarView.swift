@@ -22,6 +22,8 @@ struct CatalogFilterBarView: View {
     let onScrollToTop: @MainActor () -> Void
     let onMoveDown: @MainActor () -> Void
     var onFocusPresenceChanged: @MainActor (Bool) -> Void = { _ in }
+    var filterRestoreFocusNonce: Int = 0
+    var isFilterRestoreActive: Bool = true
 
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
@@ -166,6 +168,19 @@ struct CatalogFilterBarView: View {
                 let entryGuardUntil = Date().addingTimeInterval(0.22)
                 if entryGuardUntil > suppressDownMoveUntil {
                     suppressDownMoveUntil = entryGuardUntil
+                }
+                onScrollToTop()
+            }
+        )
+        .lunaEntryFocusTarget(
+            nonce: filterRestoreFocusNonce,
+            isActive: isFilterRestoreActive,
+            focus: $focusedFilterId,
+            target: { "sort-trigger" },
+            onTrigger: {
+                let restoreGuardUntil = Date().addingTimeInterval(0.22)
+                if restoreGuardUntil > suppressDownMoveUntil {
+                    suppressDownMoveUntil = restoreGuardUntil
                 }
                 onScrollToTop()
             }

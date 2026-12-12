@@ -609,4 +609,80 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertEqual(da, 1.0, accuracy: 0.001)
         XCTAssertEqual(ha, 1.0, accuracy: 0.001)
     }
+
+    // MARK: - Subtitle Delay Reset-to-0 Sync & Already-Switched Reload Dedup
+
+    @MainActor
+    func testSubtitleDelayResetSyncAndAlreadySwitchedReloadDedup() async throws {
+        let scope = try IsolatedDefaultsScope(prefix: "luna.v1.test.subsync")
+        let engineScope = try SharedTestEngineScope(configured: false)
+        let host = "subsync-switch-\(UUID().uuidString.lowercased()).invalid"
+        let transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 100)
+        let vm = PlayerViewModel(
+            engine: engineScope.engine, comfort: ComfortPreferences(defaults: scope.defaults),
+            transport: transport, preferenceStore: PlaybackPreferenceStore(suiteName: scope.suiteName), bindOnInit: false
+        )
+        defer { vm.cancelAllSessionTasks(); MockURLProtocol.unregister(host: host); engineScope.stop(); scope.cleanup() }
+
+        let initialSession = PlayerTestFixtures.makeMovieSession(
+            sessionId: "sess-sub-1", streamToken: "tok-1-secret-1234",
+            streamURL: "/api/tv/v2/stream/sess-sub-1/tok-1/movie.mkv", candidateId: "cand-1"
+        )
+        let switchedSession = PlayerTestFixtures.makeMovieSession(
+            sessionId: "sess-sub-1", streamToken: "tok-2-secret-1234",
+            streamURL: "/api/tv/v2/stream/sess-sub-1/tok-2/rev-aaaa1111__movie.mkv", candidateId: "cand-2"
+        )
+        let switchPayload = try JSONSerialization.data(withJSONObject: [
+            "ok": true, "switched": false, "alreadySwitched": true,
+            "playbackSession": try PlayerTestFixtures.sessionJSONObject(switchedSession),
+        ])
+        let hbBodies = TestLockedBox<[Data]>([])
+        MockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let okResp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/api/tv/v2/playback/heartbeat" {
+                hbBodies.withLock { $0.append(MockURLProtocol.bodyData(for: req)) }
+                return (okResp, Data(#"{"ok":true,"state":"playing"}"#.utf8))
+            }
+            return url.path == "/api/tv/v2/playback/sess-sub-1/switch" ? (okResp, switchPayload) : (okResp, Data(#"{"ok":true,"state":"playing"}"#.utf8))
+        }
+
+        let client = try MockURLProtocol.makeClient(host: host)
+        vm.activeClient = client; vm.activeSession = initialSession; vm.isResolving = false
+        vm.qosReporter.playbackPhase = .playing; vm.qosReporter.seedServerSubtitleDelayMs(0)
+        vm.qosReporter.subtitleDelaySyncDebounceNs = 5_000_000
+
+        // 1. Subtitle delay diverging from 0 syncs +400, reset to 0 explicitly sends 0, follow-up omits key
+        vm.trackController.adjustSubtitleDelay(byMs: 400); await vm.qosReporter.subtitleDelaySyncTask?.value
+        vm.trackController.resetSubtitleDelay(); await vm.qosReporter.subtitleDelaySyncTask?.value
+        _ = await vm.qosReporter.sendHeartbeatOnce(overrideState: nil)
+        let hbJSONs = try hbBodies.withLock { $0 }.map { try XCTUnwrap(try JSONSerialization.jsonObject(with: $0) as? [String: Any]) }
+        XCTAssertEqual(hbJSONs.count, 3)
+        XCTAssertEqual(hbJSONs[0]["subtitleDelayMs"] as? Int, 400)
+        XCTAssertTrue(hbJSONs[1].keys.contains("subtitleDelayMs") && (hbJSONs[1]["subtitleDelayMs"] as? Int) == 0)
+        XCTAssertFalse(hbJSONs[2].keys.contains("subtitleDelayMs"))
+
+        // 2. alreadySwitched failover refunds automaticAttemptCount & duplicate reload_switched_stream is skipped
+        vm.sessionController.handleObservedPlaybackPhaseChange(.error("HTTP 503 Service Unavailable"), errorInfo: nil)
+        await vm.sessionController.failoverTask?.value
+        XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-2")
+        XCTAssertEqual(vm.activeSession?.stream.url, switchedSession.stream.url)
+        XCTAssertEqual(vm.sessionController.failoverPolicy.automaticAttemptCount, 0)
+
+        let loadsBefore = transport.events.filter { $0.hasPrefix("loadStream") }.count
+        await vm.handleHeartbeatPendingCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: switchedSession), client: client, currentPosition: 100)
+        await vm.sessionController.switchSourceTask?.value
+        XCTAssertNil(vm.qosReporter.remoteCommandToastMessage)
+        XCTAssertEqual(transport.events.filter { $0.hasPrefix("loadStream") }.count, loadsBefore)
+
+        let newerRevSession = PlayerTestFixtures.makeMovieSession(
+            sessionId: "sess-sub-1", streamToken: "tok-2-secret-1234",
+            streamURL: "/api/tv/v2/stream/sess-sub-1/tok-2/rev-bbbb2222__movie.mkv", candidateId: "cand-2"
+        )
+        await vm.handleHeartbeatPendingCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: newerRevSession), client: client, currentPosition: 100)
+        await vm.sessionController.switchSourceTask?.value
+        XCTAssertEqual(vm.qosReporter.remoteCommandToastMessage, "Byttet utgave fra iPhone")
+        XCTAssertEqual(vm.activeSession?.stream.url, newerRevSession.stream.url)
+        XCTAssertEqual(transport.events.filter { $0.hasPrefix("loadStream") }.count, loadsBefore + 1)
+    }
 }

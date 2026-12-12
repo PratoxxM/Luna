@@ -253,6 +253,7 @@ enum PlayerTestFixtures {
     static func makeMovieSession(
         sessionId: String = "sess-movie-1",
         streamToken: String = "tok-stream-secret-12345678",
+        streamURL: String? = nil,
         roomName: String = "Kjellerstua",
         hardwareProfile: String = "dv-fel-714",
         itemId: String = "movie:tmdb:693134",
@@ -301,7 +302,7 @@ enum PlayerTestFixtures {
                 releaseGroup: nil, isNorwegian: false, videoCodec: videoCodec
             ),
             stream: TvStreamEndpoint(
-                url: "/api/tv/v2/stream/\(sessionId)/\(streamToken)/video.mkv",
+                url: streamURL ?? "/api/tv/v2/stream/\(sessionId)/\(streamToken)/video.mkv",
                 supportsByteRanges: supportsByteRanges,
                 canClientPrewarmBytes: canClientPrewarmBytes,
                 startPositionSeconds: startPositionSeconds,

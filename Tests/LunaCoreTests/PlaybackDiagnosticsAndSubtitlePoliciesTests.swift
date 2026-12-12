@@ -372,6 +372,13 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         XCTAssertTrue(policy.canAttemptAutomaticFailover)
         XCTAssertTrue(policy.triedCandidateIds.isEmpty)
 
+        var refundPolicy = PlaybackFailoverPolicy()
+        _ = refundPolicy.registerAttempt(failedCandidateId: "cand-old")
+        XCTAssertEqual(refundPolicy.automaticAttemptCount, 1)
+        refundPolicy.refundAttemptIfAlreadySwitched()
+        XCTAssertEqual(refundPolicy.automaticAttemptCount, 0)
+        XCTAssertEqual(refundPolicy.triedCandidateIds, ["cand-old"])
+
         // TvSwitchResponse + TvFailoverInfo decoding & LunaCoreClient.switchPlaybackSource
         let host = "failover-client-\(UUID().uuidString.lowercased()).local"
         defer { LunaCoreMockURLProtocol.unregister(host: host) }

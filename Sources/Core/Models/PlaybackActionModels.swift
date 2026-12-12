@@ -488,26 +488,34 @@ public struct TvFailoverInfo: Codable, Equatable, Sendable {
 
 public struct TvSwitchResponse: Codable, Equatable, Sendable {
     public let ok: Bool
+    public let switched: Bool?
+    public let alreadySwitched: Bool?
     public let playbackSession: TvPlaybackSession
     public let failoverInfo: TvFailoverInfo?
 
     public init(
         ok: Bool = true,
+        switched: Bool? = nil,
+        alreadySwitched: Bool? = nil,
         playbackSession: TvPlaybackSession,
         failoverInfo: TvFailoverInfo? = nil
     ) {
         self.ok = ok
+        self.switched = switched
+        self.alreadySwitched = alreadySwitched
         self.playbackSession = playbackSession
         self.failoverInfo = failoverInfo
     }
 
     private enum CodingKeys: String, CodingKey {
-        case ok, playbackSession, failoverInfo
+        case ok, switched, alreadySwitched, playbackSession, failoverInfo
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.ok = (try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? true
+        self.switched = try c.decodeIfPresent(Bool.self, forKey: .switched)
+        self.alreadySwitched = try c.decodeIfPresent(Bool.self, forKey: .alreadySwitched)
         self.playbackSession = try c.decode(TvPlaybackSession.self, forKey: .playbackSession)
         self.failoverInfo = try c.decodeIfPresent(TvFailoverInfo.self, forKey: .failoverInfo)
     }

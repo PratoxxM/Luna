@@ -232,27 +232,21 @@ struct HomeView: View {
             SourcePickerSheetView(
                 context: ctx,
                 onSelectCandidate: { picked, reusedPrepareToken, createdPreparedSession in
-                    let target = ctx
-                    sourcePickerContext = nil
-                    sessionStore.activePlaybackTarget = PlaybackLaunchRequest(
-                        itemId: target.itemId,
-                        title: target.title,
-                        seriesTitle: target.seriesTitle,
-                        season: target.season,
-                        episode: target.episode,
-                        startPositionSeconds: target.startPositionSeconds,
-                        candidateId: reusedPrepareToken == nil ? picked.candidateId : nil,
-                        prepareToken: reusedPrepareToken,
-                        preparedSession: createdPreparedSession,
-                        backdropUrl: target.backdropUrl,
-                        logoUrl: target.logoUrl
+                    let launchRequest = SourcePickerTokenPolicy.makeLaunchRequest(
+                        picked: picked,
+                        reusedPrepareToken: reusedPrepareToken,
+                        createdPreparedSession: createdPreparedSession,
+                        context: ctx
                     )
+                    sourcePickerContext = nil
+                    sessionStore.activePlaybackTarget = launchRequest
                 },
                 onCancel: {
                     sourcePickerContext = nil
                 }
             )
             .environment(sessionStore)
+            .environment(sessionStore.comfort)
             .preferredColorScheme(.dark)
         }
         .task(id: "\(viewModel.scopeKey(for: sessionStore))#active:\(isActiveTab)") {

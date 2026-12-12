@@ -20,7 +20,6 @@ struct SearchView: View {
     let initialQuery: String
     let isRootTab: Bool
     let isActiveTab: Bool
-    let isTopBarOverlayVisible: Bool
     let previewFocusFirstResult: Bool
     let previewFocusSearchField: Bool
 
@@ -46,14 +45,12 @@ struct SearchView: View {
         initialQuery: String = "",
         isRootTab: Bool = false,
         isActiveTab: Bool = true,
-        isTopBarOverlayVisible: Bool = false,
         previewFocusFirstResult: Bool = false,
         previewFocusSearchField: Bool = false
     ) {
         self.initialQuery = initialQuery
         self.isRootTab = isRootTab
         self.isActiveTab = isActiveTab
-        self.isTopBarOverlayVisible = isTopBarOverlayVisible
         self.previewFocusFirstResult = previewFocusFirstResult
         self.previewFocusSearchField = previewFocusSearchField
         let resolvedVM = viewModel ?? SearchViewModel(
@@ -95,22 +92,16 @@ struct SearchView: View {
                 scrollPosition.scrollTo(edge: .top)
             }
         }
-        .onChange(of: contentEntryFocusNonce) { _, _ in
-            guard isRootTab, isActiveTab else { return }
-            clearPendingCardFocusHandoff()
-            scrollPosition.scrollTo(edge: .top)
-            let target: SearchControlFocus = .kindFilter(viewModel.selectedKind)
-            controlFocus = target
-            Task { @MainActor in
-                for delayNs: UInt64 in [16_000_000, 60_000_000] {
-                    try? await Task.sleep(nanoseconds: delayNs)
-                    guard !Task.isCancelled else { return }
-                    if controlFocus != target {
-                        controlFocus = target
-                    }
-                }
+        .lunaEntryFocusTarget(
+            nonce: contentEntryFocusNonce,
+            isActive: isRootTab && isActiveTab,
+            focus: $controlFocus,
+            target: { .kindFilter(viewModel.selectedKind) },
+            onTrigger: {
+                clearPendingCardFocusHandoff()
+                scrollPosition.scrollTo(edge: .top)
             }
-        }
+        )
         .lunaBottomToast(message: $viewModel.mutationErrorBanner, tone: .danger)
         .lunaNavigationContainerBackdrop(
             isEnabled: !isRootTab,
@@ -265,6 +256,7 @@ struct SearchView: View {
                             prominence: .subtleChip,
                             size: .compact
                         ) {
+                            controlFocus = .kindFilter(viewModel.selectedKind)
                             viewModel.clearRecentSearches(session: sessionStore)
                         }
                         .focused($controlFocus, equals: .clearRecent)

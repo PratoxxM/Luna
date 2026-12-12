@@ -195,10 +195,6 @@ struct MainNavigationShell: View {
         config?.screen == .search && config?.focusDirection == .select
     }
 
-    nonisolated static func isSearchTopBarOverlayVisible(selectedTab: MainNavigationTab, isTopBarHidden: Bool) -> Bool {
-        selectedTab == .search && !isTopBarHidden
-    }
-
     private var previewSettingsCategory: SettingsCategory {
         Self.previewSettingsCategory(for: previewConfiguration?.screen)
     }
@@ -285,10 +281,6 @@ struct MainNavigationShell: View {
                         initialQuery: searchViewModel.initialQuery,
                         isRootTab: true,
                         isActiveTab: selectedTab == .search,
-                        isTopBarOverlayVisible: Self.isSearchTopBarOverlayVisible(
-                            selectedTab: selectedTab,
-                            isTopBarHidden: navBarVisibility.isTopBarHidden
-                        ),
                         previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down,
                         previewFocusSearchField: Self.shouldFocusSearchFieldOnPreview(for: previewConfiguration)
                     )
@@ -444,16 +436,9 @@ struct MainNavigationShell: View {
     }
 
     private func refreshBootstrapProfile() async {
-        guard let client = sessionStore.makeClient() else { return }
+        guard sessionStore.isPaired else { return }
         lastBootstrapRefreshAt = Date()
-        do {
-            let boot = try await client.fetchBootstrap()
-            sessionStore.syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms)
-        } catch LunaCoreError.unauthorized {
-            sessionStore.unpairDevice()
-        } catch {
-            // Preserve cached room and hardware profile if LunaCore is briefly unreachable
-        }
+        await sessionStore.refreshProfileFromServer()
     }
 }
 

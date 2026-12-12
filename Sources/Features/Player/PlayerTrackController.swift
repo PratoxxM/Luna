@@ -387,7 +387,7 @@ final class PlayerTrackController {
 
     func resetSubtitleDelay() { applyAndPersistSubtitleDelayMs(0) }
 
-    func applyAndPersistSubtitleDelayMs(_ delayMs: Int) {
+    func applyAndPersistSubtitleDelayMs(_ delayMs: Int, syncToServer: Bool = true) {
         let clamped = PlaybackSyncTimingPolicy.clampSubtitleDelayMs(delayMs)
         subtitleDelayMs = clamped
         updatePendingTrackIntentSubtitleDelay(clamped)
@@ -395,6 +395,11 @@ final class PlayerTrackController {
             preferenceStore.setSubtitleDelayMs(clamped, forCandidateId: candidateId)
         }
         syncSoftwareSubtitleDelayToTransport()
+        if syncToServer {
+            host?.qosReporter.scheduleSubtitleDelaySyncIfNeeded()
+        } else {
+            host?.qosReporter.recordServerSyncedSubtitleDelayMs(clamped)
+        }
     }
 
     func applySmartSubtitleRule() {

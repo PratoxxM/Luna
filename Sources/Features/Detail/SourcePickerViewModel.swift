@@ -76,6 +76,104 @@ internal enum SourcePickerTokenPolicy {
         }
         return existing
     }
+
+    @MainActor
+    static func makeLaunchRequest(
+        picked: TvCandidateInfo,
+        reusedPrepareToken: String?,
+        createdPreparedSession: TvPlaybackSession? = nil,
+        context target: SourcePickerContext,
+        preResolve: DetailPreResolveController? = nil,
+        client: LunaCoreClient? = nil,
+        fallbackBackdropUrl: String? = nil,
+        fallbackLogoUrl: String? = nil
+    ) -> PlaybackLaunchRequest {
+        var effectiveToken: String? = reusedPrepareToken
+        var effectiveCandidateId: String? = reusedPrepareToken == nil ? picked.candidateId : nil
+        var handedOverSession: TvPlaybackSession? = nil
+        var handedOverInflight: Task<TvPrepareResponse?, Never>? = nil
+        var handedOverInflightToken: String? = nil
+        var handedOverSecretRegistered = false
+
+        if reusedPrepareToken == adoptInflightDefaultSentinel {
+            if let preResolve {
+                let handoff = preResolve.consumeHandoffForPlayback(
+                    itemId: target.itemId,
+                    startPosition: target.startPositionSeconds,
+                    client: client
+                )
+                if let readySession = handoff.preparedSession,
+                   readySession.selectedCandidate.candidateId == picked.candidateId {
+                    effectiveToken = handoff.prepareToken ?? readySession.sessionId
+                    effectiveCandidateId = nil
+                    handedOverSession = readySession
+                    handedOverSecretRegistered = handoff.preparedStreamSecretRegistered
+                } else if handoff.inflightPrepareTask != nil {
+                    effectiveToken = nil
+                    effectiveCandidateId = nil
+                    handedOverInflight = handoff.inflightPrepareTask
+                    handedOverInflightToken = handoff.inflightPrepareToken
+                } else {
+                    if handoff.preparedStreamSecretRegistered {
+                        preResolve.unregisterHandedOverSecret(handoff.preparedSession?.streamToken)
+                    }
+                    if let mismatchedSid = handoff.preparedSession?.sessionId ?? handoff.prepareToken,
+                       !mismatchedSid.isEmpty,
+                       let client {
+                        DetailPreResolveController.stopSessionDetached(sessionId: mismatchedSid, client: client)
+                    }
+                    effectiveToken = nil
+                    effectiveCandidateId = picked.candidateId
+                }
+            } else {
+                effectiveToken = nil
+                effectiveCandidateId = picked.candidateId
+            }
+        } else if let reusedPrepareToken {
+            if let createdPreparedSession {
+                preResolve?.discardPreparedSession(
+                    excludingSessionId: createdPreparedSession.sessionId,
+                    client: client
+                )
+                handedOverSession = createdPreparedSession
+            } else if let preResolve {
+                let handoff = preResolve.consumeHandoffForPlayback(
+                    itemId: target.itemId,
+                    startPosition: target.startPositionSeconds,
+                    client: client
+                )
+                if handoff.preparedSession == nil {
+                    preResolve.discardPreparedSession(
+                        excludingSessionId: reusedPrepareToken,
+                        client: client
+                    )
+                }
+                handedOverSession = handoff.preparedSession
+                handedOverInflight = handoff.inflightPrepareTask
+                handedOverInflightToken = handoff.inflightPrepareToken
+                handedOverSecretRegistered = handoff.preparedStreamSecretRegistered
+            }
+        } else {
+            preResolve?.discardPreparedSession(client: client)
+        }
+
+        return PlaybackLaunchRequest(
+            itemId: target.itemId,
+            title: target.title,
+            seriesTitle: target.seriesTitle,
+            season: target.season,
+            episode: target.episode,
+            startPositionSeconds: target.startPositionSeconds,
+            candidateId: effectiveCandidateId,
+            prepareToken: effectiveToken,
+            preparedSession: handedOverSession,
+            inflightPrepareTask: handedOverInflight,
+            inflightPrepareToken: handedOverInflightToken,
+            preparedStreamSecretRegistered: handedOverSecretRegistered,
+            backdropUrl: target.backdropUrl ?? fallbackBackdropUrl,
+            logoUrl: target.logoUrl ?? fallbackLogoUrl
+        )
+    }
 }
 
 internal protocol SourcePickerSessionClient: Sendable {

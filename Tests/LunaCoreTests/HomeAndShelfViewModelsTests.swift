@@ -66,6 +66,7 @@ final class HomeEdgeTabSession: TabSessionContext {
     var homeRefreshNonce: Int = 1
     var hasActivePlayback: Bool = false
     var client: HomeEdgeMockClient
+    var onProbeAndFailover: (@MainActor () async -> Bool)?
 
     init(client: HomeEdgeMockClient, host: String = "tab-\(UUID().uuidString.lowercased()).local") {
         self.client = client
@@ -78,6 +79,12 @@ final class HomeEdgeTabSession: TabSessionContext {
     func makeSearchClient() -> (any SearchClientProviding)? { nil }
     func notifyContentMutated() { homeRefreshNonce &+= 1 }
     func unpairDevice() {}
+    func probeAndFailoverServerURLIfNeeded() async -> Bool {
+        if let onProbeAndFailover {
+            return await onProbeAndFailover()
+        }
+        return false
+    }
 }
 
 final class HomeAndShelfViewModelsTests: XCTestCase {

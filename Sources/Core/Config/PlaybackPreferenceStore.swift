@@ -17,10 +17,17 @@ private final class LockedUserDefaults: Sendable {
 /// Sideload-safe, thread-safe persistence for per-title «Norsk tale» preference
 /// and per-release/`candidateId` subtitle delay (`ms`), keyed exclusively under `"luna.v1.*"`.
 public struct PlaybackPreferenceStore: Sendable {
-    private let defaultsBox: LockedUserDefaults
+    public static let defaultMaxSubtitleDelayEntries: Int = 250
 
-    public init(suiteName: String? = nil) {
+    private let defaultsBox: LockedUserDefaults
+    private let maxSubtitleDelayEntries: Int
+
+    public init(
+        suiteName: String? = nil,
+        maxSubtitleDelayEntries: Int = PlaybackPreferenceStore.defaultMaxSubtitleDelayEntries
+    ) {
         self.defaultsBox = LockedUserDefaults(suiteName: suiteName)
+        self.maxSubtitleDelayEntries = max(1, maxSubtitleDelayEntries)
     }
 
     public func preferNorwegianAudio(forItemId itemId: String) -> Bool {
@@ -57,10 +64,34 @@ public struct PlaybackPreferenceStore: Sendable {
     }
 
     public func setSubtitleDelayMs(_ delayMs: Int, forCandidateId candidateId: String) {
-        let key = Self.subtitleDelayKey(forCandidateId: candidateId)
-        guard !key.isEmpty else { return }
+        let cleanId = Self.sanitizeKeyComponent(candidateId)
+        let key = Self.subtitleDelayKey(forCandidateId: cleanId)
+        guard !cleanId.isEmpty, !key.isEmpty else { return }
         let clamped = PlaybackSyncTimingPolicy.clampSubtitleDelayMs(delayMs)
-        defaultsBox.storage.withLock { $0.set(clamped, forKey: key) }
+        let cap = maxSubtitleDelayEntries
+        defaultsBox.storage.withLock { defaults in
+            defaults.set(clamped, forKey: key)
+
+            var index = defaults.stringArray(forKey: SideloadSafeStorage.candidateSubtitleDelayIndexKey) ?? []
+            if index.isEmpty {
+                let prefix = SideloadSafeStorage.candidateSubtitleDelayPrefix
+                index = defaults.dictionaryRepresentation().keys
+                    .filter { $0.hasPrefix(prefix) }
+                    .map { String($0.dropFirst(prefix.count)) }
+                    .filter { !$0.isEmpty }
+                    .sorted()
+            }
+            index.removeAll { $0 == cleanId }
+            index.append(cleanId)
+            while index.count > cap {
+                let evicted = index.removeFirst()
+                let evictedKey = Self.subtitleDelayKey(forCandidateId: evicted)
+                if !evictedKey.isEmpty {
+                    defaults.removeObject(forKey: evictedKey)
+                }
+            }
+            defaults.set(index, forKey: SideloadSafeStorage.candidateSubtitleDelayIndexKey)
+        }
     }
 
     public static func norwegianAudioKey(forItemId itemId: String) -> String {

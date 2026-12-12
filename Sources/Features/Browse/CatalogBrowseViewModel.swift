@@ -225,7 +225,8 @@ public final class CatalogBrowseViewModel {
     public func loadFirstPage(
         forceNetwork: Bool = false,
         session: any TabSessionContext,
-        generation: UInt64? = nil
+        generation: UInt64? = nil,
+        didAttemptFailover: Bool = false
     ) async {
         guard let client = session.makeCatalogClient() else { return }
         let triggerKey = reloadTriggerKey(for: session)
@@ -433,6 +434,22 @@ public final class CatalogBrowseViewModel {
         } catch LunaCoreError.unauthorized {
             CatalogBrowseMemoryCache.shared.clear()
             session.unpairDevice()
+        } catch where ServerFailoverPolicy.isFailoverEligibleError(error) {
+            if !didAttemptFailover, await session.probeAndFailoverServerURLIfNeeded() {
+                guard !Task.isCancelled, (generation == nil || generation == reloadGeneration) else { return }
+                lastSeenRefreshNonce = session.homeRefreshNonce
+                await loadFirstPage(
+                    forceNetwork: forceNetwork,
+                    session: session,
+                    generation: generation,
+                    didAttemptFailover: true
+                )
+                return
+            }
+            guard !Task.isCancelled, (generation == nil || generation == reloadGeneration) else { return }
+            if items.isEmpty {
+                errorMessage = LunaCopy.friendlyErrorMessage(error)
+            }
         } catch {
             guard !Task.isCancelled, (generation == nil || generation == reloadGeneration) else { return }
             if items.isEmpty {
@@ -536,30 +553,7 @@ public final class CatalogBrowseViewModel {
             persistSnapshot(for: triggerKey)
         }
         do {
-            let s = card.directPlayTarget?.season ?? card.nextUp?.season ?? card.progress?.season
-            let e = card.directPlayTarget?.episode ?? card.nextUp?.episode ?? card.progress?.episode
-            if card.mediaType == "series" && (nextWatched || card.directPlayTarget?.season != nil),
-               let s, let e {
-                try await client.setWatched(
-                    watched: nextWatched,
-                    mediaType: "episode",
-                    ids: card.ids,
-                    title: card.title,
-                    year: card.year,
-                    season: s,
-                    episode: e
-                )
-            } else {
-                try await client.setWatched(
-                    watched: nextWatched,
-                    mediaType: card.mediaType,
-                    ids: card.ids,
-                    title: card.title,
-                    year: card.year,
-                    season: nil,
-                    episode: nil
-                )
-            }
+            try await client.setWatchedResolvingSeriesTarget(for: card, watched: nextWatched)
             ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
             if unwatchedOnly && nextWatched {
                 items.removeAll { $0.id == card.id }

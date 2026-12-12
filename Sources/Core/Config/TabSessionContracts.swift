@@ -16,6 +16,36 @@ public protocol CardMutatingClient: Sendable {
     func removeFromList(rowId: String, mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws -> Bool
 }
 
+public extension CardMutatingClient {
+    /// Resolves series episode target (`directPlayTarget` / `nextUp` / `progress`) when toggling watched state from a card.
+    func setWatchedResolvingSeriesTarget(for card: TvMediaCard, watched: Bool) async throws {
+        let s = card.directPlayTarget?.season ?? card.nextUp?.season ?? card.progress?.season
+        let e = card.directPlayTarget?.episode ?? card.nextUp?.episode ?? card.progress?.episode
+        if card.mediaType == "series" && (watched || card.directPlayTarget?.season != nil),
+           let s, let e {
+            try await setWatched(
+                watched: watched,
+                mediaType: "episode",
+                ids: card.ids,
+                title: card.title,
+                year: card.year,
+                season: s,
+                episode: e
+            )
+        } else {
+            try await setWatched(
+                watched: watched,
+                mediaType: card.mediaType,
+                ids: card.ids,
+                title: card.title,
+                year: card.year,
+                season: nil,
+                episode: nil
+            )
+        }
+    }
+}
+
 public protocol HomeClientProviding: CardMutatingClient {
     func fetchHomeConditional(ifNoneMatch: String?) async throws -> HomeConditionalResult
     func fetchCatalog(

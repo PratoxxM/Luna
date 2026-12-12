@@ -53,13 +53,21 @@ private final class LinuxDetailSessionContext: MediaDetailSessionContext {
     let receiptStore = PlaybackStopReceiptStore()
     let spyPrewarmer = SpyDetailPrewarmer()
     var disappearCalls: [(Bool, Bool)] = []
+    var unpairCount: Int = 0
+    var onProbeAndFailover: (@MainActor () async -> Bool)?
 
     var lastPlaybackStopReceipt: PlaybackStopReceipt? { receiptStore.lastReceipt }
     var detailStreamPrewarmer: any DetailStreamPrewarming { spyPrewarmer }
 
     func makeClient() -> LunaCoreClient? { client }
     func notifyContentMutated() { homeRefreshNonce &+= 1 }
-    func unpairDevice() {}
+    func unpairDevice() { unpairCount += 1 }
+    func probeAndFailoverServerURLIfNeeded() async -> Bool {
+        if let onProbeAndFailover {
+            return await onProbeAndFailover()
+        }
+        return false
+    }
     func awaitPlaybackStopReceipt(for itemId: String, timeout: Duration) async -> PlaybackStopReceipt? {
         await receiptStore.awaitReceipt(for: itemId, timeout: timeout)
     }
@@ -553,5 +561,125 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
             stoppedSessions.withLock { $0 }.isEmpty,
             "Handed-over inflight prepare must NEVER trigger state=stopped heartbeat (causes HTTP 401 on GET /stream)"
         )
+    }
+
+    @MainActor
+    func testMakeLaunchRequestSentinelAndDetailFailoverCancelAndUnauthorized() async throws {
+        // 1. SourcePickerTokenPolicy.makeLaunchRequest without preResolve never leaks sentinel
+        let cand = TvCandidateInfo(
+            candidateId: "cand-home", displayHeadline: "4K", releaseTitle: "Movie.2024",
+            source: "nvme", tier: "nvme", resolution: "2160p", videoRangeType: "HDR10",
+            dvProfile: nil, dvEnhancementLayer: nil, audioCodec: "EAC3", sizeBytes: 1_000_000,
+            tvScore: 1000, isActive: true, explanationChips: nil, releaseGroup: nil, isNorwegian: false
+        )
+        let ctx = SourcePickerContext(itemId: "movie:tmdb:550", title: "Fight Club", startPositionSeconds: 42)
+        let sentinelReq = SourcePickerTokenPolicy.makeLaunchRequest(
+            picked: cand, reusedPrepareToken: SourcePickerTokenPolicy.adoptInflightDefaultSentinel, context: ctx
+        )
+        XCTAssertNil(sentinelReq.prepareToken)
+        XCTAssertEqual(sentinelReq.candidateId, "cand-home")
+        XCTAssertNil(sentinelReq.preparedSession)
+
+        let prepared = TvPlaybackSession(
+            sessionId: "sess-home", streamToken: "tok-home-1234", roomName: "Stua", hardwareProfile: "hdr10-512",
+            item: TvPlaybackItemContext(itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club"),
+            selectedCandidate: cand,
+            stream: TvStreamEndpoint(url: "/api/tv/v2/stream/sess-home/tok/v.mkv"),
+            aetherConfig: TvAetherConfig(preferDualLayerDolbyVision: false, dolbyVisionHandling: "hdr10", matchContentEnabled: true, audioBridgeMode: "lossless")
+        )
+        let reusedReq = SourcePickerTokenPolicy.makeLaunchRequest(
+            picked: cand, reusedPrepareToken: "prep-home", createdPreparedSession: prepared, context: ctx
+        )
+        XCTAssertEqual(reusedReq.prepareToken, "prep-home")
+        XCTAssertNil(reusedReq.candidateId)
+        XCTAssertEqual(reusedReq.preparedSession?.sessionId, "sess-home")
+
+        let uncachedReq = SourcePickerTokenPolicy.makeLaunchRequest(picked: cand, reusedPrepareToken: nil, context: ctx)
+        XCTAssertNil(uncachedReq.prepareToken)
+        XCTAssertEqual(uncachedReq.candidateId, "cand-home")
+
+        // 2. Detail failover, loadDetail cancellation clearing isLoading, rapid scheduleSelectSeason, and 401 unpair
+        let badHost = "detail-bad-\(UUID().uuidString.lowercased()).invalid"
+        let goodHost = "detail-good-\(UUID().uuidString.lowercased()).invalid"
+        let s1Gate = WireGate()
+        let seasonMode = CoreLockedBox("normal")
+        let s1Json = #"{"ok":true,"tmdbId":9991,"seasonNumber":1,"title":"Sesong 1","episodes":[{"itemId":"ep:1:1","seasonNumber":1,"episodeNumber":1,"title":"S1E1","watched":false}]}"#
+        let s2Json = #"{"ok":true,"tmdbId":9991,"seasonNumber":2,"title":"Sesong 2","episodes":[{"itemId":"ep:2:1","seasonNumber":2,"episodeNumber":1,"title":"S2E1","watched":false}]}"#
+        let seriesDetailJson = #"{"ok":true,"item":{"itemId":"series:tmdb:9991","mediaType":"series","ids":{"tmdb":9991},"title":"SeriesFailover","inWatchlist":false,"watched":false,"seasons":[{"seasonNumber":1,"name":"Sesong 1","episodeCount":1},{"seasonNumber":2,"name":"Sesong 2","episodeCount":1}],"episodes":[{"itemId":"ep:1:1","seasonNumber":1,"episodeNumber":1,"title":"S1E1","watched":false}]}}"#
+
+        LunaCoreMockURLProtocol.register(host: badHost) { _ in throw URLError(.cannotConnectToHost) }
+        LunaCoreMockURLProtocol.register(host: goodHost, background: true) { req in
+            let url = req.url!
+            let resp: (Int) -> HTTPURLResponse = { HTTPURLResponse(url: url, statusCode: $0, httpVersion: nil, headerFields: nil)! }
+            if url.path.contains("/seasons/1") {
+                if seasonMode.get() == "gate" { s1Gate.suspendHandlerOnWire() }
+                if seasonMode.get() == "unauth" { return (resp(401), Data()) }
+                return (resp(200), Data(s1Json.utf8))
+            }
+            if url.path.contains("/seasons/2") { return (resp(200), Data(s2Json.utf8)) }
+            if url.path == "/api/tv/v2/watchlist" { return (resp(401), Data()) }
+            return (resp(200), Data(seriesDetailJson.utf8))
+        }
+        defer {
+            LunaCoreMockURLProtocol.unregister(host: badHost)
+            LunaCoreMockURLProtocol.unregister(host: goodHost)
+        }
+
+        let context = LinuxDetailSessionContext()
+        context.client = LunaCoreMockURLProtocol.makeClient(host: badHost)
+        context.onProbeAndFailover = {
+            context.client = LunaCoreMockURLProtocol.makeClient(host: goodHost)
+            context.homeRefreshNonce &+= 1
+            return true
+        }
+        let vm = MediaDetailViewModel(mediaType: "series", itemId: "series:tmdb:9991", initialTitle: "SeriesFailover")
+        ItemDetailMemoryCache.shared.clear()
+        await vm.handleTaskAppearance(scopeKey: vm.currentScopeKey, sessionContext: context)
+        XCTAssertEqual(vm.detail?.title, "SeriesFailover")
+        XCTAssertNil(vm.errorMessage)
+        XCTAssertFalse(vm.isLoading)
+
+        ItemDetailMemoryCache.shared.clear()
+        seasonMode.set("gate")
+        vm.scheduleSelectSeason(1)
+        await s1Gate.waitUntilRequestOnWire()
+        vm.scheduleSelectSeason(2)
+        await vm.seasonLoadTask?.value
+        XCTAssertEqual(vm.selectedSeasonNumber, 2)
+        XCTAssertEqual(vm.episodes.map(\.title), ["S2E1"])
+        s1Gate.release()
+        try? await Task.sleep(nanoseconds: 25_000_000)
+        XCTAssertEqual(vm.selectedSeasonNumber, 2)
+        XCTAssertEqual(vm.episodes.map(\.title), ["S2E1"])
+
+        seasonMode.set("unauth")
+        ItemDetailMemoryCache.shared.clear()
+        _ = await vm.loadSeasonEpisodes(detail: try XCTUnwrap(vm.detail), seasonNumber: 1, previousSeason: 2)
+        XCTAssertEqual(vm.selectedSeasonNumber, 2)
+        XCTAssertEqual(context.unpairCount, 1)
+
+        await vm.toggleWatchlist()
+        XCTAssertEqual(context.unpairCount, 2)
+
+        // loadDetail cancellation clears isLoading
+        let slowHost = "detail-cancel-\(UUID().uuidString.lowercased()).invalid"
+        let cancelGate = WireGate()
+        LunaCoreMockURLProtocol.register(host: slowHost, background: true) { req in
+            cancelGate.suspendHandlerOnWire()
+            return (HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!, Data(seriesDetailJson.utf8))
+        }
+        defer { LunaCoreMockURLProtocol.unregister(host: slowHost) }
+        let cancelCtx = LinuxDetailSessionContext()
+        cancelCtx.client = LunaCoreMockURLProtocol.makeClient(host: slowHost)
+        let cancelVM = MediaDetailViewModel(mediaType: "series", itemId: "series:tmdb:9992", initialTitle: "CancelTest")
+        cancelVM.bind(sessionContext: cancelCtx)
+        cancelVM.launchSerializedDetailLoad(preserveSeason: false)
+        await cancelGate.waitUntilRequestOnWire()
+        XCTAssertTrue(cancelVM.isLoading)
+        let loadTask = cancelVM.detailLoadTask
+        cancelVM.handleDisappear(sessionContext: cancelCtx)
+        cancelGate.release()
+        await loadTask?.value
+        XCTAssertFalse(cancelVM.isLoading)
     }
 }

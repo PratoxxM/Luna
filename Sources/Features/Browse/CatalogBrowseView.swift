@@ -27,6 +27,7 @@ struct CatalogBrowseView: View {
     @State private var entryCardResetTask: Task<Void, Never>?
     @State private var isFilterBarFocused: Bool = false
     @State private var didInitialSubpageFocus: Bool = false
+    @State private var filterRestoreFocusNonce: Int = 0
     @FocusState private var fallbackFocus: CatalogFallbackFocus?
     @Namespace private var catalogGridNamespace
 
@@ -120,7 +121,9 @@ struct CatalogBrowseView: View {
                         if isFocused {
                             clearEntryCardHandoff()
                         }
-                    }
+                    },
+                    filterRestoreFocusNonce: filterRestoreFocusNonce,
+                    isFilterRestoreActive: isActiveTab || !isRootTab
                 )
             }
             .padding(.top, isRootTab ? LunaTopBarView.contentTopPadding : LunaTokens.Layout.subpageTop)
@@ -145,6 +148,8 @@ struct CatalogBrowseView: View {
                             actionSymbol: hasFilters ? "xmark" : nil,
                             actionProminence: .subtleChip,
                             onAction: hasFilters ? {
+                                fallbackFocus = nil
+                                filterRestoreFocusNonce &+= 1
                                 viewModel.resetFilters()
                             } : nil
                         )

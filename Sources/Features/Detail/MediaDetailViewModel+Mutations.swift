@@ -38,9 +38,12 @@ extension MediaDetailViewModel {
         expectedScope: String? = nil,
         bypassCache: Bool = false
     ) {
-        detailLoadTask?.cancel()
         detailLoadGeneration &+= 1
         let generation = detailLoadGeneration
+        detailLoadTask?.cancel()
+        seasonLoadTask?.cancel()
+        seasonLoadTask = nil
+        seasonSelectToken &+= 1
         let targetScope = expectedScope ?? currentScopeKey
         detailLoadTask = Task { @MainActor [weak self] in
             await self?.loadDetail(
@@ -101,7 +104,8 @@ extension MediaDetailViewModel {
         preserveSeason: Bool = false,
         generation: UInt64,
         expectedScope: String,
-        bypassCache: Bool = false
+        bypassCache: Bool = false,
+        didAttemptFailover: Bool = false
     ) async {
         guard let client = refreshedClient() else {
             isLoading = false
@@ -141,6 +145,11 @@ extension MediaDetailViewModel {
             isLoading = true
         }
         errorMessage = nil
+        defer {
+            if generation == detailLoadGeneration {
+                isLoading = false
+            }
+        }
 
         let requestedSeason: Int? = (preserveSeason && mediaType == "series") ? selectedSeasonNumber : nil
 
@@ -186,9 +195,6 @@ extension MediaDetailViewModel {
                       generation == detailLoadGeneration,
                       currentScopeKey == expectedScope,
                       sessionContext?.activePlaybackTarget == nil else {
-                    if generation == detailLoadGeneration {
-                        isLoading = false
-                    }
                     return
                 }
                 schedulePreResolve(for: loaded, immediate: true)
@@ -199,12 +205,26 @@ extension MediaDetailViewModel {
             guard generation == detailLoadGeneration else { return }
             ItemDetailMemoryCache.shared.clear()
             sessionContext?.unpairDevice()
+        } catch where ServerFailoverPolicy.isFailoverEligibleError(error) {
+            if !didAttemptFailover,
+               let sessionContext,
+               await sessionContext.probeAndFailoverServerURLIfNeeded() {
+                guard !Task.isCancelled, generation == detailLoadGeneration else { return }
+                lastSeenRefreshNonce = sessionContext.homeRefreshNonce
+                await loadDetail(
+                    preserveSeason: preserveSeason,
+                    generation: generation,
+                    expectedScope: currentScopeKey,
+                    bypassCache: bypassCache,
+                    didAttemptFailover: true
+                )
+                return
+            }
+            guard generation == detailLoadGeneration else { return }
+            errorMessage = LunaCopy.friendlyErrorMessage(error)
         } catch {
             guard generation == detailLoadGeneration else { return }
             errorMessage = LunaCopy.friendlyErrorMessage(error)
-        }
-        if generation == detailLoadGeneration {
-            isLoading = false
         }
     }
 
@@ -246,6 +266,15 @@ extension MediaDetailViewModel {
             persistDetailSnapshot(detail, season: seasonNumber, seasonEpisodes: seasonRes.episodes)
             return true
         } catch where LunaCoreError.isCancellation(error) {
+            return false
+        } catch LunaCoreError.unauthorized {
+            if generation == seasonLoadGeneration {
+                if let previousSeason, previousSeason != seasonNumber {
+                    selectedSeasonNumber = previousSeason
+                }
+                ItemDetailMemoryCache.shared.clear()
+                sessionContext?.unpairDevice()
+            }
             return false
         } catch {
             if generation == seasonLoadGeneration {
@@ -299,6 +328,10 @@ extension MediaDetailViewModel {
                 year: item.year
             )
             persistOptimisticDetailMutation()
+        } catch LunaCoreError.unauthorized {
+            detail?.inWatchlist = item.inWatchlist
+            ItemDetailMemoryCache.shared.clear()
+            sessionContext?.unpairDevice()
         } catch {
             detail?.inWatchlist = item.inWatchlist
             showMutationError(error)
@@ -323,6 +356,11 @@ extension MediaDetailViewModel {
             detail?.monitored = res.monitored ?? nextMonitored
             detail?.monitorMode = res.monitorMode ?? nextMode
             persistOptimisticDetailMutation()
+        } catch LunaCoreError.unauthorized {
+            detail?.monitored = item.monitored
+            detail?.monitorMode = item.monitorMode
+            ItemDetailMemoryCache.shared.clear()
+            sessionContext?.unpairDevice()
         } catch {
             detail?.monitored = item.monitored
             detail?.monitorMode = item.monitorMode
@@ -349,6 +387,9 @@ extension MediaDetailViewModel {
                     episode: next.episode
                 )
                 await markLocalMutationAndReload()
+            } catch LunaCoreError.unauthorized {
+                ItemDetailMemoryCache.shared.clear()
+                sessionContext?.unpairDevice()
             } catch {
                 showMutationError(error)
             }
@@ -379,6 +420,10 @@ extension MediaDetailViewModel {
                 year: item.year
             )
             await markLocalMutationAndReload()
+        } catch LunaCoreError.unauthorized {
+            detail?.watched = item.watched
+            ItemDetailMemoryCache.shared.clear()
+            sessionContext?.unpairDevice()
         } catch {
             detail?.watched = item.watched
             showMutationError(error)
@@ -405,6 +450,12 @@ extension MediaDetailViewModel {
                 episode: episode.episodeNumber
             )
             await markLocalMutationAndReload()
+        } catch LunaCoreError.unauthorized {
+            if let idx = episodes.firstIndex(where: { $0.id == episode.id }) {
+                episodes[idx] = episode
+            }
+            ItemDetailMemoryCache.shared.clear()
+            sessionContext?.unpairDevice()
         } catch {
             if let idx = episodes.firstIndex(where: { $0.id == episode.id }) {
                 episodes[idx] = episode
