@@ -279,7 +279,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         vm1.playbackPhase = .playing
         vm1.prepareForDismissal()
         vm2.start(request: PlaybackLaunchRequest(itemId: "episode:tmdb:100:s1:e2", title: "E2", seriesTitle: "Test", season: 1, episode: 2), client: nil)
-        XCTAssertFalse(PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(vm1.engineOwnerToken))
+        XCTAssertFalse(PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(vm1.sessionController.engineOwnerToken))
         vm1.teardownAndStop()
         XCTAssertEqual(t1.events, ["pause"])
         XCTAssertEqual(t1.discardSessionCachesCallCount, 0)
@@ -382,7 +382,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             try await Task.sleep(nanoseconds: 55_000_000)
             midLoadReplacing = promoVM.sessionController.isReplacingSourceItem
         }
-        await promoVM.switchSource(to: "cand-3")
+        await promoVM.sessionController.switchSource(to: "cand-3")
         XCTAssertTrue(midLoadReplacing)
         XCTAssertFalse(promoVM.sessionController.isReplacingSourceItem)
         promoVM.fatalError = "Avspillingsfeil"
@@ -415,11 +415,11 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let restoreTransport = MockPlayerTransport(state: .paused, playbackPhase: .paused, currentTime: 420, needsForegroundVideoRestore: true)
         let restoreVM = PlayerViewModel(engine: engine, comfort: comfort, transport: restoreTransport, bindOnInit: false)
         restoreVM.activeSession = restoreSession; restoreVM.activeClient = client; restoreVM.isResolving = false
-        restoreVM.lastForegroundPlaybackWasPlaying = true; restoreVM.sessionController.isHoldingOutgoingPicture = true; restoreTransport.isHoldingOutgoingPicture = true
+        restoreVM.restoreController.lastForegroundPlaybackWasPlaying = true; restoreVM.sessionController.isHoldingOutgoingPicture = true; restoreTransport.isHoldingOutgoingPicture = true
 
-        restoreVM.handleAudioRouteChange(isWirelessOverride: true, isBinauralOverride: true)
+        restoreVM.trackController.handleAudioRouteChange(isWirelessOverride: true, isBinauralOverride: true)
         XCTAssertEqual(restoreTransport.lastAudioDelaySeconds, 0)
-        restoreVM.handleAudioRouteChange(isWirelessOverride: false, isBinauralOverride: false)
+        restoreVM.trackController.handleAudioRouteChange(isWirelessOverride: false, isBinauralOverride: false)
         XCTAssertEqual(restoreTransport.lastAudioDelaySeconds ?? 0, -0.05, accuracy: 0.0001)
         XCTAssertTrue(restoreTransport.events.contains("audioDelay(-50ms)"))
         XCTAssertEqual(restoreTransport.events.last, "audioShaping(0.0)")
@@ -472,8 +472,8 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let vm2 = PlayerViewModel(engine: h.engine, comfort: comfort, transport: MockPlayerTransport(), bindOnInit: false)
         vm2.start(request: PlaybackLaunchRequest(itemId: "movie:tmdb:693134", title: "Dune"), client: client)
         await vm2.sessionController.resolveTask?.value
-        XCTAssertNotEqual(vm1.engineOwnerToken, vm2.engineOwnerToken)
-        XCTAssertFalse(PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(vm1.engineOwnerToken))
+        XCTAssertNotEqual(vm1.sessionController.engineOwnerToken, vm2.sessionController.engineOwnerToken)
+        XCTAssertFalse(PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(vm1.sessionController.engineOwnerToken))
         vm1.teardownAndStop(); vm1.restoreController.updateIdleTimer(for: .paused)
         XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled && ArtworkPipeline.shared.isPlaybackActive)
         vm2.teardownAndStop()
@@ -485,7 +485,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         bgTransport.onReloadAtCurrentPosition = { _ in await restoreGate.wait(label: "restore", log: gateLog) }
         let bgVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: bgTransport, bindOnInit: false)
         bgVM.activeClient = client; bgVM.activeSession = s1; bgVM.isResolving = false
-        bgVM.durationSeconds = 3600; bgVM.lastForegroundPlaybackWasPlaying = true; bgVM.playbackPhase = .stalled(reconnecting: false)
+        bgVM.durationSeconds = 3600; bgVM.restoreController.lastForegroundPlaybackWasPlaying = true; bgVM.playbackPhase = .stalled(reconnecting: false)
         bgVM.sessionController.startStallWatchdogIfNeeded(); bgVM.qosReporter.startHeartbeatLoop()
         XCTAssertNotNil(bgVM.sessionController.stallWatchdogTask); XCTAssertNotNil(bgVM.qosReporter.heartbeatTask)
         bgVM.isScrubbing = true; bgVM.seekToPosition(300)
@@ -532,17 +532,17 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         fbVM.activeClient = client; fbVM.activeSession = sOld; fbVM.isResolving = true
         fbVM.sessionController.handleObservedPlaybackPhaseChange(.error("HTTP 502 Bad Gateway"), errorInfo: nil)
         XCTAssertNil(fbVM.fatalError); XCTAssertFalse(fbVM.isAutomaticFailoverInProgress)
-        fbVM.isResolving = false; fbVM.lastForegroundPlaybackWasPlaying = true; fbVM.handleScenePhaseChange(.active)
+        fbVM.isResolving = false; fbVM.restoreController.lastForegroundPlaybackWasPlaying = true; fbVM.handleScenePhaseChange(.active)
         await resolveGate.waitUntilStarted(); XCTAssertTrue(fbVM.restoreController.isFallbackRestoreInFlight)
         fbVM.togglePlayPause(); await resolveGate.finish(); await fbVM.restoreController.foregroundRestoreTask?.value
-        XCTAssertFalse(fbVM.restoreController.isFallbackRestoreInFlight); XCTAssertEqual(fbT.state, .paused); XCTAssertFalse(fbVM.lastForegroundPlaybackWasPlaying)
+        XCTAssertFalse(fbVM.restoreController.isFallbackRestoreInFlight); XCTAssertEqual(fbT.state, .paused); XCTAssertFalse(fbVM.restoreController.lastForegroundPlaybackWasPlaying)
         fbVM.teardownAndStop()
 
         // 3. Long pause (>= 120s) observes 410 heartbeat and renews via /resolve without reloadAtCurrentPosition
         await resolveGate.reset()
         let lpT = MockPlayerTransport(state: .paused, playbackPhase: .paused, currentTime: 300, needsForegroundVideoRestore: true)
         let lpVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: lpT, bindOnInit: false)
-        lpVM.activeClient = client; lpVM.activeSession = sOld; lpVM.isResolving = false; lpVM.lastForegroundPlaybackWasPlaying = false
+        lpVM.activeClient = client; lpVM.activeSession = sOld; lpVM.isResolving = false; lpVM.restoreController.lastForegroundPlaybackWasPlaying = false
         lpVM.handleScenePhaseChange(.background); lpVM.restoreController.lastBackgroundedAt = Date().addingTimeInterval(-180)
         lpVM.handleScenePhaseChange(.active); await resolveGate.waitUntilStarted(); await resolveGate.finish()
         await lpVM.restoreController.foregroundRestoreTask?.value

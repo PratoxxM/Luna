@@ -66,8 +66,8 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
         vm2.coalesceRelativeSeek(delta: 30)
         vm2.seekToChapter(PlaybackChapter(id: "ch-2", index: 1, title: "Act II", startSeconds: 320, endSeconds: 480, kind: .chapter))
-        XCTAssertNil(vm2.coalescedSeekTask)
-        await vm2.chapterSeekTask?.value
+        XCTAssertNil(vm2.scrubController.coalescedSeekTask)
+        await vm2.scrubController.chapterSeekTask?.value
         XCTAssertEqual(seeks.withLock { $0 }.first?.0, 320)
         XCTAssertEqual(seeks.withLock { $0 }.first?.1, true)
 
@@ -540,7 +540,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertEqual(vm.sessionController.failoverPolicy.automaticAttemptCount, 0)
 
         let loadsBefore = transport.events.filter { $0.hasPrefix("loadStream") }.count
-        await vm.remoteCommandHandler.handleRemoteCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: switchedSession), expectedSessionId: vm.activeSession?.sessionId, client: client, currentPosition: 100, alreadyClaimed: false)
+        await vm.remoteCommandHandler.handleRemoteCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: switchedSession), expectedSessionId: vm.activeSession?.sessionId, client: h.client, currentPosition: 100, alreadyClaimed: false)
         await vm.sessionController.switchSourceTask?.value
         XCTAssertNil(vm.remoteCommandToastMessage)
         XCTAssertEqual(transport.events.filter { $0.hasPrefix("loadStream") }.count, loadsBefore)
@@ -549,7 +549,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
             sessionId: "sess-sub-1", streamToken: "tok-2-secret-1234",
             streamURL: "/api/tv/v2/stream/sess-sub-1/tok-2/rev-bbbb2222__movie.mkv", candidateId: "cand-2"
         )
-        await vm.remoteCommandHandler.handleRemoteCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: newerRevSession), expectedSessionId: vm.activeSession?.sessionId, client: client, currentPosition: 100, alreadyClaimed: false)
+        await vm.remoteCommandHandler.handleRemoteCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: newerRevSession), expectedSessionId: vm.activeSession?.sessionId, client: h.client, currentPosition: 100, alreadyClaimed: false)
         await vm.sessionController.switchSourceTask?.value
         XCTAssertEqual(vm.remoteCommandToastMessage, "Byttet utgave fra iPhone")
         XCTAssertEqual(vm.activeSession?.stream.url, newerRevSession.stream.url)
