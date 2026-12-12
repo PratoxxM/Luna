@@ -221,3 +221,19 @@ final class AetherEngineTransport: PlayerTransportControlling {
         }
     }
 }
+
+extension SmartTrackDescriptor {
+    init(track: TrackInfo) {
+        self.init(
+            id: track.id,
+            name: track.name,
+            codec: track.codec,
+            language: track.language,
+            isForced: track.isForced,
+            isHearingImpaired: track.isHearingImpaired,
+            isCommentary: track.isCommentary,
+            isExternal: track.isExternal,
+            isDefault: track.isDefault
+        )
+    }
+}

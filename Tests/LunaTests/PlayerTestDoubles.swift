@@ -28,6 +28,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var attachedStillView: AetherStillView?
     var isHoldingOutgoingPicture: Bool = false
     var releaseOutgoingPictureCallCount: Int = 0
+    var discardSessionCachesCallCount: Int = 0
     var lastDiscardPreservePrewarmedSources: Bool?
 
     var onPlay: (() -> Void)?
@@ -154,6 +155,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
     }
 
     func discardSessionCaches(preservePrewarmedSources: Bool) {
+        discardSessionCachesCallCount += 1
         lastDiscardPreservePrewarmedSources = preservePrewarmedSources
         events.append("discardSessionCaches(\(preservePrewarmedSources))")
     }
