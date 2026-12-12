@@ -3,11 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public protocol PlaybackResolveSocketProviding: Sendable {
-    func events() -> AsyncThrowingStream<TvResolveSocketEvent, Error>
-}
-
-public struct PlaybackResolveSocket: PlaybackResolveSocketProviding, Sendable {
+public struct PlaybackResolveSocket: Sendable {
     public let baseURL: URL
     public let wsPath: String
     public let headers: [String: String]

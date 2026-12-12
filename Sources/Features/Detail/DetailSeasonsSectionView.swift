@@ -247,7 +247,7 @@ struct DetailSeasonsSectionView: View {
     }
 }
 
-struct DetailSeasonPickerSheetView: View {
+private struct DetailSeasonPickerSheetView: View {
     nonisolated static let gridColumnCount: Int = 3
     nonisolated static let minimumColumnWidth: CGFloat = 280
     nonisolated static let preferredGridWidth: CGFloat = LunaTokens.Layout.sheetWideW - LunaTokens.Layout.sheetPadding * 2

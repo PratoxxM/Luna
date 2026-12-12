@@ -1,7 +1,7 @@
 import SwiftUI
 import AetherBridge
 
-struct AetherDetailStreamPrewarmer: DetailStreamPrewarming {
+private struct AetherDetailStreamPrewarmer: DetailStreamPrewarming {
     func registerStreamSecret(_ secret: String) {
         _ = EngineLog.registerSecret(secret)
     }
@@ -56,7 +56,6 @@ struct MediaDetailView: View {
     let mediaType: String
     let itemId: String
     let initialTitle: String
-    var previewAutoOpenSourcePicker: Bool = false
     var previewAutoOpenSheet: PreviewDetailAutoOpenSheet? = nil
 
     @State private var viewModel: MediaDetailViewModel
@@ -85,13 +84,11 @@ struct MediaDetailView: View {
         mediaType: String,
         itemId: String,
         initialTitle: String,
-        previewAutoOpenSourcePicker: Bool = false,
         previewAutoOpenSheet: PreviewDetailAutoOpenSheet? = nil
     ) {
         self.mediaType = mediaType
         self.itemId = itemId
         self.initialTitle = initialTitle
-        self.previewAutoOpenSourcePicker = previewAutoOpenSourcePicker
         self.previewAutoOpenSheet = previewAutoOpenSheet
         _viewModel = State(
             initialValue: MediaDetailViewModel(
@@ -100,10 +97,6 @@ struct MediaDetailView: View {
                 initialTitle: initialTitle
             )
         )
-    }
-
-    private var effectivePreviewSheet: PreviewDetailAutoOpenSheet? {
-        previewAutoOpenSheet ?? (previewAutoOpenSourcePicker ? .sourcePicker : nil)
     }
 
     private var scopeKey: String {
@@ -155,7 +148,7 @@ struct MediaDetailView: View {
                                 hideEpisodeSpoilers: sessionStore.comfort.hideEpisodeSpoilers,
                                 restoreFocusEpisodeID: preserveEpisodeFocusAfterAction ? restoreFocusEpisodeID : nil,
                                 restoreFocusNonce: restoreFocusNonce,
-                                previewAutoOpenSeasonPicker: effectivePreviewSheet == .seasons,
+                                previewAutoOpenSeasonPicker: previewAutoOpenSheet == .seasons,
                                 onSelectSeason: { seasonNumber in
                                     lastFocusedEpisodeID = nil
                                     restoreFocusEpisodeID = nil
@@ -247,11 +240,10 @@ struct MediaDetailView: View {
         .fullScreenCover(item: $viewModel.sourcePickerContext) { ctx in
             SourcePickerSheetView(
                 context: ctx,
-                onSelectCandidate: { picked, reusedToken, createdPreparedSession in
+                onSelectCandidate: { picked, reusedToken in
                     viewModel.launchSelectedSource(
                         picked,
                         reusedToken: reusedToken,
-                        createdPreparedSession: createdPreparedSession,
                         context: ctx
                     )
                 },
@@ -362,7 +354,7 @@ struct MediaDetailView: View {
         }
         .task(id: scopeKey) {
             await viewModel.handleTaskAppearance(scopeKey: scopeKey, sessionContext: sessionStore)
-            if let sheet = effectivePreviewSheet, !didAutoOpenPreviewSheet, viewModel.detail != nil {
+            if let sheet = previewAutoOpenSheet, !didAutoOpenPreviewSheet, viewModel.detail != nil {
                 didAutoOpenPreviewSheet = true
                 switch sheet {
                 case .sourcePicker:

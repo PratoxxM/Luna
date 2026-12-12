@@ -11,11 +11,11 @@ import Foundation
 ///    velocity scaling across the full timeline (eliminating the fixed `75 s` ceiling).
 ///  - Ring hold (`>= 280 ms` on `.leftArrow`/`.rightArrow`) drives progressive `30 -> 120 -> 300 s/s` seek.
 public enum RemoteScrubMath: Sendable {
-    public static let trackReferenceWidth: Double = 260.0
-    public static let pauseBreakawayPoints: Double = 20.0
+    private static let trackReferenceWidth: Double = 260.0
+    private static let pauseBreakawayPoints: Double = 20.0
     public static let axisLockRatio: Double = 1.35
-    public static let clickSuppressionWindowSeconds: TimeInterval = 0.18
-    public static let velocitySmoothingAlpha: Double = 0.35
+    private static let clickSuppressionWindowSeconds: TimeInterval = 0.18
+    private static let velocitySmoothingAlpha: Double = 0.35
     public static let ringHoldThresholdSeconds: TimeInterval = 0.28
 
     /// Evaluates whether indirect clickpad movement should enter continuous touch-scrubbing.
@@ -50,7 +50,7 @@ public enum RemoteScrubMath: Sendable {
     }
 
     /// Hermite smoothstep interpolation on `[edge0, edge1]`.
-    public static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
+    private static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
         guard edge1 > edge0 else { return x >= edge1 ? 1.0 : 0.0 }
         let t = min(1.0, max(0.0, (x - edge0) / (edge1 - edge0)))
         return t * t * (3.0 - 2.0 * t)

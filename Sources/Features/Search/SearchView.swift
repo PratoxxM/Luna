@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum SearchControlFocus: Hashable {
+private enum SearchControlFocus: Hashable {
     case kindFilter(TvSearchKindFilter)
     case clearQuery
     case recent(String)
@@ -17,11 +17,9 @@ struct SearchView: View {
     @Environment(\.lunaScrollToTopNonce) private var scrollToTopNonce
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
 
-    let initialQuery: String
     let isRootTab: Bool
     let isActiveTab: Bool
     let previewFocusFirstResult: Bool
-    let previewFocusSearchField: Bool
 
     @State private var viewModel: SearchViewModel
     @State private var scrollPosition = ScrollPosition(idType: String.self)
@@ -29,7 +27,6 @@ struct SearchView: View {
     @State private var selectedCard: TvMediaCard?
     @State private var selectedPerson: TvCastMember?
 
-    @State private var mountedTracker = MountedEntryCardTracker()
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
     @State private var entryCardResetTask: Task<Void, Never>?
@@ -45,14 +42,11 @@ struct SearchView: View {
         initialQuery: String = "",
         isRootTab: Bool = false,
         isActiveTab: Bool = true,
-        previewFocusFirstResult: Bool = false,
-        previewFocusSearchField: Bool = false
+        previewFocusFirstResult: Bool = false
     ) {
-        self.initialQuery = initialQuery
         self.isRootTab = isRootTab
         self.isActiveTab = isActiveTab
         self.previewFocusFirstResult = previewFocusFirstResult
-        self.previewFocusSearchField = previewFocusSearchField
         let resolvedVM = viewModel ?? SearchViewModel(
             initialQuery: initialQuery,
             isRootTab: isRootTab
@@ -331,7 +325,6 @@ struct SearchView: View {
                         }
                     )
                     .id(card.id)
-                    .lunaTrackMountedCard(id: card.id, in: mountedTracker)
                     .contextMenu {
                         StandardPosterContextMenuItems(
                             card: card,

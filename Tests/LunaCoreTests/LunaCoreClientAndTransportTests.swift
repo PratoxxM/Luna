@@ -63,8 +63,8 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             case ("POST", "/api/tv/v2/playback/sess-v2-1/subtitles/auto-align"):
                 return try respond(200, #"{"ok":true,"sessionId":"sess-v2-1","applied":true,"mode":"reference_srt","offsetMs":-250,"scale":1.0,"subtitleDelayMs":-250}"#)
             case ("POST", "/api/tv/v2/rows/custom:test/remove"):
-                let removed = body.contains("550")
-                return try respond(200, #"{"ok":true,"removed":\#(removed)}"#)
+                let ok = body.contains("550")
+                return try respond(200, #"{"ok":\#(ok)}"#)
             case ("PATCH", "/api/tv/v2/device/profile"):
                 return try respond(200, #"{"ok":true}"#)
             default:
@@ -94,7 +94,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             XCTFail("Expected 304 Not Modified on /home")
         }
 
-        let lib200 = try await client.fetchLibrary(section: .lists, ifNoneMatch: nil)
+        let lib200 = try await client.fetchLibrary(section: "lists", ifNoneMatch: nil)
         guard case .updated(let libPayload, let libEtag, _) = lib200 else {
             return XCTFail("Expected 200 updated library")
         }
@@ -102,7 +102,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
         XCTAssertEqual(libPayload.counts.resolvedCustomListsCount, 2)
         XCTAssertEqual(libPayload.resolvedCustomLists.first?.name, "Nordic Noir")
 
-        if case .notModified = try await client.fetchLibrary(section: .lists, ifNoneMatch: "\"etag-lib-v2\"") {} else {
+        if case .notModified = try await client.fetchLibrary(section: "lists", ifNoneMatch: "\"etag-lib-v2\"") {} else {
             XCTFail("Expected 304 Not Modified on /library")
         }
 
@@ -183,7 +183,6 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             subtitleId: "ext-sub-nob-0",
             trackIndex: 0,
             language: "nob",
-            subtitleDelayMs: nil,
             applyToFile: true
         )
         XCTAssertTrue(aligned.applied)
@@ -303,7 +302,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
         } catch LunaCoreError.decodingFailed {}
 
         do {
-            _ = try await client.fetchCatalog(kind: "movies")
+            _ = try await client.fetchCatalogConditional(kind: "movies", ifNoneMatch: nil)
             XCTFail("Expected 403 serverMessage")
         } catch let LunaCoreError.serverMessage(status, msg) {
             XCTAssertEqual(status, 403)
@@ -352,7 +351,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
         }
 
         do {
-            _ = try await client.autoAlignSubtitles(sessionId: "s-bad", subtitleDelayMs: 0, applyToFile: false)
+            _ = try await client.autoAlignSubtitles(sessionId: "s-bad", applyToFile: false)
             XCTFail("Expected 415")
         } catch let LunaCoreError.serverMessage(status, msg) {
             XCTAssertEqual(status, 415)
@@ -476,11 +475,6 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             client.resolveArtworkURL("HtTpS://\(lanHost):8920/api/tv/v2/img/card/tmdb/hero.jpg?v=2", target: .hero4K)?.absoluteString,
             "HtTpS://\(lanHost):8920/api/tv/v2/img/backdrop4k/tmdb/hero.jpg?v=2"
         )
-        let mediaV2Backdrop = try XCTUnwrap(URL(string: "https://media.example.invalid/api/media/v2/img/backdrop/tmdb/a.jpg"))
-        XCTAssertEqual(
-            LunaCoreClient.upgradeArtworkURL(mediaV2Backdrop, target: .hero4K).absoluteString,
-            "https://media.example.invalid/api/media/v2/img/backdrop4k/tmdb/a.jpg"
-        )
         let backdrop4kURL = try XCTUnwrap(URL(string: "https://media.example.invalid/api/tv/v2/img/backdrop4k/tmdb/a.jpg"))
         XCTAssertEqual(LunaCoreClient.upgradeArtworkURL(backdrop4kURL, target: .landscape2x), backdrop4kURL)
         let posterURL = try XCTUnwrap(URL(string: "https://media.example.invalid/api/tv/v2/img/poster/tmdb/a.jpg"))
@@ -502,7 +496,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             "/api/tv/v2/catalog/movies?sort=popular&page=3&limit=24"
         )
         XCTAssertEqual(
-            LunaCoreClient.buildRowRequestPath(pathOrRowId: "/api/tv/v1/rows/custom?offset=0&limit=24", offset: 24, limit: 24),
+            LunaCoreClient.buildRowRequestPath(pathOrRowId: "/api/tv/v2/rows/custom?offset=0&limit=24", offset: 24, limit: 24),
             "/api/tv/v2/rows/custom?offset=24&limit=24"
         )
         let maxPath = LunaCoreClient.buildRowRequestPath(pathOrRowId: "/api/tv/v2/catalog/movies", offset: Int.max, limit: 1)

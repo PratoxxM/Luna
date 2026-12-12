@@ -52,10 +52,6 @@ public enum LibraryFilterSection: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public func pillTitle(counts: TvLibraryCounts?) -> String {
-        label
-    }
-
     public func pillBadgeText(counts: TvLibraryCounts?) -> String? {
         countValue(from: counts).map(String.init)
     }

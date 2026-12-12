@@ -16,7 +16,6 @@ public final class HomeViewModel {
     public private(set) var isUnloadedForMemoryWarning: Bool = false
 
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
-    @ObservationIgnored private var warmupTask: Task<Void, Never>?
     @ObservationIgnored private var reloadGeneration: UInt64 = 0
     @ObservationIgnored private var loadedScopeKey: String?
 
@@ -26,14 +25,6 @@ public final class HomeViewModel {
         hardwareProfile: String
     ) -> String {
         "\(serverHost ?? "")|\(roomName)|\(hardwareProfile)"
-    }
-
-    public nonisolated static func filterVisibleRows(_ rows: [TvShelfRow]) -> [TvShelfRow] {
-        CatalogShelfIndexer.filterVisibleRows(rows)
-    }
-
-    public nonisolated static func prepareVisibleRows(from payload: TvHomeResponse?) -> [TvShelfRow] {
-        CatalogShelfIndexer.prepareVisibleRows(from: payload)
     }
 
     public init(
@@ -542,8 +533,6 @@ public final class HomeViewModel {
     public func cancelAllTasks() {
         reloadTask?.cancel()
         reloadTask = nil
-        warmupTask?.cancel()
-        warmupTask = nil
         reloadGeneration &+= 1
         isInitialColdFetch = false
     }

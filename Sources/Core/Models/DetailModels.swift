@@ -136,8 +136,6 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
     public let rating: Double?
     public let imdbRating: Double?
     public let imdbVotes: Int?
-    public let rottenTomatoesScore: Int?
-    public let metacriticScore: Int?
     public let cast: [String]?
     public let castMembers: [TvCastMember]?
     public let posterUrl: String?
@@ -178,8 +176,6 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         rating: Double? = nil,
         imdbRating: Double? = nil,
         imdbVotes: Int? = nil,
-        rottenTomatoesScore: Int? = nil,
-        metacriticScore: Int? = nil,
         cast: [String]? = nil,
         castMembers: [TvCastMember]? = nil,
         posterUrl: String? = nil,
@@ -219,8 +215,6 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         self.rating = rating
         self.imdbRating = imdbRating
         self.imdbVotes = imdbVotes
-        self.rottenTomatoesScore = rottenTomatoesScore
-        self.metacriticScore = metacriticScore
         self.cast = cast
         self.castMembers = castMembers
         self.posterUrl = posterUrl
@@ -335,16 +329,6 @@ public struct TvMutationAckResponse: Codable, Equatable, Sendable {
 
     public init(ok: Bool) {
         self.ok = ok
-    }
-}
-
-public struct TvRowRemoveResponse: Codable, Equatable, Sendable {
-    public let ok: Bool
-    public let removed: Bool?
-
-    public init(ok: Bool, removed: Bool? = nil) {
-        self.ok = ok
-        self.removed = removed
     }
 }
 

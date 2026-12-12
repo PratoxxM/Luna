@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// Canonical sentence-case section header with optional muted trailing metadata or action.
-public struct LunaSectionHeader<Trailing: View>: View {
+struct LunaSectionHeader<Trailing: View>: View {
     let title: String
     let metaText: String?
     @ViewBuilder let trailing: () -> Trailing
 
-    public init(
+    init(
         title: String,
         metaText: String? = nil,
         @ViewBuilder trailing: @escaping () -> Trailing
@@ -16,7 +16,7 @@ public struct LunaSectionHeader<Trailing: View>: View {
         self.trailing = trailing
     }
 
-    public var body: some View {
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(title)
                 .font(LunaTheme.Font.sectionTitle)
@@ -37,7 +37,7 @@ public struct LunaSectionHeader<Trailing: View>: View {
     }
 }
 
-public extension LunaSectionHeader where Trailing == EmptyView {
+extension LunaSectionHeader where Trailing == EmptyView {
     init(title: String, metaText: String? = nil) {
         self.init(title: title, metaText: metaText) {
             EmptyView()
@@ -47,16 +47,16 @@ public extension LunaSectionHeader where Trailing == EmptyView {
 
 /// Single-frame container (`r18` `Surface.lv1` + `0.5 pt` top light edge) for grouped rows,
 /// or a frameless vertical stack (`showsSurface: false`) when placed directly inside a sheet/popover.
-public struct LunaListGroup<Content: View>: View {
+struct LunaListGroup<Content: View>: View {
     let showsSurface: Bool
     @ViewBuilder let content: () -> Content
 
-    public init(showsSurface: Bool = true, @ViewBuilder content: @escaping () -> Content) {
+    init(showsSurface: Bool = true, @ViewBuilder content: @escaping () -> Content) {
         self.showsSurface = showsSurface
         self.content = content
     }
 
-    public var body: some View {
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
         let stack = VStack(alignment: .leading, spacing: 0) {
             content()
@@ -79,10 +79,10 @@ public struct LunaListGroup<Content: View>: View {
 }
 
 /// Inset `0.5 pt` divider matching `@2x` 1-pixel physical hairlines between rows inside `LunaListGroup`.
-public struct LunaListDivider: View {
-    public init() {}
+struct LunaListDivider: View {
+    init() {}
 
-    public var body: some View {
+    var body: some View {
         Rectangle()
             .fill(LunaTokens.Edge.divider)
             .frame(height: LunaTokens.Layout.hairlineWidth)
@@ -91,16 +91,16 @@ public struct LunaListDivider: View {
 }
 
 /// Read-only key/value row inside a `LunaListGroup` or `LunaSheetContainer`.
-public struct LunaInfoRow: View {
+struct LunaInfoRow: View {
     let title: String
     let value: String
 
-    public init(title: String, value: String) {
+    init(title: String, value: String) {
         self.title = title
         self.value = value
     }
 
-    public var body: some View {
+    var body: some View {
         HStack(spacing: 16) {
             Text(title)
                 .font(LunaTheme.Font.subtitle)
@@ -119,13 +119,13 @@ public struct LunaInfoRow: View {
 }
 
 /// Non-interactive container row pairing a title (and optional 1-line data subtitle) with inline controls.
-public struct LunaControlRow<Controls: View>: View {
+struct LunaControlRow<Controls: View>: View {
     let title: String
     let subtitle: String?
     let axis: Axis
     @ViewBuilder let controls: () -> Controls
 
-    public init(
+    init(
         title: String,
         subtitle: String? = nil,
         axis: Axis = .horizontal,
@@ -154,7 +154,7 @@ public struct LunaControlRow<Controls: View>: View {
         }
     }
 
-    public var body: some View {
+    var body: some View {
         Group {
             if axis == .horizontal {
                 HStack(alignment: .center, spacing: 20) {
@@ -181,7 +181,7 @@ public struct LunaControlRow<Controls: View>: View {
 }
 
 /// Canonical interactive row (`minH 72`, `1.0x` scale, `surfaceSelected` + `3 pt` leading amber bar on focus).
-public struct LunaListRow: View {
+struct LunaListRow: View {
     let title: String
     let subtitle: String?
     let leadingSystemImage: String?
@@ -191,13 +191,12 @@ public struct LunaListRow: View {
     let showsChevron: Bool
     let isDestructive: Bool
     let dimUnfocusedTitle: Bool
-    let cornerRadius: CGFloat
     let externalIsFocused: Bool?
     let action: () -> Void
 
     @FocusState private var isDirectFocused: Bool
 
-    public init(
+    init(
         title: String,
         subtitle: String? = nil,
         leadingSystemImage: String? = nil,
@@ -207,7 +206,6 @@ public struct LunaListRow: View {
         showsChevron: Bool = false,
         isDestructive: Bool = false,
         dimUnfocusedTitle: Bool = false,
-        cornerRadius: CGFloat = LunaTokens.Radius.card,
         externalIsFocused: Bool? = nil,
         action: @escaping () -> Void
     ) {
@@ -220,12 +218,11 @@ public struct LunaListRow: View {
         self.showsChevron = showsChevron
         self.isDestructive = isDestructive
         self.dimUnfocusedTitle = dimUnfocusedTitle
-        self.cornerRadius = cornerRadius
         self.externalIsFocused = externalIsFocused
         self.action = action
     }
 
-    public nonisolated static func resolveLeadingIconColor(
+    nonisolated static func resolveLeadingIconColor(
         isDestructive: Bool,
         isFocused: Bool
     ) -> Color {
@@ -233,7 +230,7 @@ public struct LunaListRow: View {
         return isFocused ? LunaTheme.linen : LunaTheme.moonlight
     }
 
-    public nonisolated static func resolveTitleColor(
+    nonisolated static func resolveTitleColor(
         isDestructive: Bool,
         dimUnfocusedTitle: Bool,
         isFocused: Bool,
@@ -246,7 +243,7 @@ public struct LunaListRow: View {
         return LunaTheme.linen
     }
 
-    public nonisolated static func resolveTrailingColor(
+    nonisolated static func resolveTrailingColor(
         trailingTextProminent: Bool,
         isDestructive: Bool,
         isFocused: Bool
@@ -257,7 +254,7 @@ public struct LunaListRow: View {
         return isFocused ? LunaTheme.moonlight : LunaTheme.muted
     }
 
-    public var body: some View {
+    var body: some View {
         Button(action: action) {
             LunaListRowLabel(
                 title: title,
@@ -269,12 +266,11 @@ public struct LunaListRow: View {
                 showsChevron: showsChevron,
                 isDestructive: isDestructive,
                 dimUnfocusedTitle: dimUnfocusedTitle,
-                cornerRadius: cornerRadius,
                 externalIsFocused: externalIsFocused,
                 directFocused: isDirectFocused
             )
         }
-        .lunaChromelessButton(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous))
         .focused($isDirectFocused)
     }
 }
@@ -291,7 +287,6 @@ private struct LunaListRowLabel: View {
     let showsChevron: Bool
     let isDestructive: Bool
     let dimUnfocusedTitle: Bool
-    let cornerRadius: CGFloat
     let externalIsFocused: Bool?
     let directFocused: Bool
 
@@ -363,7 +358,7 @@ private struct LunaListRowLabel: View {
         .padding(.vertical, LunaTokens.Layout.listRowPadY)
         .frame(minHeight: LunaTokens.Layout.listRowMinH)
         .background(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
                 .fill(
                     effectiveFocused
                         ? (isDestructive ? LunaTokens.Status.dangerBg : LunaTheme.surfaceSelected)
@@ -374,7 +369,7 @@ private struct LunaListRowLabel: View {
         .lunaFocusSurface(
             .listRow,
             isFocused: effectiveFocused,
-            cornerRadius: cornerRadius,
+            cornerRadius: LunaTokens.Radius.card,
             accentColor: isDestructive ? LunaTheme.coral : LunaTheme.amber
         )
     }

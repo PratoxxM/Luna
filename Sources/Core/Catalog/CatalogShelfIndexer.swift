@@ -3,7 +3,7 @@ import Foundation
 /// Pure-Swift shelf indexing, row deduplication, and continue-watching prioritization
 /// shared across tvOS views and Linux `LunaCore` tests.
 public enum CatalogShelfIndexer: Sendable {
-    public static let duplicateWatchlistRowIds: Set<String> = [
+    private static let duplicateWatchlistRowIds: Set<String> = [
         "medialogg-watchlist",
         "custom:medialogg-watchlist",
         "system-watchlist",
@@ -11,12 +11,12 @@ public enum CatalogShelfIndexer: Sendable {
         "watchlist",
     ]
 
-    public static let duplicateGenericLocalRowIds: Set<String> = [
+    private static let duplicateGenericLocalRowIds: Set<String> = [
         "system-local",
         "custom:system-local",
     ]
 
-    public static let duplicateGenericLocalTitles: Set<String> = [
+    private static let duplicateGenericLocalTitles: Set<String> = [
         "lokalt",
         "lokalt på nas",
         "lokalt hos oss",
@@ -51,7 +51,7 @@ public enum CatalogShelfIndexer: Sendable {
     /// Canonical series identity (`series:tmdb:X` / `series:tvdb:X` / `series:imdb:X` / `series:...`)
     /// matching series across `Fortsett`, `Kommende episoder`, and `Nye episoder` (`active_series`).
     /// Returns `nil` for non-series cards (movies).
-    public static func seriesDeduplicationKey(for card: TvMediaCard) -> String? {
+    private static func seriesDeduplicationKey(for card: TvMediaCard) -> String? {
         let lowerType = card.mediaType.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let lowerId = card.itemId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let isSeriesLike = lowerType == "series"
@@ -197,7 +197,7 @@ public enum CatalogShelfIndexer: Sendable {
 
     /// Orders continue-watching items with `Fra iPhone` (`phone`) first, `I kveld` (`tonight`) second,
     /// and remaining active progress items in server order without duplicates.
-    public static func prioritizeContinueCards(
+    private static func prioritizeContinueCards(
         _ items: [TvMediaCard],
         preparedFromPhone: TvMediaCard?
     ) -> [TvMediaCard] {

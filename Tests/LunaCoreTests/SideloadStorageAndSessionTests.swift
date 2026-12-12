@@ -10,9 +10,6 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
     struct State: Sendable {
         var registeredSecrets: [String] = []
         var unregisteredSecrets: [String] = []
-        var discardCacheCount: Int = 0
-        var flushCriteriaCount: Int = 0
-        var appliedTLSPolicies: [(host: String?, allowLAN: Bool)] = []
         var warnings: [String] = []
         var capabilities: TvDeviceCapabilities = DeviceHardwareCapabilities.asTvCapabilities
     }
@@ -32,17 +29,11 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
         state.withLock { $0.unregisteredSecrets.append(secret) }
     }
 
-    func discardEngineSessionCaches() {
-        state.withLock { $0.discardCacheCount += 1 }
-    }
+    func discardEngineSessionCaches() {}
 
-    func flushDeferredDisplayCriteriaResetIfIdle() {
-        state.withLock { $0.flushCriteriaCount += 1 }
-    }
+    func flushDeferredDisplayCriteriaResetIfIdle() {}
 
-    func applyLANServerTrustPolicy(configuredHost: String?, allowSelfSignedLanTLS: Bool) {
-        state.withLock { $0.appliedTLSPolicies.append((configuredHost, allowSelfSignedLanTLS)) }
-    }
+    func applyLANServerTrustPolicy(configuredHost: String?, allowSelfSignedLanTLS: Bool) {}
 
     func appVersionString() -> String { SideloadSafeStorage.appMarketingVersion }
     func systemVersionString() -> String { "tvOS 26.0" }
@@ -59,8 +50,6 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
         baseURL: URL,
         deviceID: String,
         deviceToken: String?,
-        roomName: String,
-        hardwareProfile: String,
         allowSelfSignedLanTLS: Bool,
         appVersion: String,
         osVersion: String
@@ -69,8 +58,6 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
             baseURL: baseURL,
             deviceID: deviceID,
             deviceToken: deviceToken,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile,
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: appVersion,
             osVersion: osVersion,
@@ -260,7 +247,6 @@ final class SideloadStorageAndSessionTests: XCTestCase {
                 XCTAssertTrue(failedOver)
                 XCTAssertEqual(core.serverBaseURL?.host?.lowercased(), backupHost)
                 XCTAssertEqual(core.roomName, "Loft")
-                XCTAssertFalse(core.isHardwareProfileExplicit)
                 await core.capabilitiesSyncTask?.value
 
                 // Non-fatal 500 logs redacted warning; cancellation is silent; 401 unpairs cleanly
@@ -273,13 +259,13 @@ final class SideloadStorageAndSessionTests: XCTestCase {
                 XCTAssertFalse(warnings[0].contains(backupHost))
 
                 patchStatus.set(-999)
-                core.setRoomAndProfile(roomName: "Loft", hardwareProfile: "hdr10-512")
-                await core.profileSyncTask?.value
+                _ = core.refreshDetectedDeviceCapabilities(forceSync: true)
+                await core.capabilitiesSyncTask?.value
                 XCTAssertTrue(core.isPaired)
 
                 patchStatus.set(401)
-                core.setRoomAndProfile(roomName: "Loft", hardwareProfile: "hdr10-512")
-                await core.profileSyncTask?.value
+                _ = core.refreshDetectedDeviceCapabilities(forceSync: true)
+                await core.capabilitiesSyncTask?.value
                 XCTAssertFalse(core.isPaired)
                 XCTAssertEqual(spy.state.withLock { $0.unregisteredSecrets }, [secretToken])
 
@@ -462,7 +448,7 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertFalse(thirdPatch.contains("\"roomName\""))
         XCTAssertFalse(thirdPatch.contains("\"hardwareProfile\""))
 
-        // setRoomAndProfile while locked to .kjellerstua preserves active Kjellerstua profile locally and sends paired room to server
+        // Locking to .kjellerstua preserves active Kjellerstua profile locally across paired room updates from bootstrap
         core.comfort.roomProfileLock = .kjellerstua
         await core.overrideSyncTask?.value
         XCTAssertEqual(core.roomName, "Kjellerstua")
@@ -471,13 +457,17 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertFalse(lockPatch.contains("\"roomName\""))
         XCTAssertFalse(lockPatch.contains("\"hardwareProfile\""))
 
-        core.setRoomAndProfile(roomName: "Stua", hardwareProfile: "hdr10-512")
+        let pairedStuaWhileLocked = TvPairedDeviceInfo(
+            deviceId: core.deviceID,
+            deviceName: "A19 TV",
+            roomName: "Stua",
+            hardwareProfile: "hdr10-512",
+            overrides: TvDeviceOverrides(dualLayerOverride: "auto", speakerLayoutOverride: "auto", roomProfileLock: "kjellerstua"),
+            capabilities: dvCaps
+        )
+        core.syncFromBootstrap(pairedStuaWhileLocked, defaultRooms: HardwareProfilePreset.fallbackRooms)
         XCTAssertEqual(core.roomName, "Kjellerstua")
         XCTAssertEqual(core.hardwareProfile, "dv-fel-714")
-        await core.profileSyncTask?.value
-        let roomPatch = patchPayloads.withLock { $0.last ?? "" }
-        XCTAssertTrue(roomPatch.contains("\"roomName\":\"Stua\""))
-        XCTAssertTrue(roomPatch.contains("\"hardwareProfile\":\"hdr10-512\""))
         XCTAssertFalse(core.refreshDetectedDeviceCapabilities())
         XCTAssertEqual(core.roomName, "Kjellerstua")
         spy.state.withLock { $0.capabilities = revokedCaps }
@@ -610,11 +600,11 @@ final class SideloadStorageAndSessionTests: XCTestCase {
             token: "tok-devws-12345678",
             pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714")
         )
-        XCTAssertFalse(core.isDeviceEventSocketConnected)
+        XCTAssertFalse(core.deviceEventSocket?.isConnected == true)
 
         core.setAppForegroundActive(true)
-        for _ in 0..<80 where !core.isDeviceEventSocketConnected { try? await Task.sleep(nanoseconds: 5_000_000) }
-        XCTAssertTrue(core.isDeviceEventSocketConnected)
+        for _ in 0..<80 where core.deviceEventSocket?.isConnected != true { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(core.deviceEventSocket?.isConnected == true)
         XCTAssertEqual(transport.configs.withLock { $0.first?.wsPath }, "/api/tv/v2/ws/device")
 
         let nonceBefore = core.homeRefreshNonce
@@ -657,7 +647,7 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertEqual(core.activePlaybackTarget?.itemId, "movie:tmdb:550")
 
         core.setAppForegroundActive(false)
-        XCTAssertFalse(core.isDeviceEventSocketConnected)
+        XCTAssertFalse(core.deviceEventSocket?.isConnected == true)
         XCTAssertTrue(conn.state.withLock { $0.closeCodes.contains(1000) })
     }
 }

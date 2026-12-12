@@ -66,14 +66,6 @@ public struct DeviceCommandDeduplicator: Sendable {
         return true
     }
 
-    public func hasSeen(commandId: String?) -> Bool {
-        guard let trimmed = commandId?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !trimmed.isEmpty else {
-            return false
-        }
-        return seenSet.contains(trimmed)
-    }
-
     public mutating func reset() {
         seenOrder.removeAll()
         seenSet.removeAll()

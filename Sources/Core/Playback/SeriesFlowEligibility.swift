@@ -3,9 +3,9 @@ import Foundation
 /// Pure visibility, duration, and stinger-skip rules for series & movie continuity overlays,
 /// tested natively on both Linux `LunaCore` and tvOS.
 public enum SeriesFlowEligibility: Sendable {
-    public static let maxNextEpisodeCreditsLeadSeconds: Double = 420.0
+    private static let maxNextEpisodeCreditsLeadSeconds: Double = 420.0
     public static let passiveCreditsDisplayCapSeconds: TimeInterval = 18.0
-    public static let minPostCreditsTailSeconds: Double = 25.0
+    private static let minPostCreditsTailSeconds: Double = 25.0
 
     public static func authoritativeStreamDurationSeconds(
         engineDurationSeconds: Double,

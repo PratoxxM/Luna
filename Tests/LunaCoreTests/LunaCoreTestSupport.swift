@@ -107,8 +107,6 @@ final class LunaCoreMockURLProtocol: URLProtocol {
         port: Int = 8920,
         deviceID: String = "luna-core-test-device",
         deviceToken: String? = "tok-core-test-device",
-        roomName: String = "Kjellerstua",
-        hardwareProfile: String = "dv-fel-714",
         allowSelfSignedLanTLS: Bool = true
     ) -> LunaCoreClient {
         let session = makeSession()
@@ -117,8 +115,6 @@ final class LunaCoreMockURLProtocol: URLProtocol {
             baseURL: baseURL,
             deviceID: deviceID,
             deviceToken: deviceToken,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile,
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: SideloadSafeStorage.currentAppVersionString(),
             osVersion: "tvOS 26.0",
@@ -267,7 +263,6 @@ final class SpyDetailPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
     struct State: Sendable {
         var registeredSecrets: [String] = []
         var unregisteredSecrets: [String] = []
-        var prewarmedURLs: [URL] = []
         var holdPrewarmForCancellation = false
         var prewarmStartCount = 0
         var prewarmCancelledCount = 0
@@ -283,7 +278,6 @@ final class SpyDetailPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
 
     func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
         let shouldHold = lock.withLock { state -> Bool in
-            state.prewarmedURLs.append(url)
             state.prewarmStartCount += 1
             return state.holdPrewarmForCancellation
         }
@@ -323,9 +317,6 @@ final class LinuxDetailSessionContext: MediaDetailSessionContext {
         }
         return false
     }
-    func awaitPlaybackStopReceipt(for itemId: String, timeout: Duration) async -> PlaybackStopReceipt? {
-        await receiptStore.awaitReceipt(for: itemId, timeout: timeout)
-    }
     func awaitPlaybackStopReceipt(
         for itemId: String,
         timeout: Duration,
@@ -348,9 +339,7 @@ final class MockSourcePickerClient: SourcePickerSessionClient, @unchecked Sendab
     let lock = Mutex<State>(State())
 
     struct State: Sendable {
-        var use404ForItemCandidates = false
-        var cancelAlternatives = false
-        var stoppedSessions: [String] = []
+        var cancelItemCandidates = false
     }
 
     private let candidate = TvCandidateInfo(
@@ -372,47 +361,15 @@ final class MockSourcePickerClient: SourcePickerSessionClient, @unchecked Sendab
         isNorwegian: false
     )
 
-    func preparePlayback(
-        itemId: String,
-        title: String,
-        seriesTitle: String?,
-        startPositionSeconds: Double?,
-        prepareToken: String?
-    ) async throws -> TvPrepareResponse {
-        let session = TvPlaybackSession(
-            sessionId: "sess-fallback-1",
-            streamToken: "stream-tok-12345678",
-            roomName: "Kjellerstua",
-            hardwareProfile: "dv-fel-714",
-            item: TvPlaybackItemContext(itemId: itemId, mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: title, seriesTitle: seriesTitle),
-            selectedCandidate: candidate,
-            stream: TvStreamEndpoint(url: "/api/tv/v2/streams/sess-fallback-1/master", supportsByteRanges: true, canClientPrewarmBytes: true),
-            aetherConfig: TvAetherConfig(preferDualLayerDolbyVision: true, dolbyVisionHandling: "fel", matchContentEnabled: true, audioBridgeMode: "objectAudio")
-        )
-        return TvPrepareResponse(ok: true, prepareToken: "prep-fallback-1", playbackSession: session)
-    }
-
-    func cancelInflightPlayback(sessionId: String?, resolveId: String?, itemId: String?, prepareToken: String?) async throws {}
-
     func fetchAlternatives(sessionId: String) async throws -> TvAlternativesResponse {
-        if lock.withLock({ $0.cancelAlternatives }) {
-            throw NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)
-        }
-        return TvAlternativesResponse(ok: true, sessionId: sessionId, roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", activeCandidateId: "cand-1", alternatives: [candidate])
+        TvAlternativesResponse(ok: true, sessionId: sessionId, roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", activeCandidateId: "cand-1", alternatives: [candidate])
     }
 
     func fetchItemCandidates(itemId: String, title: String, seriesTitle: String?) async throws -> TvAlternativesResponse {
-        if lock.withLock({ $0.use404ForItemCandidates }) {
-            throw LunaCoreError.serverMessage(404, "Not found")
+        if lock.withLock({ $0.cancelItemCandidates }) {
+            throw NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)
         }
         return TvAlternativesResponse(ok: true, sessionId: "", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", activeCandidateId: "cand-1", alternatives: [candidate])
-    }
-
-    func sendHeartbeat(sessionId: String, state: String, positionSeconds: Double, durationSeconds: Double, completed: Bool?) async throws -> TvHeartbeatResponse {
-        if state == "stopped" {
-            lock.withLock { $0.stoppedSessions.append(sessionId) }
-        }
-        return TvHeartbeatResponse(ok: true, sessionId: sessionId, state: state)
     }
 }
 
@@ -488,5 +445,162 @@ final class MockDeviceWSTransport: DeviceEventWebSocketTransport, @unchecked Sen
         configs.withLock { $0.append(config) }
         let idx = connectCount.withLock { $0 += 1; return $0 }
         return try await handler(config, idx)
+    }
+}
+
+// MARK: - Shared Tab Session Doubles & Core Playback Fixtures
+
+final class HomeEdgeMockClient: HomeClientProviding, CatalogClientProviding, LibraryClientProviding, @unchecked Sendable {
+    let lock = Mutex<State>(State())
+
+    struct State: Sendable {
+        var homeHandlers: [@Sendable (String?) async throws -> HomeConditionalResult] = []
+        var homeETags: [String?] = []
+        var catalogHandlers: [@Sendable (String, String?, Int, String?) async throws -> ConditionalHTTPResult<TvCatalogResponse>] = []
+        var catalogRequests: [(kind: String, genre: String?, page: Int, etag: String?)] = []
+        var libraryHandlers: [@Sendable (String, String, Int, String?) async throws -> ConditionalHTTPResult<TvLibraryResponse>] = []
+        var shouldFailWatchlist = false
+    }
+
+    func fetchHomeConditional(ifNoneMatch: String?) async throws -> HomeConditionalResult {
+        let handler = lock.withLock { s -> (@Sendable (String?) async throws -> HomeConditionalResult)? in
+            s.homeETags.append(ifNoneMatch)
+            return s.homeHandlers.isEmpty ? nil : s.homeHandlers.removeFirst()
+        }
+        if let handler { return try await handler(ifNoneMatch) }
+        return .notModified
+    }
+
+    func fetchCatalogConditional(kind: String, genre: String?, sort: String, localOnly: Bool, unwatchedOnly: Bool, page: Int, limit: Int, ifNoneMatch: String?) async throws -> ConditionalHTTPResult<TvCatalogResponse> {
+        let handler = lock.withLock { s -> (@Sendable (String, String?, Int, String?) async throws -> ConditionalHTTPResult<TvCatalogResponse>)? in
+            s.catalogRequests.append((kind, genre, page, ifNoneMatch))
+            return s.catalogHandlers.isEmpty ? nil : s.catalogHandlers.removeFirst()
+        }
+        if let handler { return try await handler(kind, genre, page, ifNoneMatch) }
+        return .notModified
+    }
+
+    func fetchLibrary(section: String, tier: String, mediaType: String, sort: String, offset: Int, limit: Int, ifNoneMatch: String?) async throws -> ConditionalHTTPResult<TvLibraryResponse> {
+        let handler = lock.withLock { s -> (@Sendable (String, String, Int, String?) async throws -> ConditionalHTTPResult<TvLibraryResponse>)? in
+            s.libraryHandlers.isEmpty ? nil : s.libraryHandlers.removeFirst()
+        }
+        if let handler { return try await handler(section, mediaType, offset, ifNoneMatch) }
+        return .notModified
+    }
+
+    func setWatchlist(listed: Bool, mediaType: String, ids: TvMediaIds, title: String, year: Int?) async throws {
+        if lock.withLock({ $0.shouldFailWatchlist }) {
+            throw LunaCoreError.serverMessage(500, "Serverfeil")
+        }
+    }
+
+    func setWatched(watched: Bool, mediaType: String, ids: TvMediaIds, title: String, year: Int?, season: Int?, episode: Int?) async throws {}
+    func removeFromOngoing(mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws {}
+    func removeFromList(rowId: String, mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws -> Bool { true }
+}
+
+@MainActor
+final class HomeEdgeTabSession: TabSessionContext {
+    var serverBaseURL: URL?
+    var roomName: String
+    var hardwareProfile: String
+    var homeRefreshNonce: Int = 1
+    var hasActivePlayback: Bool = false
+    var client: (any HomeClientProviding & CatalogClientProviding & LibraryClientProviding)?
+    private let searchClient: (any SearchClientProviding)?
+    var onProbeAndFailover: (@MainActor () async -> Bool)?
+
+    init(
+        client: HomeEdgeMockClient,
+        host: String = "tab-\(UUID().uuidString.lowercased()).local",
+        roomName: String = "Stua",
+        hardwareProfile: String = "hdr10-512"
+    ) {
+        self.client = client
+        self.searchClient = nil
+        self.roomName = roomName
+        self.hardwareProfile = hardwareProfile
+        self.serverBaseURL = URL(string: "http://\(host):8090")
+    }
+
+    init(wireHost: String) {
+        let liveClient = LunaCoreMockURLProtocol.makeClient(host: wireHost)
+        self.client = liveClient
+        self.searchClient = liveClient
+        self.roomName = "Kjellerstua"
+        self.hardwareProfile = "dv-fel-714"
+        self.serverBaseURL = URL(string: "https://\(wireHost):8920")
+    }
+
+    func makeHomeClient() -> (any HomeClientProviding)? { client }
+    func makeCatalogClient() -> (any CatalogClientProviding)? { client }
+    func makeLibraryClient() -> (any LibraryClientProviding)? { client }
+    func makeSearchClient() -> (any SearchClientProviding)? { searchClient }
+    func notifyContentMutated() { homeRefreshNonce &+= 1 }
+    func unpairDevice() {}
+    func probeAndFailoverServerURLIfNeeded() async -> Bool {
+        if let onProbeAndFailover {
+            return await onProbeAndFailover()
+        }
+        return false
+    }
+}
+
+enum CoreTestFixtures {
+    static func makeSession(
+        sessionId: String = "tvs_next_90",
+        streamToken: String = "tok_next_90_secret_1234",
+        hardwareProfile: String = "dv-fel-714",
+        dolbyVisionHandling: String = "automatic",
+        itemId: String = "episode:tmdb:95396:s2:e4",
+        mediaType: String = "episode",
+        tmdbId: Int = 95396,
+        title: String = "Woe's Hollow",
+        seriesTitle: String? = "Severance",
+        season: Int? = 2,
+        episode: Int? = 4,
+        candidateId: String = "cand-next",
+        source: String = "nvme",
+        tier: String? = "nvme",
+        candidateRange: String? = "HDR10",
+        candidateDVProfile: Int? = nil,
+        streamURL: String? = nil,
+        trackRange: String? = "HDR10",
+        trackDVProfile: Int? = nil,
+        hdr10Plus: Bool? = nil,
+        frameRate: Double? = 23.976
+    ) -> TvPlaybackSession {
+        TvPlaybackSession(
+            sessionId: sessionId,
+            streamToken: streamToken,
+            roomName: hardwareProfile == "hdr10-512" ? "Stua" : "Kjellerstua",
+            hardwareProfile: hardwareProfile,
+            item: TvPlaybackItemContext(
+                itemId: itemId, mediaType: mediaType, ids: TvMediaIds(tmdb: tmdbId),
+                title: title, seriesTitle: seriesTitle, season: season, episode: episode
+            ),
+            selectedCandidate: TvCandidateInfo(
+                candidateId: candidateId, displayHeadline: "4K", releaseTitle: "Release.2160p",
+                source: source, tier: tier, resolution: "2160p", videoRangeType: candidateRange,
+                dvProfile: candidateDVProfile, dvEnhancementLayer: nil, audioCodec: "Atmos",
+                sizeBytes: nil, tvScore: 1000, isActive: true, explanationChips: nil,
+                releaseGroup: nil, isNorwegian: false
+            ),
+            stream: TvStreamEndpoint(url: streamURL ?? "/api/tv/v2/stream/\(sessionId)/\(streamToken)/video.mkv", supportsByteRanges: true, canClientPrewarmBytes: true),
+            tracks: TvSessionTracks(
+                probeConfidence: "high",
+                video: TvSessionVideoTrack(
+                    streamIndex: 0, codec: "hevc", width: 3840, height: 2160,
+                    frameRate: frameRate, videoRangeType: trackRange,
+                    dvProfile: trackDVProfile, dvEnhancementLayer: nil, hdr10Plus: hdr10Plus
+                )
+            ),
+            aetherConfig: TvAetherConfig(
+                preferDualLayerDolbyVision: hardwareProfile == "dv-fel-714",
+                dolbyVisionHandling: dolbyVisionHandling,
+                matchContentEnabled: true,
+                audioBridgeMode: "lossless"
+            )
+        )
     }
 }

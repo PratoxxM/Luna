@@ -111,24 +111,6 @@ extension LunaCoreClient {
         state: String,
         positionSeconds: Double,
         durationSeconds: Double,
-        completed: Bool? = nil
-    ) async throws -> TvHeartbeatResponse {
-        try await sendHeartbeat(
-            sessionId: sessionId,
-            state: state,
-            positionSeconds: positionSeconds,
-            durationSeconds: durationSeconds,
-            completed: completed,
-            subtitleDelayMs: nil,
-            qos: nil
-        )
-    }
-
-    public func sendHeartbeat(
-        sessionId: String,
-        state: String,
-        positionSeconds: Double,
-        durationSeconds: Double,
         completed: Bool? = nil,
         subtitleDelayMs: Int? = nil,
         qos: TvPlaybackQosPayload? = nil
@@ -265,14 +247,12 @@ extension LunaCoreClient {
         subtitleId: String? = nil,
         trackIndex: Int? = nil,
         language: String? = nil,
-        subtitleDelayMs: Int? = nil,
         applyToFile: Bool? = nil
     ) async throws -> TvSubtitleAutoAlignResponse {
         struct AutoAlignBody: Encodable, Sendable {
             let subtitleId: String?
             let trackIndex: Int?
             let language: String?
-            let subtitleDelayMs: Int?
             let applyToFile: Bool?
         }
         let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
@@ -283,7 +263,6 @@ extension LunaCoreClient {
                 subtitleId: subtitleId,
                 trackIndex: trackIndex,
                 language: language,
-                subtitleDelayMs: subtitleDelayMs,
                 applyToFile: applyToFile
             ),
             mapError: { status, code, message in

@@ -151,7 +151,6 @@ final class DetailPreResolveController {
         consumeHandoffInternal(
             itemId: itemId,
             startPosition: startPosition,
-            enforceStartPosition: true,
             client: client
         )
     }
@@ -159,7 +158,6 @@ final class DetailPreResolveController {
     private func consumeHandoffInternal(
         itemId: String,
         startPosition: Double?,
-        enforceStartPosition: Bool,
         client: LunaCoreClient?
     ) -> ConsumedPreResolveHandoff {
         debounceTask?.cancel()
@@ -168,7 +166,7 @@ final class DetailPreResolveController {
         prewarmTask = nil
 
         let matchesPreparedItem = preparedForItemId == itemId
-        let matchesPreparedStart = !enforceStartPosition || Self.canReusePreparedSession(
+        let matchesPreparedStart = Self.canReusePreparedSession(
             preparedItemId: preparedForItemId,
             preparedToken: preparedToken,
             preparedStartPosition: preparedStartPosition,
@@ -205,7 +203,7 @@ final class DetailPreResolveController {
         // and transfer ownership to `PlayerViewModel` so early Back/Menu aborts clean up cleanly.
         if let runningTask = inflightNetworkTask,
            inflightItemId == itemId,
-           (!enforceStartPosition || Self.startPositionsMatch(inflightStartPosition, startPosition)) {
+           Self.startPositionsMatch(inflightStartPosition, startPosition) {
             let handedToken = inflightTaskToken?.uuidString
             if let handedUUID = inflightTaskToken {
                 handedOverTaskTokens.insert(handedUUID)

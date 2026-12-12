@@ -13,10 +13,6 @@ public enum PlayerExitAction: Equatable, Sendable {
 /// Pure, Linux-testable clock bucketing, Norwegian 24-hour finish-time formatting,
 /// and `Menu` / `onExitCommand` resolution shared between `LunaCore` and `Luna`.
 public enum PlayerTimelinePolicy: Sendable {
-    public static let playheadBucketSeconds: Double = 0.5
-    public static let bufferBucketSeconds: Double = 2.0
-    public static let finishTimeBucketSeconds: Double = 10.0
-
     private static func clampedBucket(_ scaled: Double) -> Int {
         guard scaled.isFinite else { return Int.max }
         let floored = scaled.rounded(.down)
@@ -106,5 +102,3 @@ public enum PlayerTimelinePolicy: Sendable {
         return .closePlayer
     }
 }
-
-public typealias TimelineClockBucketer = PlayerTimelinePolicy

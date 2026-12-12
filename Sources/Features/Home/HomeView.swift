@@ -28,14 +28,6 @@ struct HomeView: View {
     @FocusState private var isRetryButtonFocused: Bool
     @Namespace private var homeFocusNamespace
 
-    nonisolated static func filterVisibleRows(_ rows: [TvShelfRow]) -> [TvShelfRow] {
-        HomeViewModel.filterVisibleRows(rows)
-    }
-
-    nonisolated static func prepareVisibleRows(from payload: TvHomeResponse?) -> [TvShelfRow] {
-        HomeViewModel.prepareVisibleRows(from: payload)
-    }
-
     nonisolated static func effectiveDisplayRows(
         rows: [TvShelfRow],
         tonight: TvTonightPayload?
@@ -63,9 +55,6 @@ struct HomeView: View {
 
     init(
         viewModel: HomeViewModel? = nil,
-        initialServerHost: String? = nil,
-        initialRoomName: String = "Stua",
-        initialHardwareProfile: String = "hdr10-512",
         isActiveTab: Bool = true,
         previewFocusPosterRow: Bool = false,
         allowInitialColdFocus: Bool = false
@@ -73,13 +62,7 @@ struct HomeView: View {
         self.isActiveTab = isActiveTab
         self.previewFocusPosterRow = previewFocusPosterRow
         self.allowInitialColdFocus = allowInitialColdFocus
-        _viewModel = State(
-            initialValue: viewModel ?? HomeViewModel(
-                initialServerHost: initialServerHost,
-                initialRoomName: initialRoomName,
-                initialHardwareProfile: initialHardwareProfile
-            )
-        )
+        _viewModel = State(initialValue: viewModel ?? HomeViewModel())
     }
 
     private func resolveDefaultRow(in rows: [TvShelfRow]) -> TvShelfRow? {
@@ -232,11 +215,10 @@ struct HomeView: View {
         .fullScreenCover(item: $sourcePickerContext) { ctx in
             SourcePickerSheetView(
                 context: ctx,
-                onSelectCandidate: { picked, reusedPrepareToken, createdPreparedSession in
+                onSelectCandidate: { picked, reusedPrepareToken in
                     let launchRequest = SourcePickerTokenPolicy.makeLaunchRequest(
                         picked: picked,
                         reusedPrepareToken: reusedPrepareToken,
-                        createdPreparedSession: createdPreparedSession,
                         context: ctx
                     )
                     sourcePickerContext = nil

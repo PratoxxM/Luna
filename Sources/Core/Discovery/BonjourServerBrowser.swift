@@ -4,9 +4,9 @@ import Observation
 
 @MainActor
 @Observable
-public final class BonjourServerBrowser: ServerDiscoveryProviding {
-    public private(set) var servers: [DiscoveredLunaCoreServer] = []
-    public private(set) var isSearching: Bool = false
+final class BonjourServerBrowser: ServerDiscoveryProviding {
+    private(set) var servers: [DiscoveredLunaCoreServer] = []
+    private(set) var isSearching: Bool = false
 
     @ObservationIgnored private var browser: NWBrowser?
     @ObservationIgnored private var nextBrowserToken: UInt64 = 0
@@ -17,7 +17,7 @@ public final class BonjourServerBrowser: ServerDiscoveryProviding {
     @ObservationIgnored private var resolveTimeouts: [String: Task<Void, Never>] = [:]
     @ObservationIgnored internal let resolveTimeoutNanoseconds: UInt64
 
-    public init(resolveTimeoutNanoseconds: UInt64 = 8_000_000_000) {
+    init(resolveTimeoutNanoseconds: UInt64 = 8_000_000_000) {
         self.resolveTimeoutNanoseconds = resolveTimeoutNanoseconds
     }
 
@@ -41,7 +41,7 @@ public final class BonjourServerBrowser: ServerDiscoveryProviding {
         resolverTokens[key]
     }
 
-    public func start() {
+    func start() {
         stop()
         let params = NWParameters()
         params.includePeerToPeer = false
@@ -94,7 +94,7 @@ public final class BonjourServerBrowser: ServerDiscoveryProviding {
         self.handleBrowseResults(results)
     }
 
-    public func stop() {
+    func stop() {
         browser?.stateUpdateHandler = nil
         browser?.browseResultsChangedHandler = nil
         browser?.cancel()

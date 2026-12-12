@@ -134,10 +134,6 @@ public final class CatalogBrowseViewModel {
         "\(serverBaseURL?.absoluteString ?? "")#\(mediaType)#\(genreSlug ?? "all")#\(sort)#\(localOnly)#\(unwatchedOnly)#\(roomName)#\(hardwareProfile)"
     }
 
-    public var rootNavigationTab: MainNavigationTab {
-        (mediaType == "series" || mediaType == "tv") ? .series : .movies
-    }
-
     public var headerTitle: String {
         let kindLabel = (mediaType == "series" || mediaType == "tv") ? "Serier" : "Filmer"
         if let label = selectedGenreLabel, !label.isEmpty {

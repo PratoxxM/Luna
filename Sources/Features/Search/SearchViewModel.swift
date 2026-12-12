@@ -43,7 +43,6 @@ public final class SearchViewModel {
     public var lastSeenRefreshNonce: Int = -1
     public private(set) var isUnloadedForMemoryWarning: Bool = false
 
-    @ObservationIgnored private var searchTask: Task<Void, Never>?
     @ObservationIgnored private var searchGeneration: UInt64 = 0
     @ObservationIgnored private var skipNextDebounce: Bool = false
 
@@ -94,8 +93,6 @@ public final class SearchViewModel {
     }
 
     public func clearQuery() {
-        searchTask?.cancel()
-        searchTask = nil
         searchGeneration &+= 1
         skipNextDebounce = false
         query = ""
@@ -114,8 +111,6 @@ public final class SearchViewModel {
         isActiveTab: Bool,
         debounceNanoseconds: UInt64 = 150_000_000
     ) async {
-        searchTask?.cancel()
-        searchTask = nil
         searchGeneration &+= 1
         let gen = searchGeneration
 
@@ -172,51 +167,6 @@ public final class SearchViewModel {
             return
         }
         await executeSearch(trimmed: trimmed, session: session, generation: gen)
-    }
-
-    public func scheduleSearch(
-        session: any SearchSessionContext,
-        isActiveTab: Bool,
-        debounceNanoseconds: UInt64 = 150_000_000
-    ) {
-        searchTask?.cancel()
-        searchTask = nil
-        searchGeneration &+= 1
-        guard isActiveTab || !isRootTab else {
-            isSearching = false
-            return
-        }
-        let gen = searchGeneration
-        let task = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let trimmed = self.trimmedQuery
-            guard trimmed.count >= 2 else {
-                self.results = []
-                self.people = []
-                self.localCount = 0
-                self.lastCompletedQuery = ""
-                self.errorMessage = nil
-                self.isSearching = false
-                self.hasCompletedSearchForCurrentQuery = false
-                self.lastSeenRefreshNonce = session.homeRefreshNonce
-                return
-            }
-            if debounceNanoseconds > 0 {
-                try? await Task.sleep(nanoseconds: debounceNanoseconds)
-            }
-            guard !Task.isCancelled, gen == self.searchGeneration, isActiveTab || !self.isRootTab else {
-                if gen == self.searchGeneration {
-                    self.isSearching = false
-                }
-                return
-            }
-            await self.executeSearch(trimmed: trimmed, session: session, generation: gen)
-            if self.searchGeneration == gen {
-                self.searchTask = nil
-            }
-            return
-        }
-        searchTask = task
     }
 
     public func executeSearch(
@@ -342,8 +292,6 @@ public final class SearchViewModel {
     }
 
     public func cancelAllTasks() {
-        searchTask?.cancel()
-        searchTask = nil
         searchGeneration &+= 1
         isSearching = false
     }

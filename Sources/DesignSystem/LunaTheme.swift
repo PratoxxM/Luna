@@ -2,12 +2,12 @@ import SwiftUI
 
 /// Subtle room calibration character (`C6+`) modulating only static menu glow and card lamp tint,
 /// never touching full-screen HDR/Dolby Vision video surfaces.
-public enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
+enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
     case cinema
     case living
     case neutral
 
-    public nonisolated static func resolve(
+    nonisolated static func resolve(
         atmosphere: String?,
         hardwareProfile: String,
         roomName: String
@@ -32,7 +32,7 @@ public enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
         return .neutral
     }
 
-    public var lampColor: Color {
+    var lampColor: Color {
         switch self {
         case .cinema: return LunaTokens.Room.cinemaLamp
         case .living: return LunaTokens.Room.livingLamp
@@ -40,7 +40,7 @@ public enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    public var lampStrength: Double {
+    var lampStrength: Double {
         switch self {
         case .cinema: return LunaTokens.Room.cinemaLampStrength
         case .living: return LunaTokens.Room.livingLampStrength
@@ -48,7 +48,7 @@ public enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
         }
     }
 
-    public var ambientOpacity: Double {
+    var ambientOpacity: Double {
         switch self {
         case .cinema: return LunaTokens.Room.cinemaAmbientOpacity
         case .living: return LunaTokens.Room.livingAmbientOpacity
@@ -61,74 +61,74 @@ private struct LunaRoomAtmosphereKey: EnvironmentKey {
     static let defaultValue: LunaRoomAtmosphere = .cinema
 }
 
-public extension EnvironmentValues {
+extension EnvironmentValues {
     var lunaRoomAtmosphere: LunaRoomAtmosphere {
         get { self[LunaRoomAtmosphereKey.self] }
         set { self[LunaRoomAtmosphereKey.self] = newValue }
     }
 }
 
-public enum LunaTheme {
+enum LunaTheme {
     /// Near-black warm charcoal menu base (`#0A0908`) — protects LG OLED black floor with zero cold blue cast.
-    public static let canvas = LunaTokens.Surface.canvas
+    static let canvas = LunaTokens.Surface.canvas
     /// Pure black (`#000000`) reserved for OLED video surface & startup curtain.
-    public static let pureBlack = LunaTokens.Surface.pureBlack
+    static let pureBlack = LunaTokens.Surface.pureBlack
     /// Calm matte espresso surface (`#14110F`) for cards, panels, and shelves.
-    public static let surface = LunaTokens.Surface.lv1
+    static let surface = LunaTokens.Surface.lv1
     /// Elevated matte espresso (`#1E1916`) for resting secondary buttons & grouped Settings rows.
-    public static let surfaceRaised = LunaTokens.Surface.lv2
+    static let surfaceRaised = LunaTokens.Surface.lv2
     /// Warm roasted espresso (`#2A231E`) for active/selected secondary controls without competing with «Spill av».
-    public static let surfaceSelected = LunaTokens.Surface.selected
+    static let surfaceSelected = LunaTokens.Surface.selected
     /// Elevated roasted espresso (`#241E1A`) for focused secondary controls, wide settings, drawer, and source-picker rows.
-    public static let surfaceElevated = LunaTokens.Surface.lv3
+    static let surfaceElevated = LunaTokens.Surface.lv3
     /// Dark HDR/Dolby Vision-safe warm cinema glass (`#120F0D` @ 92%) — avoids cold tvOS system blur 203-nit washout.
-    public static let cinemaGlass = LunaTokens.Surface.glass
+    static let cinemaGlass = LunaTokens.Surface.glass
 
     /// Warm linen (`#F5F0E8`) for crisp, non-glaring primary titles & headings.
-    public static let linen = LunaTokens.Text.primary
+    static let linen = LunaTokens.Text.primary
     /// Warm parchment (`#C8BFB6`) for secondary labels and resting button copy.
-    public static let moonlight = LunaTokens.Text.secondary
+    static let moonlight = LunaTokens.Text.secondary
     /// Daylight-calibrated warm taupe (`#A0968C`) — readable in bright rooms (Frame Pro) while gentle in dark OLED rooms.
-    public static let muted = LunaTokens.Text.muted
+    static let muted = LunaTokens.Text.muted
     /// Non-glaring warm-white cinema pause timeline fill (`#DDD6CC`).
-    public static let pauseWarmLine = LunaTokens.Text.pauseLine
+    static let pauseWarmLine = LunaTokens.Text.pauseLine
 
     /// Muted antique bronze-brass (`#C48C3A`) — primary accent reserved for Siri Remote focus & «Spill av» (`6.78:1` vs `#0A0908`).
-    public static let amber = LunaTokens.Accent.primary
+    static let amber = LunaTokens.Accent.primary
     /// Deeper warm bronze (`#9E6E27`) for subtle primary gradient depth.
-    public static let amberDeep = LunaTokens.Accent.deep
+    static let amberDeep = LunaTokens.Accent.deep
     /// Calm sage-emerald (`#5EBF8E`) reserved for healthy status, NVMe badges & Sett checkmarks.
-    public static let emerald = LunaTokens.Status.ok
-    public static let statusOk = LunaTokens.Status.ok
+    static let emerald = LunaTokens.Status.ok
+    static let statusOk = LunaTokens.Status.ok
     /// Dedicated warm ochre warning (`#E0A84B`) — distinct from focus bronze so warnings never reuse focus gold.
-    public static let warn = LunaTokens.Status.warn
+    static let warn = LunaTokens.Status.warn
     /// Warm terracotta (`#D96B52`) reserved for destructive/error actions & alerts.
-    public static let coral = LunaTokens.Status.danger
-    public static let danger = LunaTokens.Status.danger
+    static let coral = LunaTokens.Status.danger
+    static let danger = LunaTokens.Status.danger
 
     /// Storage tier colors shared across iPhone & tvOS.
-    public static let tierNvme = LunaTokens.Tier.nvme
-    public static let tierArchive = LunaTokens.Tier.archive
+    static let tierNvme = LunaTokens.Tier.nvme
+    static let tierArchive = LunaTokens.Tier.archive
 
     /// Warm cream border tokens (`#FFF4E6`) used at 10–18% opacity for 1 pt matte hairlines.
-    public static let warmBorderSubtle = LunaTokens.Edge.top1
-    public static let warmBorder = LunaTokens.Edge.top2
-    public static let warmBorderStrong = LunaTokens.Edge.top3
+    static let warmBorderSubtle = LunaTokens.Edge.top1
+    static let warmBorder = LunaTokens.Edge.top2
+    static let warmBorderStrong = LunaTokens.Edge.top3
 
     /// Calm antique bronze Siri Remote focus border & highlight tokens.
-    public static let focusGoldBorder = LunaTokens.Accent.line
+    static let focusGoldBorder = LunaTokens.Accent.line
     /// Subtle warm bronze highlight reserved for focused `PrimaryPlayButton` («Spill av»).
-    public static let playFocusTop = LunaTokens.Accent.playFocusTop
+    static let playFocusTop = LunaTokens.Accent.playFocusTop
 
-    public static let horizontalGutter: CGFloat = LunaTokens.Layout.gutter
-    public static let posterRadius: CGFloat = LunaTokens.Radius.poster
-    public static let cardRadius: CGFloat = LunaTokens.Radius.card
-    public static let posterGridColumns: [GridItem] = Array(
+    static let horizontalGutter: CGFloat = LunaTokens.Layout.gutter
+    static let posterRadius: CGFloat = LunaTokens.Radius.poster
+    static let cardRadius: CGFloat = LunaTokens.Radius.card
+    static let posterGridColumns: [GridItem] = Array(
         repeating: GridItem(.fixed(LunaTokens.Layout.gridPosterW), spacing: LunaTokens.Layout.gridCardGap, alignment: .topLeading),
         count: 6
     )
 
-    public static var playFocusGradient: LinearGradient {
+    static var playFocusGradient: LinearGradient {
         LinearGradient(
             colors: [playFocusTop, amber, amberDeep],
             startPoint: .topLeading,
@@ -136,7 +136,7 @@ public enum LunaTheme {
         )
     }
 
-    public static var primaryAmberGradient: LinearGradient {
+    static var primaryAmberGradient: LinearGradient {
         LinearGradient(
             colors: [amber, amberDeep],
             startPoint: .topLeading,
@@ -144,7 +144,7 @@ public enum LunaTheme {
         )
     }
 
-    public static func topLightEdgeGradient(
+    static func topLightEdgeGradient(
         topColor: Color = LunaTokens.Edge.top2,
         sideColor: Color = .clear
     ) -> LinearGradient {
@@ -160,15 +160,15 @@ public enum LunaTheme {
         )
     }
 
-    public static func cardTitleColor() -> Color {
+    static func cardTitleColor() -> Color {
         linen
     }
 
-    public static func cardSubtitleColor(isFocused: Bool) -> Color {
+    static func cardSubtitleColor(isFocused: Bool) -> Color {
         isFocused ? moonlight : muted
     }
 
-    public static func color(fromHex rawHex: String?) -> Color? {
+    static func color(fromHex rawHex: String?) -> Color? {
         guard var cleaned = rawHex?.trimmingCharacters(in: .whitespacesAndNewlines),
               !cleaned.isEmpty else {
             return nil
@@ -186,7 +186,7 @@ public enum LunaTheme {
     }
 }
 
-public extension View {
+extension View {
     /// True 1 pt overhead lamp highlight along the top edge (`Edge.top2` fading downward),
     /// giving OLED surfaces physical depth without cold black drop shadows.
     func lunaTopLightEdge(

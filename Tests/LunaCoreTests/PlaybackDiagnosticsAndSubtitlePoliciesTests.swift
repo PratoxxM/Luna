@@ -5,26 +5,6 @@ import FoundationNetworking
 import XCTest
 @testable import LunaCore
 
-private struct MockResolveSocket: PlaybackResolveSocketProviding {
-    let emitted: [TvResolveSocketEvent]
-    let failure: (any Error)?
-
-    func events() -> AsyncThrowingStream<TvResolveSocketEvent, Error> {
-        let emitted = self.emitted
-        let failure = self.failure
-        return AsyncThrowingStream { continuation in
-            for evt in emitted {
-                continuation.yield(evt)
-            }
-            if let failure {
-                continuation.finish(throwing: failure)
-            } else {
-                continuation.finish()
-            }
-        }
-    }
-}
-
 final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
     // MARK: - EmbeddedFontNamePolicy & SubtitleOCRPolicy
 
@@ -273,14 +253,6 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
             for try await _ in blankSocket.events() { XCTFail("Expected invalidURL") }
             XCTFail("Expected throw")
         } catch LunaCoreError.invalidURL {}
-
-        let mockSocket: any PlaybackResolveSocketProviding = MockResolveSocket(
-            emitted: [progressEvt, readyEvt],
-            failure: nil
-        )
-        var types: [String] = []
-        for try await evt in mockSocket.events() { types.append(evt.type) }
-        XCTAssertEqual(types, ["resolve.progress", "resolve.ready"])
     }
 
     // MARK: - PlaybackFailoverPolicy & Failover Switch HTTP Contract
@@ -450,8 +422,13 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
                     failedCandidateId: "cand-2", excludeCandidateIds: ["cand-1", "cand-2"], reason: "stall_timeout"
                 )
                 XCTFail("Expected no_failover_candidate error")
+            } catch let lcError as LunaCoreError {
+                guard case .serverMessage(let status, _) = lcError else {
+                    return XCTFail("Unexpected LunaCoreError: \(lcError)")
+                }
+                XCTAssertTrue(status == 409 || status == 503)
             } catch {
-                XCTAssertTrue(PlaybackFailoverPolicy.isNoFailoverCandidateError(error))
+                XCTFail("Expected LunaCoreError, got \(error)")
             }
         }
     }
@@ -499,8 +476,8 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         XCTAssertTrue(dedup.claim(commandId: nil)); XCTAssertTrue(dedup.claim(commandId: " "))
         XCTAssertTrue(dedup.claim(commandId: "c1")); XCTAssertFalse(dedup.claim(commandId: "c1"))
         XCTAssertTrue(dedup.claim(commandId: "c2")); XCTAssertTrue(dedup.claim(commandId: "c3"))
-        XCTAssertFalse(dedup.hasSeen(commandId: "c1")); XCTAssertTrue(dedup.claim(commandId: "c1"))
-        dedup.reset(); XCTAssertFalse(dedup.hasSeen(commandId: "c3"))
+        XCTAssertTrue(dedup.claim(commandId: "c1"))
+        dedup.reset(); XCTAssertTrue(dedup.claim(commandId: "c3"))
 
         // 3. DeviceEventSocket lifecycle: hello -> command.ack -> disconnect + failover probe -> unauthorized stop
         let conn1 = MockDeviceWSConnection(), conn2 = MockDeviceWSConnection(), conn3 = MockDeviceWSConnection()

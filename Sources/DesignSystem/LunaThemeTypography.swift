@@ -2,14 +2,14 @@ import CoreText
 import SwiftUI
 import UIKit
 
-public extension LunaTheme {
+extension LunaTheme {
     /// Standardized 10-foot tvOS typography scale & UI role tokens (`LunaTheme.Font`).
     /// Contains 9 canonical text roles plus dedicated brand, pill-label & icon roles,
     /// every one strictly at or above `22 pt` (`badge` floor).
     enum Font {
-        public static let minimumPointSizeFloor: CGFloat = 22.0
+        static let minimumPointSizeFloor: CGFloat = 22.0
 
-        public static let allFixedPointSizes: [(role: String, size: CGFloat)] = [
+        static let allFixedPointSizes: [(role: String, size: CGFloat)] = [
             ("heroSerif", LunaTokens.Typography.heroSerif),
             ("titleSerif", LunaTokens.Typography.titleSerif),
             ("pageTitle", LunaTokens.Typography.pageTitle),
@@ -36,7 +36,7 @@ public extension LunaTheme {
 
         // MARK: - 9 Canonical Text Roles
 
-        public static var heroSerif: SwiftUI.Font {
+        static var heroSerif: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.heroSerif,
                 weight: .semibold,
@@ -44,7 +44,7 @@ public extension LunaTheme {
             )
         }
 
-        public static var titleSerif: SwiftUI.Font {
+        static var titleSerif: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.titleSerif,
                 weight: .semibold,
@@ -52,49 +52,49 @@ public extension LunaTheme {
             )
         }
 
-        public static var pageTitle: SwiftUI.Font {
+        static var pageTitle: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.pageTitle,
                 weight: .semibold
             )
         }
 
-        public static var sectionTitle: SwiftUI.Font {
+        static var sectionTitle: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.sectionTitle,
                 weight: .semibold
             )
         }
 
-        public static var cardTitle: SwiftUI.Font {
+        static var cardTitle: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.cardTitle,
                 weight: .semibold
             )
         }
 
-        public static var body: SwiftUI.Font {
+        static var body: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.body,
                 weight: .regular
             )
         }
 
-        public static var subtitle: SwiftUI.Font {
+        static var subtitle: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.subtitle,
                 weight: .medium
             )
         }
 
-        public static var caption: SwiftUI.Font {
+        static var caption: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.caption,
                 weight: .medium
             )
         }
 
-        public static var badge: SwiftUI.Font {
+        static var badge: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.badge,
                 weight: .semibold
@@ -103,7 +103,7 @@ public extension LunaTheme {
 
         // MARK: - Brand, Pill Label & Icon Roles
 
-        public static var brandSerif: SwiftUI.Font {
+        static var brandSerif: SwiftUI.Font {
             .system(
                 size: 30,
                 weight: .semibold,
@@ -111,84 +111,84 @@ public extension LunaTheme {
             )
         }
 
-        public static var tabTitle: SwiftUI.Font {
+        static var tabTitle: SwiftUI.Font {
             .system(
                 size: 26,
                 weight: .semibold
             )
         }
 
-        public static var pillLabel: SwiftUI.Font {
+        static var pillLabel: SwiftUI.Font {
             .system(
                 size: 25,
                 weight: .medium
             )
         }
 
-        public static var compactPillLabel: SwiftUI.Font {
+        static var compactPillLabel: SwiftUI.Font {
             .system(
                 size: 23,
                 weight: .medium
             )
         }
 
-        public static var primaryPlayLabel: SwiftUI.Font {
+        static var primaryPlayLabel: SwiftUI.Font {
             .system(
                 size: 28,
                 weight: .semibold
             )
         }
 
-        public static var tabIcon: SwiftUI.Font {
+        static var tabIcon: SwiftUI.Font {
             .system(
                 size: 24,
                 weight: .medium
             )
         }
 
-        public static var pillIcon: SwiftUI.Font {
+        static var pillIcon: SwiftUI.Font {
             .system(
                 size: 22,
                 weight: .semibold
             )
         }
 
-        public static var primaryPlayIcon: SwiftUI.Font {
+        static var primaryPlayIcon: SwiftUI.Font {
             .system(
                 size: 24,
                 weight: .bold
             )
         }
 
-        public static var listRowIcon: SwiftUI.Font {
+        static var listRowIcon: SwiftUI.Font {
             .system(
                 size: 24,
                 weight: .medium
             )
         }
 
-        public static var microChevron: SwiftUI.Font {
+        static var microChevron: SwiftUI.Font {
             .system(
                 size: LunaTokens.Typography.badge,
                 weight: .bold
             )
         }
 
-        public static var cardPlaceholderIcon: SwiftUI.Font {
+        static var cardPlaceholderIcon: SwiftUI.Font {
             .system(
                 size: 36,
                 weight: .medium
             )
         }
 
-        public static var largeStatusIcon: SwiftUI.Font {
+        static var largeStatusIcon: SwiftUI.Font {
             .system(
                 size: 52,
                 weight: .semibold
             )
         }
 
-        public static var pairingCode: SwiftUI.Font {
+        static var pairingCode: SwiftUI.Font {
             .system(
                 size: 88,
                 weight: .heavy,
@@ -196,17 +196,7 @@ public extension LunaTheme {
             )
         }
 
-        public static func subtitleCue(
-            size pointSize: CGFloat,
-            weight: SwiftUI.Font.Weight = .semibold
-        ) -> SwiftUI.Font {
-            .system(
-                size: max(minimumPointSizeFloor, pointSize),
-                weight: weight
-            )
-        }
-
-        public static func subtitleCueCTFont(
+        static func subtitleCueCTFont(
             descriptor: CTFontDescriptor,
             size pointSize: CGFloat,
             isBold: Bool,
@@ -234,31 +224,7 @@ public extension LunaTheme {
             return ctFont
         }
 
-        public static func subtitleCue(
-            descriptor: CTFontDescriptor?,
-            size pointSize: CGFloat,
-            isBold: Bool,
-            isItalic: Bool
-        ) -> SwiftUI.Font {
-            let clampedSize = max(minimumPointSizeFloor, pointSize)
-            guard let descriptor else {
-                let base = subtitleCue(
-                    size: clampedSize,
-                    weight: isBold ? .bold : .semibold
-                )
-                return isItalic ? base.italic() : base
-            }
-            return SwiftUI.Font(
-                subtitleCueCTFont(
-                    descriptor: descriptor,
-                    size: clampedSize,
-                    isBold: isBold,
-                    isItalic: isItalic
-                )
-            )
-        }
-
-        public static func subtitleCueUIFont(
+        static func subtitleCueUIFont(
             descriptor: CTFontDescriptor? = nil,
             size pointSize: CGFloat,
             isBold: Bool = false,

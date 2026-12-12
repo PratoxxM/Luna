@@ -72,7 +72,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         )
         let hdr10OnlyCaps = DisplayCapabilities(supportsHDR: true, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true)
         let optsHigh = buildOpts(
-            session: hdr10Session, client: client, comfort: comfort, delay: comfort.audioDelaySeconds,
+            session: hdr10Session, client: client, comfort: comfort, delay: Double(comfort.audioDelayMs) / 1000.0,
             displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 2_048
         )
         XCTAssertEqual(optsHigh.audioDelaySeconds, -0.045, accuracy: 0.0001)
@@ -246,10 +246,10 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         await vm.sessionController.resolveTask?.value
         XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
 
-        vm.adjustAudioDelay(byMs: 25)
+        vm.trackController.adjustAudioDelay(byMs: 25)
         vm.flushPendingAudioDelayCommitIfNeeded()
         XCTAssertTrue(transport.events.contains("audioDelay(25ms)"))
-        vm.adjustAudioDelay(byMs: 20)
+        vm.trackController.adjustAudioDelay(byMs: 20)
         vm.teardownAndStop()
         try? await Task.sleep(nanoseconds: 260_000_000)
         XCTAssertFalse(transport.events.contains("audioDelay(45ms)"))
@@ -264,10 +264,10 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
 
-        XCTAssertTrue(PlayerViewModel.shouldPauseEngineOnDismiss(engineState: .playing, playbackPhase: .playing))
-        XCTAssertTrue(PlayerViewModel.shouldPauseEngineOnDismiss(engineState: .paused, playbackPhase: .rebuffering))
-        XCTAssertFalse(PlayerViewModel.shouldPauseEngineOnDismiss(engineState: .paused, playbackPhase: .paused))
-        XCTAssertFalse(PlayerViewModel.shouldPauseEngineOnDismiss(engineState: .idle, playbackPhase: .idle))
+        XCTAssertTrue(PlayerResolvePipeline.shouldPauseEngineOnDismiss(engineState: .playing, playbackPhase: .playing))
+        XCTAssertTrue(PlayerResolvePipeline.shouldPauseEngineOnDismiss(engineState: .paused, playbackPhase: .rebuffering))
+        XCTAssertFalse(PlayerResolvePipeline.shouldPauseEngineOnDismiss(engineState: .paused, playbackPhase: .paused))
+        XCTAssertFalse(PlayerResolvePipeline.shouldPauseEngineOnDismiss(engineState: .idle, playbackPhase: .idle))
 
         // Superseded owner skips stop() so back-to-back player transition never stops new stream
         let t1 = MockPlayerTransport(state: .playing, playbackPhase: .playing)

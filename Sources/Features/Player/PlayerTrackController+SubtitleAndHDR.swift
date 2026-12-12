@@ -122,7 +122,7 @@ extension PlayerTrackController {
         do {
             let res = try await client.autoAlignSubtitles(
                 sessionId: session.sessionId, subtitleId: matchedExt?.id, trackIndex: resolvedTrackIndex,
-                language: activeSub?.language, subtitleDelayMs: nil, applyToFile: matchedExt != nil
+                language: activeSub?.language, applyToFile: matchedExt != nil
             )
             try Task.checkCancellation()
             guard let currentSession = activeSubtitleActionSession(expectedGeneration: expectedGeneration, requiredSessionId: session.sessionId) else {
@@ -368,9 +368,7 @@ extension PlayerTrackController {
             video: session.tracks?.video,
             audio: session.tracks?.audio,
             embeddedSubtitles: session.tracks?.embeddedSubtitles,
-            externalSubtitles: externalSubtitles,
-            chapters: session.tracks?.chapters,
-            subtitleDelayMs: subtitleDelayMs ?? session.tracks?.subtitleDelayMs
+            externalSubtitles: externalSubtitles
         )
         return TvPlaybackSession(
             sessionId: session.sessionId,
@@ -442,14 +440,6 @@ extension PlayerTrackController {
 
     func syncSoftwareSubtitleDelayToTransport() {
         transport.setSoftwareSubtitleDelay(subtitleDelaySeconds)
-    }
-
-    func applyResolvedTrackIntent(_ intent: PlaybackTrackIntent) {
-        pendingTrackIntent = intent
-        pendingTrackIntentAppliedAudio = false
-        pendingTrackIntentAppliedSubtitle = false
-        pendingTrackIntentSawSubtitlePublish = false
-        _ = reapplyPendingTrackIntentIfNeeded()
     }
 
     @discardableResult
@@ -566,8 +556,7 @@ extension PlayerTrackController {
     }
 
     func rebuildMergedChapters() {
-        let probeCh = host?.sessionController.activeSession?.chapters
-            ?? host?.sessionController.activeSession?.tracks?.chapters ?? []
+        let probeCh = host?.sessionController.activeSession?.chapters ?? []
         let dur = host?.sessionController.effectiveDurationSeconds ?? durationSeconds
         let merged = PlaybackChapter.merge(probeChapters: probeCh, engineChapters: engineChapters, mediaDuration: dur)
         if chapters != merged { chapters = merged }

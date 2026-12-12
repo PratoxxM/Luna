@@ -15,7 +15,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
     func testDecodeHomeResponseTonightHandoffAndFrontPageCardFormatting() throws {
         let json = #"""
         {
-          "ok": true, "layout": "rows_first", "layoutMode": "evening_4_row",
+          "ok": true, "layout": "rows_first",
           "roomName": "Kjellerstua", "hardwareProfile": "dv-fel-714",
           "equipmentLabel": "LG OLED · Dolby Vision · 7.1.4", "atmosphere": "cinema",
           "tonight": {
@@ -141,7 +141,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
           "itemId": "series:tmdb:95396", "mediaType": "series", "ids": { "tmdb": 95396, "imdb": "tt11280740" },
           "title": "Severance", "originalTitle": "Severance", "tagline": "We're all different people.",
           "overview": "Fallback overview", "overviewNo": "Norsk beskrivelse først", "overviewEn": "English overview",
-          "voteAverage": 8.3, "imdbRating": 8.7, "imdbVotes": 340000, "rottenTomatoesScore": 97, "metacriticScore": 83,
+          "voteAverage": 8.3, "imdbRating": 8.7, "imdbVotes": 340000,
           "cast": ["Adam Scott"],
           "castMembers": [
             { "personId": 101, "name": "Adam Scott", "character": "Mark Scout", "profileUrl": "/img/adam.jpg" },
@@ -173,8 +173,6 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(searchWithPeople.people?.first?.filmographyRowPath, "person:505710")
         let searchLegacy = try decode(TvSearchResponse.self, #"{"ok":true,"query":"Dune","localCount":0,"items":[]}"#)
         XCTAssertNil(searchLegacy.people)
-        XCTAssertEqual(detail.rottenTomatoesScore, 97)
-        XCTAssertEqual(detail.metacriticScore, 83)
         XCTAssertEqual(detail.imdbVotes, 340000)
         XCTAssertEqual(detail.tagline, "We're all different people.")
         XCTAssertEqual(detail.nextEpisode?.runtimeSeconds, 3300)
@@ -242,9 +240,9 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         // Delete preflight & target headings
         let preflightJSON = #"""
         {
-          "checkedAt": "2026-11-18T00:10:00Z", "preflightId": "pf_abc123456789",
-          "target": { "kind": "series", "scope": "season", "season": 2, "title": "Severance", "monitored": true, "canRemoveFromLibrary": false },
-          "files": { "count": 10, "logicalBytes": 53687091200, "physicalBytes": 53687091200, "ssdBytes": 53687091200, "archiveBytes": 0, "vfsCount": 0 },
+          "preflightId": "pf_abc123456789",
+          "target": { "kind": "series", "scope": "season", "season": 2, "title": "Severance", "monitored": true },
+          "files": { "count": 10, "logicalBytes": 53687091200, "physicalBytes": 53687091200 },
           "blockers": [{ "code": "active_playback", "message": "Opptatt i Stua", "sessionId": "sess-9", "roomName": "Stua" }]
         }
         """#
@@ -336,7 +334,6 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(cands[3].sizeBytes, 3_221_225_472)
         XCTAssertEqual(cands[3].tvScore, 910)
         XCTAssertEqual(cands[3].isNorwegian, true)
-        XCTAssertTrue(cands[3].isLikelyFullHDSDRForUpscale)
         XCTAssertFalse(cands[3].requiresSoftwareVideoDecode(supportsHardwareAV1: true))
         XCTAssertTrue(cands[3].requiresSoftwareVideoDecode(supportsHardwareAV1: false))
         XCTAssertEqual(cands[4].channels, "5.1")
@@ -474,9 +471,9 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         }
     }
 
-    // MARK: - Cross-Repo LunaCore 7.0.0 + AetherEngine 7.78.0 Contracts
+    // MARK: - Cross-Repo LunaCore 8.0.0 + AetherEngine 7.82.0 Contracts
 
-    func testCrossRepoLunaCore7AndAether778Contracts() async throws {
+    func testCrossRepoLunaCore8AndAether782Contracts() async throws {
         // 1. TvSubtitleAutoAlignResponse.embeddedTrack decoding (present vs omitted)
         let alignWithEmbedded = try decode(
             TvSubtitleAutoAlignResponse.self,
@@ -569,7 +566,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertTrue(decodedCfg.matchContentEnabled)
         XCTAssertEqual(decodedCfg.audioBridgeMode, "lossless")
 
-        let bootstrapJSON = #"{"ok":true,"device":{"deviceId":"d1","deviceName":"TV","roomName":"Kjellerstua","hardwareProfile":"dv-fel-714"},"server":{"name":"LunaCore","version":"7.0.0","deviceWebsocketPath":"/api/tv/v2/ws/device","capabilities":{"deviceRealtimeWs":true}}}"#
+        let bootstrapJSON = #"{"ok":true,"device":{"deviceId":"d1","deviceName":"TV","roomName":"Kjellerstua","hardwareProfile":"dv-fel-714"},"server":{"name":"LunaCore","version":"8.0.0","deviceWebsocketPath":"/api/tv/v2/ws/device","capabilities":{"deviceRealtimeWs":true}}}"#
         let bootstrap = try decode(TvBootstrapResponse.self, bootstrapJSON)
         XCTAssertEqual(bootstrap.server?.deviceWebsocketPath, "/api/tv/v2/ws/device")
         XCTAssertEqual(bootstrap.server?.capabilities?.deviceRealtimeWs, true)

@@ -6,38 +6,11 @@ public typealias SubtitleLayoutScalar = CGFloat
 public typealias SubtitleLayoutScalar = Double
 #endif
 
-public struct SubtitleLayoutRect: Equatable, Sendable {
-    public let x: Double
-    public let y: Double
-    public let width: Double
-    public let height: Double
-
-    public init(x: Double, y: Double, width: Double, height: Double) {
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
-    }
-
-    public var minX: Double { x }
-    public var minY: Double { y }
-    public var maxY: Double { y + height }
-
-    public func intersects(_ other: SubtitleLayoutRect) -> Bool {
-        x < (other.x + other.width) && (x + width) > other.x &&
-            y < (other.y + other.height) && (y + height) > other.y
-    }
-}
-
 /// Pure subtitle placement rules preventing collisions with bottom OSD (`320 pt`),
 /// series continuity overlays (`.skipPrompt` `168 pt`, `.nextEpisodeCard` `300 pt`, or
 /// relocated to top when bottom OSD + series card are visible simultaneously), open quick-panel
 /// popovers, and `NerdHUDView` (`x = 90..830 pt`, `y = 60..428 pt`).
 public enum SubtitleOverlayLayout: Sendable {
-    public static let nerdHUDProtectedLayoutRect = SubtitleLayoutRect(x: 90, y: 60, width: 740, height: 368)
-    #if canImport(CoreGraphics)
-    public static let nerdHUDProtectedRect = CGRect(x: 90, y: 60, width: 740, height: 368)
-    #endif
     public static let skipPromptBottomInset: SubtitleLayoutScalar = 168
     public static let nextEpisodeBottomInset: SubtitleLayoutScalar = 300
 

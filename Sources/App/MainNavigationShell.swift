@@ -38,7 +38,7 @@ struct MainNavigationShell: View {
             initialTab = .library
         case .search:
             initialTab = .search
-        case .settings, .settingsSubtitles, .settingsPlayback, .settingsAudio, .settingsDiagnostics:
+        case .settings, .settingsSubtitles, .settingsAudio, .settingsDiagnostics:
             initialTab = .settings
         default:
             initialTab = .home
@@ -164,7 +164,6 @@ struct MainNavigationShell: View {
                     mediaType: "movie",
                     itemId: "movie:tmdb:693134",
                     initialTitle: "Dune: Part Two",
-                    previewAutoOpenSourcePicker: screen == .detailSourcePicker,
                     previewAutoOpenSheet: autoOpenSheet
                 )
             }
@@ -182,17 +181,13 @@ struct MainNavigationShell: View {
         case .settingsSubtitles: return .subtitles
         case .settingsAudio: return .advanced
         case .settingsDiagnostics: return .system
-        case .settings, .settingsPlayback, .none: return .audioAndVideo
+        case .settings, .none: return .audioAndVideo
         default: return .audioAndVideo
         }
     }
 
     nonisolated static func shouldSeedDuneSearchQuery(for config: PreviewLaunchConfiguration?) -> Bool {
         config?.screen == .search && config?.focusDirection != .select
-    }
-
-    nonisolated static func shouldFocusSearchFieldOnPreview(for config: PreviewLaunchConfiguration?) -> Bool {
-        config?.screen == .search && config?.focusDirection == .select
     }
 
     private var previewSettingsCategory: SettingsCategory {
@@ -209,9 +204,6 @@ struct MainNavigationShell: View {
                 NavigationStack {
                     HomeView(
                         viewModel: homeViewModel,
-                        initialServerHost: sessionStore.serverBaseURL?.host,
-                        initialRoomName: sessionStore.roomName,
-                        initialHardwareProfile: sessionStore.hardwareProfile,
                         isActiveTab: selectedTab == .home,
                         previewFocusPosterRow: focusPosterPreview,
                         allowInitialColdFocus: allowColdHomeCardFocus
@@ -281,8 +273,7 @@ struct MainNavigationShell: View {
                         initialQuery: searchViewModel.initialQuery,
                         isRootTab: true,
                         isActiveTab: selectedTab == .search,
-                        previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down,
-                        previewFocusSearchField: Self.shouldFocusSearchFieldOnPreview(for: previewConfiguration)
+                        previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down
                     )
                     .toolbar(.hidden, for: .tabBar)
                     .lunaNavigationContainerBackdrop(mode: .ambient(isPaused: isPlaybackActive))

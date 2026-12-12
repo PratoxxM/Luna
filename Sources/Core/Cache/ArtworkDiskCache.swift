@@ -144,36 +144,12 @@ public final class ThreadSafeLRUMemoryCache<Value: Sendable>: Sendable {
         ))
     }
 
-    public var totalCostLimit: Int {
-        get { state.withLock { $0.totalCostLimit } }
-        set {
-            state.withLock { s in
-                s.totalCostLimit = max(0, newValue)
-                Self.evictIfNeeded(&s)
-            }
-        }
-    }
-
-    public var countLimit: Int {
-        get { state.withLock { $0.countLimit } }
-        set {
-            state.withLock { s in
-                s.countLimit = max(0, newValue)
-                Self.evictIfNeeded(&s)
-            }
-        }
-    }
-
     public var count: Int {
         state.withLock { $0.keyToIndex.count }
     }
 
     public var totalCost: Int {
         state.withLock { $0.totalCost }
-    }
-
-    public func object(forKey key: String) -> Value? {
-        image(forKey: key)
     }
 
     public func image(forKey key: String) -> Value? {

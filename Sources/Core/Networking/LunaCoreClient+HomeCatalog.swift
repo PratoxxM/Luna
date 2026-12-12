@@ -96,27 +96,6 @@ extension LunaCoreClient {
         try await sendConditionalGET(path: "/api/tv/v2/home", ifNoneMatch: ifNoneMatch)
     }
 
-    public func fetchCatalog(
-        kind: String,
-        genre: String? = nil,
-        sort: String = "popular",
-        localOnly: Bool = false,
-        unwatchedOnly: Bool = false,
-        page: Int = 1,
-        limit: Int = 24
-    ) async throws -> TvCatalogResponse {
-        let path = Self.buildCatalogRequestPath(
-            kind: kind,
-            genre: genre,
-            sort: sort,
-            localOnly: localOnly,
-            unwatchedOnly: unwatchedOnly,
-            page: page,
-            limit: limit
-        )
-        return try await sendJSON(method: "GET", path: path)
-    }
-
     public func fetchCatalogConditional(
         kind: String,
         genre: String? = nil,
@@ -200,12 +179,8 @@ extension LunaCoreClient {
         let clampedOffset = max(0, offset)
         let clampedLimit = max(1, limit)
 
-        let normalizedPathOrRowId = pathOrRowId.hasPrefix("/api/tv/v1/")
-            ? "/api/tv/v2/" + pathOrRowId.dropFirst("/api/tv/v1/".count)
-            : pathOrRowId
-
-        if normalizedPathOrRowId.hasPrefix("/api/tv/v2/") {
-            if var comps = URLComponents(string: normalizedPathOrRowId) {
+        if pathOrRowId.hasPrefix("/api/tv/v2/") {
+            if var comps = URLComponents(string: pathOrRowId) {
                 var items = comps.queryItems ?? []
                 if comps.path.hasPrefix("/api/tv/v2/catalog/") {
                     let pageIndex = clampedOffset / clampedLimit
@@ -233,7 +208,7 @@ extension LunaCoreClient {
         }
 
         let rowPathAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
-        let encoded = normalizedPathOrRowId.addingPercentEncoding(withAllowedCharacters: rowPathAllowed) ?? normalizedPathOrRowId
+        let encoded = pathOrRowId.addingPercentEncoding(withAllowedCharacters: rowPathAllowed) ?? pathOrRowId
         var path = "/api/tv/v2/rows/\(encoded)?offset=\(clampedOffset)&limit=\(clampedLimit)"
         if let sort, !sort.isEmpty {
             let encodedSort = sort.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sort

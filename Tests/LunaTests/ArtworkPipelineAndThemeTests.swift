@@ -132,6 +132,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
                 preservedURLs: [preservedURL],
                 availableMemoryBytes: 1_500 * 1_048_576
             )
+            XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
             XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: sheddableURL, preferredMaxPixelSize: 480))
             ArtworkPipeline.shared.enterPlaybackMemoryMode(
                 preservedURLs: [preservedURL],
@@ -140,6 +141,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: sheddableURL, preferredMaxPixelSize: 480))
             XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: preservedURL, preferredMaxPixelSize: 1920))
             ArtworkPipeline.shared.exitPlaybackMemoryMode()
+            XCTAssertFalse(ArtworkPipeline.shared.isPlaybackActive)
         }
     }
 
@@ -300,9 +302,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.canvas, background: LunaTheme.amber), 6.0)
         XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.danger, background: LunaTheme.canvas), 5.0)
 
-        XCTAssertNil(UIImage(named: "MascotCatsDuo"))
-        XCTAssertNil(UIImage(named: "LunaMoonCrescent"))
-        XCTAssertNil(UIImage(named: "LunaMoonCatsEmblem"))
         let accentUI = try XCTUnwrap(UIColor(named: "AccentColor"))
         let resolved = accentUI.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -438,23 +437,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
 
     @MainActor
     func testArtworkPlaybackMemoryModeAndEmbeddedFontRegistry() async throws {
-        defer {
-            ArtworkPipeline.shared.exitPlaybackMemoryMode()
-            BlurHashDecoder.clearCache()
-        }
-        let sampleCG = try XCTUnwrap(BlurHashDecoder.decode("LEHV6nWB2yk8pyo0adR*.7kCMdnj", width: 32, height: 18))
-        let artURL = try XCTUnwrap(URL(string: "http://lunacore.local:8090/api/tv/v2/artwork/mem-test"))
-        let keepURL = try XCTUnwrap(URL(string: "http://lunacore.local:8090/api/tv/v2/artwork/mem-keep"))
-        ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: artURL, maxPixelSize: 480)
-        ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: keepURL, maxPixelSize: 1920)
-        ArtworkPipeline.shared.enterPlaybackMemoryMode(preservedURLs: [keepURL], availableMemoryBytes: 1_500 * 1_048_576)
-        XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
-        XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
-        ArtworkPipeline.shared.enterPlaybackMemoryMode(preservedURLs: [keepURL], availableMemoryBytes: 400 * 1_048_576)
-        XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
-        XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: keepURL, preferredMaxPixelSize: 1920))
-        ArtworkPipeline.shared.exitPlaybackMemoryMode()
-        XCTAssertFalse(ArtworkPipeline.shared.isPlaybackActive)
+        defer { BlurHashDecoder.clearCache() }
 
         let familyName = "LunaTestFont\(UUID().uuidString.filter(\.isHexDigit).prefix(8))"
         let tempDir = try XCTUnwrap(

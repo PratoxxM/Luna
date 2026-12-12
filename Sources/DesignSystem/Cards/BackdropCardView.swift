@@ -1,12 +1,12 @@
 import SwiftUI
 
-public enum BackdropCardVariant: Sendable {
+enum BackdropCardVariant: Sendable {
     case continueWatching
     case upcomingEpisode
     case standard
 }
 
-public struct BackdropCardView: View {
+struct BackdropCardView: View {
     let card: TvMediaCard
     let client: LunaCoreClient?
     let variant: BackdropCardVariant
@@ -18,7 +18,7 @@ public struct BackdropCardView: View {
 
     @State private var urlMemo = ArtworkURLMemoBox()
 
-    public init(
+    init(
         card: TvMediaCard,
         client: LunaCoreClient?,
         variant: BackdropCardVariant,
@@ -42,7 +42,7 @@ public struct BackdropCardView: View {
         (width * 9.0 / 16.0).rounded()
     }
 
-    public var body: some View {
+    var body: some View {
         let artworkURL = urlMemo.resolve(
             path: card.preferredLandscapePath,
             client: client,

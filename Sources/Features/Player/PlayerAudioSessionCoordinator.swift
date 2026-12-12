@@ -40,14 +40,14 @@ enum MenuHDRDynamicRange: Equatable, Sendable {
 final class PlayerAudioSessionCoordinator {
     static let shared = PlayerAudioSessionCoordinator()
 
-    nonisolated static let fallbackMenuRefreshRateHz: Float = 60.0
-    nonisolated static let wirelessCompensatedPortTypes: Set<AVAudioSession.Port> = [
+    private nonisolated static let fallbackMenuRefreshRateHz: Float = 60.0
+    private nonisolated static let wirelessCompensatedPortTypes: Set<AVAudioSession.Port> = [
         .bluetoothA2DP,
         .bluetoothLE,
         .bluetoothHFP,
         .airPlay,
     ]
-    nonisolated static let binauralHeadphonePortTypes: Set<AVAudioSession.Port> = [
+    private nonisolated static let binauralHeadphonePortTypes: Set<AVAudioSession.Port> = [
         .bluetoothA2DP,
         .bluetoothLE,
         .bluetoothHFP,
@@ -80,11 +80,11 @@ final class PlayerAudioSessionCoordinator {
 
     /// Only reset display criteria once the singleton engine is genuinely idle so a held reset
     /// never interrupts a follow-up playback load or active session.
-    nonisolated static func shouldExecuteDeferredDisplayCriteriaReset(engineState: PlaybackState) -> Bool {
+    private nonisolated static func shouldExecuteDeferredDisplayCriteriaReset(engineState: PlaybackState) -> Bool {
         engineState == .idle
     }
 
-    nonisolated static func shouldFlushDeferredResetOnDetailDisappear(
+    private nonisolated static func shouldFlushDeferredResetOnDetailDisappear(
         isLaunchingPlayback: Bool,
         isShowingSourcePicker: Bool,
         keepDisplayModeInMenu: Bool = false
@@ -116,7 +116,7 @@ final class PlayerAudioSessionCoordinator {
         isBackgroundScene && !hasActivePlayback && engineState == .idle
     }
 
-    nonisolated static func isWirelessCompensatedRoute(portTypes: [AVAudioSession.Port]) -> Bool {
+    private nonisolated static func isWirelessCompensatedRoute(portTypes: [AVAudioSession.Port]) -> Bool {
         portTypes.contains { wirelessCompensatedPortTypes.contains($0) }
     }
 
@@ -208,7 +208,7 @@ final class PlayerAudioSessionCoordinator {
         return nil
     }
 
-    nonisolated static func canSampleMenuRefreshRate(
+    private nonisolated static func canSampleMenuRefreshRate(
         hasPreferredDisplayCriteria: Bool,
         isDisplayModeSwitchInProgress: Bool,
         hasActivePlayback: Bool
@@ -298,7 +298,7 @@ final class PlayerAudioSessionCoordinator {
         stopMenuRateSampling()
     }
 
-    func stopMenuRateSampling() {
+    private func stopMenuRateSampling() {
         menuRateDisplayLink?.invalidate()
         menuRateDisplayLink = nil
         menuRateTickCount = 0

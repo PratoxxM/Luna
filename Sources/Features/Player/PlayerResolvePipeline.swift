@@ -58,7 +58,7 @@ enum PlayerResolvePipeline {
         throw LunaCoreError.serverMessage(status, startRes.error ?? "Uventet svar ved klargjøring av strøm.")
     }
 
-    static func awaitWebSocketResolution(
+    private static func awaitWebSocketResolution(
         wsPath: String,
         resolveId: String,
         client: LunaCoreClient,
@@ -128,7 +128,7 @@ enum PlayerResolvePipeline {
         )
     }
 
-    static func pollHttpResolutionFallback(
+    private static func pollHttpResolutionFallback(
         resolveId: String,
         client: LunaCoreClient,
         onProgress: @escaping @MainActor (TvResolveSocketEvent) -> Void

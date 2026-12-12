@@ -156,7 +156,7 @@ final class PlayerQoSReporter {
 
     private func effectiveServerSubtitleDelayBaseline(for session: TvPlaybackSession) -> Int {
         lastSyncedSubtitleDelayMs
-            ?? PlaybackSyncTimingPolicy.clampSubtitleDelayMs(session.subtitleDelayMs ?? session.tracks?.subtitleDelayMs ?? 0)
+            ?? PlaybackSyncTimingPolicy.clampSubtitleDelayMs(session.subtitleDelayMs ?? 0)
     }
 
     func recordPlaybackPhaseTransition(

@@ -17,9 +17,7 @@ public enum ArtworkSubjectKey: Sendable {
         } else {
             pathPart = url.path
         }
-        if pathPart.hasPrefix("/api/tv/v2")
-            || pathPart.hasPrefix("/api/media/v2")
-            || pathPart.hasPrefix("/api/tv/v1") {
+        if pathPart.hasPrefix("/api/tv/v2") {
             return pathPart
         }
         let scheme = url.scheme?.lowercased() ?? ""
@@ -32,13 +30,13 @@ public enum ArtworkSubjectKey: Sendable {
     }
 
     /// Size-agnostic subject identity bridging `/api/tv/v2/img/(card|still|backdrop|backdrop4k)/<bucket>/<file>`,
-    /// `/api/media/v2/img/...`, legacy `/api/tv/v1/img/...`, TMDB `/t/p/w1280/...` <-> `/t/p/original/...`,
+    /// TMDB `/t/p/w1280/...` <-> `/t/p/original/...`,
     /// and query-width `/api/tv/v2/artwork?...&w=1280` for instant progressive upgrades.
     public static func canonicalSubjectIdentity(for url: URL) -> String {
         let path = url.path
-        let imgPrefixes = ["/api/tv/v2/img/", "/api/media/v2/img/", "/api/tv/v1/img/"]
-        for prefix in imgPrefixes where path.hasPrefix(prefix) {
-            let suffix = path.dropFirst(prefix.count)
+        let imgPrefix = "/api/tv/v2/img/"
+        if path.hasPrefix(imgPrefix) {
+            let suffix = path.dropFirst(imgPrefix.count)
             let parts = suffix.split(separator: "/", maxSplits: 1)
             if parts.count == 2 {
                 let variant = parts[0].lowercased()

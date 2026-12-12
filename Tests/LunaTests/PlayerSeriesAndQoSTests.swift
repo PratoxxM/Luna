@@ -33,7 +33,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             placement: SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: true, isQuickPanelOpen: true, isNerdHUDVisible: true, activeSeriesOverlay: .none),
             isNerdHUDVisible: true
         )
-        XCTAssertFalse(relocatedPGS.intersects(SubtitleOverlayLayout.nerdHUDProtectedRect))
+        XCTAssertFalse(relocatedPGS.intersects(CGRect(x: 90, y: 60, width: 740, height: 368)))
         XCTAssertGreaterThanOrEqual(relocatedPGS.minX, 856 - 0.01)
 
         XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 412, y: 950, width: 130, height: 48), tab: .source), 412, accuracy: 0.1)
@@ -114,32 +114,32 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         } onChange: {
             vmChanges.withLock { $0 += 1 }
         }
-        vm.resolvePercent = 45
-        vm.resolveStageLabel = "Buffrer segmenter…"
+        vm.startupState.resolvePercent = 45
+        vm.startupState.resolveStageLabel = "Buffrer segmenter…"
         vm.startupState.updateEngineStartupFraction(0.642)
         XCTAssertEqual(vmChanges.withLock { $0 }, 0)
         XCTAssertEqual(vm.startupState.engineStartupPercentBucket, 64)
 
         // Kveldslys lock & tvOS SystemCaptionRequest track activation
         vm.activeSubtitleTrackIndex = nil
-        XCTAssertEqual(vm.kveldslysLockReason, "Slå på undertekst for å justere")
-        vm.previewSubtitleOptions = [
+        XCTAssertEqual(vm.trackController.kveldslysLockReason, "Slå på undertekst for å justere")
+        vm.trackController.previewSubtitleOptions = [
             PlayerDrawerSubtitleOption(id: 10, languageCode: "en", rawTitle: "English", isForced: false, isHearingImpaired: false, isExternal: false),
             PlayerDrawerSubtitleOption(id: 11, languageCode: "nob", rawTitle: "Norsk", isForced: false, isHearingImpaired: false, isExternal: true),
         ]
-        vm.subtitleTracks = [
+        vm.trackController.subtitleTracks = [
             TrackInfo(id: 10, name: "English", codec: "subrip", language: "eng", channels: 0, isDefault: false),
             TrackInfo(id: 11, name: "Norsk", codec: "subrip", language: "nob", channels: 0, isDefault: false, isExternal: true),
         ]
         engine.systemCaptionRequest.send(SystemCaptionRequest(language: "nb-NO"))
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 11)
-        XCTAssertNil(vm.kveldslysLockReason)
+        XCTAssertNil(vm.trackController.kveldslysLockReason)
         vm.teardownAndStop()
 
         // Explicitly dismissed Neste episode closes cleanly at EOF instead of forcing advance
         let nextEp = TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s2:e4", season: 2, episode: 4, title: "Woe's Hollow")
         let eofSession = PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-series-eof-1", nextEpisode: nextEp)
-        let eofVM = PlayerViewModel(engine: engine, comfort: comfort, transport: FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 3179), bindOnInit: false)
+        let eofVM = PlayerViewModel(engine: engine, comfort: comfort, transport: MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 3179), bindOnInit: false)
         eofVM.activeSession = eofSession
         eofVM.isResolving = false
         let osd = PlayerOSDCoordinator()
@@ -163,7 +163,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
                 }
                 return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"state":"stopped"}"#.utf8))
             }
-            let guardVM = PlayerViewModel(engine: engine, comfort: comfort, transport: FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120), preferenceStore: h.prefStore, bindOnInit: false)
+            let guardVM = PlayerViewModel(engine: engine, comfort: comfort, transport: MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120), preferenceStore: h.prefStore, bindOnInit: false)
             guardVM.activeClient = try MockURLProtocol.makeClient(host: host)
             guardVM.activeSession = PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-hb-1")
             guardVM.isResolving = false; guardVM.qosReporter.playbackPhase = .playing
@@ -215,7 +215,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         vm.isRestoringFromBackground = false
         XCTAssertEqual(vm.qosReporter.currentStallCount, 2)
 
-        await vm.switchSource(to: "cand-2")
+        await vm.sessionController.switchSource(to: "cand-2")
         XCTAssertEqual(vm.qosReporter.currentStallCount, 0)
         XCTAssertEqual(transport.lastDiscardPreservePrewarmedSources, true)
 
@@ -233,25 +233,24 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(transport.discardSessionCachesCallCount, discardCountBeforeHandoff + 1)
         XCTAssertEqual(transport.lastDiscardPreservePrewarmedSources, true)
 
-        await vm.handleHeartbeatPendingCommand(TvPendingCommand(type: "subtitles_on", language: "no"), client: nil, currentPosition: 120)
+        await vm.remoteCommandHandler.handleRemoteCommand(TvPendingCommand(type: "subtitles_on", language: "no"), expectedSessionId: vm.activeSession?.sessionId, client: nil, currentPosition: 120, alreadyClaimed: false)
         XCTAssertEqual(vm.remoteCommandToastMessage, "Ingen undertekster tilgjengelig")
 
         // Binaural @Observable route tracking
         let observedBinaural = TestLockedBox(false)
         withObservationTracking { _ = vm.trackController.isBinauralAudioRouteActive } onChange: { observedBinaural.withLock { $0 = true } }
-        vm.handleAudioRouteChange(isWirelessOverride: true, isBinauralOverride: true)
+        vm.trackController.handleAudioRouteChange(isWirelessOverride: true, isBinauralOverride: true)
         XCTAssertTrue(observedBinaural.withLock { $0 })
         XCTAssertEqual(vm.trackController.binauralStatus, .active)
         vm.trackController.setSpeakerLayoutLive(.stereo)
         XCTAssertEqual(vm.trackController.binauralStatus, .suppressedByStereo)
         comfort.speakerLayoutOverride = .atmos512
-        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel(isDTSX: true), "5.1.2")
-        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel(isDTSX: false), "5.1.2")
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel, "5.1.2")
         comfort.speakerLayoutOverride = .auto
         comfort.roomProfileLock = .stua
-        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel(isDTSX: true), "5.1.2")
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel, "5.1.2")
         comfort.speakerLayoutOverride = .atmos714
-        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel(isDTSX: true), "7.1.4")
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel, "7.1.4")
         vm.sessionController.teardownAndStop()
     }
 
@@ -407,8 +406,8 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         vm.qosReporter.dolbyVisionConversion = .profile7ToProfile81
         vm.qosReporter.dolbyVisionFoldState = .active
         vm.qosReporter.dynamicRangeState = .confirmed(.dolbyVision)
-        XCTAssertEqual(vm.qosReporter.sourceVideoProfileBadge, "DV P7 FEL")
-        XCTAssertEqual(vm.qosReporter.outputDynamicRangeBadge, "DV P8.1 (FEL-fold)")
+        XCTAssertEqual(VideoDynamicRangeFormatter.sourceProfileBadge(for: vm.qosReporter.dynamicRangeSnapshot), "DV P7 FEL")
+        XCTAssertEqual(VideoDynamicRangeFormatter.outputRangeBadge(for: vm.qosReporter.dynamicRangeSnapshot, includeFoldDetail: true, includeConfirmationHint: false), "DV P8.1 (FEL-fold)")
         XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → DV P8.1 (FEL-fold)")
         XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K Dolby Vision P7 FEL → DV P8.1 · 7.1.4 Atmos")
         vm.qosReporter.dynamicRangeState = .confirmed(.hdr10)
@@ -671,7 +670,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(transport.state, .playing)
         await fireCmd("cmd-once", TvPendingCommand(type: "pause", commandId: "cmd-once")) { transport.state == .paused }
         transport.state = .playing
-        await vm.handleHeartbeatPendingCommand(TvPendingCommand(type: "pause", commandId: "cmd-once"), client: h.client, currentPosition: 400)
+        await vm.remoteCommandHandler.handleRemoteCommand(TvPendingCommand(type: "pause", commandId: "cmd-once"), expectedSessionId: vm.activeSession?.sessionId, client: h.client, currentPosition: 400, alreadyClaimed: false)
         XCTAssertEqual(transport.state, .playing)
         await fireCmd("cmd-ho", TvPendingCommand(type: "stop_for_handoff", commandId: "cmd-ho", targetRoomName: "Kjellerstua")) { dismissed }
         XCTAssertTrue(dismissed); XCTAssertEqual(vm.remoteCommandToastMessage, "Flyttet til Kjellerstua")

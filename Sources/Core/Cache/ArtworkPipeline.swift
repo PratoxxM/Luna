@@ -7,11 +7,11 @@ import UIKit
 #endif
 
 /// Off-main-thread WebP/JPEG/PNG artwork loader, GPU-ready bitmap cache, and adaptive NVMe disk cache.
-public actor ArtworkPipeline {
-    public static let shared = ArtworkPipeline()
+actor ArtworkPipeline {
+    static let shared = ArtworkPipeline()
 
-    public nonisolated static let didPurgeMemoryNotification = Notification.Name("LunaArtworkPipelineDidPurgeMemory")
-    public nonisolated static let didExitPlaybackMemoryModeNotification = Notification.Name("LunaArtworkPipelineDidExitPlaybackMemoryMode")
+    nonisolated static let didPurgeMemoryNotification = Notification.Name("LunaArtworkPipelineDidPurgeMemory")
+    nonisolated static let didExitPlaybackMemoryModeNotification = Notification.Name("LunaArtworkPipelineDidExitPlaybackMemoryMode")
 
     private nonisolated let ramCache = ThreadSafeImageMemoryCache(
         totalCostLimit: DeviceMemoryProfile.current.artworkMemoryBytes,
@@ -24,11 +24,11 @@ public actor ArtworkPipeline {
     private static let memoryEpochCounter = Mutex<UInt64>(0)
     private nonisolated let activePrefetchTasks = Mutex<[UUID: Task<Void, Never>]>([:])
 
-    public nonisolated var isPlaybackActive: Bool {
+    nonisolated var isPlaybackActive: Bool {
         isPlaybackActiveFlag.withLock { $0 }
     }
 
-    public nonisolated var memoryEpoch: UInt64 {
+    nonisolated var memoryEpoch: UInt64 {
         Self.memoryEpochCounter.withLock { $0 }
     }
 
@@ -39,7 +39,7 @@ public actor ArtworkPipeline {
     internal nonisolated let maxConcurrentDecodes = DeviceMemoryProfile.current.maxConcurrentDecodes
     internal nonisolated let trimWriteInterval = DeviceMemoryProfile.current.artworkDiskTrimWriteInterval
 
-    public nonisolated static var defaultDiskMaxBytes: Int64 {
+    nonisolated static var defaultDiskMaxBytes: Int64 {
         DeviceMemoryProfile.current.artworkDiskMaxBytes
     }
 
@@ -68,19 +68,19 @@ public actor ArtworkPipeline {
         }
     }
 
-    public nonisolated static func rawIdentity(for url: URL) -> String {
+    nonisolated static func rawIdentity(for url: URL) -> String {
         ArtworkSubjectKey.rawIdentity(for: url)
     }
 
-    public nonisolated static func canonicalSubjectIdentity(for url: URL) -> String {
+    nonisolated static func canonicalSubjectIdentity(for url: URL) -> String {
         ArtworkSubjectKey.canonicalSubjectIdentity(for: url)
     }
 
-    public nonisolated static func cacheKey(for url: URL, maxPixelSize: Int) -> String {
+    nonisolated static func cacheKey(for url: URL, maxPixelSize: Int) -> String {
         ArtworkSubjectKey.cacheKey(for: url, maxPixelSize: maxPixelSize)
     }
 
-    public nonisolated func memoryCachedImage(for url: URL, maxPixelSize: Int) -> CGImage? {
+    nonisolated func memoryCachedImage(for url: URL, maxPixelSize: Int) -> CGImage? {
         let key = Self.cacheKey(for: url, maxPixelSize: maxPixelSize)
         return ramCache.image(forKey: key)
     }
@@ -89,7 +89,7 @@ public actor ArtworkPipeline {
 
     /// Looks up any already-decoded bitmap in RAM for `url` (checking exact `preferredMaxPixelSize`,
     /// canonical size-agnostic subject match, and standard pixel buckets) in `0 ms`.
-    public nonisolated func anyMemoryCachedImage(
+    nonisolated func anyMemoryCachedImage(
         for url: URL,
         preferredMaxPixelSize: Int
     ) -> (key: String, image: CGImage)? {
@@ -118,7 +118,7 @@ public actor ArtworkPipeline {
         )
     }
 
-    public nonisolated func loadImage(
+    nonisolated func loadImage(
         url: URL,
         maxPixelSize: Int,
         client: LunaCoreClient?,
@@ -200,7 +200,7 @@ public actor ArtworkPipeline {
 
     /// Viewport lookahead prefetching for horizontal shelves and 6-column poster grids.
     /// Automatically pauses during active video playback and yields decode permits to interactive views.
-    public nonisolated func prefetchUpcomingCards(
+    nonisolated func prefetchUpcomingCards(
         in cards: [TvMediaCard],
         afterIndex index: Int,
         isBackdrop: Bool = false,
@@ -231,7 +231,7 @@ public actor ArtworkPipeline {
         prefetchImages(urls: urls, maxPixelSize: targetPixelSize, client: client)
     }
 
-    public nonisolated func prefetchImages(
+    nonisolated func prefetchImages(
         urls: [URL],
         maxPixelSize: Int,
         client: LunaCoreClient?
@@ -301,7 +301,7 @@ public actor ArtworkPipeline {
     /// (`< 512 MiB` `playbackMemoryShedFloorBytes`) so 4K Dolby Vision Profile 7 FEL / AV1 frame pools
     /// retain Jetsam headroom, while keeping any active curtain backdrop/logo bitmaps resident
     /// (`0 ms` curtain reveal).
-    public nonisolated func enterPlaybackMemoryMode(
+    nonisolated func enterPlaybackMemoryMode(
         preservedURLs: [URL] = [],
         availableMemoryBytes: UInt64 = DeviceHardwareCapabilities.availableMemoryBytes()
     ) {
@@ -337,7 +337,7 @@ public actor ArtworkPipeline {
         }
     }
 
-    public nonisolated func exitPlaybackMemoryMode() {
+    nonisolated func exitPlaybackMemoryMode() {
         isPlaybackActiveFlag.withLock { $0 = false }
         decodePermitState.withLock { $0.promotedKeys.removeAll(keepingCapacity: false) }
         Task { @MainActor in
@@ -345,7 +345,7 @@ public actor ArtworkPipeline {
         }
     }
 
-    public nonisolated func handleSceneDidEnterBackground() {
+    nonisolated func handleSceneDidEnterBackground() {
         cancelAllPrefetchTasks()
         ramCache.removeAll()
         BlurHashDecoder.clearCache()
@@ -363,7 +363,7 @@ public actor ArtworkPipeline {
         }
     }
 
-    public func clearAll() {
+    func clearAll() {
         cancelAllPrefetchTasks()
         inflightImages.cancelAll()
         inflightRawFetches.cancelAll()

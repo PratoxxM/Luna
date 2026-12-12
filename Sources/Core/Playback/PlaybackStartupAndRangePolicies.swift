@@ -16,15 +16,15 @@ public enum ColdStartLoadPolicy: Sendable {
     public static let maxAutomaticRetries: Int = 1
     public static let defaultRetryBackoffNanoseconds: UInt64 = 400_000_000
 
-    public static let fastLocalFirstByteTimeoutSeconds: TimeInterval = 15
-    public static let fastLocalSizeProbeTimeoutSeconds: TimeInterval = 25
-    public static let coldArchiveFirstByteTimeoutSeconds: TimeInterval = 28
-    public static let coldArchiveSizeProbeTimeoutSeconds: TimeInterval = 45
+    private static let fastLocalFirstByteTimeoutSeconds: TimeInterval = 15
+    private static let fastLocalSizeProbeTimeoutSeconds: TimeInterval = 25
+    private static let coldArchiveFirstByteTimeoutSeconds: TimeInterval = 28
+    private static let coldArchiveSizeProbeTimeoutSeconds: TimeInterval = 45
 
-    public static let fastLocalAttempt1TimeoutSeconds: TimeInterval = 22
-    public static let fastLocalAttempt2TimeoutSeconds: TimeInterval = 30
-    public static let coldHeavyAttempt1TimeoutSeconds: TimeInterval = 35
-    public static let coldHeavyAttempt2TimeoutSeconds: TimeInterval = 45
+    private static let fastLocalAttempt1TimeoutSeconds: TimeInterval = 22
+    private static let fastLocalAttempt2TimeoutSeconds: TimeInterval = 30
+    private static let coldHeavyAttempt1TimeoutSeconds: TimeInterval = 35
+    private static let coldHeavyAttempt2TimeoutSeconds: TimeInterval = 45
 
     public static func sourceOpenTimeouts(isFastLocalTier: Bool) -> SourceOpenTimeouts {
         if isFastLocalTier {
@@ -120,14 +120,14 @@ public enum VideoOutputRangeState: Equatable, Sendable {
     case confirmed(VideoOutputRangeKind)
     case unconfirmedSent(VideoOutputRangeKind)
 
-    public var rangeKind: VideoOutputRangeKind {
+    fileprivate var rangeKind: VideoOutputRangeKind {
         switch self {
         case .confirmed(let kind), .unconfirmedSent(let kind):
             return kind
         }
     }
 
-    public var isConfirmed: Bool {
+    fileprivate var isConfirmed: Bool {
         if case .confirmed = self { return true }
         return false
     }

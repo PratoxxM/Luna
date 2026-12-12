@@ -1,10 +1,6 @@
 import Foundation
 
 extension ServerSessionCore {
-    public var isDeviceEventSocketConnected: Bool {
-        deviceEventSocket?.isConnected ?? false
-    }
-
     public func setAppForegroundActive(_ active: Bool) {
         guard isAppForegroundActive != active else { return }
         isAppForegroundActive = active

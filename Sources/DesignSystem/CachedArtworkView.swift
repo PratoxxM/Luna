@@ -40,7 +40,7 @@ fileprivate final class ArtworkMemoryNotificationRelay {
 
 // MARK: - Off-Main-Thread Cached Artwork View (Zero 1-Frame Stale Reuse Flash)
 
-public struct CachedArtworkView: View, Equatable {
+struct CachedArtworkView: View, Equatable {
     private struct TaggedCGImage: Equatable {
         let key: String
         let image: CGImage
@@ -78,7 +78,7 @@ public struct CachedArtworkView: View, Equatable {
     @State private var decodedBlur: TaggedCGImage?
     @State private var syncHitBox = SyncArtworkHitBox()
 
-    public init(
+    init(
         url: URL?,
         client: LunaCoreClient? = nil,
         maxPixelSize: Int = 720,
@@ -124,7 +124,7 @@ public struct CachedArtworkView: View, Equatable {
         _decodedBlur = State(initialValue: nil)
     }
 
-    public nonisolated static func == (lhs: CachedArtworkView, rhs: CachedArtworkView) -> Bool {
+    nonisolated static func == (lhs: CachedArtworkView, rhs: CachedArtworkView) -> Bool {
         lhs.url == rhs.url &&
             lhs.maxPixelSize == rhs.maxPixelSize &&
             lhs.blurHash == rhs.blurHash &&
@@ -140,7 +140,7 @@ public struct CachedArtworkView: View, Equatable {
 
     /// Pure key-verified resolver ensuring recycled `LazyVGrid` / `LazyHStack` cells never flash
     /// the previous card's bitmap for 1 frame before `.task(id:)` runs.
-    public nonisolated static func selectKeyMatchedImage(
+    nonisolated static func selectKeyMatchedImage(
         expectedKey: String?,
         stateKey: String?,
         stateImage: CGImage?,
@@ -231,7 +231,7 @@ public struct CachedArtworkView: View, Equatable {
         Self.normalizedBlurKey(blurHash)
     }
 
-    public var body: some View {
+    var body: some View {
         let currentEpoch = ArtworkPipeline.shared.memoryEpoch
         let purgeEpoch = retainDuringPlayback ? 0 : ArtworkMemoryNotificationRelay.shared.purgeEpoch
         let cgImage = resolveCurrentImage(expectedKey: currentImageKey, memoryEpoch: currentEpoch)

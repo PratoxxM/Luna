@@ -299,7 +299,7 @@ extension ArtworkPipeline {
         decodeThumbnail(from: data, maxPixelSize: 128, cacheImmediately: false) != nil
     }
 
-    internal nonisolated func ensureCacheDirectoryIfNeeded() {
+    private nonisolated func ensureCacheDirectoryIfNeeded() {
         cacheDirInitLock.withLock { didEnsure in
             guard !didEnsure else { return }
             ArtworkDiskCache.migrateLegacyCacheDirectoryIfNeeded()
@@ -374,7 +374,7 @@ extension ArtworkPipeline {
         }
     }
 
-    internal nonisolated func cancelDecodeWaiter(_ box: DecodeWaiterBox) {
+    private nonisolated func cancelDecodeWaiter(_ box: DecodeWaiterBox) {
         let removed: DecodeWaiterBox? = decodePermitState.withLock { s in
             if let idx = s.interactiveWaiters.firstIndex(where: { $0 === box }) {
                 return s.interactiveWaiters.remove(at: idx)
@@ -401,7 +401,7 @@ extension ArtworkPipeline {
         next?.resolve(true)
     }
 
-    internal nonisolated func recordDiskWriteCompleted() {
+    private nonisolated func recordDiskWriteCompleted() {
         let shouldTrim = writesSinceLastTrimCounter.withLock { count -> Bool in
             count += 1
             if count >= trimWriteInterval {
@@ -418,7 +418,7 @@ extension ArtworkPipeline {
         }
     }
 
-    public func trimDiskCacheIfNeeded(maxBytes: Int64 = ArtworkPipeline.defaultDiskMaxBytes) {
+    func trimDiskCacheIfNeeded(maxBytes: Int64 = ArtworkPipeline.defaultDiskMaxBytes) {
         Task.detached(priority: .utility) {
             Self.trimDiskCacheSynchronously(maxBytes: maxBytes)
         }
@@ -428,7 +428,7 @@ extension ArtworkPipeline {
         ArtworkDiskCache.imageCacheDirectoryURL
     }
 
-    public nonisolated static func diskUsageBytesAsync() async -> Int64 {
+    nonisolated static func diskUsageBytesAsync() async -> Int64 {
         await ArtworkDiskCache.diskUsageBytesAsync()
     }
 

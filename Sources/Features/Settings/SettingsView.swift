@@ -53,10 +53,9 @@ struct SettingsView: View {
     nonisolated static func shouldRevealTopBarOnUpMove(
         isActiveTab: Bool,
         directionIsUp: Bool,
-        focusedCategory: SettingsCategory?,
-        isRightPanel: Bool
+        focusedCategory: SettingsCategory?
     ) -> Bool {
-        guard isActiveTab, directionIsUp, !isRightPanel else { return false }
+        guard isActiveTab, directionIsUp else { return false }
         return focusedCategory == SettingsCategory.allCases.first
     }
 
@@ -86,8 +85,7 @@ struct SettingsView: View {
                 guard Self.shouldRevealTopBarOnUpMove(
                     isActiveTab: isActiveTab,
                     directionIsUp: direction == .up,
-                    focusedCategory: focusedCategory,
-                    isRightPanel: false
+                    focusedCategory: focusedCategory
                 ) else { return }
                 subpageVisibility.revealTopBar()
             }

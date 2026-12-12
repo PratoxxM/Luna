@@ -3,7 +3,6 @@ import Synchronization
 
 public struct CoalescedTaskOutcome<Value: Sendable>: Sendable {
     public let value: Value
-    public let wasCoalesced: Bool
 }
 
 private final class CoalescedWaiterBox<Value: Sendable>: Sendable {
@@ -75,11 +74,11 @@ public final class InflightTaskCoalescer<Key: Hashable & Sendable, Value: Sendab
         let waiterID = UUID()
         let waiterBox = CoalescedWaiterBox<Value>()
 
-        let (entryID, wasCoalesced): (UUID, Bool) = entries.withLock { map in
+        let entryID: UUID = entries.withLock { map in
             if var existing = map[key] {
                 existing.waiters[waiterID] = waiterBox
                 map[key] = existing
-                return (existing.id, true)
+                return existing.id
             }
 
             let newEntryID = UUID()
@@ -94,7 +93,7 @@ public final class InflightTaskCoalescer<Key: Hashable & Sendable, Value: Sendab
                 self?.completeEntry(key: key, entryID: newEntryID, result: result)
             }
             map[key] = Entry(id: newEntryID, task: created, waiters: [waiterID: waiterBox])
-            return (newEntryID, false)
+            return newEntryID
         }
 
         let outcome = await withTaskCancellationHandler {
@@ -105,7 +104,7 @@ public final class InflightTaskCoalescer<Key: Hashable & Sendable, Value: Sendab
 
         let finalValue = try outcome.get()
         try Task.checkCancellation()
-        return CoalescedTaskOutcome(value: finalValue, wasCoalesced: wasCoalesced)
+        return CoalescedTaskOutcome(value: finalValue)
     }
 
     public func coalesceNonThrowing(
@@ -187,12 +186,6 @@ public final class BoundedLRUMemoryCache<Value> {
         while order.count > maxEntries {
             let evicted = order.removeFirst()
             entries.removeValue(forKey: evicted)
-        }
-    }
-
-    public func removeValue(for key: String) {
-        if entries.removeValue(forKey: key) != nil {
-            order.removeAll { $0 == key }
         }
     }
 

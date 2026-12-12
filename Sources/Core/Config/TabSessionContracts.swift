@@ -48,15 +48,6 @@ public extension CardMutatingClient {
 
 public protocol HomeClientProviding: CardMutatingClient {
     func fetchHomeConditional(ifNoneMatch: String?) async throws -> HomeConditionalResult
-    func fetchCatalog(
-        kind: String,
-        genre: String?,
-        sort: String,
-        localOnly: Bool,
-        unwatchedOnly: Bool,
-        page: Int,
-        limit: Int
-    ) async throws -> TvCatalogResponse
 }
 
 public protocol CatalogClientProviding: CardMutatingClient {

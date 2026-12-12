@@ -74,7 +74,7 @@ struct LibraryFilterStripsView: View {
 
 /// Focus-isolated horizontal filter pill strip so moving Siri Remote focus across library sections
 /// updates only this strip's `@FocusState` (`0` re-evaluations of `LibraryHubView` / `LazyVGrid`).
-struct LibraryFilterStripView: View {
+private struct LibraryFilterStripView: View {
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
 
     let counts: TvLibraryCounts?
@@ -87,7 +87,6 @@ struct LibraryFilterStripView: View {
     var onHorizontalFocusShift: @MainActor () -> Void = {}
     let onScrollToTop: @MainActor () -> Void
     let onMoveDown: @MainActor () -> Void
-    var onMoveUp: @MainActor () -> Void = {}
 
     @State private var lastFocusedSection: LibraryFilterSection = .movies
     @FocusState private var focusedFilterPill: LibraryFilterSection?
@@ -157,7 +156,6 @@ struct LibraryFilterStripView: View {
             } else if direction == .up, isEntryActive {
                 onScrollToTop()
                 subpageVisibility.revealTopBar()
-                onMoveUp()
             }
         }
     }
@@ -165,7 +163,7 @@ struct LibraryFilterStripView: View {
     @ViewBuilder
     private func sectionPill(for section: LibraryFilterSection) -> some View {
         LunaPillButton(
-            section.pillTitle(counts: counts),
+            section.label,
             badgeText: section.pillBadgeText(counts: counts),
             isSelected: activeSection == section,
             prominence: .glassPill,
@@ -180,7 +178,7 @@ struct LibraryFilterStripView: View {
     }
 }
 
-struct LibraryTierAndSortStripView: View {
+private struct LibraryTierAndSortStripView: View {
     @Bindable var viewModel: LibraryViewModel
     let focusRequestNonce: Int
     var sortRestoreFocusNonce: Int = 0

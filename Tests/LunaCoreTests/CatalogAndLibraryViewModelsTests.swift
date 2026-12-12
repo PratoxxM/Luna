@@ -7,33 +7,11 @@ import Synchronization
 import XCTest
 @testable import LunaCore
 
-private final class WireTabSession: TabSessionContext {
-    var serverBaseURL: URL?
-    var roomName: String = "Kjellerstua"
-    var hardwareProfile: String = "dv-fel-714"
-    var homeRefreshNonce: Int = 1
-    var hasActivePlayback: Bool = false
-    let client: LunaCoreClient
-
-    init(host: String) {
-        self.serverBaseURL = URL(string: "https://\(host):8920")
-        self.client = LunaCoreMockURLProtocol.makeClient(host: host)
-    }
-
-    func makeHomeClient() -> (any HomeClientProviding)? { client }
-    func makeCatalogClient() -> (any CatalogClientProviding)? { client }
-    func makeLibraryClient() -> (any LibraryClientProviding)? { client }
-    func makeSearchClient() -> (any SearchClientProviding)? { client }
-    func notifyContentMutated() { homeRefreshNonce &+= 1 }
-    func unpairDevice() {}
-}
-
 final class CatalogAndLibraryViewModelsTests: XCTestCase {
     // MARK: - Policies: CustomRowContextPolicy, LibraryFilterSection & TabMemoryEvictionPolicy
 
     func testCustomRowContextLibrarySectionsAndTabEvictionPolicies() {
         XCTAssertEqual(CustomRowContextPolicy.extractRowId(from: "/api/tv/v2/rows/custom%3Anordic-noir?limit=24"), "custom:nordic-noir")
-        XCTAssertEqual(CustomRowContextPolicy.extractRowId(from: "/api/tv/v1/rows/custom%3Ajulefilmer"), "custom:julefilmer")
         XCTAssertTrue(CustomRowContextPolicy.isOngoingList(explicitFlag: false, rowId: "custom:pagaende", sourceKind: "active_series"))
         XCTAssertEqual(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "custom:mine-pagaende-serier", sourceKind: "active_series"), "Fjern fra pågående")
         XCTAssertEqual(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "custom:nordic", sourceKind: "custom"), "Fjern fra listen")
@@ -49,7 +27,6 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
 
         XCTAssertEqual(LibraryFilterSection.allCases.map(\.label), ["Filmer", "Serier", "Huskeliste", "Lister"])
         let counts = TvLibraryCounts(watchlist: 3, localTotal: 5, localMovies: 2, localSeries: 3, nvme: 5, archive: 0, vfs: 0, customLists: 1, customListsCount: 4)
-        XCTAssertEqual(LibraryFilterSection.lists.pillTitle(counts: counts), "Lister")
         XCTAssertEqual(LibraryFilterSection.lists.pillBadgeText(counts: counts), "4")
         XCTAssertNil(LibraryFilterSection.lists.pillBadgeText(counts: nil))
         XCTAssertNil(LibraryFilterSection.lists.emptyActionTitle)
@@ -376,7 +353,7 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
                 return (resp, Data(body.utf8))
             }
 
-            let filterSession = WireTabSession(host: wireHost)
+            let filterSession = HomeEdgeTabSession(wireHost: wireHost)
             let filterVM = LibraryViewModel()
             filterVM.selectedTier = .nvme
             filterVM.selectedSort = .rating

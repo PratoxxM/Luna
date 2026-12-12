@@ -19,8 +19,6 @@ public protocol SessionPlatformAdapting: Sendable {
         baseURL: URL,
         deviceID: String,
         deviceToken: String?,
-        roomName: String,
-        hardwareProfile: String,
         allowSelfSignedLanTLS: Bool,
         appVersion: String,
         osVersion: String
@@ -45,8 +43,6 @@ public struct NoopSessionPlatformAdapter: SessionPlatformAdapting {
         baseURL: URL,
         deviceID: String,
         deviceToken: String?,
-        roomName: String,
-        hardwareProfile: String,
         allowSelfSignedLanTLS: Bool,
         appVersion: String,
         osVersion: String
@@ -55,8 +51,6 @@ public struct NoopSessionPlatformAdapter: SessionPlatformAdapting {
             baseURL: baseURL,
             deviceID: deviceID,
             deviceToken: deviceToken,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile,
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: appVersion,
             osVersion: osVersion
@@ -75,7 +69,6 @@ public final class ServerSessionCore {
     public var roomName: String
     public internal(set) var isRoomUnassigned: Bool = false
     public var hardwareProfile: String
-    public internal(set) var isHardwareProfileExplicit: Bool = true
     public var serverAtmosphere: String? = nil
     public internal(set) var serverEquipmentLabel: String? = nil
     public internal(set) var serverSpeakerLayout: String? = nil
@@ -110,7 +103,6 @@ public final class ServerSessionCore {
     @ObservationIgnored private let cachedOSVersion: String
     @ObservationIgnored internal var cachedClient: LunaCoreClient?
     @ObservationIgnored internal var overrideSyncTask: Task<Void, Never>?
-    @ObservationIgnored internal var profileSyncTask: Task<Void, Never>?
     @ObservationIgnored internal var capabilitiesSyncTask: Task<Void, Never>?
     @ObservationIgnored internal var overrideSyncDebounceNs: UInt64 = 350_000_000
     @ObservationIgnored internal var didSyncCapabilitiesThisLaunch: Bool = false
@@ -122,7 +114,6 @@ public final class ServerSessionCore {
     @ObservationIgnored internal var pairedSpeakerLayout: String? = nil
     @ObservationIgnored public internal(set) var pairingEpoch: UInt64 = 0
     @ObservationIgnored internal let isPreviewSession: Bool
-    @ObservationIgnored public private(set) var appliedTLSConfiguredHost: String?
     @ObservationIgnored internal var deviceEventSocket: DeviceEventSocket?
     @ObservationIgnored internal let deviceEventTransport: any DeviceEventWebSocketTransport
     @ObservationIgnored internal var isAppForegroundActive: Bool = false
@@ -320,8 +311,6 @@ public final class ServerSessionCore {
             baseURL: base,
             deviceID: deviceID,
             deviceToken: deviceToken,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile,
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: cachedAppVersion,
             osVersion: cachedOSVersion
@@ -366,13 +355,6 @@ public final class ServerSessionCore {
 
     public func awaitPlaybackStopReceipt(
         for itemId: String,
-        timeout: Duration = .seconds(3)
-    ) async -> PlaybackStopReceipt? {
-        await stopReceiptStore.awaitReceipt(for: itemId, timeout: timeout)
-    }
-
-    public func awaitPlaybackStopReceipt(
-        for itemId: String,
         timeout: Duration = .seconds(3),
         recordedAfter: Date?,
         excluding preLaunchReceipt: PlaybackStopReceipt?
@@ -397,8 +379,6 @@ public final class ServerSessionCore {
             baseURL: overrideBaseURL,
             deviceID: deviceID,
             deviceToken: deviceToken,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile,
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: cachedAppVersion,
             osVersion: cachedOSVersion
@@ -427,8 +407,6 @@ public final class ServerSessionCore {
         pairingEpoch &+= 1
         overrideSyncTask?.cancel()
         overrideSyncTask = nil
-        profileSyncTask?.cancel()
-        profileSyncTask = nil
         capabilitiesSyncTask?.cancel()
         capabilitiesSyncTask = nil
 
@@ -465,7 +443,6 @@ public final class ServerSessionCore {
         self.pairedEquipmentLabel = pairedMatchesDevice ? pairedDevice.equipmentLabel : matchedPairedRoom?.equipmentLabel
         self.pairedSpeakerLayout = pairedMatchesDevice ? pairedDevice.speakerLayout : matchedPairedRoom?.speakerLayout
         self.isRoomUnassigned = pairedDevice.roomUnassigned ?? false
-        self.isHardwareProfileExplicit = pairedDevice.hardwareProfileExplicit ?? true
         self.comfort.adoptServerOverrides(pairedDevice.overrides)
         let localCaps = platform.currentDeviceCapabilities()
         self.detectedDeviceCapabilities = localCaps
@@ -502,8 +479,6 @@ public final class ServerSessionCore {
         pairingEpoch &+= 1
         overrideSyncTask?.cancel()
         overrideSyncTask = nil
-        profileSyncTask?.cancel()
-        profileSyncTask = nil
         capabilitiesSyncTask?.cancel()
         capabilitiesSyncTask = nil
         deviceEventSocket?.stop()
@@ -526,7 +501,6 @@ public final class ServerSessionCore {
         DiskSWRStore.clearMemory()
         Task { await DiskSWRStore.clearAllAsync() }
         deviceToken = nil
-        isHardwareProfileExplicit = true
         didSyncCapabilitiesThisLaunch = false
         lastSyncedCapabilities = nil
         pairedAtmosphere = nil
@@ -559,7 +533,6 @@ public final class ServerSessionCore {
     internal func applyEngineTLSPolicy() {
         let allowLan = allowSelfSignedLanTLS
         let configuredHost = serverBaseURL?.host?.lowercased()
-        appliedTLSConfiguredHost = allowLan ? configuredHost : nil
         platform.applyLANServerTrustPolicy(configuredHost: configuredHost, allowSelfSignedLanTLS: allowLan)
     }
 }

@@ -86,8 +86,7 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
         let movieDetail = try await client.fetchItemDetail(mediaType: "movie", itemId: "movie:tmdb:693134")
         XCTAssertFalse(movieDetail.castMembers?.isEmpty ?? true)
         XCTAssertNotNil(movieDetail.castMembers?.first?.personId)
-        XCTAssertEqual(movieDetail.rottenTomatoesScore, 92)
-        XCTAssertEqual(movieDetail.metacriticScore, 79)
+        XCTAssertEqual(movieDetail.imdbVotes, 580_000)
 
         let duneSearch = try await client.searchFull(query: "Dune", limit: 30, kind: "all")
         XCTAssertFalse(duneSearch.items.isEmpty)
@@ -119,15 +118,12 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
         }
 
         let searchFocusedConfig = PreviewLaunchConfiguration(screen: .search, focusDirection: .select)
-        XCTAssertTrue(MainNavigationShell.shouldFocusSearchFieldOnPreview(for: searchFocusedConfig))
         XCTAssertFalse(MainNavigationShell.shouldSeedDuneSearchQuery(for: searchFocusedConfig))
 
         let searchSeededConfig = PreviewLaunchConfiguration(screen: .search)
-        XCTAssertFalse(MainNavigationShell.shouldFocusSearchFieldOnPreview(for: searchSeededConfig))
         XCTAssertTrue(MainNavigationShell.shouldSeedDuneSearchQuery(for: searchSeededConfig))
 
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: .settings), .audioAndVideo)
-        XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: .settingsPlayback), .audioAndVideo)
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: .settingsSubtitles), .subtitles)
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: PreviewScreenTarget.parse("settings-advanced")), .advanced)
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: PreviewScreenTarget.parse("settings-system")), .system)
@@ -137,7 +133,6 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
             .person,
             .search,
             .settingsSubtitles,
-            .settingsPlayback,
             .settingsAudio,
             .settingsDiagnostics,
             .detailSeasons,

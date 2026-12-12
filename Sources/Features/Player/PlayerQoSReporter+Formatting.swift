@@ -2,7 +2,7 @@ import Foundation
 import AetherBridge
 
 extension PlayerQoSReporter {
-    var isMetalFXActive: Bool {
+    private var isMetalFXActive: Bool {
         activeUpscale != nil && activeUpscale?.disabledReason == nil
     }
 
@@ -23,11 +23,11 @@ extension PlayerQoSReporter {
             outputRangeAnnotation: compactOutputRangeAnnotation,
             resolvedAudioBadge: hasActiveTrackOrStereo ? audioFormatBadge : nil,
             humanAudioSummary: session.selectedCandidate.humanAudioSummary,
-            effectiveSpeakerLayout: effectiveSpeakerLayoutLabel(isDTSX: activeTrack?.isDTSX == true)
+            effectiveSpeakerLayout: effectiveSpeakerLayoutLabel
         )
     }
 
-    nonisolated static func qualitySummaryBadge(
+    private nonisolated static func qualitySummaryBadge(
         candidate: TvCandidateInfo,
         fallbackVideoBadge: String?,
         outputRangeAnnotation: String? = nil,
@@ -71,7 +71,7 @@ extension PlayerQoSReporter {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    var activeMetalFXBadge: String? {
+    private var activeMetalFXBadge: String? {
         guard isMetalFXActive else { return nil }
         return Self.metalFXBadgeLabel(
             sourceVideoHeight: sourceVideoHeight,
@@ -122,18 +122,6 @@ extension PlayerQoSReporter {
         )
     }
 
-    var sourceVideoProfileBadge: String {
-        VideoDynamicRangeFormatter.sourceProfileBadge(for: dynamicRangeSnapshot)
-    }
-
-    var outputDynamicRangeBadge: String {
-        VideoDynamicRangeFormatter.outputRangeBadge(
-            for: dynamicRangeSnapshot,
-            includeFoldDetail: true,
-            includeConfirmationHint: false
-        )
-    }
-
     var hudDynamicRangeSummary: String {
         VideoDynamicRangeFormatter.hudDynamicRangeSummary(
             for: dynamicRangeSnapshot,
@@ -142,7 +130,7 @@ extension PlayerQoSReporter {
         )
     }
 
-    var compactOutputRangeAnnotation: String? {
+    private var compactOutputRangeAnnotation: String? {
         VideoDynamicRangeFormatter.compactOutputAnnotation(for: dynamicRangeSnapshot)
     }
 
@@ -172,7 +160,7 @@ extension PlayerQoSReporter {
         return parts.isEmpty ? "Video: Avspillingsklar" : "Video: " + parts.joined(separator: " · ")
     }
 
-    var videoFormatBadge: String {
+    private var videoFormatBadge: String {
         VideoDynamicRangeFormatter.hudDynamicRangeSummary(
             for: dynamicRangeSnapshot,
             includeFoldDetail: true,
@@ -180,7 +168,7 @@ extension PlayerQoSReporter {
         )
     }
 
-    nonisolated static func outputRangeKind(_ format: VideoFormat) -> VideoOutputRangeKind {
+    private nonisolated static func outputRangeKind(_ format: VideoFormat) -> VideoOutputRangeKind {
         switch format {
         case .sdr: return .sdr
         case .hdr10: return .hdr10
@@ -190,7 +178,7 @@ extension PlayerQoSReporter {
         }
     }
 
-    nonisolated static func outputRangeState(_ state: VideoDynamicRangeState) -> VideoOutputRangeState {
+    private nonisolated static func outputRangeState(_ state: VideoDynamicRangeState) -> VideoOutputRangeState {
         switch state {
         case .confirmed(let format):
             return .confirmed(outputRangeKind(format))
@@ -199,14 +187,14 @@ extension PlayerQoSReporter {
         }
     }
 
-    nonisolated static func conversionKind(_ conversion: DolbyVisionConversion?) -> VideoConversionKind {
+    private nonisolated static func conversionKind(_ conversion: DolbyVisionConversion?) -> VideoConversionKind {
         switch conversion {
         case .profile7ToProfile81: return .profile7ToProfile81
         case nil: return .none
         }
     }
 
-    nonisolated static func foldKind(_ fold: DolbyVisionFoldState?) -> VideoFELFoldKind {
+    private nonisolated static func foldKind(_ fold: DolbyVisionFoldState?) -> VideoFELFoldKind {
         switch fold {
         case nil: return .none
         case .active: return .active
@@ -218,7 +206,7 @@ extension PlayerQoSReporter {
         }
     }
 
-    nonisolated static func routeKind(_ route: VideoRoute) -> VideoRouteKind {
+    private nonisolated static func routeKind(_ route: VideoRoute) -> VideoRouteKind {
         switch route {
         case .none: return .none
         case .loopback: return .loopback
@@ -232,7 +220,7 @@ extension PlayerQoSReporter {
         let tracks = host?.trackController.audioTracks ?? []
         let activeIdx = host?.trackController.activeAudioTrackIndex
         let activeTrack = tracks.first(where: { $0.id == activeIdx })
-        let configuredLayout = effectiveSpeakerLayoutLabel(isDTSX: activeTrack?.isDTSX == true)
+        let configuredLayout = effectiveSpeakerLayoutLabel
         return Self.audioFormatSummary(
             speakerLayoutOverride: comfort.speakerLayoutOverride,
             configuredLayout: configuredLayout,
@@ -296,7 +284,7 @@ extension PlayerQoSReporter {
         )
     }
 
-    func effectiveSpeakerLayoutLabel(isDTSX _: Bool) -> String {
+    var effectiveSpeakerLayoutLabel: String {
         switch comfort.speakerLayoutOverride {
         case .stereo: return "Stereo 2.0"
         case .atmos512: return "5.1.2"

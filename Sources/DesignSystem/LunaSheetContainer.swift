@@ -1,10 +1,10 @@
 import SwiftUI
 
-public enum LunaSheetWidth: Sendable {
+enum LunaSheetWidth: Sendable {
     case narrow
     case wide
 
-    public var maxWidth: CGFloat {
+    var maxWidth: CGFloat {
         switch self {
         case .narrow: return LunaTokens.Layout.sheetNarrowW
         case .wide: return LunaTokens.Layout.sheetWideW
@@ -14,7 +14,7 @@ public enum LunaSheetWidth: Sendable {
 
 /// Canonical Lampelys modal sheet container (`880 pt` narrow / `1240 pt` wide, `48 pt` padding,
 /// `r24` `Surface.sheet` + `0.5 pt` top light edge, zero internal header dividers).
-public struct LunaSheetContainer<Content: View>: View {
+struct LunaSheetContainer<Content: View>: View {
     let title: String
     let titleUsesSerif: Bool
     let subtitle: String?
@@ -24,7 +24,7 @@ public struct LunaSheetContainer<Content: View>: View {
     let onClose: (() -> Void)?
     @ViewBuilder let content: () -> Content
 
-    public init(
+    init(
         title: String,
         titleUsesSerif: Bool = false,
         subtitle: String? = nil,
@@ -44,11 +44,11 @@ public struct LunaSheetContainer<Content: View>: View {
         self.content = content
     }
 
-    public nonisolated static func resolveTitleFont(usesSerif: Bool) -> SwiftUI.Font {
+    nonisolated static func resolveTitleFont(usesSerif: Bool) -> SwiftUI.Font {
         usesSerif ? LunaTheme.Font.titleSerif : LunaTheme.Font.pageTitle
     }
 
-    public var body: some View {
+    var body: some View {
         ZStack {
             LunaTheme.canvas.opacity(0.78).ignoresSafeArea()
 
@@ -142,7 +142,7 @@ private struct LunaCinemaGlassSurfaceModifier: ViewModifier {
     }
 }
 
-public extension View {
+extension View {
     func lunaCinemaGlassSurface(
         fill: Color = LunaTheme.cinemaGlass,
         cornerRadius: CGFloat = LunaTokens.Radius.panel,

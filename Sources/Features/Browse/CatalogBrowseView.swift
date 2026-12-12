@@ -12,8 +12,6 @@ struct CatalogBrowseView: View {
     @Environment(\.lunaScrollToTopNonce) private var scrollToTopNonce
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
 
-    let mediaType: String
-    let initialGenre: TvGenreChip?
     let isActiveTab: Bool
     let isRootTab: Bool
 
@@ -33,28 +31,6 @@ struct CatalogBrowseView: View {
 
     private let columns = LunaTheme.posterGridColumns
 
-    internal static func makeCacheKey(
-        serverBaseURL: URL?,
-        mediaType: String,
-        genreSlug: String? = nil,
-        sort: String = "popular",
-        localOnly: Bool = false,
-        unwatchedOnly: Bool = false,
-        roomName: String,
-        hardwareProfile: String
-    ) -> String {
-        CatalogBrowseViewModel.makeCacheKey(
-            serverBaseURL: serverBaseURL,
-            mediaType: mediaType,
-            genreSlug: genreSlug,
-            sort: sort,
-            localOnly: localOnly,
-            unwatchedOnly: unwatchedOnly,
-            roomName: roomName,
-            hardwareProfile: hardwareProfile
-        )
-    }
-
     init(
         viewModel: CatalogBrowseViewModel? = nil,
         mediaType: String,
@@ -62,8 +38,6 @@ struct CatalogBrowseView: View {
         isActiveTab: Bool = true,
         isRootTab: Bool = false
     ) {
-        self.mediaType = mediaType
-        self.initialGenre = initialGenre
         self.isActiveTab = isActiveTab
         self.isRootTab = isRootTab
         _viewModel = State(

@@ -4,49 +4,43 @@ import UIKit
 /// Lampelys dark-surface tvOS text input field that completely eliminates the bright white
 /// system `UITextField` focus capsule on tvOS 18–26+, while opening the native full-screen
 /// tvOS keyboard, Siri dictation, and iPhone Continuity Keyboard on `Select`.
-public struct LunaTextField: View {
+struct LunaTextField: View {
     let placeholder: String
     @Binding var text: String
     let leadingSystemImage: String?
     let keyboardType: UIKeyboardType
     let returnKeyType: UIReturnKeyType
-    let autocapitalizationType: UITextAutocapitalizationType
     let onEditingEnded: (@MainActor () -> Void)?
-    let onSubmit: (@MainActor () -> Void)?
 
     @FocusState private var isDirectFocused: Bool
     @State private var activationNonce: Int = 0
     @State private var isKeyboardPresented: Bool = false
 
-    public init(
+    init(
         _ placeholder: String,
         text: Binding<String>,
         leadingSystemImage: String? = nil,
         keyboardType: UIKeyboardType = .default,
         returnKeyType: UIReturnKeyType = .done,
-        autocapitalizationType: UITextAutocapitalizationType = .none,
-        onEditingEnded: (@MainActor () -> Void)? = nil,
-        onSubmit: (@MainActor () -> Void)? = nil
+        onEditingEnded: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
         self._text = text
         self.leadingSystemImage = leadingSystemImage
         self.keyboardType = keyboardType
         self.returnKeyType = returnKeyType
-        self.autocapitalizationType = autocapitalizationType
         self.onEditingEnded = onEditingEnded
-        self.onSubmit = onSubmit
     }
 
-    public nonisolated static func resolveSurfaceColor(isFocused: Bool) -> Color {
+    nonisolated static func resolveSurfaceColor(isFocused: Bool) -> Color {
         isFocused ? LunaTheme.surfaceSelected : LunaTheme.surfaceRaised
     }
 
-    public nonisolated static func resolveBorderColor(isFocused: Bool) -> Color {
+    nonisolated static func resolveBorderColor(isFocused: Bool) -> Color {
         isFocused ? LunaTheme.focusGoldBorder.opacity(LunaFocusStyle.borderOpacity) : LunaTheme.warmBorder
     }
 
-    public var body: some View {
+    var body: some View {
         Button {
             activationNonce &+= 1
         } label: {
@@ -63,7 +57,6 @@ public struct LunaTextField: View {
                     activationNonce: activationNonce,
                     keyboardType: keyboardType,
                     returnKeyType: returnKeyType,
-                    autocapitalizationType: autocapitalizationType,
                     onBeginEditing: {
                         isKeyboardPresented = true
                     },
@@ -71,8 +64,7 @@ public struct LunaTextField: View {
                         isKeyboardPresented = false
                         isDirectFocused = true
                         onEditingEnded?()
-                    },
-                    onSubmit: onSubmit
+                    }
                 )
                 .frame(width: 2, height: 2)
                 .clipped()
@@ -166,10 +158,8 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
     let activationNonce: Int
     let keyboardType: UIKeyboardType
     let returnKeyType: UIReturnKeyType
-    let autocapitalizationType: UITextAutocapitalizationType
     let onBeginEditing: @MainActor () -> Void
     let onEndEditing: @MainActor () -> Void
-    let onSubmit: (@MainActor () -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -187,7 +177,7 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
         tf.text = text
         tf.keyboardType = keyboardType
         tf.returnKeyType = returnKeyType
-        tf.autocapitalizationType = autocapitalizationType
+        tf.autocapitalizationType = .none
         tf.delegate = context.coordinator
         tf.addTarget(context.coordinator, action: #selector(Coordinator.editingChanged(_:)), for: .editingChanged)
         return tf
@@ -204,9 +194,6 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
         }
         if uiView.returnKeyType != returnKeyType {
             uiView.returnKeyType = returnKeyType
-        }
-        if uiView.autocapitalizationType != autocapitalizationType {
-            uiView.autocapitalizationType = autocapitalizationType
         }
         if !uiView.isFirstResponder && uiView.text != text {
             uiView.text = text
@@ -259,7 +246,6 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
                 parent.text = next
             }
             textField.resignFirstResponder()
-            parent.onSubmit?()
             return true
         }
     }

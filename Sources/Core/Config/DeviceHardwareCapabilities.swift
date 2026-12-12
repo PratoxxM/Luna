@@ -30,8 +30,6 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
     public let sessionCacheFreeReserveBytes: Int
     public let sessionCacheMemoryReserveBytes: Int
     public let retainsSessionCacheAfterStop: Bool
-    public let defaultLowResUpscaleEnabled: Bool
-    public let defaultFullHDUpscaleEnabled: Bool
 
     public static let forwardBufferPressureThresholdBytes: UInt64 = 1_024 * 1_048_576
     public static let minimumUsableSessionCacheBytes: UInt64 = 64 * 1_048_576
@@ -62,8 +60,6 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
         self.sessionCacheFreeReserveBytes = 2 * 1_073_741_824
         self.sessionCacheMemoryReserveBytes = 1_024 * 1_048_576
         self.retainsSessionCacheAfterStop = false
-        self.defaultLowResUpscaleEnabled = true
-        self.defaultFullHDUpscaleEnabled = true
     }
 
     /// Bounds the A19 NVMe session segment cache budget against live `os_proc_available_memory()`
@@ -237,31 +233,6 @@ extension TvCandidateInfo {
             return !supportsHardwareAV1
         }
         return Self.softwareOnlyCodecs.contains(codec)
-    }
-
-    public var isLikelyFullHDSDRForUpscale: Bool {
-        guard isLikelySDRForUpscale else { return false }
-        let res = (resolution ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return res == "1080p"
-    }
-
-    public var isLikelySub1080pSDRForUpscale: Bool {
-        guard isLikelySDRForUpscale else { return false }
-        let res = (resolution ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return ["720p", "576p", "480p", "sd", "hd"].contains(res)
-    }
-
-    private var isLikelySDRForUpscale: Bool {
-        if dvProfile != nil {
-            return false
-        }
-        if let range = videoRangeType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
-           !range.isEmpty,
-           range != "sdr",
-           range != "unknown" {
-            return false
-        }
-        return true
     }
 }
 

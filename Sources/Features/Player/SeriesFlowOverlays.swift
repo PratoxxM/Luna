@@ -133,11 +133,11 @@ struct SeriesFlowOverlays: View {
         .disabled(isResting)
     }
 
-    func chapterStartFloor(_ chapter: PlaybackChapter) -> Double {
+    private func chapterStartFloor(_ chapter: PlaybackChapter) -> Double {
         chapter.startSeconds + 1.0
     }
 
-    func withPromptObservers<Content: View>(_ content: Content) -> some View {
+    private func withPromptObservers<Content: View>(_ content: Content) -> some View {
         content
             .onChange(of: focusedPromptControl) { _, newFocus in
                 isPromptFocused = (newFocus != nil)
@@ -228,7 +228,7 @@ struct SeriesFlowOverlays: View {
             }
     }
 
-    func withLifecycleObservers<Content: View>(_ content: Content) -> some View {
+    private func withLifecycleObservers<Content: View>(_ content: Content) -> some View {
         content
             .onAppear {
                 clockBox.currentTime = viewModel.previewPlayheadOverrideSeconds ?? max(0, viewModel.engine.currentTime)

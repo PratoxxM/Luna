@@ -15,7 +15,6 @@ protocol MediaDetailSessionContext: AnyObject {
     func notifyContentMutated()
     func unpairDevice()
     func probeAndFailoverServerURLIfNeeded() async -> Bool
-    func awaitPlaybackStopReceipt(for itemId: String, timeout: Duration) async -> PlaybackStopReceipt?
     func awaitPlaybackStopReceipt(
         for itemId: String,
         timeout: Duration,
@@ -29,16 +28,13 @@ extension MediaDetailSessionContext {
     var lastPlaybackStopReceipt: PlaybackStopReceipt? { nil }
     var detailStreamPrewarmer: any DetailStreamPrewarming { NoopDetailStreamPrewarmer() }
     func probeAndFailoverServerURLIfNeeded() async -> Bool { false }
-    func awaitPlaybackStopReceipt(for itemId: String, timeout: Duration) async -> PlaybackStopReceipt? {
-        nil
-    }
     func awaitPlaybackStopReceipt(
         for itemId: String,
         timeout: Duration,
         recordedAfter: Date?,
         excluding preLaunchReceipt: PlaybackStopReceipt?
     ) async -> PlaybackStopReceipt? {
-        await awaitPlaybackStopReceipt(for: itemId, timeout: timeout)
+        nil
     }
     func handleDetailDisappear(isLaunchingPlayback: Bool, isShowingSourcePicker: Bool) {}
 }
@@ -282,8 +278,6 @@ final class MediaDetailViewModel {
                     rating: current.rating,
                     imdbRating: current.imdbRating,
                     imdbVotes: current.imdbVotes,
-                    rottenTomatoesScore: current.rottenTomatoesScore,
-                    metacriticScore: current.metacriticScore,
                     cast: current.cast,
                     castMembers: current.castMembers,
                     posterUrl: current.posterUrl,
@@ -326,8 +320,6 @@ final class MediaDetailViewModel {
                 rating: current.rating,
                 imdbRating: current.imdbRating,
                 imdbVotes: current.imdbVotes,
-                rottenTomatoesScore: current.rottenTomatoesScore,
-                metacriticScore: current.metacriticScore,
                 cast: current.cast,
                 castMembers: current.castMembers,
                 posterUrl: current.posterUrl,

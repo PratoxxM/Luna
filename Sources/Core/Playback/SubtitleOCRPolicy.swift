@@ -49,12 +49,12 @@ public struct SubtitleOCRRectInput: Sendable, Equatable {
 /// bitmap whenever OCR is empty, low-confidence, punctuation-only noise, or positioned as a
 /// mid-screen/off-center typesetting sign.
 public enum SubtitleOCRPolicy: Sendable {
-    public static let minimumLineConfidence: Double = 0.45
-    public static let minimumMeanConfidence: Double = 0.62
-    public static let maximumLineCount: Int = 4
-    public static let signMiddleBandMinY: Double = 0.24
-    public static let signMiddleBandMaxY: Double = 0.64
-    public static let maxDialogueCenterOffsetX: Double = 0.22
+    private static let minimumLineConfidence: Double = 0.45
+    private static let minimumMeanConfidence: Double = 0.62
+    private static let maximumLineCount: Int = 4
+    private static let signMiddleBandMinY: Double = 0.24
+    private static let signMiddleBandMaxY: Double = 0.64
+    private static let maxDialogueCenterOffsetX: Double = 0.22
 
     public static func resolveTextCue(
         recognizedText: String?,

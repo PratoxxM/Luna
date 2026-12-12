@@ -193,18 +193,17 @@ public struct TvRoomDefinition: Codable, Identifiable, Equatable, Sendable {
     public let atmosphere: String?
     public let speakerLayout: String?
     public let label: String?
-    public let description: String?
 
     public var id: String { roomId ?? roomName }
 
     public init(
         roomId: String? = nil, roomName: String, hardwareProfile: String,
         equipmentLabel: String? = nil, atmosphere: String? = nil,
-        speakerLayout: String? = nil, label: String? = nil, description: String? = nil
+        speakerLayout: String? = nil, label: String? = nil
     ) {
         self.roomId = roomId; self.roomName = roomName; self.hardwareProfile = hardwareProfile
         self.equipmentLabel = equipmentLabel; self.atmosphere = atmosphere
-        self.speakerLayout = speakerLayout; self.label = label; self.description = description
+        self.speakerLayout = speakerLayout; self.label = label
     }
 }
 

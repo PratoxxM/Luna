@@ -3,7 +3,7 @@ import UIKit
 
 extension LunaTheme {
     /// Exact `#0A0908` UIKit color matching `LunaTheme.canvas` for `UINavigationController` / `UIHostingController`.
-    public nonisolated static let canvasUIColor = UIColor(
+    nonisolated static let canvasUIColor = UIColor(
         red: 10.0 / 255.0,
         green: 9.0 / 255.0,
         blue: 8.0 / 255.0,
@@ -14,16 +14,16 @@ extension LunaTheme {
 /// Static, calm LunaCore menu canvas: near-black warm charcoal (`#0A0908`) with a subtle
 /// top warm candlelight shimmer — zero shifting poster colors or BlurHash crossfades during scrolling,
 /// and paused down to a single flat layer whenever full-screen video playback is active.
-public struct AmbientBackdropView: View {
+struct AmbientBackdropView: View {
     @Environment(\.lunaRoomAtmosphere) private var room
 
-    public var isPaused: Bool
+    var isPaused: Bool
 
-    public init(isPaused: Bool = false) {
+    init(isPaused: Bool = false) {
         self.isPaused = isPaused
     }
 
-    public var body: some View {
+    var body: some View {
         ZStack {
             LunaTheme.canvas
 
@@ -63,7 +63,7 @@ internal enum NavigationContainerBackdropMode {
 }
 
 @MainActor
-internal enum UIKitNavigationBackdropApplier {
+private enum UIKitNavigationBackdropApplier {
     static func apply(from controller: UIViewController, color: UIColor) {
         var cursor = controller.parent
         while let ancestor = cursor {
@@ -206,7 +206,7 @@ internal final class BackdropInstallerViewController: UIViewController {
     }
 }
 
-internal struct NavigationContainerBackdropProbe: UIViewControllerRepresentable {
+private struct NavigationContainerBackdropProbe: UIViewControllerRepresentable {
     let backgroundColor: UIColor
 
     func makeUIViewController(context: Context) -> BackdropInstallerViewController {
@@ -218,7 +218,7 @@ internal struct NavigationContainerBackdropProbe: UIViewControllerRepresentable 
     }
 }
 
-internal struct LunaNavigationContainerBackdropModifier: ViewModifier {
+private struct LunaNavigationContainerBackdropModifier: ViewModifier {
     let isEnabled: Bool
     let mode: NavigationContainerBackdropMode
 

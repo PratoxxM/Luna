@@ -4,7 +4,7 @@ struct SourcePickerSheetView: View {
     @Environment(AppSessionStore.self) private var sessionStore
 
     let context: SourcePickerContext
-    let onSelectCandidate: (TvCandidateInfo, String?, TvPlaybackSession?) -> Void
+    let onSelectCandidate: (TvCandidateInfo, String?) -> Void
     let onCancel: () -> Void
 
     @State private var viewModel = SourcePickerViewModel()
@@ -79,8 +79,6 @@ struct SourcePickerSheetView: View {
                                 viewModel.selectCandidate(
                                     candidate,
                                     isCurrent: isCurrent,
-                                    context: context,
-                                    client: sessionStore.makeClient(),
                                     onSelectCandidate: onSelectCandidate
                                 )
                             }
@@ -132,10 +130,7 @@ struct SourcePickerSheetView: View {
             await loadCandidates()
         }
         .onDisappear {
-            viewModel.handleDisappear(
-                context: context,
-                client: sessionStore.makeClient()
-            )
+            viewModel.handleDisappear()
         }
     }
 

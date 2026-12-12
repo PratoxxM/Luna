@@ -16,75 +16,6 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertEqual(LunaTopBarView.focusDebounceNanoseconds, 180_000_000)
         XCTAssertEqual(LunaTopBarView.contentTopPadding, 162)
         XCTAssertEqual(ScrollTopZone.collapseThreshold, 88)
-
-        let visibility = LunaNavigationBarVisibility()
-        visibility.syncActiveTab(.home)
-        XCTAssertFalse(visibility.isTopBarHidden)
-        XCTAssertTrue(visibility.shouldInterceptMenuPress(hasActivePlayback: false))
-        XCTAssertFalse(visibility.shouldInterceptMenuPress(hasActivePlayback: true))
-
-        let topPressAt = Date(timeIntervalSinceReferenceDate: 500)
-        visibility.handleMenuPressToRevealTopBar(now: topPressAt)
-        XCTAssertEqual(visibility.focusRequestNonce, 1)
-        XCTAssertFalse(visibility.shouldInterceptMenuPress(hasActivePlayback: false))
-
-        for tab in MainNavigationTab.allCases {
-            visibility.syncActiveTab(tab)
-            visibility.updateTopBarFocused(false, now: topPressAt.addingTimeInterval(0.30))
-            XCTAssertTrue(visibility.shouldInterceptMenuPress(hasActivePlayback: false))
-            let subToken = UUID()
-            visibility.enterSubpage(subToken)
-            XCTAssertFalse(visibility.shouldInterceptMenuPress(hasActivePlayback: false))
-            visibility.leaveSubpage(subToken)
-        }
-
-        visibility.syncActiveTab(.home)
-        visibility.updateTopBarFocused(false, now: topPressAt.addingTimeInterval(0.60))
-        visibility.reportScrollSample(nil, ScrollTopSample.capture(scrolledOffsetY: 420), for: .home)
-        XCTAssertTrue(visibility.isCollapsedByScroll && visibility.isTopBarHidden)
-
-        // 140 ms Frame-0 focus bounce grace keeps top bar expanded; Down-swipe at 250 ms re-collapses
-        let pressAt = Date(timeIntervalSinceReferenceDate: 1_000)
-        visibility.handleMenuPressToRevealTopBar(now: pressAt)
-        visibility.updateTopBarFocused(true, now: pressAt.addingTimeInterval(0.01))
-        visibility.updateTopBarFocused(false, now: pressAt.addingTimeInterval(0.05))
-        XCTAssertFalse(visibility.isCollapsedByScroll)
-
-        visibility.updateTopBarFocused(true, now: pressAt.addingTimeInterval(0.08))
-        visibility.updateTopBarFocused(false, now: pressAt.addingTimeInterval(0.25))
-        XCTAssertTrue(visibility.isCollapsedByScroll)
-
-        // Up navigation reveals top bar safely without bypassing Menu
-        visibility.syncActiveTab(.settings)
-        visibility.reportScrollSample(nil, ScrollTopSample.capture(scrolledOffsetY: 420), for: .settings)
-        XCTAssertTrue(visibility.isCollapsedByScroll)
-        let nonceBeforeUp = visibility.scrollToTopNonce
-        visibility.handleUpNavigationToRevealTopBar(now: Date(timeIntervalSinceReferenceDate: 3_000))
-        XCTAssertFalse(visibility.isCollapsedByScroll)
-        XCTAssertFalse(visibility.pendingMenuBypassExit)
-        XCTAssertEqual(visibility.scrollToTopNonce, nonceBeforeUp + 1)
-
-        // Filter-pinned tabs (.movies, .series, .library) never collapse on scroll
-        for pinnedTab in [MainNavigationTab.movies, .series, .library] {
-            XCTAssertFalse(LunaNavigationBarVisibility.allowsScrollCollapse(for: pinnedTab))
-            visibility.syncActiveTab(pinnedTab)
-            visibility.updateTopBarFocused(false, now: Date(timeIntervalSinceReferenceDate: 3_100))
-            visibility.reportScrollSample(nil, ScrollTopSample.capture(scrolledOffsetY: 420), for: pinnedTab)
-            XCTAssertFalse(visibility.isCollapsedByScroll)
-            XCTAssertFalse(visibility.isTopBarHidden)
-        }
-
-        // .search hides top bar during search content entry and reveals it on Up / Menu
-        XCTAssertFalse(LunaNavigationBarVisibility.allowsScrollCollapse(for: .search))
-        visibility.syncActiveTab(.search)
-        XCTAssertFalse(visibility.isSearchTopBarRevealed)
-        XCTAssertTrue(visibility.isTopBarHidden)
-        visibility.handleUpNavigationToRevealTopBar(now: Date(timeIntervalSinceReferenceDate: 3_200))
-        XCTAssertTrue(visibility.isSearchTopBarRevealed)
-        XCTAssertFalse(visibility.isTopBarHidden)
-        visibility.requestContentEntryFocus(for: .search)
-        XCTAssertFalse(visibility.isSearchTopBarRevealed)
-        XCTAssertTrue(visibility.isTopBarHidden)
     }
 
     @MainActor
@@ -101,11 +32,10 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertEqual(SettingsCategory.advanced.title, "Avansert")
         XCTAssertEqual(SettingsCategory.system.title, "System")
 
-        XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: false, directionIsUp: true, focusedCategory: .audioAndVideo, isRightPanel: false))
-        XCTAssertTrue(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: .audioAndVideo, isRightPanel: false))
-        XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: .audioAndVideo, isRightPanel: true))
+        XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: false, directionIsUp: true, focusedCategory: .audioAndVideo))
+        XCTAssertTrue(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: .audioAndVideo))
         for lowerCategory in SettingsCategory.allCases.dropFirst() {
-            XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: lowerCategory, isRightPanel: false))
+            XCTAssertFalse(SettingsView.shouldRevealTopBarOnUpMove(isActiveTab: true, directionIsUp: true, focusedCategory: lowerCategory))
         }
 
         XCTAssertEqual(CustomRowBrowseView.resolveInitialFocusTarget(currentEntryCardID: nil, oldFirstID: nil, newFirstID: "movie:tmdb:100"), "movie:tmdb:100")
@@ -141,12 +71,12 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
             baseURL: pairedURL,
             token: "test-token-value-1234",
             pairedDevice: TvPairedDeviceInfo(
-                deviceId: store.deviceID, deviceName: "Apple TV", roomName: "Stua",
+                deviceId: store.core.deviceID, deviceName: "Apple TV", roomName: "Stua",
                 hardwareProfile: "hdr10-512", overrides: TvDeviceOverrides()
             )
         )
-        XCTAssertEqual(store.appliedTLSConfiguredHost, "media-box.example.test")
-        XCTAssertTrue(AppSessionStore.shouldTrustServerHost("media-box.example.test", configuredHost: store.appliedTLSConfiguredHost, allowSelfSignedLanTLS: store.allowSelfSignedLanTLS))
+        XCTAssertEqual(store.serverBaseURL?.host?.lowercased(), "media-box.example.test")
+        XCTAssertTrue(ServerFailoverPolicy.shouldTrustServerHost("media-box.example.test", configuredHost: store.serverBaseURL?.host?.lowercased(), allowSelfSignedLanTLS: store.core.allowSelfSignedLanTLS))
 
         let prevNonce = store.homeRefreshNonce
         store.unpairDevice()
@@ -156,8 +86,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
 
         store.resetAllConnectionSettings()
         XCTAssertNil(store.serverBaseURL)
-        XCTAssertNil(store.appliedTLSConfiguredHost)
-        XCTAssertFalse(AppSessionStore.shouldTrustServerHost("media-box.example.test", configuredHost: store.appliedTLSConfiguredHost, allowSelfSignedLanTLS: store.allowSelfSignedLanTLS))
+        XCTAssertFalse(ServerFailoverPolicy.shouldTrustServerHost("media-box.example.test", configuredHost: store.serverBaseURL?.host?.lowercased(), allowSelfSignedLanTLS: store.core.allowSelfSignedLanTLS))
     }
 
     @MainActor
@@ -171,7 +100,16 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertFalse(probeView.canBecomeFocused)
 
         let store = AppSessionStore(defaults: scope.defaults)
-        store.setRoomAndProfile(roomName: "Stua", hardwareProfile: "hdr10-512")
+        store.completePairing(
+            baseURL: try XCTUnwrap(URL(string: "https://media-box.example.test:8920")),
+            token: "test-token-nav-backdrop",
+            pairedDevice: TvPairedDeviceInfo(
+                deviceId: "dev-nav-backdrop",
+                deviceName: "Apple TV",
+                roomName: "Stua",
+                hardwareProfile: "hdr10-512"
+            )
+        )
 
         let windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let window = windowScene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
@@ -304,19 +242,9 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         window.rootViewController = shellHost
         window.layoutIfNeeded()
         try? await Task.sleep(nanoseconds: 150_000_000)
-        let installers = collectDescendants(of: shellHost).compactMap { $0 as? BackdropInstallerViewController }
+        let installers = TestViewTree.collectViewControllers(of: shellHost).compactMap { $0 as? BackdropInstallerViewController }
         XCTAssertFalse(installers.isEmpty)
         try assertCanvasUIColor(window.backgroundColor)
-    }
-
-    @MainActor
-    private func collectDescendants(of controller: UIViewController) -> [UIViewController] {
-        var result: [UIViewController] = []
-        for child in controller.children {
-            result.append(child)
-            result.append(contentsOf: collectDescendants(of: child))
-        }
-        return result
     }
 
     private func assertCanvasUIColor(_ color: UIColor?, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -443,17 +371,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
     }
 
     @MainActor
-    func testSearchTopBarOverlayAndLibraryLoadScrollHelpers() async throws {
-        // 1. LunaNavigationBarVisibility keeps top bar hidden on .search until Up / Menu reveal
-        let visibility = LunaNavigationBarVisibility()
-        visibility.syncActiveTab(.search)
-        XCTAssertTrue(visibility.isTopBarHidden)
-        visibility.handleUpNavigationToRevealTopBar(now: Date(timeIntervalSinceReferenceDate: 4_000))
-        XCTAssertFalse(visibility.isTopBarHidden)
-        visibility.requestContentEntryFocus(for: .search)
-        XCTAssertTrue(visibility.isTopBarHidden)
-
-        // 2. LibraryHubView.shouldScrollToTopOnLoadCompletion + UIWindow render
+    func testLibraryLoadScrollHelpers() async throws {
         XCTAssertTrue(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: false, entryCardID: nil))
         XCTAssertFalse(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: true, entryCardID: nil))
         XCTAssertFalse(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: false, entryCardID: "movie:tmdb:100"))

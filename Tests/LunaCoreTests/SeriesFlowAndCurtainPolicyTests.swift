@@ -127,13 +127,6 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         let qpWithHud = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: true, isQuickPanelOpen: true, isNerdHUDVisible: true, activeSeriesOverlay: .none)
         XCTAssertTrue(qpWithHud.relocateToTop)
         XCTAssertEqual(qpWithHud.leadingInset, 856)
-        let corridor = SubtitleLayoutRect(
-            x: Double(qpWithHud.leadingInset),
-            y: Double(qpWithHud.topInset),
-            width: 1920 - Double(qpWithHud.leadingInset) - Double(qpWithHud.trailingInset),
-            height: 120
-        )
-        XCTAssertFalse(corridor.intersects(SubtitleOverlayLayout.nerdHUDProtectedLayoutRect))
 
         XCTAssertEqual(PlayerOSDVisibilityPolicy.pausedIdleRestSeconds, 12.0)
         XCTAssertTrue(PlayerOSDVisibilityPolicy.shouldRestAmbientPlayerHUD(isPaused: true, isPausedOSDResting: true, isScrubbing: false, isQuickPanelOpen: false))
@@ -149,7 +142,7 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(startup.engineStartupPercentBucket, 0)
 
         // Curtain warm-start 180 ms grace vs immediate cold/HDMI display switch
-        XCTAssertEqual(PlaybackCurtainPresentationPolicy.warmStartGraceMilliseconds, 180)
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.warmStartGraceNanoseconds, 180_000_000)
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldHoldSilentBlackGrace(hasWarmPreparedSession: true, isAwaitingDisplaySwitch: false, graceElapsed: false))
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldShowCurtainContent(hasWarmPreparedSession: false, isAwaitingDisplaySwitch: false, graceElapsed: false))
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldShowCurtainContent(hasWarmPreparedSession: true, isAwaitingDisplaySwitch: true, graceElapsed: false))
@@ -183,50 +176,6 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertNil(legacy.playbackSession)
 
         // 2. Full decoding with source, tier, and probed playbackSession
-        func makeSession(
-            hardwareProfile: String = "dv-fel-714",
-            dolbyVisionHandling: String = "automatic",
-            candidateRange: String? = "HDR10",
-            candidateDVProfile: Int? = nil,
-            trackRange: String? = "HDR10",
-            trackDVProfile: Int? = nil,
-            hdr10Plus: Bool? = nil,
-            frameRate: Double? = 23.976
-        ) -> TvPlaybackSession {
-            TvPlaybackSession(
-                sessionId: "tvs_next_90",
-                streamToken: "tok_next_90_secret_1234",
-                roomName: hardwareProfile == "hdr10-512" ? "Stua" : "Kjellerstua",
-                hardwareProfile: hardwareProfile,
-                item: TvPlaybackItemContext(
-                    itemId: "episode:tmdb:95396:s2:e4", mediaType: "episode", ids: TvMediaIds(tmdb: 95396),
-                    title: "Woe's Hollow", seriesTitle: "Severance", season: 2, episode: 4
-                ),
-                selectedCandidate: TvCandidateInfo(
-                    candidateId: "cand-next", displayHeadline: "4K", releaseTitle: "Next.Ep.2160p",
-                    source: "nvme", tier: "nvme", resolution: "2160p", videoRangeType: candidateRange,
-                    dvProfile: candidateDVProfile, dvEnhancementLayer: nil, audioCodec: "Atmos",
-                    sizeBytes: nil, tvScore: 1000, isActive: true, explanationChips: nil,
-                    releaseGroup: nil, isNorwegian: false
-                ),
-                stream: TvStreamEndpoint(url: "/api/tv/v2/stream/tvs_next_90/tok/video.mkv", canClientPrewarmBytes: true),
-                tracks: TvSessionTracks(
-                    probeConfidence: "high",
-                    video: TvSessionVideoTrack(
-                        streamIndex: 0, codec: "hevc", width: 3840, height: 2160,
-                        frameRate: frameRate, videoRangeType: trackRange,
-                        dvProfile: trackDVProfile, dvEnhancementLayer: nil, hdr10Plus: hdr10Plus
-                    )
-                ),
-                aetherConfig: TvAetherConfig(
-                    preferDualLayerDolbyVision: hardwareProfile == "dv-fel-714",
-                    dolbyVisionHandling: dolbyVisionHandling,
-                    matchContentEnabled: true,
-                    audioBridgeMode: "lossless"
-                )
-            )
-        }
-
         let encodedFull = try JSONEncoder().encode(
             TvNextEpisodePrewarmInfo(
                 itemId: "episode:tmdb:95396:s2:e4",
@@ -237,7 +186,7 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
                 nextEpisode: TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s2:e4", season: 2, episode: 4, title: "Woe's Hollow"),
                 source: "infinidysk",
                 tier: "vfs",
-                playbackSession: makeSession()
+                playbackSession: CoreTestFixtures.makeSession()
             )
         )
         let decodedFull = try JSONDecoder().decode(TvNextEpisodePrewarmInfo.self, from: encodedFull)
@@ -246,24 +195,24 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(decodedFull.playbackSession?.tracks?.video?.frameRate, 23.976)
 
         // 3. Matching dynamic range + fps within ±0.05 -> preserve HDMI mode
-        let hdrNext = makeSession(trackRange: "HDR10Plus", hdr10Plus: true, frameRate: 24.0)
+        let hdrNext = CoreTestFixtures.makeSession(trackRange: "HDR10Plus", hdr10Plus: true, frameRate: 24.0)
         XCTAssertTrue(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 24000.0 / 1001.0, incomingSession: hdrNext
         ))
-        let dvNext = makeSession(candidateRange: "DolbyVision", candidateDVProfile: 7, trackRange: "DolbyVision", trackDVProfile: 7, frameRate: 23.976)
+        let dvNext = CoreTestFixtures.makeSession(candidateRange: "DolbyVision", candidateDVProfile: 7, trackRange: "DolbyVision", trackDVProfile: 7, frameRate: 23.976)
         XCTAssertTrue(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .dolbyVision, outgoingFrameRate: 23.976, incomingSession: dvNext
         ))
 
         // 4. Stua baseLayerOnly: outgoing HDR10 + incoming DV P7/P8 -> true; incoming DV P5 -> false
-        let stuaP8Next = makeSession(
+        let stuaP8Next = CoreTestFixtures.makeSession(
             hardwareProfile: "hdr10-512", dolbyVisionHandling: "baseLayerOnly",
             candidateRange: "DolbyVision", candidateDVProfile: 8, trackRange: "DolbyVision", trackDVProfile: 8, frameRate: 23.976
         )
         XCTAssertTrue(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: stuaP8Next
         ))
-        let stuaP5Next = makeSession(
+        let stuaP5Next = CoreTestFixtures.makeSession(
             hardwareProfile: "hdr10-512", dolbyVisionHandling: "baseLayerOnly",
             candidateRange: "DolbyVision", candidateDVProfile: 5, trackRange: "DolbyVision", trackDVProfile: 5, frameRate: 23.976
         )
@@ -275,27 +224,27 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: dvNext
         ))
-        let palNext = makeSession(frameRate: 25.0)
+        let palNext = CoreTestFixtures.makeSession(frameRate: 25.0)
         XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: palNext
         ))
-        let ntsc60 = makeSession(frameRate: 60.0)
+        let ntsc60 = CoreTestFixtures.makeSession(frameRate: 60.0)
         XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 59.94, incomingSession: ntsc60
         ))
-        let exactBoundary2405 = makeSession(trackRange: "HDR10Plus", hdr10Plus: true, frameRate: 24.05)
+        let exactBoundary2405 = CoreTestFixtures.makeSession(trackRange: "HDR10Plus", hdr10Plus: true, frameRate: 24.05)
         XCTAssertTrue(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 24.0, incomingSession: exactBoundary2405
         ))
-        let beyondBoundary24051 = makeSession(trackRange: "HDR10Plus", hdr10Plus: true, frameRate: 24.051)
+        let beyondBoundary24051 = CoreTestFixtures.makeSession(trackRange: "HDR10Plus", hdr10Plus: true, frameRate: 24.051)
         XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 24.0, incomingSession: beyondBoundary24051
         ))
-        let missingFps = makeSession(frameRate: nil)
+        let missingFps = CoreTestFixtures.makeSession(frameRate: nil)
         XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: missingFps
         ))
-        let missingRange = makeSession(candidateRange: nil, trackRange: nil)
+        let missingRange = CoreTestFixtures.makeSession(candidateRange: nil, trackRange: nil)
         XCTAssertFalse(NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
             outgoingDynamicRange: .hdr10, outgoingFrameRate: 23.976, incomingSession: missingRange
         ))

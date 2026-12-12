@@ -3,10 +3,9 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Synchronization
+import UIKit
 import XCTest
 @testable import Luna
-
-typealias FakePlayerTransport = MockPlayerTransport
 
 @MainActor
 final class MockPlayerTransport: PlayerTransportControlling {
@@ -20,9 +19,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var activeSubtitleTrackIndex: Int?
     var events: [String] = []
     var lastAudioDelaySeconds: Double?
-    var lastAudioShaping: AudioShaping?
     var lastSubtitleDelaySeconds: Double?
-    var lastLoadedURL: URL?
     var lastLoadedStartPosition: Double?
     var lastLoadedOptions: LoadOptions?
     var lastReloadedOptions: LoadOptions?
@@ -30,22 +27,16 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var heldPictureFrameWaitSeconds: Double = 0
     var attachedStillView: AetherStillView?
     var isHoldingOutgoingPicture: Bool = false
-    var holdOutgoingPictureCallCount: Int = 0
     var releaseOutgoingPictureCallCount: Int = 0
-    var holdOutgoingPictureResult: Bool = true
-    var discardSessionCachesCallCount: Int = 0
     var lastDiscardPreservePrewarmedSources: Bool?
 
     var onPlay: (() -> Void)?
-    var onPause: (() -> Void)?
     var onSeek: ((Double, Bool) async -> Void)?
-    var onSetAudioDelay: ((Double) -> Void)?
     var onHoldOutgoingPicture: (() async -> Bool)?
     var onReleaseOutgoingPicture: (() -> Void)?
     var onLoadStream: ((URL, Double?, LoadOptions) async throws -> Void)?
     var onReloadAtCurrentPosition: ((inout LoadOptions) async throws -> Void)?
     var onStop: ((Bool, Bool) -> Void)?
-    var onDiscardSessionCaches: ((Bool) -> Void)?
 
     init(
         state: PlaybackState = .idle,
@@ -70,7 +61,6 @@ final class MockPlayerTransport: PlayerTransportControlling {
         state = .paused
         playbackPhase = .paused
         events.append("pause")
-        onPause?()
     }
 
     func togglePlayPause() {
@@ -86,11 +76,9 @@ final class MockPlayerTransport: PlayerTransportControlling {
     func setAudioDelay(_ seconds: Double) {
         lastAudioDelaySeconds = seconds
         events.append("audioDelay(\(Int((seconds * 1000.0).rounded()))ms)")
-        onSetAudioDelay?(seconds)
     }
 
     func setAudioShaping(_ shaping: AudioShaping) {
-        lastAudioShaping = shaping
         events.append("audioShaping(\(shaping.dialogueGainDB))")
     }
 
@@ -121,9 +109,8 @@ final class MockPlayerTransport: PlayerTransportControlling {
 
     @discardableResult
     func holdOutgoingPicture() async -> Bool {
-        holdOutgoingPictureCallCount += 1
         events.append("holdOutgoingPicture")
-        let held = if let onHoldOutgoingPicture { await onHoldOutgoingPicture() } else { holdOutgoingPictureResult }
+        let held = if let onHoldOutgoingPicture { await onHoldOutgoingPicture() } else { true }
         isHoldingOutgoingPicture = held
         return held
     }
@@ -140,7 +127,6 @@ final class MockPlayerTransport: PlayerTransportControlling {
     }
 
     func loadStream(url: URL, startPosition: Double?, options: LoadOptions) async throws {
-        lastLoadedURL = url
         lastLoadedStartPosition = startPosition
         lastLoadedOptions = options
         if let startPosition { currentTime = startPosition }
@@ -168,10 +154,8 @@ final class MockPlayerTransport: PlayerTransportControlling {
     }
 
     func discardSessionCaches(preservePrewarmedSources: Bool) {
-        discardSessionCachesCallCount += 1
         lastDiscardPreservePrewarmedSources = preservePrewarmedSources
         events.append("discardSessionCaches(\(preservePrewarmedSources))")
-        onDiscardSessionCaches?(preservePrewarmedSources)
     }
 }
 
@@ -256,7 +240,7 @@ struct PlayerVMTestHarness {
     let engineScope: SharedTestEngineScope
     let comfort: ComfortPreferences
     let prefStore: PlaybackPreferenceStore
-    let transport: FakePlayerTransport
+    let transport: MockPlayerTransport
     let client: LunaCoreClient
     let vm: PlayerViewModel
     var engine: AetherEngine { engineScope.engine }
@@ -266,6 +250,9 @@ struct PlayerVMTestHarness {
         scopePrefix: String,
         currentTime: Double = 0,
         configured: Bool = true,
+        bindOnInit: Bool = false,
+        transportState: PlaybackState = .playing,
+        transportPhase: PlaybackPhase = .playing,
         streamPrewarmer: any NextEpisodeStreamPrewarming = AetherNextEpisodeStreamPrewarmer()
     ) throws {
         self.host = "\(hostPrefix)-\(UUID().uuidString.lowercased()).local"
@@ -273,11 +260,11 @@ struct PlayerVMTestHarness {
         self.engineScope = try SharedTestEngineScope(configured: configured)
         self.comfort = ComfortPreferences(defaults: scope.defaults)
         self.prefStore = PlaybackPreferenceStore(suiteName: scope.suiteName)
-        self.transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: currentTime)
+        self.transport = MockPlayerTransport(state: transportState, playbackPhase: transportPhase, currentTime: currentTime)
         self.client = try MockURLProtocol.makeClient(host: host)
         self.vm = PlayerViewModel(
             engine: engineScope.engine, comfort: comfort, transport: transport,
-            preferenceStore: prefStore, streamPrewarmer: streamPrewarmer, bindOnInit: false
+            preferenceStore: prefStore, streamPrewarmer: streamPrewarmer, bindOnInit: bindOnInit
         )
         self.vm.activeClient = client
     }
@@ -520,8 +507,6 @@ final class MockURLProtocol: URLProtocol {
             baseURL: baseURL,
             deviceID: "luna-test-device",
             deviceToken: deviceToken,
-            roomName: "Stua",
-            hardwareProfile: "hdr10-512",
             allowSelfSignedLanTLS: true,
             appVersion: SideloadSafeStorage.currentAppVersionString(),
             osVersion: "tvOS 26.0",
@@ -662,5 +647,21 @@ final class AsyncCancellingReloadTransport: PlayerTransportControlling {
             }
         }
         lastReloadedOptions = options
+    }
+}
+
+enum TestViewTree {
+    @MainActor
+    static func collectViewControllers(includingRoot: Bool = false, of controller: UIViewController) -> [UIViewController] {
+        var result: [UIViewController] = includingRoot ? [controller] : []
+        for child in controller.children {
+            if !includingRoot { result.append(child) }
+            result.append(contentsOf: collectViewControllers(includingRoot: includingRoot, of: child))
+        }
+        if let presented = controller.presentedViewController {
+            if !includingRoot { result.append(presented) }
+            result.append(contentsOf: collectViewControllers(includingRoot: includingRoot, of: presented))
+        }
+        return result
     }
 }

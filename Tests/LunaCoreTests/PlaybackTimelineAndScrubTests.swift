@@ -3,31 +3,9 @@ import XCTest
 @testable import LunaCore
 
 final class PlaybackTimelineAndScrubTests: XCTestCase {
-    private static func makeSession(source: String, tier: String?) -> TvPlaybackSession {
-        TvPlaybackSession(
-            sessionId: "sess-1",
-            streamToken: "tok-stream-1234",
-            roomName: "Kjellerstua",
-            hardwareProfile: "dv-fel-714",
-            item: TvPlaybackItemContext(itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club"),
-            selectedCandidate: TvCandidateInfo(
-                candidateId: "cand-1", displayHeadline: "4K", releaseTitle: "Rel", source: source, tier: tier,
-                resolution: nil, videoRangeType: nil, dvProfile: nil, dvEnhancementLayer: nil,
-                audioCodec: nil, sizeBytes: nil, tvScore: nil, isActive: false,
-                explanationChips: nil, releaseGroup: nil, isNorwegian: false
-            ),
-            stream: TvStreamEndpoint(url: "/api/tv/v2/stream/sess-1/tok/video.mkv"),
-            aetherConfig: TvAetherConfig(preferDualLayerDolbyVision: true, dolbyVisionHandling: "automatic", matchContentEnabled: true, audioBridgeMode: "lossless")
-        )
-    }
-
     // MARK: - PlayerTimelinePolicy Buckets, Overflow Bounds, Finish Time & Menu Exit Ladder
 
     func testTimelinePolicyBucketsOverflowFinishTimeAndMenuExitLadder() throws {
-        XCTAssertEqual(PlayerTimelinePolicy.playheadBucketSeconds, 0.5, accuracy: 0.001)
-        XCTAssertEqual(PlayerTimelinePolicy.bufferBucketSeconds, 2.0, accuracy: 0.001)
-        XCTAssertEqual(PlayerTimelinePolicy.finishTimeBucketSeconds, 10.0, accuracy: 0.001)
-
         for bad in [-0.001, -42.0, Double.nan, Double.infinity, -Double.infinity] {
             XCTAssertEqual(PlayerTimelinePolicy.timeBucket(bad), -1)
             XCTAssertEqual(PlayerTimelinePolicy.bufferBucket(bad), -1)
@@ -41,9 +19,9 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
 
         XCTAssertEqual(PlayerTimelinePolicy.timeBucket(0.499), 0)
         XCTAssertEqual(PlayerTimelinePolicy.timeBucket(0.50), 1)
-        XCTAssertEqual(TimelineClockBucketer.timeBucket(10.50), 21)
-        XCTAssertEqual(TimelineClockBucketer.bufferBucket(19.9), 9)
-        XCTAssertEqual(TimelineClockBucketer.finishTimeBucket(3649.0), 364)
+        XCTAssertEqual(PlayerTimelinePolicy.timeBucket(10.50), 21)
+        XCTAssertEqual(PlayerTimelinePolicy.bufferBucket(19.9), 9)
+        XCTAssertEqual(PlayerTimelinePolicy.finishTimeBucket(3649.0), 364)
 
         // Norwegian 24-hour colon formatting & midnight rollover
         let tz = try XCTUnwrap(TimeZone(secondsFromGMT: 3600))
@@ -118,10 +96,10 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
         XCTAssertNil(PlaybackTrickplayPolicy.quantizedBucketSeconds(for: .nan, durationSeconds: 3600))
         XCTAssertNil(PlaybackTrickplayPolicy.quantizedBucketSeconds(for: 1e30, durationSeconds: 0))
 
-        XCTAssertFalse(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: Self.makeSession(source: "archive", tier: "archive")))
-        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: Self.makeSession(source: "infinidysk", tier: "vfs")))
-        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: Self.makeSession(source: "easynews", tier: "remote")))
-        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: Self.makeSession(source: "nvme", tier: "nvme")))
+        XCTAssertFalse(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "archive", tier: "archive")))
+        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "infinidysk", tier: "vfs")))
+        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "easynews", tier: "remote")))
+        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "nvme", tier: "nvme")))
 
         XCTAssertTrue(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 404, errorCode: "archive_spindown_protected"))
         XCTAssertTrue(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 410, errorCode: "session_ended"))

@@ -3,90 +3,6 @@ import Synchronization
 import XCTest
 @testable import LunaCore
 
-final class HomeEdgeMockClient: HomeClientProviding, CatalogClientProviding, LibraryClientProviding, @unchecked Sendable {
-    let lock = Mutex<State>(State())
-
-    struct State: Sendable {
-        var homeHandlers: [@Sendable (String?) async throws -> HomeConditionalResult] = []
-        var homeETags: [String?] = []
-        var catalogHandlers: [@Sendable (String, String?, Int, String?) async throws -> ConditionalHTTPResult<TvCatalogResponse>] = []
-        var catalogRequests: [(kind: String, genre: String?, page: Int, etag: String?)] = []
-        var libraryHandlers: [@Sendable (String, String, Int, String?) async throws -> ConditionalHTTPResult<TvLibraryResponse>] = []
-        var libraryRequests: [(section: String, mediaType: String, offset: Int, etag: String?)] = []
-        var shouldFailWatchlist = false
-    }
-
-    func fetchHomeConditional(ifNoneMatch: String?) async throws -> HomeConditionalResult {
-        let handler = lock.withLock { s -> (@Sendable (String?) async throws -> HomeConditionalResult)? in
-            s.homeETags.append(ifNoneMatch)
-            return s.homeHandlers.isEmpty ? nil : s.homeHandlers.removeFirst()
-        }
-        if let handler { return try await handler(ifNoneMatch) }
-        return .notModified
-    }
-
-    func fetchCatalog(kind: String, genre: String?, sort: String, localOnly: Bool, unwatchedOnly: Bool, page: Int, limit: Int) async throws -> TvCatalogResponse {
-        TvCatalogResponse(ok: true, mediaType: kind, title: "Filmer", sort: sort, localOnly: localOnly, unwatchedOnly: unwatchedOnly, page: page, limit: limit, hasMore: false, items: [])
-    }
-
-    func fetchCatalogConditional(kind: String, genre: String?, sort: String, localOnly: Bool, unwatchedOnly: Bool, page: Int, limit: Int, ifNoneMatch: String?) async throws -> ConditionalHTTPResult<TvCatalogResponse> {
-        let handler = lock.withLock { s -> (@Sendable (String, String?, Int, String?) async throws -> ConditionalHTTPResult<TvCatalogResponse>)? in
-            s.catalogRequests.append((kind, genre, page, ifNoneMatch))
-            return s.catalogHandlers.isEmpty ? nil : s.catalogHandlers.removeFirst()
-        }
-        if let handler { return try await handler(kind, genre, page, ifNoneMatch) }
-        return .notModified
-    }
-
-    func fetchLibrary(section: String, tier: String, mediaType: String, sort: String, offset: Int, limit: Int, ifNoneMatch: String?) async throws -> ConditionalHTTPResult<TvLibraryResponse> {
-        let handler = lock.withLock { s -> (@Sendable (String, String, Int, String?) async throws -> ConditionalHTTPResult<TvLibraryResponse>)? in
-            s.libraryRequests.append((section, mediaType, offset, ifNoneMatch))
-            return s.libraryHandlers.isEmpty ? nil : s.libraryHandlers.removeFirst()
-        }
-        if let handler { return try await handler(section, mediaType, offset, ifNoneMatch) }
-        return .notModified
-    }
-
-    func setWatchlist(listed: Bool, mediaType: String, ids: TvMediaIds, title: String, year: Int?) async throws {
-        if lock.withLock({ $0.shouldFailWatchlist }) {
-            throw LunaCoreError.serverMessage(500, "Serverfeil")
-        }
-    }
-
-    func setWatched(watched: Bool, mediaType: String, ids: TvMediaIds, title: String, year: Int?, season: Int?, episode: Int?) async throws {}
-    func removeFromOngoing(mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws {}
-    func removeFromList(rowId: String, mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws -> Bool { true }
-}
-
-@MainActor
-final class HomeEdgeTabSession: TabSessionContext {
-    var serverBaseURL: URL?
-    var roomName: String = "Stua"
-    var hardwareProfile: String = "hdr10-512"
-    var homeRefreshNonce: Int = 1
-    var hasActivePlayback: Bool = false
-    var client: HomeEdgeMockClient
-    var onProbeAndFailover: (@MainActor () async -> Bool)?
-
-    init(client: HomeEdgeMockClient, host: String = "tab-\(UUID().uuidString.lowercased()).local") {
-        self.client = client
-        self.serverBaseURL = URL(string: "http://\(host):8090")
-    }
-
-    func makeHomeClient() -> (any HomeClientProviding)? { client }
-    func makeCatalogClient() -> (any CatalogClientProviding)? { client }
-    func makeLibraryClient() -> (any LibraryClientProviding)? { client }
-    func makeSearchClient() -> (any SearchClientProviding)? { nil }
-    func notifyContentMutated() { homeRefreshNonce &+= 1 }
-    func unpairDevice() {}
-    func probeAndFailoverServerURLIfNeeded() async -> Bool {
-        if let onProbeAndFailover {
-            return await onProbeAndFailover()
-        }
-        return false
-    }
-}
-
 final class HomeAndShelfViewModelsTests: XCTestCase {
     // MARK: - CatalogShelfIndexer, Semantic Equality & Navigation Top-Bar Policies
 
@@ -175,6 +91,17 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
         XCTAssertTrue(vis.shouldInterceptMenuPress(hasActivePlayback: false))
         vis.handleMenuPressToRevealTopBar(now: now)
         XCTAssertFalse(vis.isTopBarHidden)
+        vis.updateTopBarFocused(true, now: now.addingTimeInterval(0.01))
+        vis.updateTopBarFocused(false, now: now.addingTimeInterval(0.05))
+        XCTAssertFalse(vis.isCollapsedByScroll)
+        vis.updateTopBarFocused(true, now: now.addingTimeInterval(0.08))
+        vis.updateTopBarFocused(false, now: now.addingTimeInterval(0.25))
+        XCTAssertTrue(vis.isCollapsedByScroll)
+        let nonceBeforeUp = vis.scrollToTopNonce
+        vis.handleUpNavigationToRevealTopBar(now: now.addingTimeInterval(1.0))
+        XCTAssertFalse(vis.isCollapsedByScroll)
+        XCTAssertFalse(vis.pendingMenuBypassExit)
+        XCTAssertEqual(vis.scrollToTopNonce, nonceBeforeUp + 1)
         let subToken = UUID()
         vis.enterSubpage(subToken)
         XCTAssertTrue(vis.isSubpageActive && vis.isTopBarHidden)

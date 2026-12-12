@@ -1,44 +1,44 @@
 import SwiftUI
 
-public enum LunaFocusKind: Sendable {
+enum LunaFocusKind: Sendable {
     case card
     case control
     case listRow
 }
 
-public enum LunaFocusStyle {
-    public static let springResponse: Double = LunaTokens.Motion.focusSpringResponse
-    public static let springDamping: Double = LunaTokens.Motion.focusSpringDamping
-    public static let borderWidth: CGFloat = LunaTokens.Layout.focusBorderWidth
-    public static let borderOpacity: Double = Double(LunaTokens.Layout.focusBorderOpacity)
-    public static let glowBlur: CGFloat = LunaTokens.Layout.focusGlowBlur
-    public static let glowOffsetY: CGFloat = LunaTokens.Layout.focusGlowOffsetY
-    public static let fadeSeconds: Double = LunaTokens.Motion.focusFadeSeconds
-    public static let listMarkerWidth: CGFloat = 3.0
+enum LunaFocusStyle {
+    static let springResponse: Double = LunaTokens.Motion.focusSpringResponse
+    static let springDamping: Double = LunaTokens.Motion.focusSpringDamping
+    static let borderWidth: CGFloat = LunaTokens.Layout.focusBorderWidth
+    static let borderOpacity: Double = Double(LunaTokens.Layout.focusBorderOpacity)
+    static let glowBlur: CGFloat = LunaTokens.Layout.focusGlowBlur
+    static let glowOffsetY: CGFloat = LunaTokens.Layout.focusGlowOffsetY
+    static let fadeSeconds: Double = LunaTokens.Motion.focusFadeSeconds
+    static let listMarkerWidth: CGFloat = 3.0
 
-    public static var focusSpring: Animation {
+    static var focusSpring: Animation {
         .spring(response: springResponse, dampingFraction: springDamping)
     }
 
-    public static var focusFade: Animation {
+    static var focusFade: Animation {
         .easeOut(duration: fadeSeconds)
     }
 
-    public nonisolated static func spring(reduceMotion: Bool) -> Animation {
+    nonisolated static func spring(reduceMotion: Bool) -> Animation {
         reduceMotion ? .linear(duration: 0.01) : focusSpring
     }
 
-    public nonisolated static func calmEaseOut(duration: Double = 0.22, reduceMotion: Bool) -> Animation? {
+    nonisolated static func calmEaseOut(duration: Double = 0.22, reduceMotion: Bool) -> Animation? {
         reduceMotion ? nil : .easeOut(duration: duration)
     }
 
-    public nonisolated static func captionRevealAnimation(isFocused: Bool, reduceMotion: Bool) -> Animation {
+    nonisolated static func captionRevealAnimation(isFocused: Bool, reduceMotion: Bool) -> Animation {
         reduceMotion
             ? .linear(duration: 0.01)
             : (isFocused ? focusFade.delay(0.06) : .easeOut(duration: 0.12))
     }
 
-    public nonisolated static func scaleEffect(for kind: LunaFocusKind, isFocused: Bool) -> CGFloat {
+    nonisolated static func scaleEffect(for kind: LunaFocusKind, isFocused: Bool) -> CGFloat {
         guard isFocused else { return 1.0 }
         switch kind {
         case .card:
@@ -50,7 +50,7 @@ public enum LunaFocusStyle {
         }
     }
 
-    public nonisolated static func borderColor(
+    nonisolated static func borderColor(
         isFocused: Bool,
         accentColor: Color = LunaTheme.amber
     ) -> Color {
@@ -60,7 +60,7 @@ public enum LunaFocusStyle {
 }
 
 @MainActor
-public struct LunaFocusSurfaceModifier: ViewModifier {
+private struct LunaFocusSurfaceModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.lunaRoomAtmosphere) private var roomAtmosphere
 
@@ -70,7 +70,7 @@ public struct LunaFocusSurfaceModifier: ViewModifier {
     let accentColor: Color
     let customAccent: Bool
 
-    public init(
+    init(
         kind: LunaFocusKind,
         isFocused: Bool,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
@@ -83,7 +83,7 @@ public struct LunaFocusSurfaceModifier: ViewModifier {
         self.customAccent = accentColor != LunaTheme.amber
     }
 
-    public func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
         let isDestructive = customAccent && accentColor == LunaTheme.coral
         let resolvedGlow = customAccent ? accentColor : roomAtmosphere.lampColor
         let resolvedStrength = customAccent ? LunaTokens.Glow.lampStrength : roomAtmosphere.lampStrength
@@ -321,24 +321,24 @@ internal final class ArtworkURLMemoBox {
 /// while guaranteeing downward entry focus from `LunaTopBarView` or filter bars lands on the first
 /// currently mounted card even when `index == 0` has scrolled offscreen and unmounted.
 @MainActor
-public final class MountedEntryCardTracker {
-    public private(set) var mountedIDs: Set<String> = []
+final class MountedEntryCardTracker {
+    private(set) var mountedIDs: Set<String> = []
 
-    public init() {}
+    init() {}
 
-    public var hasAnyMounted: Bool {
+    var hasAnyMounted: Bool {
         !mountedIDs.isEmpty
     }
 
-    public func markAppeared(_ id: String) {
+    func markAppeared(_ id: String) {
         mountedIDs.insert(id)
     }
 
-    public func markDisappeared(_ id: String) {
+    func markDisappeared(_ id: String) {
         mountedIDs.remove(id)
     }
 
-    public func resolveEntryID(orderedIDs: [String]) -> String? {
+    func resolveEntryID(orderedIDs: [String]) -> String? {
         if let firstMounted = orderedIDs.first(where: { mountedIDs.contains($0) }) {
             return firstMounted
         }
@@ -346,7 +346,7 @@ public final class MountedEntryCardTracker {
     }
 }
 
-public extension View {
+extension View {
     func lunaFocusSurface(
         _ kind: LunaFocusKind,
         isFocused: Bool,

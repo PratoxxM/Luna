@@ -18,9 +18,6 @@ private final class DetailZeroRTTSessionContext: MediaDetailSessionContext {
     func makeClient() -> LunaCoreClient? { client }
     func notifyContentMutated() { homeRefreshNonce &+= 1 }
     func unpairDevice() {}
-    func awaitPlaybackStopReceipt(for itemId: String, timeout: Duration) async -> PlaybackStopReceipt? {
-        await stopReceiptStore.awaitReceipt(for: itemId, timeout: timeout)
-    }
     func awaitPlaybackStopReceipt(
         for itemId: String, timeout: Duration, recordedAfter: Date?, excluding preLaunchReceipt: PlaybackStopReceipt?
     ) async -> PlaybackStopReceipt? {
@@ -30,24 +27,16 @@ private final class DetailZeroRTTSessionContext: MediaDetailSessionContext {
 
 private final class ZeroRTTSourcePickerClient: SourcePickerSessionClient, @unchecked Sendable {
     let preparedSession: TvPlaybackSession
-    let prepareToken: String
-    let stoppedSessions = TestLockedBox<[String]>([])
 
-    init(preparedSession: TvPlaybackSession, prepareToken: String) {
+    init(preparedSession: TvPlaybackSession) {
         self.preparedSession = preparedSession
-        self.prepareToken = prepareToken
     }
 
-    func preparePlayback(itemId: String, title: String, seriesTitle: String?, startPositionSeconds: Double?, prepareToken: String?) async throws -> TvPrepareResponse {
-        TvPrepareResponse(ok: true, prepareToken: self.prepareToken, playbackSession: preparedSession)
-    }
-    func cancelInflightPlayback(sessionId: String?, resolveId: String?, itemId: String?, prepareToken: String?) async throws {}
     func fetchAlternatives(sessionId: String) async throws -> TvAlternativesResponse {
         TvAlternativesResponse(ok: true, sessionId: sessionId, roomName: "Stua", hardwareProfile: "hdr10-512", activeCandidateId: preparedSession.selectedCandidate.candidateId, alternatives: [preparedSession.selectedCandidate])
     }
-    func sendHeartbeat(sessionId: String, state: String, positionSeconds: Double, durationSeconds: Double, completed: Bool?) async throws -> TvHeartbeatResponse {
-        if state == "stopped" { stoppedSessions.withLock { $0.append(sessionId) } }
-        return TvHeartbeatResponse(ok: true, sessionId: sessionId, state: state)
+    func fetchItemCandidates(itemId: String, title: String, seriesTitle: String?) async throws -> TvAlternativesResponse {
+        TvAlternativesResponse(ok: true, sessionId: "", roomName: "Stua", hardwareProfile: "hdr10-512", activeCandidateId: preparedSession.selectedCandidate.candidateId, alternatives: [preparedSession.selectedCandidate])
     }
 }
 
@@ -57,7 +46,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
     @MainActor
     func testHomeViewDynamicRowsTonightSpotlightCatalogFilterAndMediaCardMutator() throws {
         let basePayload = PreviewMockFixtures.homeResponse
-        let rows = HomeView.prepareVisibleRows(from: basePayload)
+        let rows = CatalogShelfIndexer.prepareVisibleRows(from: basePayload)
         XCTAssertEqual(HomeView.effectiveDisplayRows(rows: rows, tonight: basePayload.tonight).count, rows.count)
 
         let spotlightCard = PreviewMockFixtures.dunePartTwoCard
@@ -72,7 +61,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(augmented.first?.rowId, "tonight-spotlight")
         XCTAssertEqual(augmented.first?.items.first?.itemId, spotlightCard.itemId)
 
-        let filtered = HomeView.filterVisibleRows([
+        let filtered = CatalogShelfIndexer.filterVisibleRows([
             TvShelfRow(rowId: "empty", title: "Tom", rowStyle: "poster", items: []),
             TvShelfRow(rowId: "upcoming-episodes", title: "Kommende", rowStyle: "upcoming_backdrop", sourceKind: "system_upcoming", items: [spotlightCard]),
         ])
@@ -126,8 +115,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
 
         let base = try XCTUnwrap(URL(string: "http://lunacore.local:8090"))
         let client = LunaCoreClient(
-            baseURL: base, deviceID: "tv-card-test", deviceToken: "tok",
-            roomName: "Stua", hardwareProfile: "hdr10-512", allowSelfSignedLanTLS: false
+            baseURL: base, deviceID: "tv-card-test", deviceToken: "tok", allowSelfSignedLanTLS: false
         )
         let poster = PosterCardView(card: readyCard, client: client, showRestingTitle: true, onSelect: {})
         let backdrop = BackdropCardView(card: readyCard, client: client, variant: .continueWatching, onPrimaryAction: {})
@@ -180,14 +168,14 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         let richSeries = TvItemDetail(
             itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
             title: "Skille", originalTitle: "Severance", year: 2022, genres: ["Sci-Fi", "Drama"],
-            imdbRating: 8.7, imdbVotes: 340_000, rottenTomatoesScore: 97, metacriticScore: 83,
+            imdbRating: 8.7, imdbVotes: 340_000,
             badges: ["På NVMe", " 4K HDR10+ ", "4k hdr10+", "TrueHD Atmos", "DV"],
             inWatchlist: true, watched: false,
             nextEpisode: TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s2:e4", season: 2, episode: 4, title: "Woe's Hollow", runtimeSeconds: 3180)
         )
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: richSeries), ["4K HDR10+", "TrueHD Atmos", "DV"])
         XCTAssertEqual(DetailHeroHeaderView.distinctOriginalTitle(for: richSeries), "Severance")
-        XCTAssertEqual(DetailHeroHeaderView.detailRatingsLine(for: richSeries), "RT 97 % · MC 83 · IMDb 340k stemmer")
+        XCTAssertEqual(DetailHeroHeaderView.detailRatingsLine(for: richSeries), "IMDb 340k stemmer")
         XCTAssertEqual(DetailHeroHeaderView.nextEpisodeCue(for: richSeries), "Neste episode: S2 · E4 · Woe's Hollow · 53 min")
 
         // 4 atomic AV badges + long Norwegian ÆØÅ title / overview / runtime resilience
@@ -375,23 +363,52 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         let completedPrep = await handedTask.value
         XCTAssertEqual(completedPrep?.prepareToken, "tvs_matrix_inflight")
 
-        // SourcePicker zero-RTT adoption preserves prepared session without sending stopped heartbeat
+        // SourcePicker zero-RTT adoption preserves pre-resolved session without sending stopped heartbeat
         let sampleSession = PreviewMockFixtures.playerSession
-        let mockZeroRTT = ZeroRTTSourcePickerClient(preparedSession: sampleSession, prepareToken: "prep-tok-0rtt")
-        let pickerContext = SourcePickerContext(itemId: sampleSession.item.itemId, title: sampleSession.item.title, startPositionSeconds: 0, existingPrepareToken: nil)
-        let pickerVM = SourcePickerViewModel()
-        await pickerVM.loadCandidates(context: pickerContext, client: mockZeroRTT, onUnauthorized: {})
+        let pickerZeroHost = "detail-picker-0rtt-\(UUID().uuidString.lowercased()).local"
+        defer { MockURLProtocol.unregister(host: pickerZeroHost) }
+        let stoppedHeartbeats = TestLockedBox(0)
+        let pickerPrepData = try JSONEncoder().encode(
+            TvPrepareResponse(ok: true, prepareToken: sampleSession.sessionId, playbackSession: sampleSession)
+        )
+        MockURLProtocol.register(host: pickerZeroHost) { request in
+            let url = try XCTUnwrap(request.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path.contains("/items/movie/") {
+                return (resp, Data(#"{"ok":true,"item":{"itemId":"episode:tmdb:95396:s2:e4","mediaType":"movie","ids":{"tmdb":95396},"title":"Woe's Hollow","inWatchlist":false,"watched":false}}"#.utf8))
+            }
+            if url.path == "/api/tv/v2/playback/prepare" { return (resp, pickerPrepData) }
+            if url.path == "/api/tv/v2/playback/heartbeat" {
+                stoppedHeartbeats.withLock { $0 += 1 }
+            }
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
 
         let detailCtx = DetailZeroRTTSessionContext()
+        detailCtx.roomName = "Stua"
+        detailCtx.hardwareProfile = "hdr10-512"
+        detailCtx.client = try MockURLProtocol.makeClient(host: pickerZeroHost)
         let detailVM = MediaDetailViewModel(mediaType: "movie", itemId: sampleSession.item.itemId, initialTitle: sampleSession.item.title)
-        detailVM.bind(sessionContext: detailCtx)
-        pickerVM.selectCandidate(sampleSession.selectedCandidate, isCurrent: true, context: pickerContext, client: mockZeroRTT) { picked, reusedToken, createdSession in
-            detailVM.launchSelectedSource(picked, reusedToken: reusedToken, createdPreparedSession: createdSession, context: pickerContext)
+        await detailVM.handleTaskAppearance(scopeKey: "movie#\(sampleSession.item.itemId)#Stua#hdr10-512", sessionContext: detailCtx)
+        for _ in 0..<40 where !detailVM.preResolve.isPreResolvedReady { try await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertTrue(detailVM.preResolve.isPreResolvedReady)
+
+        let mockZeroRTT = ZeroRTTSourcePickerClient(preparedSession: sampleSession)
+        let pickerContext = SourcePickerContext(
+            itemId: sampleSession.item.itemId,
+            title: sampleSession.item.title,
+            startPositionSeconds: nil,
+            existingPrepareToken: sampleSession.sessionId
+        )
+        let pickerVM = SourcePickerViewModel()
+        await pickerVM.loadCandidates(context: pickerContext, client: mockZeroRTT, onUnauthorized: {})
+        pickerVM.selectCandidate(sampleSession.selectedCandidate, isCurrent: true) { picked, reusedToken in
+            detailVM.launchSelectedSource(picked, reusedToken: reusedToken, context: pickerContext)
         }
-        pickerVM.handleDisappear(context: pickerContext, client: mockZeroRTT)
-        XCTAssertEqual(detailCtx.activePlaybackTarget?.prepareToken, "prep-tok-0rtt")
+        pickerVM.handleDisappear()
+        XCTAssertEqual(detailCtx.activePlaybackTarget?.prepareToken, sampleSession.sessionId)
         XCTAssertEqual(detailCtx.activePlaybackTarget?.preparedSession?.sessionId, sampleSession.sessionId)
-        XCTAssertTrue(mockZeroRTT.stoppedSessions.withLock { $0 }.isEmpty)
+        XCTAssertEqual(stoppedHeartbeats.withLock { $0 }, 0)
     }
 
     // MARK: - Storage Poster Labels, Catalog Filter Bar No-Jump & Search Inline Keyboard UI
@@ -505,8 +522,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
                 viewModel: searchVM,
                 initialQuery: "",
                 isRootTab: true,
-                isActiveTab: true,
-                previewFocusSearchField: true
+                isActiveTab: true
             )
             .environment(store)
             .environment(store.comfort)
@@ -516,7 +532,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(searchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
         XCTAssertNil(searchHost.presentedViewController)
-        XCTAssertFalse(collectViewControllers(of: searchHost).compactMap { $0 as? UISearchContainerViewController }.isEmpty)
+        XCTAssertFalse(TestViewTree.collectViewControllers(includingRoot: true, of: searchHost).compactMap { $0 as? UISearchContainerViewController }.isEmpty)
         searchVM.query = "Severance"
         XCTAssertEqual(searchVM.trimmedQuery, "Severance")
 
@@ -563,15 +579,6 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         window.layoutIfNeeded()
         try? await Task.sleep(nanoseconds: 40_000_000)
         XCTAssertEqual(personHost.view.bounds.size, CGSize(width: 1920, height: 1080))
-    }
-
-    @MainActor
-    private func collectViewControllers(of controller: UIViewController) -> [UIViewController] {
-        var result: [UIViewController] = [controller]
-        for child in controller.children {
-            result.append(contentsOf: collectViewControllers(of: child))
-        }
-        return result
     }
 
     @MainActor

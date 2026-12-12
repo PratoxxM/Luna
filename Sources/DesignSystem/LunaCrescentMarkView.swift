@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Exact circle-circle intersection geometry for the crescent moon brand mark.
-public enum LunaCrescentGeometry {
-    public nonisolated static func crescentPoints(
+enum LunaCrescentGeometry {
+    nonisolated static func crescentPoints(
         side: CGFloat,
         center: CGPoint,
         stepsPerArc: Int = 64
@@ -59,16 +59,16 @@ public enum LunaCrescentGeometry {
 }
 
 /// Clean single-path vector crescent moon brand mark filled without even-odd cutter artifacts.
-public struct LunaCrescentMarkView: View {
-    public var size: CGFloat
-    public var color: Color
+struct LunaCrescentMarkView: View {
+    var size: CGFloat
+    var color: Color
 
-    public init(size: CGFloat = 28, color: Color = LunaTheme.amber) {
+    init(size: CGFloat = 28, color: Color = LunaTheme.amber) {
         self.size = size
         self.color = color
     }
 
-    public var body: some View {
+    var body: some View {
         Canvas { context, canvasSize in
             let side = min(canvasSize.width, canvasSize.height)
             let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)

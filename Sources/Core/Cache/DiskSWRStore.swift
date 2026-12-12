@@ -153,10 +153,6 @@ internal actor DiskSWRStorageActor {
         pruneIfNeededSynchronously(maxBytes: effectiveMaxBytes, excludingBaseName: baseName)
     }
 
-    func trimDiskCache(maxBytes: Int64) {
-        pruneIfNeededSynchronously(maxBytes: max(0, maxBytes), excludingBaseName: nil)
-    }
-
     func diskUsageBytes() -> Int64 {
         FileManager.allocatedDirectoryBytes(at: swrDirectoryURL)
     }
@@ -506,10 +502,6 @@ public enum DiskSWRStore {
 
     public static func diskUsageBytesAsync() async -> Int64 {
         await DiskSWRStorageActor.shared.diskUsageBytes()
-    }
-
-    public static func trimDiskCacheAsync(maxBytes: Int64 = defaultMaxBytes) async {
-        await DiskSWRStorageActor.shared.trimDiskCache(maxBytes: maxBytes)
     }
 
     public static func clearMemory() {

@@ -134,7 +134,6 @@ public final class LunaNavigationBarVisibility {
     @ObservationIgnored private var scrollZonesByTab: [MainNavigationTab: ScrollTopZone] = [:]
     @ObservationIgnored private var activeTab: MainNavigationTab = .home
     @ObservationIgnored private var menuRevealGraceUntil: Date = .distantPast
-    @ObservationIgnored private var suppressMenuRevealUntil: Date = .distantPast
 
     public init() {}
 
@@ -184,12 +183,6 @@ public final class LunaNavigationBarVisibility {
             },
             revealTopBar: { [weak self] in
                 self?.handleUpNavigationToRevealTopBar()
-            },
-            revealTopBarOnMenu: { [weak self] in
-                self?.handleMenuPressToRevealTopBar()
-            },
-            suppressSearchMenuReveal: { [weak self] seconds in
-                self?.suppressSearchMenuReveal(for: seconds)
             }
         )
     }
@@ -290,15 +283,7 @@ public final class LunaNavigationBarVisibility {
         }
     }
 
-    public func suppressSearchMenuReveal(for seconds: TimeInterval = 0.4, now: Date = Date()) {
-        let candidate = now.addingTimeInterval(max(0, seconds))
-        if candidate > suppressMenuRevealUntil {
-            suppressMenuRevealUntil = candidate
-        }
-    }
-
-    public func shouldInterceptMenuPress(hasActivePlayback: Bool, now: Date = Date()) -> Bool {
-        now >= suppressMenuRevealUntil &&
+    public func shouldInterceptMenuPress(hasActivePlayback: Bool) -> Bool {
         !isTopBarFocused &&
         !hasActivePlayback &&
         !isSubpageActive &&
@@ -307,7 +292,6 @@ public final class LunaNavigationBarVisibility {
     }
 
     public func handleMenuPressToRevealTopBar(now: Date = Date()) {
-        guard now >= suppressMenuRevealUntil else { return }
         isCollapsedByScroll = false
         if activeTab == .search {
             isSearchTopBarRevealed = true
@@ -347,8 +331,6 @@ public struct LunaSubpageVisibilitySink: Sendable {
     public let leaveModal: @MainActor @Sendable (UUID) -> Void
     public let reportScrollSample: @MainActor @Sendable (ScrollTopSample?, ScrollTopSample, MainNavigationTab) -> Void
     public let revealTopBar: @MainActor @Sendable () -> Void
-    public let revealTopBarOnMenu: @MainActor @Sendable () -> Void
-    public let suppressSearchMenuReveal: @MainActor @Sendable (TimeInterval) -> Void
 
     public init(
         enterSubpage: @escaping @MainActor @Sendable (UUID) -> Void,
@@ -356,9 +338,7 @@ public struct LunaSubpageVisibilitySink: Sendable {
         enterModal: @escaping @MainActor @Sendable (UUID) -> Void,
         leaveModal: @escaping @MainActor @Sendable (UUID) -> Void,
         reportScrollSample: @escaping @MainActor @Sendable (ScrollTopSample?, ScrollTopSample, MainNavigationTab) -> Void,
-        revealTopBar: @escaping @MainActor @Sendable () -> Void = {},
-        revealTopBarOnMenu: @escaping @MainActor @Sendable () -> Void = {},
-        suppressSearchMenuReveal: @escaping @MainActor @Sendable (TimeInterval) -> Void = { _ in }
+        revealTopBar: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.enterSubpage = enterSubpage
         self.leaveSubpage = leaveSubpage
@@ -366,8 +346,6 @@ public struct LunaSubpageVisibilitySink: Sendable {
         self.leaveModal = leaveModal
         self.reportScrollSample = reportScrollSample
         self.revealTopBar = revealTopBar
-        self.revealTopBarOnMenu = revealTopBarOnMenu
-        self.suppressSearchMenuReveal = suppressSearchMenuReveal
     }
 
     public static let noop = LunaSubpageVisibilitySink(
@@ -376,8 +354,6 @@ public struct LunaSubpageVisibilitySink: Sendable {
         enterModal: { _ in },
         leaveModal: { _ in },
         reportScrollSample: { _, _, _ in },
-        revealTopBar: {},
-        revealTopBarOnMenu: {},
-        suppressSearchMenuReveal: { _ in }
+        revealTopBar: {}
     )
 }

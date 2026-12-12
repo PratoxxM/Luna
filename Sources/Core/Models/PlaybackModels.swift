@@ -171,25 +171,19 @@ public struct TvSessionTracks: Codable, Equatable, Sendable {
     public let audio: [TvSessionAudioTrack]?
     public let embeddedSubtitles: [TvSessionEmbeddedSubtitleTrack]?
     public let externalSubtitles: [TvExternalSubtitle]?
-    public let chapters: [TvProbeChapter]?
-    public let subtitleDelayMs: Int?
 
     public init(
         probeConfidence: String? = nil,
         video: TvSessionVideoTrack? = nil,
         audio: [TvSessionAudioTrack]? = nil,
         embeddedSubtitles: [TvSessionEmbeddedSubtitleTrack]? = nil,
-        externalSubtitles: [TvExternalSubtitle]? = nil,
-        chapters: [TvProbeChapter]? = nil,
-        subtitleDelayMs: Int? = nil
+        externalSubtitles: [TvExternalSubtitle]? = nil
     ) {
         self.probeConfidence = probeConfidence
         self.video = video
         self.audio = audio
         self.embeddedSubtitles = embeddedSubtitles
         self.externalSubtitles = externalSubtitles
-        self.chapters = chapters
-        self.subtitleDelayMs = subtitleDelayMs
     }
 }
 

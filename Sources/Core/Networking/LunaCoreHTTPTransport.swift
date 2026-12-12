@@ -51,8 +51,6 @@ public struct LunaCoreClient: Sendable {
     public let baseURL: URL
     public let deviceID: String
     public let deviceToken: String?
-    public let roomName: String
-    public let hardwareProfile: String
     public let allowSelfSignedLanTLS: Bool
     public let appVersion: String
     public let osVersion: String
@@ -69,8 +67,6 @@ public struct LunaCoreClient: Sendable {
         baseURL: URL,
         deviceID: String,
         deviceToken: String?,
-        roomName: String,
-        hardwareProfile: String,
         allowSelfSignedLanTLS: Bool,
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
         osVersion: String = ""
@@ -78,8 +74,6 @@ public struct LunaCoreClient: Sendable {
         self.baseURL = baseURL
         self.deviceID = deviceID
         self.deviceToken = deviceToken
-        self.roomName = roomName
-        self.hardwareProfile = hardwareProfile
         self.allowSelfSignedLanTLS = allowSelfSignedLanTLS
         self.appVersion = appVersion
         self.osVersion = osVersion
@@ -100,8 +94,6 @@ public struct LunaCoreClient: Sendable {
         baseURL: URL,
         deviceID: String,
         deviceToken: String?,
-        roomName: String,
-        hardwareProfile: String,
         allowSelfSignedLanTLS: Bool,
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
         osVersion: String = "",
@@ -112,8 +104,6 @@ public struct LunaCoreClient: Sendable {
         self.baseURL = baseURL
         self.deviceID = deviceID
         self.deviceToken = deviceToken
-        self.roomName = roomName
-        self.hardwareProfile = hardwareProfile
         self.allowSelfSignedLanTLS = allowSelfSignedLanTLS
         self.appVersion = appVersion
         self.osVersion = osVersion
@@ -130,7 +120,7 @@ public struct LunaCoreClient: Sendable {
         try JSONDecoder().decode(type, from: data)
     }
 
-    internal static func decodeJSONAsync<T: Decodable & Sendable>(_ type: T.Type, from data: Data) async throws -> T {
+    private static func decodeJSONAsync<T: Decodable & Sendable>(_ type: T.Type, from data: Data) async throws -> T {
         if data.count < 4096 {
             return try JSONDecoder().decode(type, from: data)
         }
@@ -201,12 +191,12 @@ public struct LunaCoreClient: Sendable {
             return url
         }
 
-        let imgPrefixes = ["/api/tv/v2/img/", "/api/media/v2/img/", "/api/tv/v1/img/"]
-        for prefix in imgPrefixes where comps.path.hasPrefix(prefix) {
+        let imgPrefix = "/api/tv/v2/img/"
+        if comps.path.hasPrefix(imgPrefix) {
             if target == .hero4K {
-                let suffix = comps.path.dropFirst(prefix.count)
+                let suffix = comps.path.dropFirst(imgPrefix.count)
                 for variant in ["card/", "still/", "backdrop/"] where suffix.hasPrefix(variant) {
-                    comps.path = prefix + "backdrop4k/" + suffix.dropFirst(variant.count)
+                    comps.path = imgPrefix + "backdrop4k/" + suffix.dropFirst(variant.count)
                     return comps.url ?? url
                 }
             }
@@ -360,7 +350,7 @@ public struct LunaCoreClient: Sendable {
         return components.string ?? basePath
     }
 
-    internal func authorizedRequest(url: URL, method: String, includeAuth: Bool = true) -> URLRequest {
+    private func authorizedRequest(url: URL, method: String, includeAuth: Bool = true) -> URLRequest {
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -379,7 +369,7 @@ public struct LunaCoreClient: Sendable {
         extractServerError(from: data).message
     }
 
-    internal func validateHTTPStatus(_ status: Int, data: Data) throws {
+    private func validateHTTPStatus(_ status: Int, data: Data) throws {
         if status == 401 {
             throw LunaCoreError.unauthorized
         }

@@ -112,9 +112,7 @@ final class PreviewMockURLProtocol: URLProtocol {
             let sort = (q("sort") ?? "recent").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             var response = PreviewMockFixtures.libraryResponse(mediaType: mediaType)
             var filtered = response.localItems
-            if tier == "vfs" || tier == "infinidysk" {
-                filtered = []
-            } else if tier == "nvme" || tier == "ssd" {
+            if tier == "nvme" || tier == "ssd" {
                 filtered = filtered.filter { $0.availability?.isLocalNvme == true || $0.availability?.isLocalSplit == true }
             } else if tier == "archive" || tier == "hdd" {
                 filtered = filtered.filter { $0.availability?.isLocalArchive == true || $0.availability?.isLocalSplit == true }

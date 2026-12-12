@@ -124,7 +124,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
                 XCTAssertEqual(bytesAfterClear, 0)
             }
 
-            // Corrupt 0-byte payload & broken .meta.json recovery + public trimDiskCacheAsync
+            // Corrupt 0-byte payload & broken .meta.json recovery
             let corruptHost = "swr-corrupt-\(UUID().uuidString.lowercased()).invalid"
             DiskSWRStore.saveHomeInBackground(rawPayloadData: homeData, etag: "\"h-ok\"", serverHost: corruptHost, roomName: "Stua", hardwareProfile: "hdr10-512")
             DiskSWRStore.saveCatalogInBackground(rawPayloadData: catData, etag: "\"c-ok\"", kind: "movie", serverHost: corruptHost, roomName: "Stua", hardwareProfile: "hdr10-512")
@@ -162,21 +162,6 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
             }
 
             await DiskSWRStore.clearAllAsync()
-            let trimHost = "swr-trim-\(UUID().uuidString.lowercased()).local"
-            let dA = try Self.makePaddedHomeData(roomName: "RoomA", marker: "rA", padLength: 300)
-            let dB = try Self.makePaddedHomeData(roomName: "RoomB", marker: "rB", padLength: 300)
-            DiskSWRStore.saveHomeInBackground(rawPayloadData: dA, etag: "\"rA\"", serverHost: trimHost, roomName: "RoomA", hardwareProfile: "hdr10-512")
-            await DiskSWRStore.drainPendingWrites()
-            try await Task.sleep(nanoseconds: 15_000_000)
-            DiskSWRStore.saveHomeInBackground(rawPayloadData: dB, etag: "\"rB\"", serverHost: trimHost, roomName: "RoomB", hardwareProfile: "hdr10-512")
-            await DiskSWRStore.drainPendingWrites()
-            await DiskSWRStore.trimDiskCacheAsync(maxBytes: 750)
-            DiskSWRStore.clearMemory()
-            let trimEvictedA = await DiskSWRStore.loadHomeAsync(serverHost: trimHost, roomName: "RoomA", hardwareProfile: "hdr10-512")
-            let trimKeptB = await DiskSWRStore.loadHomeAsync(serverHost: trimHost, roomName: "RoomB", hardwareProfile: "hdr10-512")
-            XCTAssertNil(trimEvictedA)
-            XCTAssertEqual(trimKeptB?.etag, "\"rB\"")
-            await DiskSWRStore.clearAllAsync()
             } catch {
                 await DiskSWRStore.clearAllAsync()
                 throw error
@@ -213,7 +198,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertFalse(files.contains("home-b.meta.json"))
         XCTAssertFalse(files.contains("orphan.meta.json"))
 
-        // Oversized newly written file never self-deletes; trim(maxBytes: 0) empties cache
+        // Oversized newly written file never self-deletes
         let hugeData = try Self.makePaddedHomeData(roomName: "Huge", marker: "H", padLength: 1_200)
         await actor.saveToDisk(rawPayloadData: hugeData, etag: "\"huge\"", baseName: "home-huge")
         let loadedHuge = await actor.loadFromDisk(baseName: "home-huge", as: TvHomeResponse.self)
@@ -234,10 +219,6 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertNil(recoveredActorHit?.etag)
         XCTAssertTrue(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("corrupt-meta.json").path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.appendingPathComponent("corrupt-meta.meta.json").path))
-
-        await actor.trimDiskCache(maxBytes: 0)
-        let usageAfterZero = await actor.diskUsageBytes()
-        XCTAssertEqual(usageAfterZero, 0)
     }
 
     // MARK: - ArtworkSubjectKey, ArtworkDiskCache, ArtworkDecodeTargets & BlurHashDecoder
@@ -245,13 +226,11 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
     func testArtworkSubjectKeyDiskCacheMigrationTrimPrefetchAndBlurHashDecoder() throws {
         let lanHttp = try XCTUnwrap(URL(string: "http://192.0.2.10:8090/api/tv/v2/img/card/tmdb/dune.jpg"))
         let lanHttps = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920/api/tv/v2/img/backdrop4k/tmdb/dune.jpg"))
-        let mediaV2 = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920/api/media/v2/img/still/tmdb/dune.jpg"))
         let tmdbSmall = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w780/poster.jpg"))
         let tmdbOrig = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/original/poster.jpg"))
 
         XCTAssertEqual(ArtworkSubjectKey.canonicalSubjectIdentity(for: lanHttp), "tvimg-landscape:tmdb/dune.jpg")
         XCTAssertEqual(ArtworkSubjectKey.canonicalSubjectIdentity(for: lanHttps), "tvimg-landscape:tmdb/dune.jpg")
-        XCTAssertEqual(ArtworkSubjectKey.canonicalSubjectIdentity(for: mediaV2), "tvimg-landscape:tmdb/dune.jpg")
         XCTAssertEqual(ArtworkSubjectKey.canonicalSubjectIdentity(for: tmdbSmall), ArtworkSubjectKey.canonicalSubjectIdentity(for: tmdbOrig))
 
         XCTAssertEqual(ArtworkDecodeTargets.posterCardMaxPixelSize, 820)
@@ -298,7 +277,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         // Prefetch artwork URL window
         let client = LunaCoreClient(
             baseURL: try XCTUnwrap(URL(string: "http://192.0.2.10:8090")),
-            deviceID: "dev-1", deviceToken: "tok-1", roomName: "Stua", hardwareProfile: "hdr10-512", allowSelfSignedLanTLS: false
+            deviceID: "dev-1", deviceToken: "tok-1", allowSelfSignedLanTLS: false
         )
         let cards = [
             TvMediaCard(itemId: "m1", mediaType: "movie", ids: TvMediaIds(tmdb: 1), title: "A", posterUrl: "https://image.tmdb.org/t/p/w342/a.jpg"),
@@ -348,8 +327,6 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertEqual(profile.sessionCacheFreeReserveBytes, Int(2 * gib))
         XCTAssertEqual(profile.sessionCacheMemoryReserveBytes, 1_024 * 1_048_576)
         XCTAssertTrue(profile.enableBackgroundCatalogMetadataWarmup)
-        XCTAssertTrue(profile.defaultLowResUpscaleEnabled)
-        XCTAssertTrue(profile.defaultFullHDUpscaleEnabled)
         XCTAssertFalse(profile.retainsSessionCacheAfterStop)
 
         // A19 8 GB RAM / 128 GB NVMe: os_proc_available_memory() bounds 4 GiB session cache above 1,024 MiB RAM reserve
@@ -487,8 +464,8 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         }
 
         let baseURL = try XCTUnwrap(URL(string: "https://\(host):8920"))
-        let prod1 = LunaCoreClient(baseURL: baseURL, deviceID: "d", deviceToken: "t", roomName: "Stua", hardwareProfile: "hdr10-512", allowSelfSignedLanTLS: true)
-        let prod2 = LunaCoreClient(baseURL: baseURL, deviceID: "d", deviceToken: "t", roomName: "Stua", hardwareProfile: "hdr10-512", allowSelfSignedLanTLS: true)
+        let prod1 = LunaCoreClient(baseURL: baseURL, deviceID: "d", deviceToken: "t", allowSelfSignedLanTLS: true)
+        let prod2 = LunaCoreClient(baseURL: baseURL, deviceID: "d", deviceToken: "t", allowSelfSignedLanTLS: true)
         XCTAssertTrue(prod1.inflightGETRequests === prod2.inflightGETRequests)
 
         let client = LunaCoreMockURLProtocol.makeClient(host: host)

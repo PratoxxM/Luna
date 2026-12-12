@@ -6,7 +6,7 @@ private enum BlurHashImageCacheStore {
     static let inflightDecodes = InflightTaskCoalescer<String, CGImage?>()
 }
 
-public extension BlurHashDecoder {
+extension BlurHashDecoder {
     static func cachedImage(_ blurHash: String?, width: Int = 32, height: Int = 18, punch: Float = 1.0) -> CGImage? {
         guard let raw = blurHash?.trimmingCharacters(in: .whitespacesAndNewlines),
               raw.count >= 6 else {

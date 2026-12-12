@@ -43,10 +43,10 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
 
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-switch-1", candidateId: "cand-webdl-1", headline: "4K WEB-DL")
         vm.isResolving = false
-        vm.selectAudioTrack(1)
-        vm.selectSubtitleManually(11)
-        vm.setAudioEnhancement(.dialogueLift)
-        vm.adjustSubtitleDelay(byMs: 150)
+        vm.trackController.selectAudioTrack(1)
+        vm.trackController.selectSubtitleManually(11)
+        vm.trackController.setAudioEnhancement(.dialogueLift)
+        vm.trackController.adjustSubtitleDelay(byMs: 150)
 
         // Permute audio & subtitle track IDs on switched edition
         transport.onLoadStream = { _, _, _ in
@@ -63,7 +63,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
             transport.activeSubtitleTrackIndex = 30
         }
 
-        await vm.switchSource(to: "cand-remux-2")
+        await vm.sessionController.switchSource(to: "cand-remux-2")
 
         let switchJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(switchBodies.withLock { $0.first })) as? [String: Any])
         XCTAssertEqual(switchJSON["candidateId"] as? String, "cand-remux-2")
@@ -78,8 +78,8 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 32)
         XCTAssertEqual(try XCTUnwrap(transport.lastSubtitleDelaySeconds), 0.15, accuracy: 0.0001)
 
-        vm.clearSubtitleManually()
-        await vm.switchSource(to: "cand-webdl-1")
+        vm.trackController.clearSubtitleManually()
+        await vm.sessionController.switchSource(to: "cand-webdl-1")
         XCTAssertNil(vm.activeSubtitleTrackIndex)
         XCTAssertNil(transport.activeSubtitleTrackIndex)
     }
@@ -145,7 +145,6 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertNil(osd.activeQuickPanel)
         XCTAssertEqual(osd.requestedBottomBarAction, .panel(.picture))
         for preset in HDRSubtitlePreset.allCases {
-            XCTAssertNotEqual(preset.foregroundColor(isHDR: false), preset.foregroundColor(isHDR: true))
             let sdr = UIColor(preset.foregroundColor(for: .sdr))
             let hdr10 = UIColor(preset.foregroundColor(for: .hdr10))
             let dv = UIColor(preset.foregroundColor(for: .dolbyVision))
@@ -163,11 +162,11 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         }
 
         // 2. Original language audio + "Norsk tale" toggle + sofa search-and-attach + auto-align + HDR10 base-layer
-        let opts = PlayerViewModel.buildLoadOptions(session: session, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0)
+        let opts = PlayerEngineConfigurator.buildLoadOptions(session: session, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0)
         XCTAssertEqual(opts.preferredAudioLanguages, ["jpn", "ja", "eng"])
 
-        vm.togglePreferNorwegianAudio()
-        XCTAssertTrue(vm.preferNorwegianAudio)
+        vm.trackController.togglePreferNorwegianAudio()
+        XCTAssertTrue(vm.trackController.preferNorwegianAudio)
         XCTAssertEqual(vm.activeAudioTrackIndex, 0)
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 11)
 
@@ -182,20 +181,20 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertTrue(attached)
         XCTAssertNil(vm.trackController.pendingTrackIntent)
         XCTAssertEqual(transport.reloadCallCount, 1)
-        XCTAssertEqual(vm.subtitleDelayMs, 200)
+        XCTAssertEqual(vm.trackController.subtitleDelayMs, 200)
 
         let aligned = await vm.trackController.performAutoAlignActiveSubtitle()
         XCTAssertTrue(aligned)
-        XCTAssertEqual(vm.subtitleDelayMs, -150)
+        XCTAssertEqual(vm.trackController.subtitleDelayMs, -150)
         let alignJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(autoAlignBodies.withLock { $0.first })) as? [String: Any])
         XCTAssertNil(alignJSON["subtitleDelayMs"])
 
         vm.qosReporter.recordDolbyVisionTelemetrySample(droppedFrameCount: 30)
-        XCTAssertTrue(vm.suggestsHDR10BaseLayer && vm.canSwitchToHDR10BaseLayer)
+        XCTAssertTrue(vm.qosReporter.suggestsHDR10BaseLayer && vm.qosReporter.canSwitchToHDR10BaseLayer)
         await vm.trackController.performSwitchToHDR10BaseLayer()
         XCTAssertEqual(comfort.dualLayerOverride, .forceOff)
         XCTAssertEqual(transport.lastReloadedOptions?.dolbyVisionHandling, .baseLayerOnly)
-        XCTAssertFalse(vm.suggestsHDR10BaseLayer)
+        XCTAssertFalse(vm.qosReporter.suggestsHDR10BaseLayer)
     }
 
     // MARK: - Alternatives Coalescing & Seamless Outgoing Picture Hold Lifecycle
@@ -248,7 +247,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertTrue(transport.attachedStillView === stillView)
         transport.events.removeAll()
         vm.isAwaitingDisplaySwitch = true
-        vm.lastForegroundPlaybackWasPlaying = true
+        vm.restoreController.lastForegroundPlaybackWasPlaying = true
         let staleHb = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
         vm.sessionController.phaseHeartbeatTask = staleHb
         var stopSawGuards = false, stopSawCancelledHb = false
@@ -257,9 +256,9 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
             stopSawCancelledHb = staleHb.isCancelled && vm.sessionController.phaseHeartbeatTask == nil
             vm.sessionController.handleObservedPlaybackPhaseChange(.idle, errorInfo: nil)
         }
-        await vm.switchSource(to: "cand-remux-2")
+        await vm.sessionController.switchSource(to: "cand-remux-2")
         transport.onStop = nil
-        XCTAssertTrue(stopSawGuards && stopSawCancelledHb && vm.lastForegroundPlaybackWasPlaying)
+        XCTAssertTrue(stopSawGuards && stopSawCancelledHb && vm.restoreController.lastForegroundPlaybackWasPlaying)
         let stopIdx = try XCTUnwrap(transport.events.firstIndex(of: "stop(false,false)"))
         let discardIdx = try XCTUnwrap(transport.events.firstIndex(of: "discardSessionCaches(true)"))
         let loadIdx = try XCTUnwrap(transport.events.firstIndex(where: { $0.hasPrefix("loadStream(") }))
@@ -296,7 +295,13 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         let s3 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-3", headline: "4K DV")
         let hbCmd = TvPendingCommand(type: "reload_switched_stream", playbackSession: s3)
         vm.qosReporter.heartbeatTask = Task { @MainActor in
-            await vm.handleHeartbeatPendingCommand(hbCmd, client: client, currentPosition: 260)
+            await vm.remoteCommandHandler.handleRemoteCommand(
+                hbCmd,
+                expectedSessionId: vm.activeSession?.sessionId,
+                client: client,
+                currentPosition: 260,
+                alreadyClaimed: false
+            )
         }
         await vm.qosReporter.heartbeatTask?.value
         await vm.sessionController.switchSourceTask?.value
@@ -391,8 +396,8 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         vm.isResolving = false
         vm.hasFirstFrameReadyForDisplay = true
         vm.durationSeconds = 3600
-        vm.selectAudioTrack(1)
-        vm.selectSubtitleManually(11)
+        vm.trackController.selectAudioTrack(1)
+        vm.trackController.selectSubtitleManually(11)
         vm.trackController.applyAndPersistSubtitleDelayMs(250)
 
         // 1. Recoverable .error freezes activeSeekTargetSeconds + TrackIntent and shows failover pill
@@ -455,7 +460,11 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         transport.audioTrackDescriptors = []; transport.subtitleTrackDescriptors = []
         transport.activeAudioTrackIndex = nil; transport.activeSubtitleTrackIndex = nil
         vm.trackController.audioTracks = []; vm.trackController.subtitleTracks = []
-        vm.trackController.applyResolvedTrackIntent(jpnIntent)
+        vm.trackController.pendingTrackIntent = jpnIntent
+        vm.trackController.pendingTrackIntentAppliedAudio = false
+        vm.trackController.pendingTrackIntentAppliedSubtitle = false
+        vm.trackController.pendingTrackIntentSawSubtitlePublish = false
+        _ = vm.trackController.reapplyPendingTrackIntentIfNeeded()
         transport.audioTrackDescriptors = jpnAudioDesc
         vm.handlePublishedAudioTracks(jpnAudioTrack)
         XCTAssertNotNil(vm.trackController.pendingTrackIntent)
@@ -463,7 +472,11 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertNil(vm.trackController.pendingTrackIntent)
 
         transport.audioTrackDescriptors = []; vm.trackController.audioTracks = []
-        vm.trackController.applyResolvedTrackIntent(jpnIntent)
+        vm.trackController.pendingTrackIntent = jpnIntent
+        vm.trackController.pendingTrackIntentAppliedAudio = false
+        vm.trackController.pendingTrackIntentAppliedSubtitle = false
+        vm.trackController.pendingTrackIntentSawSubtitlePublish = false
+        _ = vm.trackController.reapplyPendingTrackIntentIfNeeded()
         vm.handlePublishedSubtitleTracks([])
         XCTAssertNotNil(vm.trackController.pendingTrackIntent)
         transport.audioTrackDescriptors = jpnAudioDesc
@@ -541,7 +554,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         let warmTask = Task { @MainActor in await vm.sessionController.runResolveAndLoad(request: prepReq, client: client) }
         await promoteGate.waitUntilStarted()
         for _ in 0..<200 where vm.activeSession?.sessionId != "sess-prep-1" { await Task.yield(); try? await Task.sleep(nanoseconds: 1_000_000) }
-        XCTAssertEqual(vm.activeSession?.sessionId, "sess-prep-1"); await vm.switchSource(to: "cand-2")
+        XCTAssertEqual(vm.activeSession?.sessionId, "sess-prep-1"); await vm.sessionController.switchSource(to: "cand-2")
         await promoteGate.finish(); await warmTask.value
         XCTAssertEqual(vm.activeSession?.sessionId, "sess-switch-2")
         for _ in 0..<50 where !stoppedSids.withLock({ $0.contains("sess-late-promo-9") }) { try await Task.sleep(nanoseconds: 2_000_000) }
@@ -569,7 +582,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-other-4", candidateId: "cand-1")
         await subGate.finish()
         let didAlign = await alignOK
-        XCTAssertFalse(didAlign); XCTAssertNotEqual(vm.subtitleDelayMs, -300); XCTAssertEqual(transport.reloadCallCount, reloadsBefore)
+        XCTAssertFalse(didAlign); XCTAssertNotEqual(vm.trackController.subtitleDelayMs, -300); XCTAssertEqual(transport.reloadCallCount, reloadsBefore)
         vm.teardownAndStop()
     }
 
@@ -590,14 +603,14 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = 0
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-sw-err", candidateId: "cand-1")
         vm.isResolving = false
-        await vm.switchSource(to: "cand-2")
+        await vm.sessionController.switchSource(to: "cand-2")
         XCTAssertNil(vm.fatalError)
         XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-1")
         XCTAssertEqual(try XCTUnwrap(transport.lastLoadedStartPosition), 333, accuracy: 0.01)
         XCTAssertEqual(vm.qosReporter.transientBannerMessage?.hasPrefix("Utgavebytte feilet:"), true)
 
         transport.onLoadStream = { _, _, _ in throw URLError(.cannotConnectToHost) }
-        await vm.switchSource(to: "cand-2")
+        await vm.sessionController.switchSource(to: "cand-2")
         XCTAssertEqual(vm.fatalError?.hasPrefix("Utgavebytte feilet:"), true)
 
         // 2. PlayerColdStartLoader attempt-2 timeout exhaustion & non-retryable 404 fail-fast

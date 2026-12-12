@@ -3,13 +3,6 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public enum TvLibrarySectionFilter: String, CaseIterable, Sendable {
-    case all
-    case local
-    case watchlist
-    case lists
-}
-
 extension LunaCoreClient {
     // MARK: - Library, Item Detail, Search & Mutations
 
@@ -32,26 +25,6 @@ extension LunaCoreClient {
         ]
         let path = buildQueryPath("/api/tv/v2/library", queryItems: items)
         return try await sendConditionalGET(path: path, ifNoneMatch: ifNoneMatch)
-    }
-
-    public func fetchLibrary(
-        section: TvLibrarySectionFilter,
-        tier: String = "all",
-        mediaType: String = "all",
-        sort: String = "recent",
-        offset: Int = 0,
-        limit: Int = 36,
-        ifNoneMatch: String? = nil
-    ) async throws -> ConditionalHTTPResult<TvLibraryResponse> {
-        try await fetchLibrary(
-            section: section.rawValue,
-            tier: tier,
-            mediaType: mediaType,
-            sort: sort,
-            offset: offset,
-            limit: limit,
-            ifNoneMatch: ifNoneMatch
-        )
     }
 
     public func fetchItemDetail(mediaType: String, itemId: String, seasonNumber: Int? = nil) async throws -> TvItemDetail {
@@ -126,12 +99,12 @@ extension LunaCoreClient {
         }
         let cleanId = rowId.split(separator: "/").last.map(String.init) ?? rowId
         let encodedRowId = cleanId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanId
-        let res: TvRowRemoveResponse = try await sendJSON(
+        let res: TvMutationAckResponse = try await sendJSON(
             method: "POST",
             path: "/api/tv/v2/rows/\(encodedRowId)/remove",
             body: BodyPayload(itemId: itemId, mediaType: mediaType, ids: ids, title: title)
         )
-        return res.removed ?? res.ok
+        return res.ok
     }
 
     public func deletePreflight(target: TvDeleteRequestTarget) async throws -> TvDeletePreflightResponse {

@@ -414,7 +414,7 @@ final class PlayerSessionController {
             currentPhase: transport.playbackPhase,
             preserveLastReportedServerState: true
         )
-        host.qosReporter.seedServerSubtitleDelayMs(session.subtitleDelayMs ?? session.tracks?.subtitleDelayMs)
+        host.qosReporter.seedServerSubtitleDelayMs(session.subtitleDelayMs)
         host.qosReporter.lastReportedServerState = autoplay ? "playing" : "paused"
         registeredStreamToken = session.streamToken.count >= 8 ? session.streamToken : previousToken
         startupState.resolveHeadline = session.selectedCandidate.displayHeadline

@@ -2,19 +2,19 @@ import Foundation
 import Observation
 import AetherBridge
 
-public protocol NextEpisodeStreamPrewarming: Sendable {
+protocol NextEpisodeStreamPrewarming: Sendable {
     func isPrewarmed(url: URL) -> Bool
     func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async
 }
 
-public struct AetherNextEpisodeStreamPrewarmer: NextEpisodeStreamPrewarming {
-    public init() {}
+struct AetherNextEpisodeStreamPrewarmer: NextEpisodeStreamPrewarming {
+    init() {}
 
-    public func isPrewarmed(url: URL) -> Bool {
+    func isPrewarmed(url: URL) -> Bool {
         AetherEngine.isPrewarmed(url: url)
     }
 
-    public func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
+    func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
         _ = await AetherEngine.prewarm(url: url, httpHeaders: httpHeaders, byteBudget: byteBudget)
     }
 }

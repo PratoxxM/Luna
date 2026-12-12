@@ -2,12 +2,12 @@ import SwiftUI
 
 /// Replaces `.buttonStyle(.plain)` across Luna so tvOS 18–26+ never injects a bright
 /// white rectangular system platter behind custom pill buttons.
-public struct LunaChromelessButtonStyle: ButtonStyle {
+private struct LunaChromelessButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init() {}
+    init() {}
 
-    public func makeBody(configuration: Configuration) -> some View {
+    func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect((configuration.isPressed && !reduceMotion) ? 0.96 : 1.0)
             .focusEffectDisabled(true)
@@ -18,20 +18,18 @@ public struct LunaChromelessButtonStyle: ButtonStyle {
     }
 }
 
-public enum LunaButtonProminence: Sendable {
+enum LunaButtonProminence: Sendable {
     case primary
     case glassPill
     case subtleChip
 }
 
-public enum LunaButtonAccent: Sendable {
+enum LunaButtonAccent: Sendable {
     case amber
-    case emerald
-    case warn
     case coral
 }
 
-public extension View {
+extension View {
     func lunaChromelessButton<S: Shape>(_ shape: S) -> some View {
         self
             .buttonStyle(LunaChromelessButtonStyle())
@@ -40,12 +38,12 @@ public extension View {
     }
 }
 
-public enum LunaButtonSize: Sendable {
+enum LunaButtonSize: Sendable {
     case regular
     case compact
 }
 
-public struct LunaPillButton: View {
+struct LunaPillButton: View {
     let title: String
     let systemImage: String?
     let badgeText: String?
@@ -59,7 +57,7 @@ public struct LunaPillButton: View {
 
     @FocusState private var isDirectFocused: Bool
 
-    public init(
+    init(
         _ title: String,
         systemImage: String? = nil,
         badgeText: String? = nil,
@@ -83,7 +81,7 @@ public struct LunaPillButton: View {
         self.action = action
     }
 
-    public nonisolated static func resolveIconForeground(
+    nonisolated static func resolveIconForeground(
         isFocused: Bool,
         isSelected: Bool,
         prominence: LunaButtonProminence,
@@ -100,15 +98,14 @@ public struct LunaPillButton: View {
             return LunaTheme.amber
         case .glassPill, .subtleChip:
             if accent == .coral { return LunaTheme.coral }
-            if accent == .warn { return LunaTheme.warn }
             if isSelected {
-                return accent == .emerald ? LunaTheme.emerald : LunaTheme.amber
+                return LunaTheme.amber
             }
             return LunaTheme.moonlight
         }
     }
 
-    public nonisolated static func resolveLabelForeground(
+    nonisolated static func resolveLabelForeground(
         isFocused: Bool,
         isSelected: Bool,
         prominence: LunaButtonProminence,
@@ -125,15 +122,14 @@ public struct LunaPillButton: View {
             return LunaTheme.linen
         case .glassPill, .subtleChip:
             if accent == .coral { return LunaTheme.coral }
-            if accent == .warn { return LunaTheme.warn }
             if isSelected {
-                return accent == .emerald ? LunaTheme.emerald : LunaTheme.amber
+                return LunaTheme.amber
             }
             return LunaTheme.moonlight
         }
     }
 
-    public nonisolated static func resolveBorderColor(
+    nonisolated static func resolveBorderColor(
         isFocused: Bool,
         isSelected: Bool,
         prominence: LunaButtonProminence,
@@ -150,13 +146,13 @@ public struct LunaPillButton: View {
             return LunaTokens.Accent.border
         case .glassPill:
             guard isSelected else { return .clear }
-            return accent == .emerald ? LunaTokens.Status.okBorder : LunaTokens.Accent.border
+            return LunaTokens.Accent.border
         case .subtleChip:
             return .clear
         }
     }
 
-    public nonisolated static func resolveTrailingDotColor(
+    nonisolated static func resolveTrailingDotColor(
         isFocused: Bool,
         prominence: LunaButtonProminence = .glassPill,
         accent: LunaButtonAccent = .amber
@@ -170,14 +166,12 @@ public struct LunaPillButton: View {
         switch accent {
         case .coral:
             return LunaTheme.coral
-        case .warn:
-            return LunaTheme.warn
-        case .amber, .emerald:
+        case .amber:
             return LunaTheme.moonlight
         }
     }
 
-    public var body: some View {
+    var body: some View {
         Button(action: action) {
             LunaPillLabel(
                 title: title,

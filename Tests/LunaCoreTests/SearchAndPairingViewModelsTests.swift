@@ -131,10 +131,8 @@ private final class MockSearchSession: SearchSessionContext {
 private final class MockServerDiscovery: ServerDiscoveryProviding {
     var servers: [DiscoveredLunaCoreServer] = []
     var isSearching: Bool = false
-    var startCount = 0
-    var stopCount = 0
-    func start() { startCount += 1; isSearching = true }
-    func stop() { stopCount += 1; isSearching = false }
+    func start() { isSearching = true }
+    func stop() { isSearching = false }
 }
 
 private final class MockPairingClient: PairingClientProviding, @unchecked Sendable {
@@ -144,8 +142,6 @@ private final class MockPairingClient: PairingClientProviding, @unchecked Sendab
         var pollSteps: [(Int, TvPairingPollResponse)] = []
         var requestDelayNanoseconds: UInt64 = 0
         var pollIntervalSeconds: Int? = 2
-        var requestCount = 0
-        var pollCount = 0
     }
 
     func requestPairingCode(
@@ -155,8 +151,7 @@ private final class MockPairingClient: PairingClientProviding, @unchecked Sendab
         capabilities: TvDeviceCapabilities
     ) async throws -> TvPairingRequestResponse {
         let (delay, interval) = lock.withLock { s -> (UInt64, Int?) in
-            s.requestCount += 1
-            return (s.requestDelayNanoseconds, s.pollIntervalSeconds)
+            (s.requestDelayNanoseconds, s.pollIntervalSeconds)
         }
         if delay > 0 {
             try await Task.sleep(nanoseconds: delay)
@@ -172,7 +167,6 @@ private final class MockPairingClient: PairingClientProviding, @unchecked Sendab
 
     func pollPairingCode(_ code: String) async throws -> (httpStatus: Int, response: TvPairingPollResponse) {
         lock.withLock { s in
-            s.pollCount += 1
             if s.pollSteps.isEmpty {
                 return (200, TvPairingPollResponse(ok: true, status: "pending", deviceToken: nil, device: nil, error: nil))
             }
@@ -183,9 +177,8 @@ private final class MockPairingClient: PairingClientProviding, @unchecked Sendab
 
 @MainActor
 private final class MockPairingSession: PairingSessionContext {
-    let deviceMetadata = PairingDeviceMetadata(model: "AppleTV14,1", osVersion: "tvOS 26.0", appVersion: "3.0.0")
+    let deviceMetadata = PairingDeviceMetadata(model: "AppleTV14,1", osVersion: "tvOS 26.0", appVersion: SideloadSafeStorage.appMarketingVersion)
     let client: MockPairingClient
-    var completedBaseURL: URL?
     var completedToken: String?
     var completedDevice: TvPairedDeviceInfo?
 
@@ -195,7 +188,6 @@ private final class MockPairingSession: PairingSessionContext {
 
     func makePairingClient(baseURL: URL) -> (any PairingClientProviding)? { client }
     func completePairing(baseURL: URL, token: String, pairedDevice: TvPairedDeviceInfo, localHostnameURL: URL?) {
-        completedBaseURL = baseURL
         completedToken = token
         completedDevice = pairedDevice
     }
@@ -214,12 +206,16 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
         XCTAssertTrue(vm.results.isEmpty)
 
-        // Rapid query schedule cancels first search before firing
+        // Rapid query trigger cancels first search before firing
         vm.query = "Du"
-        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 100_000_000)
+        let firstTask = Task { @MainActor in
+            await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 100_000_000)
+        }
+        try await Task.sleep(nanoseconds: 5_000_000)
+        firstTask.cancel()
         vm.query = "Dune"
-        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 10_000_000)
-        try await Task.sleep(nanoseconds: 50_000_000)
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 10_000_000)
+        await firstTask.value
 
         XCTAssertEqual(client.lock.withLock { $0.queries }, ["Dune"])
         XCTAssertEqual(client.lock.withLock { $0.kinds }, ["all"])
@@ -241,7 +237,7 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         vm.unloadForMemoryWarning()
         XCTAssertTrue(vm.results.isEmpty && vm.isUnloadedForMemoryWarning)
 
-        // Inactive root tab suppression, cancelAllTasks, direct cancel & scheduleSearch(isActiveTab: false)
+        // Inactive root tab suppression, cancelAllTasks, direct cancel & handleSearchTrigger(isActiveTab: false)
         let tabClient = MockSearchClient()
         let tabSession = MockSearchSession(client: tabClient)
         let tabVM = SearchViewModel(initialQuery: "Dune", isRootTab: true)
@@ -253,23 +249,31 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
 
         tabClient.lock.withLock { $0.searchDelayNanoseconds = 5_000_000_000 }
         tabVM.query = "Arrival"
-        tabVM.scheduleSearch(session: tabSession, isActiveTab: true, debounceNanoseconds: 0)
+        let slowArrivalTask = Task { @MainActor in
+            await tabVM.handleSearchTrigger(session: tabSession, isActiveTab: true, debounceNanoseconds: 0)
+        }
         for _ in 0..<50 where !tabClient.lock.withLock({ $0.startedQueries.contains("Arrival") }) {
             try await Task.sleep(nanoseconds: 2_000_000)
         }
         XCTAssertTrue(tabVM.isSearching)
-        tabVM.scheduleSearch(session: tabSession, isActiveTab: false, debounceNanoseconds: 0)
+        slowArrivalTask.cancel()
+        await tabVM.handleSearchTrigger(session: tabSession, isActiveTab: false, debounceNanoseconds: 0)
+        await slowArrivalTask.value
         XCTAssertFalse(tabVM.isSearching)
 
         // Cache-hit early return resets isSearching after cancelling in-flight search
         tabVM.query = "Solaris"
-        tabVM.scheduleSearch(session: tabSession, isActiveTab: true, debounceNanoseconds: 0)
+        let slowSolarisTask = Task { @MainActor in
+            await tabVM.handleSearchTrigger(session: tabSession, isActiveTab: true, debounceNanoseconds: 0)
+        }
         for _ in 0..<50 where !tabClient.lock.withLock({ $0.startedQueries.contains("Solaris") }) {
             try await Task.sleep(nanoseconds: 2_000_000)
         }
         XCTAssertTrue(tabVM.isSearching)
+        slowSolarisTask.cancel()
         tabVM.query = "Dune"
         await tabVM.handleSearchTrigger(session: tabSession, isActiveTab: true, debounceNanoseconds: 0)
+        await slowSolarisTask.value
         XCTAssertFalse(tabVM.isSearching)
     }
 
@@ -320,10 +324,8 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertEqual(vm.recentSearches, ["legevakta"])
 
         vm.query = "tarza"
-        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
-        for _ in 0..<100 where vm.lastCompletedQuery != "tarza" {
-            try await Task.sleep(nanoseconds: 5_000_000)
-        }
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertEqual(vm.lastCompletedQuery, "tarza")
         XCTAssertEqual(vm.recentSearches, ["legevakta"])
 
         vm.commitRecentSearch(session: session)
@@ -336,13 +338,13 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertFalse(vm.hasCompletedSearchForCurrentQuery)
         vm.query = "Dune"
         XCTAssertFalse(vm.hasCompletedSearchForCurrentQuery)
-        vm.scheduleSearch(session: session, isActiveTab: true)
+        let debouncedTask = Task { @MainActor in
+            await vm.handleSearchTrigger(session: session, isActiveTab: true)
+        }
         try await Task.sleep(nanoseconds: 25_000_000)
         XCTAssertFalse(client.lock.withLock { $0.startedQueries.contains("Dune") })
         XCTAssertFalse(vm.hasCompletedSearchForCurrentQuery)
-        for _ in 0..<100 where !vm.hasCompletedSearchForCurrentQuery {
-            try await Task.sleep(nanoseconds: 10_000_000)
-        }
+        await debouncedTask.value
         XCTAssertTrue(vm.hasCompletedSearchForCurrentQuery)
         XCTAssertEqual(vm.lastCompletedQuery, "Dune")
         XCTAssertEqual(vm.results.first?.title, "Dune: Dune")
@@ -364,23 +366,12 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertEqual(vm.lastCompletedQuery, "Tarzan")
         XCTAssertFalse(vm.isSearching)
 
-        // Dictation Menu suppression blocks ancestor handleMenuPressToRevealTopBar during grace window
-        let navVis = LunaNavigationBarVisibility()
-        let t0 = Date()
-        navVis.syncActiveTab(.search)
-        navVis.suppressSearchMenuReveal(for: 0.4, now: t0)
-        XCTAssertFalse(navVis.shouldInterceptMenuPress(hasActivePlayback: false, now: t0.addingTimeInterval(0.1)))
-        navVis.handleMenuPressToRevealTopBar(now: t0.addingTimeInterval(0.1))
-        XCTAssertFalse(navVis.isSearchTopBarRevealed)
-        XCTAssertTrue(navVis.isTopBarHidden)
-        navVis.handleMenuPressToRevealTopBar(now: t0.addingTimeInterval(0.45))
-        XCTAssertTrue(navVis.isSearchTopBarRevealed)
-        XCTAssertFalse(navVis.isTopBarHidden)
-
         // 5. Stale generation response cannot overwrite newer query or cleared state
         client.suspendQuery("SlowFirst")
         vm.query = "SlowFirst"
-        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        let slowFirstTask = Task { @MainActor in
+            await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        }
         for _ in 0..<100 where !client.lock.withLock({ $0.startedQueries.contains("SlowFirst") }) {
             try await Task.sleep(nanoseconds: 2_000_000)
         }
@@ -392,21 +383,23 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertEqual(vm.results.map(\.title), ["Dune: Arrival"])
 
         client.releaseQuery("SlowFirst")
-        try await Task.sleep(nanoseconds: 25_000_000)
+        await slowFirstTask.value
         XCTAssertEqual(vm.lastCompletedQuery, "Arrival")
         XCTAssertEqual(vm.results.map(\.title), ["Dune: Arrival"])
         XCTAssertFalse(vm.isSearching)
 
         client.suspendQuery("Matrix")
         vm.query = "Matrix"
-        vm.scheduleSearch(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        let matrixTask = Task { @MainActor in
+            await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        }
         for _ in 0..<100 where !client.lock.withLock({ $0.startedQueries.contains("Matrix") }) {
             try await Task.sleep(nanoseconds: 2_000_000)
         }
         vm.query = "M"
         await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
         client.releaseQuery("Matrix")
-        try await Task.sleep(nanoseconds: 25_000_000)
+        await matrixTask.value
         XCTAssertTrue(vm.results.isEmpty)
         XCTAssertEqual(vm.lastCompletedQuery, "")
         XCTAssertFalse(vm.isSearching)
@@ -477,14 +470,11 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertEqual(SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(speakerLayout: "5.1.2", equipmentLabel: "7.1.4", hardwareProfile: "dv-fel-714", roomName: "Kjellerstua"), "5.1.2")
         XCTAssertEqual(SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(speakerLayout: nil, equipmentLabel: "Samsung Frame · 5.1.2", hardwareProfile: "custom", roomName: "Stua"), "5.1.2")
         XCTAssertEqual(SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(speakerLayout: nil, equipmentLabel: nil, hardwareProfile: "dv-fel-714", roomName: "Kjellerstua"), "7.1.4")
-        XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forAutoLayout: "2.0"), "Auto (Stereo 2.0)")
     }
 
     // MARK: - BonjourServiceParser & ServerFailoverPolicy
 
     func testBonjourServiceParserDualStackAndServerFailoverPolicy() throws {
-        XCTAssertFalse(BonjourDiscoveryPolicy.restrictsToIPv4Only)
-        XCTAssertTrue(BonjourDiscoveryPolicy.allowsIPv4 && BonjourDiscoveryPolicy.allowsIPv6)
         XCTAssertEqual(BonjourDiscoveryPolicy.defaultAPIPath, "/api/tv/v2")
 
         let ipv4 = BonjourServiceParser.parseDiscoveredService(id: "svc-v4", serviceName: "LunaCore", rawHost: "192.0.2.10", port: 8090, txt: [:])
@@ -521,7 +511,7 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
             "https://media.example.test:8920"
         )
         XCTAssertEqual(
-            ServerFailoverPolicy.normalizeServerURL("media.example.test:8090/api/tv/v1/")?.absoluteString,
+            ServerFailoverPolicy.normalizeServerURL("media.example.test:8090/api/tv/v2/")?.absoluteString,
             "http://media.example.test:8090"
         )
         XCTAssertNil(ServerFailoverPolicy.normalizeServerURL("ftp://media.example.test"))

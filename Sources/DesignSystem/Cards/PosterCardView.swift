@@ -3,7 +3,7 @@ import SwiftUI
 /// Poster artwork card (`280×420` shelf / `260×390` grid).
 /// Shelves hide resting titles (`showRestingTitle: false`) for calm artwork rows,
 /// whereas catalog, library, and search grids display resting titles (`showRestingTitle: true`).
-public struct PosterCardView: View {
+struct PosterCardView: View {
     let card: TvMediaCard
     let client: LunaCoreClient?
     let width: CGFloat
@@ -14,14 +14,14 @@ public struct PosterCardView: View {
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
 
-    public static let shelfCaptionSpacing: CGFloat = 18
-    public static let shelfCaptionHeight: CGFloat = 52
-    public static let gridCaptionSpacing: CGFloat = 18
-    public static let gridCaptionHeight: CGFloat = 60
+    static let shelfCaptionSpacing: CGFloat = 18
+    static let shelfCaptionHeight: CGFloat = 52
+    static let gridCaptionSpacing: CGFloat = 18
+    static let gridCaptionHeight: CGFloat = 60
 
     @State private var urlMemo = ArtworkURLMemoBox()
 
-    public init(
+    init(
         card: TvMediaCard,
         client: LunaCoreClient?,
         width: CGFloat = LunaTokens.Layout.posterW,
@@ -47,7 +47,7 @@ public struct PosterCardView: View {
         (width * 1.5).rounded()
     }
 
-    public var body: some View {
+    var body: some View {
         let posterURL = urlMemo.resolve(
             path: card.preferredPosterPath,
             client: client,

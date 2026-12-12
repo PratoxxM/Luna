@@ -81,7 +81,6 @@ internal enum SourcePickerTokenPolicy {
     static func makeLaunchRequest(
         picked: TvCandidateInfo,
         reusedPrepareToken: String?,
-        createdPreparedSession: TvPlaybackSession? = nil,
         context target: SourcePickerContext,
         preResolve: DetailPreResolveController? = nil,
         client: LunaCoreClient? = nil,
@@ -130,13 +129,7 @@ internal enum SourcePickerTokenPolicy {
                 effectiveCandidateId = picked.candidateId
             }
         } else if let reusedPrepareToken {
-            if let createdPreparedSession {
-                preResolve?.discardPreparedSession(
-                    excludingSessionId: createdPreparedSession.sessionId,
-                    client: client
-                )
-                handedOverSession = createdPreparedSession
-            } else if let preResolve {
+            if let preResolve {
                 let handoff = preResolve.consumeHandoffForPlayback(
                     itemId: target.itemId,
                     startPosition: target.startPositionSeconds,
@@ -177,42 +170,12 @@ internal enum SourcePickerTokenPolicy {
 }
 
 internal protocol SourcePickerSessionClient: Sendable {
-    func preparePlayback(
-        itemId: String,
-        title: String,
-        seriesTitle: String?,
-        startPositionSeconds: Double?,
-        prepareToken: String?
-    ) async throws -> TvPrepareResponse
-    func cancelInflightPlayback(
-        sessionId: String?,
-        resolveId: String?,
-        itemId: String?,
-        prepareToken: String?
-    ) async throws
     func fetchAlternatives(sessionId: String) async throws -> TvAlternativesResponse
     func fetchItemCandidates(
         itemId: String,
         title: String,
         seriesTitle: String?
     ) async throws -> TvAlternativesResponse
-    func sendHeartbeat(
-        sessionId: String,
-        state: String,
-        positionSeconds: Double,
-        durationSeconds: Double,
-        completed: Bool?
-    ) async throws -> TvHeartbeatResponse
-}
-
-extension SourcePickerSessionClient {
-    func fetchItemCandidates(
-        itemId: String,
-        title: String,
-        seriesTitle: String?
-    ) async throws -> TvAlternativesResponse {
-        throw LunaCoreError.serverMessage(404, "unsupported")
-    }
 }
 
 extension LunaCoreClient: SourcePickerSessionClient {}
@@ -224,11 +187,7 @@ internal final class SourcePickerViewModel {
     private(set) var activeCandidateId: String?
     @ObservationIgnored private(set) var resolvedPrepareToken: String?
     @ObservationIgnored private(set) var existingTokenFailed: Bool = false
-    @ObservationIgnored private(set) var createdOrphanSessionId: String?
-    @ObservationIgnored private(set) var createdPreparedSession: TvPlaybackSession?
-    @ObservationIgnored private(set) var inflightPrepareToken: String?
     @ObservationIgnored private(set) var loadedViaFastItemCandidates: Bool = false
-    @ObservationIgnored private(set) var didSelectCandidate: Bool = false
     private(set) var isLoading: Bool = true
     private(set) var errorMessage: String?
     @ObservationIgnored private(set) var isDismissed: Bool = false
@@ -243,9 +202,6 @@ internal final class SourcePickerViewModel {
         onUnauthorized: () -> Void
     ) async {
         guard !Task.isCancelled, !isDismissed else { return }
-        if !didSelectCandidate {
-            stopOrphanSessionIfNeeded(context: context, client: client)
-        }
         guard let client else {
             isLoading = false
             errorMessage = "Mangler tilkobling til LunaCore."
@@ -257,104 +213,47 @@ internal final class SourcePickerViewModel {
         var usedExistingToken = false
         loadedViaFastItemCandidates = false
         do {
-            let sessionToken: String
-            if let existing = SourcePickerTokenPolicy.effectiveExistingPrepareToken(
+            guard let sessionToken = SourcePickerTokenPolicy.effectiveExistingPrepareToken(
                 rawExistingToken: context.existingPrepareToken,
                 existingTokenFailed: existingTokenFailed
-            ) {
-                sessionToken = existing
-                resolvedPrepareToken = existing
-                createdPreparedSession = nil
-                usedExistingToken = true
-            } else {
-                do {
-                    let fastAlt = try await client.fetchItemCandidates(
-                        itemId: context.itemId,
-                        title: context.apiTitle,
-                        seriesTitle: context.seriesTitle
-                    )
-                    if Task.isCancelled || isDismissed { return }
-                    let nonEmptySid = fastAlt.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
-                    resolvedPrepareToken = nonEmptySid.isEmpty ? nil : nonEmptySid
-                    createdOrphanSessionId = nil
-                    createdPreparedSession = nil
-                    loadedViaFastItemCandidates = true
-                    candidates = fastAlt.alternatives
-                    activeCandidateId = fastAlt.activeCandidateId
-                        ?? fastAlt.alternatives.first(where: { $0.isActive == true })?.candidateId
-                    isLoading = false
-                    return
-                } catch let LunaCoreError.serverMessage(status, _) where status == 404 || status == 405 {
-                    // Fallback to full prepare + alternatives on older servers without /playback/candidates
-                }
-
-                let reqToken = UUID().uuidString
-                inflightPrepareToken = reqToken
-                defer {
-                    if inflightPrepareToken == reqToken {
-                        inflightPrepareToken = nil
-                    }
-                }
-                let prep = try await client.preparePlayback(
+            ) else {
+                let fastAlt = try await client.fetchItemCandidates(
                     itemId: context.itemId,
                     title: context.apiTitle,
-                    seriesTitle: context.seriesTitle,
-                    startPositionSeconds: context.startPositionSeconds,
-                    prepareToken: reqToken
+                    seriesTitle: context.seriesTitle
                 )
-                if Task.isCancelled || isDismissed {
-                    if let orphanSid = prep.playbackSession?.sessionId {
-                        Self.stopSessionDetached(sessionId: orphanSid, client: client)
-                    }
-                    return
-                }
-                guard let tok = prep.prepareToken, !tok.isEmpty else {
-                    if let orphanSid = prep.playbackSession?.sessionId {
-                        Self.stopSessionDetached(sessionId: orphanSid, client: client)
-                    }
-                    candidates = []
-                    isLoading = false
-                    return
-                }
-                sessionToken = tok
-                resolvedPrepareToken = tok
-                createdOrphanSessionId = prep.playbackSession?.sessionId
-                createdPreparedSession = prep.playbackSession
+                if Task.isCancelled || isDismissed { return }
+                let nonEmptySid = fastAlt.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+                resolvedPrepareToken = nonEmptySid.isEmpty ? nil : nonEmptySid
+                loadedViaFastItemCandidates = true
+                candidates = fastAlt.alternatives
+                activeCandidateId = fastAlt.activeCandidateId
+                    ?? fastAlt.alternatives.first(where: { $0.isActive == true })?.candidateId
+                isLoading = false
+                return
             }
 
+            resolvedPrepareToken = sessionToken
+            usedExistingToken = true
+
             if Task.isCancelled || isDismissed {
-                if !didSelectCandidate {
-                    stopOrphanSessionIfNeeded(context: context, client: client)
-                }
                 return
             }
 
             let alt = try await client.fetchAlternatives(sessionId: sessionToken)
             if Task.isCancelled || isDismissed {
-                if !didSelectCandidate {
-                    stopOrphanSessionIfNeeded(context: context, client: client)
-                }
                 return
             }
             candidates = alt.alternatives
             activeCandidateId = alt.activeCandidateId
                 ?? alt.alternatives.first(where: { $0.isActive == true })?.candidateId
         } catch where LunaCoreError.isCancellation(error) {
-            if !didSelectCandidate {
-                stopOrphanSessionIfNeeded(context: context, client: client)
-            }
             return
         } catch LunaCoreError.unauthorized {
-            if !didSelectCandidate {
-                stopOrphanSessionIfNeeded(context: context, client: client)
-            }
             if !Task.isCancelled && !isDismissed {
                 onUnauthorized()
             }
         } catch {
-            if !didSelectCandidate {
-                stopOrphanSessionIfNeeded(context: context, client: client)
-            }
             if Task.isCancelled || isDismissed {
                 return
             }
@@ -370,78 +269,18 @@ internal final class SourcePickerViewModel {
     func selectCandidate(
         _ candidate: TvCandidateInfo,
         isCurrent: Bool,
-        context: SourcePickerContext,
-        client: (any SourcePickerSessionClient)?,
-        onSelectCandidate: (TvCandidateInfo, String?, TvPlaybackSession?) -> Void
+        onSelectCandidate: (TvCandidateInfo, String?) -> Void
     ) {
-        didSelectCandidate = true
         if isCurrent, let tok = resolvedPrepareToken, !tok.isEmpty {
-            let handedOverSession = createdPreparedSession
-            createdOrphanSessionId = nil
-            createdPreparedSession = nil
-            onSelectCandidate(candidate, tok, handedOverSession)
+            onSelectCandidate(candidate, tok)
         } else if isCurrent, loadedViaFastItemCandidates {
-            onSelectCandidate(candidate, SourcePickerTokenPolicy.adoptInflightDefaultSentinel, nil)
+            onSelectCandidate(candidate, SourcePickerTokenPolicy.adoptInflightDefaultSentinel)
         } else {
-            stopOrphanSessionIfNeeded(context: context, client: client)
-            onSelectCandidate(candidate, nil, nil)
+            onSelectCandidate(candidate, nil)
         }
     }
 
-    func handleDisappear(
-        context: SourcePickerContext,
-        client: (any SourcePickerSessionClient)?
-    ) {
+    func handleDisappear() {
         isDismissed = true
-        if !didSelectCandidate {
-            stopOrphanSessionIfNeeded(context: context, client: client)
-        }
-    }
-
-    func stopOrphanSessionIfNeeded(
-        context: SourcePickerContext,
-        client: (any SourcePickerSessionClient)?
-    ) {
-        let activeExistingToken = SourcePickerTokenPolicy.effectiveExistingPrepareToken(
-            rawExistingToken: context.existingPrepareToken,
-            existingTokenFailed: existingTokenFailed
-        )
-        guard activeExistingToken == nil, let client else {
-            return
-        }
-        if let pendingToken = inflightPrepareToken {
-            inflightPrepareToken = nil
-            let targetItemId = context.itemId
-            Task.detached(priority: .utility) {
-                try? await client.cancelInflightPlayback(
-                    sessionId: nil,
-                    resolveId: nil,
-                    itemId: targetItemId,
-                    prepareToken: pendingToken
-                )
-            }
-        }
-        guard let sid = createdOrphanSessionId else {
-            createdPreparedSession = nil
-            return
-        }
-        createdOrphanSessionId = nil
-        createdPreparedSession = nil
-        Self.stopSessionDetached(sessionId: sid, client: client)
-    }
-
-    private static func stopSessionDetached(
-        sessionId: String,
-        client: any SourcePickerSessionClient
-    ) {
-        Task.detached(priority: .utility) {
-            _ = try? await client.sendHeartbeat(
-                sessionId: sessionId,
-                state: "stopped",
-                positionSeconds: 0,
-                durationSeconds: 0,
-                completed: nil
-            )
-        }
     }
 }

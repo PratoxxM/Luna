@@ -103,34 +103,6 @@ public enum SpeakerLayoutOverrideMode: String, CaseIterable, Identifiable, Senda
         }
     }
 
-    public var displayTitle: String {
-        displayTitle(forHardwareProfile: HardwareProfilePreset.dvFel714.rawValue)
-    }
-
-    public func displayTitle(forHardwareProfile hardwareProfile: String) -> String {
-        let autoLayout = Self.resolveAutoSpeakerLayout(
-            speakerLayout: nil,
-            equipmentLabel: nil,
-            hardwareProfile: hardwareProfile,
-            roomName: nil
-        )
-        return displayTitle(forAutoLayout: autoLayout)
-    }
-
-    public func displayTitle(forAutoLayout autoLayout: String) -> String {
-        switch self {
-        case .auto:
-            let label = autoLayout == "2.0" ? "Stereo 2.0" : autoLayout
-            return "Auto (\(label))"
-        case .atmos512:
-            return "5.1.2"
-        case .atmos714:
-            return "7.1.4"
-        case .stereo:
-            return "Stereo 2.0 (TV-høyttalere)"
-        }
-    }
-
     public static func resolveAutoSpeakerLayout(
         speakerLayout: String? = nil,
         equipmentLabel: String? = nil,

@@ -66,7 +66,6 @@ public enum PlaybackCurtainWatchdog: Sendable {
 /// - Cold starts and active HDMI mode switches (`isAwaitingDisplaySwitch == true`) present
 ///   `ResolvingCurtainView` immediately from `0 ms`.
 public enum PlaybackCurtainPresentationPolicy: Sendable {
-    public static let warmStartGraceMilliseconds: Int = 180
     public static let warmStartGraceNanoseconds: UInt64 = 180_000_000
     public static let curtainFadeInDurationSeconds: Double = 0.22
 

@@ -51,38 +51,24 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         preController.discardPreparedSession(client: nil)
         XCTAssertFalse(preController.isPreResolvedReady)
 
-        // SourcePickerViewModel fast path, 404 fallback + orphan stop, and NSURLErrorCancelled handling
+        // SourcePickerViewModel fast path and NSURLErrorCancelled handling
         let pickerClient = MockSourcePickerClient()
         let ctx = SourcePickerContext(itemId: "movie:tmdb:550", title: "Fight Club", startPositionSeconds: 0)
         let fastVM = SourcePickerViewModel()
         await fastVM.loadCandidates(context: ctx, client: pickerClient, onUnauthorized: {})
         XCTAssertEqual(fastVM.candidates.count, 1)
         var handedToken: String?
-        fastVM.selectCandidate(fastVM.candidates[0], isCurrent: true, context: ctx, client: pickerClient) { _, tok, _ in
+        fastVM.selectCandidate(fastVM.candidates[0], isCurrent: true) { _, tok in
             handedToken = tok
         }
         XCTAssertEqual(handedToken, SourcePickerTokenPolicy.adoptInflightDefaultSentinel)
 
-        pickerClient.lock.withLock { $0.use404ForItemCandidates = true }
-        let fallbackVM = SourcePickerViewModel()
-        await fallbackVM.loadCandidates(context: ctx, client: pickerClient, onUnauthorized: {})
-        XCTAssertEqual(fallbackVM.resolvedPrepareToken, "prep-fallback-1")
-        fallbackVM.handleDisappear(context: ctx, client: pickerClient)
-        try await Task.sleep(nanoseconds: 30_000_000)
-        XCTAssertEqual(pickerClient.lock.withLock { $0.stoppedSessions }, ["sess-fallback-1"])
-
-        pickerClient.lock.withLock { s in
-            s.stoppedSessions.removeAll()
-            s.cancelAlternatives = true
-        }
+        pickerClient.lock.withLock { $0.cancelItemCandidates = true }
         let cancelVM = SourcePickerViewModel()
         var unauthCalls = 0
         await cancelVM.loadCandidates(context: ctx, client: pickerClient, onUnauthorized: { unauthCalls += 1 })
-        try await Task.sleep(nanoseconds: 30_000_000)
         XCTAssertNil(cancelVM.errorMessage)
-        XCTAssertNil(cancelVM.createdOrphanSessionId)
         XCTAssertEqual(unauthCalls, 0)
-        XCTAssertEqual(pickerClient.lock.withLock { $0.stoppedSessions }, ["sess-fallback-1"])
     }
 
     // MARK: - MediaDetailViewModel Stop-Receipt Wakeup, Replay, Generation Guard & Season 0
@@ -108,7 +94,7 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         // 2. Optimistic stop receipt preserves castMembers, ratings & tagline while advancing nextUp
         let richDetail = TvItemDetail(
             itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396), title: "Severance",
-            tagline: "We're all different people.", imdbRating: 8.7, imdbVotes: 340000, rottenTomatoesScore: 97, metacriticScore: 83,
+            tagline: "We're all different people.", imdbRating: 8.7, imdbVotes: 340000,
             castMembers: [TvCastMember(name: "Adam Scott", character: "Mark Scout")],
             inWatchlist: true, watched: false, selectedSeason: 1, nextUp: TvNextUpPointer(season: 1, episode: 1),
             seasons: [TvSeasonSummary(seasonNumber: 1, name: "Sesong 1", episodeCount: 2, posterUrl: nil, airDate: nil)],
@@ -123,7 +109,7 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         optVM.applyOptimisticStopReceipt(PlaybackStopReceipt(itemId: "episode:tmdb:95396:s1:e1", mediaType: "episode", seasonNumber: 1, episodeNumber: 1, positionSeconds: 900, durationSeconds: 1800, completed: false))
         XCTAssertEqual(optVM.episodes[0].progress?.positionSeconds, 900)
         XCTAssertEqual(optVM.detail?.castMembers?.count, 1)
-        XCTAssertEqual(optVM.detail?.rottenTomatoesScore, 97)
+        XCTAssertEqual(optVM.detail?.imdbVotes, 340000)
         XCTAssertEqual(optVM.detail?.tagline, "We're all different people.")
 
         optVM.applyOptimisticStopReceipt(PlaybackStopReceipt(itemId: "episode:tmdb:95396:s1:e1", mediaType: "episode", seasonNumber: 1, episodeNumber: 1, positionSeconds: 1800, durationSeconds: 1800, completed: true))
@@ -349,17 +335,22 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
             }
             if path == "/api/tv/v2/playback/prepare" {
                 gate.suspendHandlerOnWire()
-                let cand = try JSONDecoder().decode(
-                    TvCandidateInfo.self,
-                    from: Data(#"{"candidateId":"nzb:flux","displayHeadline":"4K · WEB-DL · FLUX","releaseTitle":"Violent.Night.2022.2160p","source":"infinidysk","tier":"vfs"}"#.utf8)
-                )
-                let sess = TvPlaybackSession(
-                    sessionId: "tvs_handed_over_race_1", streamToken: "sig1234567890",
-                    roomName: "Stua", hardwareProfile: "hdr10-512",
-                    item: TvPlaybackItemContext(itemId: "movie:tmdb:899112", mediaType: "movie", ids: TvMediaIds(tmdb: 899112), title: "Violent Night"),
-                    selectedCandidate: cand,
-                    stream: TvStreamEndpoint(url: "/api/tv/v2/stream/tvs_handed_over_race_1/sig1234567890/violent.mkv", supportsByteRanges: true, canClientPrewarmBytes: false),
-                    aetherConfig: TvAetherConfig(preferDualLayerDolbyVision: false, dolbyVisionHandling: "hdr10", matchContentEnabled: true, audioBridgeMode: "objectAudio")
+                let sess = CoreTestFixtures.makeSession(
+                    sessionId: "tvs_handed_over_race_1",
+                    streamToken: "sig1234567890",
+                    hardwareProfile: "hdr10-512",
+                    dolbyVisionHandling: "hdr10",
+                    itemId: "movie:tmdb:899112",
+                    mediaType: "movie",
+                    tmdbId: 899112,
+                    title: "Violent Night",
+                    seriesTitle: nil,
+                    season: nil,
+                    episode: nil,
+                    candidateId: "nzb:flux",
+                    source: "infinidysk",
+                    tier: "vfs",
+                    streamURL: "/api/tv/v2/stream/tvs_handed_over_race_1/sig1234567890/violent.mkv"
                 )
                 let data = try JSONEncoder().encode(TvPrepareResponse(ok: true, prepareToken: "tvs_handed_over_race_1", playbackSession: sess))
                 return (makeResp(200), data)
@@ -425,19 +416,12 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         XCTAssertEqual(sentinelReq.candidateId, "cand-home")
         XCTAssertNil(sentinelReq.preparedSession)
 
-        let prepared = TvPlaybackSession(
-            sessionId: "sess-home", streamToken: "tok-home-1234", roomName: "Stua", hardwareProfile: "hdr10-512",
-            item: TvPlaybackItemContext(itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club"),
-            selectedCandidate: cand,
-            stream: TvStreamEndpoint(url: "/api/tv/v2/stream/sess-home/tok/v.mkv"),
-            aetherConfig: TvAetherConfig(preferDualLayerDolbyVision: false, dolbyVisionHandling: "hdr10", matchContentEnabled: true, audioBridgeMode: "lossless")
-        )
         let reusedReq = SourcePickerTokenPolicy.makeLaunchRequest(
-            picked: cand, reusedPrepareToken: "prep-home", createdPreparedSession: prepared, context: ctx
+            picked: cand, reusedPrepareToken: "prep-home", context: ctx
         )
         XCTAssertEqual(reusedReq.prepareToken, "prep-home")
         XCTAssertNil(reusedReq.candidateId)
-        XCTAssertEqual(reusedReq.preparedSession?.sessionId, "sess-home")
+        XCTAssertNil(reusedReq.preparedSession)
 
         let uncachedReq = SourcePickerTokenPolicy.makeLaunchRequest(picked: cand, reusedPrepareToken: nil, context: ctx)
         XCTAssertNil(uncachedReq.prepareToken)

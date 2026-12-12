@@ -144,7 +144,7 @@ public enum SeriesFlowPolicy: Sendable {
         }
     }
 
-    public static func shouldFreezeCountdown(
+    fileprivate static func shouldFreezeCountdown(
         isPlaying: Bool,
         isQuickPanelOpen: Bool,
         isScrubbing: Bool,
@@ -273,7 +273,7 @@ public enum NextEpisodeDynamicRange: String, Equatable, Sendable {
 /// Pure HDMI display-mode continuity rule for 0-RTT episode transitions (`±0.05 fps`
 /// and matching dynamic range bypasses redundant display-switch curtain waiting).
 public enum NextEpisodeDisplayContinuityPolicy: Sendable {
-    public static let maxFrameRateDeltaFPS: Double = 0.05
+    private static let maxFrameRateDeltaFPS: Double = 0.05
     private static let frameRateComparisonEpsilonFPS: Double = 1e-6
 
     public static func dynamicRange(

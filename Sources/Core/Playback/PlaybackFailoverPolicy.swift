@@ -10,17 +10,16 @@ public enum PlaybackStallWatchdogKind: Equatable, Sendable {
 /// Pure, Linux-testable policy governing automatic mid-stream failover on recoverable
 /// stream errors and unrecovered playback stalls (`10 s` stalled / `14 s` rebuffering).
 public struct PlaybackFailoverPolicy: Equatable, Sendable {
-    public static let stalledThresholdSeconds: Double = 10.0
-    public static let rebufferingThresholdSeconds: Double = 14.0
-    public static let maxAutomaticAttempts: Int = 2
-    public static let clockProgressEpsilonSeconds: Double = 0.05
-    public static let noFailoverCandidateMessage = "Ingen romkompatibel reservekilde tilgjengelig for avspilling."
+    private static let stalledThresholdSeconds: Double = 10.0
+    private static let rebufferingThresholdSeconds: Double = 14.0
+    private static let maxAutomaticAttempts: Int = 2
+    private static let clockProgressEpsilonSeconds: Double = 0.05
+    private static let noFailoverCandidateMessage = "Ingen romkompatibel reservekilde tilgjengelig for avspilling."
 
     public private(set) var automaticAttemptCount: Int = 0
     public private(set) var triedCandidateIds: [String] = []
     public private(set) var stallStartedAtSeconds: Double?
     public private(set) var lastObservedClockSeconds: Double?
-    public private(set) var activeStallKind: PlaybackStallWatchdogKind = .none
 
     public init() {}
 
@@ -37,7 +36,6 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
     public mutating func clearWatchdog() {
         stallStartedAtSeconds = nil
         lastObservedClockSeconds = nil
-        activeStallKind = .none
     }
 
     @discardableResult
@@ -81,7 +79,6 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
         if stallStartedAtSeconds == nil {
             stallStartedAtSeconds = nowSeconds
             lastObservedClockSeconds = clockSeconds.isFinite ? clockSeconds : nil
-            activeStallKind = kind
             return nil
         }
 
@@ -90,7 +87,6 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
                 if clockSeconds - lastClock >= Self.clockProgressEpsilonSeconds {
                     lastObservedClockSeconds = clockSeconds
                     stallStartedAtSeconds = nowSeconds
-                    activeStallKind = kind
                     return nil
                 }
             } else {
@@ -98,7 +94,6 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
             }
         }
 
-        activeStallKind = kind
         guard canAttemptAutomaticFailover, let startedAt = stallStartedAtSeconds else {
             return nil
         }
@@ -268,16 +263,5 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
             return noFailoverCandidateMessage
         }
         return "HTTP \(statusCode)"
-    }
-
-    public static func isNoFailoverCandidateError(_ error: Error) -> Bool {
-        guard let lcError = error as? LunaCoreError,
-              case .serverMessage(let status, let message) = lcError else {
-            return false
-        }
-        return status == 409 ||
-            status == 503 ||
-            message == noFailoverCandidateMessage ||
-            message.localizedCaseInsensitiveContains("no_failover_candidate")
     }
 }

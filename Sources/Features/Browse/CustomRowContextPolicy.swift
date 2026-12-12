@@ -4,7 +4,6 @@ public enum CustomRowContextPolicy: Sendable {
     public nonisolated static func extractRowId(from pathOrRowId: String) -> String {
         let stripped = pathOrRowId
             .replacingOccurrences(of: "/api/tv/v2/rows/", with: "")
-            .replacingOccurrences(of: "/api/tv/v1/rows/", with: "")
             .split(separator: "?").first.map(String.init) ?? pathOrRowId
         return stripped.removingPercentEncoding ?? stripped
     }

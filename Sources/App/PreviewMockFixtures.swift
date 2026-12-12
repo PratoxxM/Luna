@@ -20,8 +20,6 @@ enum PreviewMockFixtures {
             baseURL: previewBaseURL,
             deviceID: "luna-preview-appletv",
             deviceToken: "preview-device-token",
-            roomName: previewRoomName,
-            hardwareProfile: previewHardwareProfile,
             allowSelfSignedLanTLS: true,
             appVersion: "4.0.0",
             osVersion: "tvOS 26.0",
@@ -45,7 +43,7 @@ enum PreviewMockFixtures {
 
     // MARK: - Media Cards
 
-    static let lykkelandCard = TvMediaCard(
+    private static let lykkelandCard = TvMediaCard(
         itemId: "series:tmdb:79291",
         mediaType: "series",
         ids: TvMediaIds(tmdb: 79291, imdb: "tt8177564"),
@@ -101,7 +99,7 @@ enum PreviewMockFixtures {
         progress: TvWatchProgress(positionSeconds: 5640, durationSeconds: 9960, percent: 56.6, watched: false)
     )
 
-    static let severanceCard = TvMediaCard(
+    private static let severanceCard = TvMediaCard(
         itemId: "series:tmdb:95396",
         mediaType: "series",
         ids: TvMediaIds(tmdb: 95396, imdb: "tt11280740"),
@@ -132,7 +130,7 @@ enum PreviewMockFixtures {
         progress: TvWatchProgress(positionSeconds: 1122, durationSeconds: 3180, percent: 35.3, season: 2, episode: 4, watched: false)
     )
 
-    static let luksusfellenCard = TvMediaCard(
+    private static let luksusfellenCard = TvMediaCard(
         itemId: "series:tmdb:246810",
         mediaType: "series",
         ids: TvMediaIds(tmdb: 246810, imdb: "tt1298765"),
@@ -209,9 +207,9 @@ enum PreviewMockFixtures {
         quickCard("series:tmdb:64230", mediaType: "series", tmdb: 64230, title: "Skam", year: 2015, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Norsk"], tier: "archive"),
     ]
 
-    static let libraryLocalMovies: [TvMediaCard] = Array(catalogMovies.prefix(8))
-    static let libraryLocalSeries: [TvMediaCard] = Array(seriesCards.prefix(4))
-    static let libraryLocalCards: [TvMediaCard] = libraryLocalMovies + libraryLocalSeries
+    private static let libraryLocalMovies: [TvMediaCard] = Array(catalogMovies.prefix(8))
+    private static let libraryLocalSeries: [TvMediaCard] = Array(seriesCards.prefix(4))
+    private static let libraryLocalCards: [TvMediaCard] = libraryLocalMovies + libraryLocalSeries
 
     private static let genreSlugsByItemId: [String: Set<String>] = [
         "movie:tmdb:693134": ["sci-fi", "action", "drama"],
@@ -287,7 +285,7 @@ enum PreviewMockFixtures {
         profileUrl: "/preview-art/sand-poster.png"
     )
 
-    static let previewSearchPeople: [(member: TvCastMember, keywords: String, items: [TvMediaCard])] = {
+    private static let previewSearchPeople: [(member: TvCastMember, keywords: String, items: [TvMediaCard])] = {
         let duneOne = catalogMovies.first(where: { $0.itemId == "movie:tmdb:438631" }) ?? dunePartTwoCard
         let interstellar = catalogMovies.first(where: { $0.itemId == "movie:tmdb:157336" }) ?? dunePartTwoCard
         let littleWomenArchive = quickCard(

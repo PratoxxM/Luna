@@ -2,13 +2,13 @@ import SwiftUI
 
 /// Calm scrim capsule or completion mark placed in the top-left corner of card artwork.
 /// At most one `LunaArtBadge` may appear on any card, always without borders.
-public struct LunaArtBadge: View {
+struct LunaArtBadge: View {
     let label: String?
     let systemImage: String?
     let dotColor: Color?
     let iconColor: Color
 
-    public init(
+    init(
         label: String,
         dotColor: Color? = nil
     ) {
@@ -25,11 +25,11 @@ public struct LunaArtBadge: View {
         self.iconColor = iconColor
     }
 
-    public static func watchedCheckmark() -> LunaArtBadge {
+    static func watchedCheckmark() -> LunaArtBadge {
         LunaArtBadge(systemImage: "checkmark", iconColor: LunaTheme.emerald)
     }
 
-    public var body: some View {
+    var body: some View {
         if label == nil, let systemImage {
             Image(systemName: systemImage)
                 .font(LunaTheme.Font.badge)
@@ -56,26 +56,26 @@ public struct LunaArtBadge: View {
 }
 
 /// Shared `6 pt` Lampelys playback progress capsule (`2% < pct < 95%`) across poster, backdrop & episode cards.
-public struct LunaCardProgressBar: View {
+struct LunaCardProgressBar: View {
     let percent: Double
     let trackWidth: CGFloat
 
-    public init(percent: Double?, trackWidth: CGFloat) {
+    init(percent: Double?, trackWidth: CGFloat) {
         self.percent = min(100.0, max(0.0, percent ?? 0))
         self.trackWidth = max(0, trackWidth)
     }
 
-    public var isVisible: Bool {
+    var isVisible: Bool {
         percent > 2 && percent < 95
     }
 
-    public nonisolated static func filledWidth(percent: Double?, trackWidth: CGFloat) -> CGFloat {
+    nonisolated static func filledWidth(percent: Double?, trackWidth: CGFloat) -> CGFloat {
         let clampedPercent = min(100.0, max(0.0, percent ?? 0))
         let clampedTrack = max(0, trackWidth)
         return clampedTrack * CGFloat(clampedPercent / 100.0)
     }
 
-    public var body: some View {
+    var body: some View {
         if isVisible {
             ZStack(alignment: .leading) {
                 Capsule().fill(LunaTokens.Edge.progressTrack)
@@ -89,8 +89,8 @@ public struct LunaCardProgressBar: View {
 }
 
 /// Subtle `8 pt` storage tier indicator placed ahead of card/detail metadata text (never over artwork).
-public struct LunaTierDotView: View {
-    public enum TierIndicatorStyle: Equatable, Sendable {
+struct LunaTierDotView: View {
+    enum TierIndicatorStyle: Equatable, Sendable {
         case nvme
         case archive
         case split
@@ -99,18 +99,18 @@ public struct LunaTierDotView: View {
 
     let availability: TvAvailabilityInfo
 
-    public init(availability: TvAvailabilityInfo) {
+    init(availability: TvAvailabilityInfo) {
         self.availability = availability
     }
 
-    public nonisolated static func resolveIndicatorStyle(for availability: TvAvailabilityInfo) -> TierIndicatorStyle {
+    nonisolated static func resolveIndicatorStyle(for availability: TvAvailabilityInfo) -> TierIndicatorStyle {
         if availability.isLocalSplit { return .split }
         if availability.isLocalNvme { return .nvme }
         if availability.isLocalArchive { return .archive }
         return .none
     }
 
-    public var body: some View {
+    var body: some View {
         switch Self.resolveIndicatorStyle(for: availability) {
         case .nvme:
             Circle()
@@ -139,7 +139,7 @@ public struct LunaTierDotView: View {
 
 /// Canonical `56×56 pt` circular icon button using the unified `.control` focus style
 /// (bronze fill on focus, borderless at rest when unselected).
-public struct LunaIconButton: View {
+struct LunaIconButton: View {
     let systemImage: String
     let isSelected: Bool
     let accessibilityLabel: String
@@ -147,7 +147,7 @@ public struct LunaIconButton: View {
 
     @FocusState private var isDirectFocused: Bool
 
-    public init(
+    init(
         systemImage: String,
         isSelected: Bool = false,
         accessibilityLabel: String,
@@ -159,7 +159,7 @@ public struct LunaIconButton: View {
         self.action = action
     }
 
-    public nonisolated static func resolveBorderColor(
+    nonisolated static func resolveBorderColor(
         isFocused: Bool,
         isSelected: Bool
     ) -> Color {
@@ -169,7 +169,7 @@ public struct LunaIconButton: View {
         return isSelected ? LunaTheme.warmBorderStrong : .clear
     }
 
-    public var body: some View {
+    var body: some View {
         Button(action: action) {
             LunaIconButtonLabel(
                 systemImage: systemImage,

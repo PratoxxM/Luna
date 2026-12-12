@@ -109,10 +109,6 @@ extension ServerSessionCore {
             self.pairedSpeakerLayout = matchedPairedRoom?.speakerLayout
         }
 
-        let nextExplicit = device.hardwareProfileExplicit ?? true
-        if nextExplicit != isHardwareProfileExplicit {
-            self.isHardwareProfileExplicit = nextExplicit
-        }
         if overrideSyncTask == nil {
             self.comfort.adoptServerOverrides(device.overrides)
         }
@@ -145,50 +141,6 @@ extension ServerSessionCore {
             didSyncCapabilitiesThisLaunch = true
             lastSyncedCapabilities = localCaps
         }
-    }
-
-    public func setRoomAndProfile(roomName: String, hardwareProfile: String) {
-        self.pairedRoomName = roomName
-        self.pairedHardwareProfile = hardwareProfile
-        self.isRoomUnassigned = false
-        self.isHardwareProfileExplicit = true
-        let matchedRoom = availableRooms.first {
-            $0.roomName == roomName && $0.hardwareProfile == hardwareProfile
-        } ?? availableRooms.first { $0.hardwareProfile == hardwareProfile }
-        self.pairedAtmosphere = matchedRoom?.atmosphere
-        self.pairedEquipmentLabel = matchedRoom?.equipmentLabel
-        self.pairedSpeakerLayout = matchedRoom?.speakerLayout
-
-        let localCaps = platform.currentDeviceCapabilities()
-        self.detectedDeviceCapabilities = localCaps
-        _ = applyEffectiveRoomProfile(with: localCaps, bumpRefreshNonce: false)
-        profileSyncTask?.cancel()
-        profileSyncTask = nil
-        rebuildCachedClient()
-        if let client = makeClient() {
-            let syncCaps = (Self.isTransientDisplayRevocation(localCaps) ? lastSyncedCapabilities : localCaps) ?? localCaps
-            if !Self.isTransientDisplayRevocation(syncCaps) {
-                lastSyncedCapabilities = syncCaps
-                didSyncCapabilitiesThisLaunch = true
-            }
-            let startEpoch = pairingEpoch
-            let targetRoom = self.pairedRoomName
-            let targetProfile = self.pairedHardwareProfile
-            profileSyncTask = Task { @MainActor [weak self] in
-                guard let self, self.pairingEpoch == startEpoch else { return }
-                await self.performProfileSync(context: "room_and_profile") {
-                    try await client.updateDeviceProfile(
-                        roomName: targetRoom,
-                        hardwareProfile: targetProfile,
-                        capabilities: syncCaps
-                    )
-                }
-                if !Task.isCancelled, self.pairingEpoch == startEpoch {
-                    self.profileSyncTask = nil
-                }
-            }
-        }
-        homeRefreshNonce &+= 1
     }
 
     internal nonisolated static func isTransientDisplayRevocation(_ caps: TvDeviceCapabilities) -> Bool {

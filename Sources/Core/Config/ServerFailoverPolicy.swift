@@ -25,15 +25,6 @@ public enum HardwareProfilePreset: String, CaseIterable, Identifiable, Sendable 
         }
     }
 
-    public var technicalSummary: String {
-        switch self {
-        case .dvFel714:
-            return "4K BluRay Remux · Dual-Layer DV P7 FEL / P8 · TrueHD Atmos og DTS:X (7.1.4)"
-        case .hdr10512:
-            return "4K HDR10+ / HDR10 · DV Base-Layer · Atmos og tapsfri lyd (5.1.2)"
-        }
-    }
-
     public var defaultSpeakerLayout: String {
         switch self {
         case .dvFel714: return "7.1.4"
@@ -50,8 +41,7 @@ public enum HardwareProfilePreset: String, CaseIterable, Identifiable, Sendable 
                 equipmentLabel: LunaCopy.roomEquipmentLabel(hardwareProfile: preset.rawValue),
                 atmosphere: preset == .hdr10512 ? "living" : "cinema",
                 speakerLayout: preset.defaultSpeakerLayout,
-                label: preset.displayTitle,
-                description: preset.technicalSummary
+                label: preset.displayTitle
             )
         }
     }
@@ -111,11 +101,8 @@ public enum ServerFailoverPolicy: Sendable {
         while trimmed.hasSuffix("/") {
             trimmed.removeLast()
         }
-        for apiSuffix in ["/api/tv/v2", "/api/tv/v1"] {
-            if trimmed.hasSuffix(apiSuffix) {
-                trimmed = String(trimmed.dropLast(apiSuffix.count))
-                break
-            }
+        if trimmed.hasSuffix("/api/tv/v2") {
+            trimmed = String(trimmed.dropLast("/api/tv/v2".count))
         }
         guard let url = URL(string: trimmed),
               let scheme = url.scheme?.lowercased(),

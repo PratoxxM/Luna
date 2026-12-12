@@ -81,11 +81,11 @@ final class PlayerRemoteCommandHandler {
             if !liveTracks.isEmpty {
                 host.trackController.subtitleTracks = liveTracks
             }
-            if let match = SmartTrackRuleEngine.selectBestSubtitleTrack(
+            if let selectedId = SmartTrackRuleEngine.selectBestSubtitleID(
                 forLanguage: cmd.language,
-                in: host.trackController.subtitleTracks
+                in: host.trackController.effectiveSubtitleDescriptors()
             ) {
-                host.trackController.selectSubtitleManually(match.id)
+                host.trackController.selectSubtitleManually(selectedId)
                 showRemoteCommandToast("Undertekst slått på fra iPhone")
             } else {
                 showRemoteCommandToast("Ingen undertekster tilgjengelig")

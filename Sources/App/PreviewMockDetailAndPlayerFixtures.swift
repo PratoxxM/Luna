@@ -98,8 +98,6 @@ extension PreviewMockFixtures {
             rating: 7.8,
             imdbRating: 7.8,
             imdbVotes: 1420,
-            rottenTomatoesScore: 84,
-            metacriticScore: nil,
             cast: ["Hallgeir Kvadsheim", "Cecilie Lynum", "Lene Drange", "Magne Gundersen"],
             castMembers: [
                 TvCastMember(personId: 900101, name: "Hallgeir Kvadsheim", character: "Økonomiekspert", profileUrl: "/preview-art/teal-poster.png"),
@@ -155,8 +153,6 @@ extension PreviewMockFixtures {
             rating: 8.5,
             imdbRating: 8.5,
             imdbVotes: 580_000,
-            rottenTomatoesScore: 92,
-            metacriticScore: 79,
             cast: ["Timothée Chalamet", "Zendaya", "Rebecca Ferguson", "Javier Bardem", "Josh Brolin", "Austin Butler"],
             castMembers: [
                 TvCastMember(personId: 1190668, name: "Timothée Chalamet", character: "Paul Atreides", profileUrl: "/preview-art/sand-poster.png"),
@@ -190,10 +186,6 @@ extension PreviewMockFixtures {
             seasons: nil,
             episodes: nil
         )
-    }
-
-    static var playerLaunchRequest: PlaybackLaunchRequest {
-        playerLaunchRequest(for: .playerSubtitles)
     }
 
     static func playerLaunchRequest(for screen: PreviewScreenTarget) -> PlaybackLaunchRequest {
@@ -351,7 +343,7 @@ extension PreviewMockFixtures {
                 startPositionSeconds: startSeconds,
                 declaredDurationSeconds: 3180
             ),
-            tracks: TvSessionTracks(probeConfidence: "high", externalSubtitles: nil, chapters: probeChapters),
+            tracks: TvSessionTracks(probeConfidence: "high", externalSubtitles: nil),
             chapters: probeChapters,
             aetherConfig: TvAetherConfig(
                 preferDualLayerDolbyVision: true,

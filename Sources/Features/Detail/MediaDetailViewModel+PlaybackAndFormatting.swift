@@ -109,14 +109,12 @@ extension MediaDetailViewModel {
     func launchSelectedSource(
         _ picked: TvCandidateInfo,
         reusedToken: String?,
-        createdPreparedSession: TvPlaybackSession? = nil,
         context target: SourcePickerContext
     ) {
         ItemDetailMemoryCache.invalidate(itemId: itemId, tmdbId: detail?.ids.tmdb)
         let launchRequest = SourcePickerTokenPolicy.makeLaunchRequest(
             picked: picked,
             reusedPrepareToken: reusedToken,
-            createdPreparedSession: createdPreparedSession,
             context: target,
             preResolve: preResolve,
             client: refreshedClient(),

@@ -36,10 +36,6 @@ public final class LibraryViewModel {
         libraryPayload?.resolvedCustomLists ?? []
     }
 
-    public var counts: TvLibraryCounts? {
-        libraryPayload?.counts
-    }
-
     public var effectiveCounts: TvLibraryCounts? {
         libraryPayload?.counts ?? lastKnownCounts
     }

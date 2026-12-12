@@ -16,7 +16,7 @@ private struct LunaHandoffDismissNonceKey: EnvironmentKey {
     static let defaultValue: Int = 0
 }
 
-public extension EnvironmentValues {
+extension EnvironmentValues {
     var lunaSubpageVisibility: LunaSubpageVisibilitySink {
         get { self[LunaSubpageVisibilitySinkKey.self] }
         set { self[LunaSubpageVisibilitySinkKey.self] = newValue }
@@ -39,26 +39,20 @@ public extension EnvironmentValues {
 }
 
 extension View {
-    func lunaRootScrollTopBarTracking(tab: MainNavigationTab, isEnabled: Bool = true) -> some View {
-        modifier(LunaRootScrollTopBarModifier(tab: tab, isEnabled: isEnabled))
+    func lunaRootScrollTopBarTracking(tab: MainNavigationTab) -> some View {
+        modifier(LunaRootScrollTopBarModifier(tab: tab))
     }
 }
 
 private struct LunaRootScrollTopBarModifier: ViewModifier {
     @Environment(\.lunaSubpageVisibility) private var visibilitySink
     let tab: MainNavigationTab
-    let isEnabled: Bool
 
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if isEnabled {
-            content.onScrollGeometryChange(for: ScrollTopSample.self) { geo in
-                ScrollTopSample.capture(scrolledOffsetY: Double(geo.contentOffset.y + geo.contentInsets.top))
-            } action: { oldSample, newSample in
-                visibilitySink.reportScrollSample(oldSample, newSample, tab)
-            }
-        } else {
-            content
+        content.onScrollGeometryChange(for: ScrollTopSample.self) { geo in
+            ScrollTopSample.capture(scrolledOffsetY: Double(geo.contentOffset.y + geo.contentInsets.top))
+        } action: { oldSample, newSample in
+            visibilitySink.reportScrollSample(oldSample, newSample, tab)
         }
     }
 }

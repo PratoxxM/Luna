@@ -4,7 +4,7 @@ import AetherBridge
 /// Pure `AetherEngine` `LoadOptions`, speaker-layout, MetalFX, and capability helpers.
 @MainActor
 enum PlayerEngineConfigurator {
-    nonisolated static func untaggedVideoColorHint(for candidate: TvCandidateInfo) -> UntaggedVideoColor {
+    private nonisolated static func untaggedVideoColorHint(for candidate: TvCandidateInfo) -> UntaggedVideoColor {
         if candidate.dvProfile != nil {
             return .standard
         }
@@ -133,7 +133,7 @@ enum PlayerEngineConfigurator {
             : (cfg.preferredSubtitleLanguages ?? ["nob", "nor", "no", "eng"])
         options.skipsContainerAttachments = false
         options.readsContainerAttachmentsAtOpen = false
-        options.recognizesBitmapSubtitleText = comfort.effectiveRecognizesBitmapSubtitleText()
+        options.recognizesBitmapSubtitleText = comfort.recognizesBitmapSubtitleText
         options.generatesBackgroundScrubPreviews = BackgroundScrubPreviewPolicy.shouldGenerate(
             availableMemoryBytes: availableMemoryBytes,
             playbackMemoryShedFloorBytes: memoryProfile.playbackMemoryShedFloorBytes,
@@ -308,7 +308,7 @@ enum PlayerEngineConfigurator {
         return comfortEffectiveSpeakerLayout
     }
 
-    nonisolated static func applySpeakerLayoutOverride(
+    private nonisolated static func applySpeakerLayoutOverride(
         _ overrideMode: SpeakerLayoutOverrideMode,
         effectiveSpeakerLayout: String? = nil,
         roomProfileLock: RoomProfileLockMode = .auto,
@@ -416,7 +416,7 @@ enum PlayerEngineConfigurator {
             basePreferDualLayerDolbyVision: session?.aetherConfig.preferDualLayerDolbyVision ?? false,
             baseFoldsDolbyVisionFEL: session?.aetherConfig.foldsDolbyVisionFEL ?? true,
             baseDolbyVisionHandling: session?.aetherConfig.dolbyVisionHandling ?? "automatic",
-            recognizesBitmapSubtitleText: comfort.effectiveRecognizesBitmapSubtitleText(),
+            recognizesBitmapSubtitleText: comfort.recognizesBitmapSubtitleText,
             audioDelaySeconds: audioDelaySeconds,
             audioShaping: comfort.buildAudioShaping(
                 enhancement: audioEnhancement,
@@ -466,7 +466,7 @@ enum PlayerEngineConfigurator {
         options.audioShaping = snapshot.audioShaping
     }
 
-    nonisolated static func applyUpscaleSettings(
+    private nonisolated static func applyUpscaleSettings(
         lowResMode: LowResUpscaleMode,
         upscalesFullHDVideo: Bool,
         to options: inout LoadOptions
@@ -485,7 +485,7 @@ enum PlayerEngineConfigurator {
             : nil
     }
 
-    nonisolated static func mapSpeakerLayout(_ raw: String?) -> SpatialSpeakerLayout {
+    private nonisolated static func mapSpeakerLayout(_ raw: String?) -> SpatialSpeakerLayout {
         switch raw {
         case "5.1.2": return .l512
         case "5.1.4": return .l514

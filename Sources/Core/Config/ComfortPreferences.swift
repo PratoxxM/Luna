@@ -4,8 +4,6 @@ import Observation
 @MainActor
 @Observable
 public final class ComfortPreferences {
-    public static let audioDelayRangeMs: ClosedRange<Int> = PlaybackSyncTimingPolicy.audioDelayRangeMs
-
     public static func clampAudioDelayMs(_ rawMs: Int) -> Int {
         PlaybackSyncTimingPolicy.clampAudioDelayMs(rawMs)
     }
@@ -91,10 +89,6 @@ public final class ComfortPreferences {
             defaults.set(recognizesBitmapSubtitleText, forKey: SideloadSafeStorage.recognizesBitmapSubtitleTextKey)
             notifyChanged()
         }
-    }
-
-    public func effectiveRecognizesBitmapSubtitleText() -> Bool {
-        recognizesBitmapSubtitleText
     }
 
     public var showNerdHUD: Bool {
@@ -257,10 +251,6 @@ public final class ComfortPreferences {
         } else {
             self.audioEnhancement = .reference
         }
-    }
-
-    public var audioDelaySeconds: Double {
-        Double(audioDelayMs) / 1000.0
     }
 
     public func adjustAudioDelay(byMs deltaMs: Int) {

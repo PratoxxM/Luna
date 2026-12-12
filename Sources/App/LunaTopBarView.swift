@@ -236,16 +236,6 @@ struct TopBarTabPillButton: View {
         isActive && !isFocused && !isBarFocused
     }
 
-    nonisolated static func resolveIconColor(
-        isActive: Bool,
-        isFocused: Bool,
-        isBarFocused: Bool = false
-    ) -> Color {
-        if isFocused { return LunaTokens.Text.onAccent }
-        if isActive && !isBarFocused { return LunaTheme.linen }
-        return LunaTheme.muted
-    }
-
     nonisolated static func resolveTextColor(
         isActive: Bool,
         isFocused: Bool,
@@ -269,7 +259,7 @@ struct TopBarTabPillButton: View {
                     Image(systemName: tab.systemImage)
                         .font(LunaTheme.Font.tabIcon)
                         .foregroundStyle(
-                            Self.resolveIconColor(
+                            Self.resolveTextColor(
                                 isActive: isActive,
                                 isFocused: isFocused,
                                 isBarFocused: isBarFocused

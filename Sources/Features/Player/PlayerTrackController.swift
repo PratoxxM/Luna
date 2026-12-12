@@ -223,7 +223,7 @@ final class PlayerTrackController {
         let candidateId = session.selectedCandidate.candidateId
         subtitleDelayMs = PlaybackSessionPolicy.resolvedInitialSubtitleDelayMs(
             candidateId: candidateId, sessionDelayMs: session.subtitleDelayMs,
-            tracksDelayMs: session.tracks?.subtitleDelayMs, preferenceStore: preferenceStore
+            preferenceStore: preferenceStore
         )
         transport.setSoftwareSubtitleDelay(subtitleDelaySeconds)
 
@@ -385,16 +385,6 @@ final class PlayerTrackController {
         applyAndPersistSubtitleDelayMs(
             PlaybackSyncTimingPolicy.stepSubtitleDelayMs(from: subtitleDelayMs, deltaMs: deltaMs)
         )
-    }
-
-    func adjustSubtitleDelay(by deltaSeconds: Double) {
-        guard deltaSeconds.isFinite else { return }
-        let scaledMs = (deltaSeconds * 1000.0).rounded()
-        let deltaMs = Int(exactly: scaledMs)
-            ?? (scaledMs >= 0
-                ? PlaybackSyncTimingPolicy.subtitleDelayRangeMs.upperBound
-                : PlaybackSyncTimingPolicy.subtitleDelayRangeMs.lowerBound)
-        adjustSubtitleDelay(byMs: deltaMs)
     }
 
     func resetSubtitleDelay() { applyAndPersistSubtitleDelayMs(0) }

@@ -288,8 +288,8 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(store.subtitleDelayMs(forCandidateId: "cand-a"), 10_000)
         store.setSubtitleDelayMs(0, forCandidateId: "cand-a")
         XCTAssertTrue(store.hasStoredSubtitleDelay(forCandidateId: "cand-a"))
-        XCTAssertEqual(PlaybackSessionPolicy.resolvedInitialSubtitleDelayMs(candidateId: "cand-a", sessionDelayMs: 350, tracksDelayMs: 350, preferenceStore: store), 0)
-        XCTAssertEqual(PlaybackSessionPolicy.resolvedInitialSubtitleDelayMs(candidateId: "cand-unseen", sessionDelayMs: 250, tracksDelayMs: nil, preferenceStore: store), 250)
+        XCTAssertEqual(PlaybackSessionPolicy.resolvedInitialSubtitleDelayMs(candidateId: "cand-a", sessionDelayMs: 350, preferenceStore: store), 0)
+        XCTAssertEqual(PlaybackSessionPolicy.resolvedInitialSubtitleDelayMs(candidateId: "cand-unseen", sessionDelayMs: 250, preferenceStore: store), 250)
 
         await withTaskGroup(of: Void.self) { group in
             for idx in 0..<24 {
@@ -340,8 +340,6 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(HardwareProfilePreset.dvFel714.defaultRoomName, "Kjellerstua")
         XCTAssertEqual(HardwareProfilePreset.hdr10512.defaultRoomName, "Stua")
         XCTAssertEqual(SubtitleFontSizePreset.fromScale(1.2).pointSizeValue, 50)
-        XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forHardwareProfile: "hdr10-512"), "Auto (5.1.2)")
-        XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forHardwareProfile: "dv-fel-714"), "Auto (7.1.4)")
         XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .off, upscalesFullHDVideo: false), UpscaleLoadPolicy(upscalesLowResolutionVideo: false, scaler: .automatic, upscalesFullHDVideo: false))
         XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .off, upscalesFullHDVideo: true), UpscaleLoadPolicy(upscalesLowResolutionVideo: false, scaler: .automatic, upscalesFullHDVideo: false))
         XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .auto, upscalesFullHDVideo: false), UpscaleLoadPolicy(upscalesLowResolutionVideo: true, scaler: .automatic, upscalesFullHDVideo: true))
@@ -386,7 +384,7 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertTrue(a19Comfort.upscalesFullHDVideo)
         XCTAssertEqual(a19Comfort.menuDisplayMode, .preserveHDR60HzQMS)
         XCTAssertEqual(a19Comfort.audioEnhancement, .dialogueLift)
-        XCTAssertTrue(a19Comfort.effectiveRecognizesBitmapSubtitleText())
+        XCTAssertTrue(a19Comfort.recognizesBitmapSubtitleText)
 
         // Mutating synced keys emits onSyncRequested; locked upscalesFullHDVideo & local Del E prefs do not sync
         a19Comfort.lowResUpscaleMode = .off
@@ -399,7 +397,7 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         a19Comfort.skipStep = .thirty
         a19Comfort.subtitlePlacement = .cinemaLow
         a19Comfort.hideEpisodeSpoilers = true
-        XCTAssertFalse(a19Comfort.effectiveRecognizesBitmapSubtitleText())
+        XCTAssertFalse(a19Comfort.recognizesBitmapSubtitleText)
         XCTAssertEqual(syncCalls.count, 5)
         let reloadedComfort = ComfortPreferences(defaults: defaults)
         XCTAssertEqual(reloadedComfort.skipStep, .thirty)

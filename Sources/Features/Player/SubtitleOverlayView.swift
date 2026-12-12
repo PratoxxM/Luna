@@ -169,7 +169,7 @@ struct SubtitleOverlayView: View {
     }
 
     private var usesBitmapSubtitleOCR: Bool {
-        comfort.effectiveRecognizesBitmapSubtitleText()
+        comfort.recognizesBitmapSubtitleText
     }
 
     nonisolated static func resolveOCRCuePlacement(
@@ -200,7 +200,7 @@ struct SubtitleOverlayView: View {
         return (text, effectiveSlot)
     }
 
-    nonisolated static func resolvedOCRText(
+    private nonisolated static func resolvedOCRText(
         for cue: SubtitleCue,
         bitmap: SubtitleImage,
         useBitmapOCR: Bool
@@ -229,7 +229,7 @@ struct SubtitleOverlayView: View {
         )?.text
     }
 
-    nonisolated static func partitionVisibleCues(
+    private nonisolated static func partitionVisibleCues(
         _ cues: [SubtitleCue],
         relocateToTop: Bool,
         useBitmapOCR: Bool = false
@@ -345,11 +345,11 @@ struct SubtitleOverlayView: View {
         case bottom
     }
 
-    nonisolated static func resolveVerticalSlot(for placement: SubtitleTextPlacement?) -> VerticalSlot {
+    private nonisolated static func resolveVerticalSlot(for placement: SubtitleTextPlacement?) -> VerticalSlot {
         resolveVerticalSlot(alignment: placement?.alignment, positionY: placement?.position.map { Double($0.y) })
     }
 
-    nonisolated static func resolveVerticalSlot(alignment: Int?, positionY: Double?) -> VerticalSlot {
+    private nonisolated static func resolveVerticalSlot(alignment: Int?, positionY: Double?) -> VerticalSlot {
         if let align = alignment {
             if (7...9).contains(align) { return .top }
             if (4...6).contains(align) { return .center }
@@ -367,7 +367,7 @@ struct SubtitleOverlayView: View {
     /// - Drawing a positive stroke-only pass (with drop shadow) first and opaque fill on top keeps a
     ///   crisp ~2.6% outer outline with zero internal seams.
     /// - When `boxAlpha > 0`, the dark rounded background box provides full contrast with zero outline pass.
-    static let outlineStrokeWidthPercent: Double = 5.2
+    private static let outlineStrokeWidthPercent: Double = 5.2
 
     @ViewBuilder
     static func previewCueView(
@@ -518,7 +518,7 @@ struct SubtitleOverlayView: View {
 
     /// Matches `SubtitleFrameCompositor.imageRect` so cropped Blu-ray / Remux PGS canvases
     /// align width-wise and center vertically on 16:9 displays.
-    static func computeBitmapFrame(
+    private static func computeBitmapFrame(
         position: CGRect,
         canvasSize: CGSize,
         containerSize: CGSize
@@ -604,8 +604,8 @@ struct SubtitleOverlayView: View {
 
 @MainActor
 private final class SubtitleClockBox {
-    var lastSourceTime: Double = 0
+    fileprivate var lastSourceTime: Double = 0
     var cues: [SubtitleCue] = []
     var index = SubtitleCueIndex([SubtitleCue](), startTime: \.startTime, endTime: \.endTime)
-    var lastActiveIndices: [Int] = []
+    fileprivate var lastActiveIndices: [Int] = []
 }

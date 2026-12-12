@@ -28,9 +28,6 @@ public struct DiscoveredLunaCoreServer: Identifiable, Equatable, Sendable {
 
 public enum BonjourDiscoveryPolicy: Sendable {
     public static let defaultAPIPath = "/api/tv/v2"
-    public static let restrictsToIPv4Only = false
-    public static let allowsIPv4 = true
-    public static let allowsIPv6 = true
 }
 
 public enum BonjourServiceParser: Sendable {

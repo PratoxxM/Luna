@@ -12,7 +12,7 @@ struct DetailHeroHeaderView: View {
     let onPlay: () -> Void
     let onToggleWatchlist: () -> Void
     var onPickSource: () -> Void = {}
-    var onOpenMore: (() -> Void)? = nil
+    var onOpenMore: () -> Void = {}
 
     @FocusState private var isAnyHeroButtonFocused: Bool
 
@@ -175,11 +175,7 @@ struct DetailHeroHeaderView: View {
                     accessibilityLabel: "Mer"
                 ) {
                     onHeroInteracted?()
-                    if let onOpenMore {
-                        onOpenMore()
-                    } else {
-                        onPickSource()
-                    }
+                    onOpenMore()
                 }
             }
             .focused($isAnyHeroButtonFocused)
@@ -305,23 +301,14 @@ struct DetailHeroHeaderView: View {
     }
 
     nonisolated static func detailRatingsLine(for item: TvItemDetail) -> String? {
-        var parts: [String] = []
-        if let rt = item.rottenTomatoesScore, rt > 0 {
-            parts.append("RT \(rt) %")
+        guard let votes = item.imdbVotes, votes > 0 else { return nil }
+        if votes >= 1_000_000 {
+            return "IMDb \(LunaCopy.formatDecimal(Double(votes) / 1_000_000.0, decimals: 1))M stemmer"
+        } else if votes >= 1_000 {
+            return "IMDb \(votes / 1_000)k stemmer"
+        } else {
+            return "IMDb \(votes) stemmer"
         }
-        if let mc = item.metacriticScore, mc > 0 {
-            parts.append("MC \(mc)")
-        }
-        if let votes = item.imdbVotes, votes > 0 {
-            if votes >= 1_000_000 {
-                parts.append("IMDb \(LunaCopy.formatDecimal(Double(votes) / 1_000_000.0, decimals: 1))M stemmer")
-            } else if votes >= 1_000 {
-                parts.append("IMDb \(votes / 1_000)k stemmer")
-            } else {
-                parts.append("IMDb \(votes) stemmer")
-            }
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     nonisolated static func nextEpisodeCue(for item: TvItemDetail) -> String? {

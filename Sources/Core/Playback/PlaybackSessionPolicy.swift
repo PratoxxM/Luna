@@ -39,14 +39,13 @@ public enum PlaybackSessionPolicy: Sendable {
     public static func resolvedInitialSubtitleDelayMs(
         candidateId: String?,
         sessionDelayMs: Int?,
-        tracksDelayMs: Int?,
         preferenceStore: PlaybackPreferenceStore
     ) -> Int {
         if let candidateId, !candidateId.isEmpty,
            preferenceStore.hasStoredSubtitleDelay(forCandidateId: candidateId) {
             return preferenceStore.subtitleDelayMs(forCandidateId: candidateId)
         }
-        return PlaybackSyncTimingPolicy.clampSubtitleDelayMs(sessionDelayMs ?? tracksDelayMs ?? 0)
+        return PlaybackSyncTimingPolicy.clampSubtitleDelayMs(sessionDelayMs ?? 0)
     }
 
     public static func resolvedPostRestorePlayingIntent(

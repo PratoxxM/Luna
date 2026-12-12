@@ -19,7 +19,6 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
     case detailDelete = "detail-delete"
     case settings
     case settingsSubtitles = "settings-subtitles"
-    case settingsPlayback = "settings-playback"
     case settingsAudio = "settings-audio"
     case settingsDiagnostics = "settings-diagnostics"
     case playerCurtain = "player-curtain"
@@ -73,8 +72,6 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
             return .settings
         case "settings-subtitles", "settings_subtitles":
             return .settingsSubtitles
-        case "settings-playback", "settings_playback":
-            return .settingsPlayback
         case "settings-audio", "settings_audio", "settings-advanced", "settings_advanced":
             return .settingsAudio
         case "settings-diagnostics", "settings_diagnostics", "settings-system", "settings_system":
@@ -117,7 +114,7 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
         case .onboarding, .home, .homePoster, .catalog, .catalogSeries, .customRow, .person,
              .library, .search, .details, .detailMovie, .detailSourcePicker,
              .detailSeasons, .detailMore, .detailOverview, .detailDelete,
-             .settings, .settingsSubtitles, .settingsPlayback, .settingsAudio, .settingsDiagnostics:
+             .settings, .settingsSubtitles, .settingsAudio, .settingsDiagnostics:
             return false
         }
     }
