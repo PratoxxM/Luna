@@ -47,6 +47,12 @@ public enum ConditionalHTTPResult<Payload: Decodable & Sendable>: Sendable {
 
 public typealias HomeConditionalResult = ConditionalHTTPResult<TvHomeResponse>
 
+private final class ClientMutationEpochBox: Sendable {
+    private let epoch = Mutex<UInt64>(0)
+    var value: UInt64 { epoch.withLock { $0 } }
+    func bump() { epoch.withLock { $0 &+= 1 } }
+}
+
 public struct LunaCoreClient: Equatable, Sendable {
     public let baseURL: URL
     public let deviceID: String
@@ -54,11 +60,13 @@ public struct LunaCoreClient: Equatable, Sendable {
     public let allowSelfSignedLanTLS: Bool
     public let appVersion: String
     public let osVersion: String
+    public let profileScope: String
 
     private let session: URLSession
     private let imageSession: URLSession
     private let externalImageSession: URLSession
     private let hasInjectedSession: Bool
+    private let injectedMutationEpoch: ClientMutationEpochBox?
     internal let inflightGETRequests: InflightTaskCoalescer<String, any Sendable>
 
     public static func == (lhs: LunaCoreClient, rhs: LunaCoreClient) -> Bool {
@@ -68,6 +76,7 @@ public struct LunaCoreClient: Equatable, Sendable {
             lhs.allowSelfSignedLanTLS == rhs.allowSelfSignedLanTLS &&
             lhs.appVersion == rhs.appVersion &&
             lhs.osVersion == rhs.osVersion &&
+            lhs.profileScope == rhs.profileScope &&
             lhs.hasInjectedSession == rhs.hasInjectedSession &&
             lhs.session === rhs.session
     }
@@ -80,7 +89,8 @@ public struct LunaCoreClient: Equatable, Sendable {
         deviceToken: String?,
         allowSelfSignedLanTLS: Bool,
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
-        osVersion: String = ""
+        osVersion: String = "",
+        profileScope: String = ""
     ) {
         self.baseURL = baseURL
         self.deviceID = deviceID
@@ -88,7 +98,9 @@ public struct LunaCoreClient: Equatable, Sendable {
         self.allowSelfSignedLanTLS = allowSelfSignedLanTLS
         self.appVersion = appVersion
         self.osVersion = osVersion
+        self.profileScope = profileScope
         self.hasInjectedSession = false
+        self.injectedMutationEpoch = nil
         self.inflightGETRequests = LunaCoreSessionPool.shared.inflightGETRequests
         self.session = LunaCoreSessionPool.shared.session(
             for: baseURL,
@@ -108,6 +120,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         allowSelfSignedLanTLS: Bool,
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
         osVersion: String = "",
+        profileScope: String = "",
         session: URLSession,
         imageSession: URLSession? = nil,
         externalImageSession: URLSession? = nil
@@ -118,11 +131,25 @@ public struct LunaCoreClient: Equatable, Sendable {
         self.allowSelfSignedLanTLS = allowSelfSignedLanTLS
         self.appVersion = appVersion
         self.osVersion = osVersion
+        self.profileScope = profileScope
         self.hasInjectedSession = true
+        self.injectedMutationEpoch = ClientMutationEpochBox()
         self.inflightGETRequests = InflightTaskCoalescer<String, any Sendable>()
         self.session = session
         self.imageSession = imageSession ?? session
         self.externalImageSession = externalImageSession ?? session
+    }
+
+    private var currentMutationEpoch: UInt64 {
+        injectedMutationEpoch?.value ?? LunaCoreSessionPool.shared.currentMutationEpoch
+    }
+
+    private func bumpMutationEpoch() {
+        if let injectedMutationEpoch {
+            injectedMutationEpoch.bump()
+        } else {
+            LunaCoreSessionPool.shared.bumpMutationEpoch()
+        }
     }
 
     // MARK: - Lock-Free JSON Coding
@@ -450,7 +477,7 @@ public struct LunaCoreClient: Equatable, Sendable {
 
         let immutableReq = req
         let originKey = "\(baseURL.scheme?.lowercased() ?? "http")://\(baseURL.host?.lowercased() ?? ""):\(baseURL.port ?? -1)"
-        let coalesceKey = "CONDGET|\(originKey)|\(String(describing: Payload.self))|\(etagHeader ?? "")|\(path)"
+        let coalesceKey = "CONDGET|\(originKey)|ep:\(currentMutationEpoch)|prof:\(profileScope)|\(String(describing: Payload.self))|\(etagHeader ?? "")|\(path)"
         let outcome = try await inflightGETRequests.coalesce(key: coalesceKey) { [self] () -> any Sendable in
             let (data, rawResp) = try await self.session.data(for: immutableReq)
             let http = rawResp as? HTTPURLResponse
@@ -488,10 +515,12 @@ public struct LunaCoreClient: Equatable, Sendable {
         let req = authorizedRequest(url: url, method: method, includeAuth: includeAuth)
         // Strictly coalesce idempotent GET requests only; mutating verbs execute independently.
         guard method == "GET" else {
+            bumpMutationEpoch()
+            defer { bumpMutationEpoch() }
             return try await executeAndDecode(req).response
         }
         let originKey = "\(baseURL.scheme?.lowercased() ?? "http")://\(baseURL.host?.lowercased() ?? ""):\(baseURL.port ?? -1)"
-        let coalesceKey = "GET|\(originKey)|\(String(describing: Response.self))|auth:\(includeAuth)|\(path)"
+        let coalesceKey = "GET|\(originKey)|ep:\(currentMutationEpoch)|prof:\(profileScope)|\(String(describing: Response.self))|auth:\(includeAuth)|\(path)"
         let outcome = try await inflightGETRequests.coalesce(key: coalesceKey) { [self] () -> any Sendable in
             let (_, decoded): (Int, Response) = try await self.executeAndDecode(req)
             return decoded
@@ -523,6 +552,14 @@ public struct LunaCoreClient: Equatable, Sendable {
         var req = authorizedRequest(url: url, method: method, includeAuth: includeAuth)
         req.httpBody = try Self.encodeJSON(body)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if method != "GET" {
+            bumpMutationEpoch()
+        }
+        defer {
+            if method != "GET" {
+                bumpMutationEpoch()
+            }
+        }
         return try await executeAndDecode(req)
     }
 
@@ -539,6 +576,14 @@ public struct LunaCoreClient: Equatable, Sendable {
         var req = authorizedRequest(url: url, method: method, includeAuth: includeAuth)
         req.httpBody = try Self.encodeJSON(body)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if method != "GET" {
+            bumpMutationEpoch()
+        }
+        defer {
+            if method != "GET" {
+                bumpMutationEpoch()
+            }
+        }
         let (data, rawResp) = try await session.data(for: req)
         let status = (rawResp as? HTTPURLResponse)?.statusCode ?? 500
         if status == 401 {

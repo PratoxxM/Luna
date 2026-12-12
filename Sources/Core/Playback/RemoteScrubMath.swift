@@ -13,6 +13,7 @@ import Foundation
 public enum RemoteScrubMath: Sendable {
     private static let trackReferenceWidth: Double = 260.0
     private static let pauseBreakawayPoints: Double = 20.0
+    public static let pausedContinuationBreakawayPoints: Double = 7.0
     public static let axisLockRatio: Double = 1.35
     private static let clickSuppressionWindowSeconds: TimeInterval = 0.18
     private static let velocitySmoothingAlpha: Double = 0.35
@@ -24,7 +25,8 @@ public enum RemoteScrubMath: Sendable {
         dy: Double,
         isPlaying: Bool,
         isSelectPressed: Bool,
-        secondsSinceDiscreteClick: TimeInterval?
+        secondsSinceDiscreteClick: TimeInterval?,
+        isContinuationSwipe: Bool = false
     ) -> Bool {
         guard !isPlaying, !isSelectPressed else {
             return false
@@ -36,7 +38,8 @@ public enum RemoteScrubMath: Sendable {
         }
         let absDx = abs(dx)
         let absDy = abs(dy)
-        return absDx >= pauseBreakawayPoints && absDx >= absDy * axisLockRatio
+        let requiredBreakaway = isContinuationSwipe ? pausedContinuationBreakawayPoints : pauseBreakawayPoints
+        return absDx >= requiredBreakaway && absDx >= absDy * axisLockRatio
     }
 
     /// Exponentially smoothed normalized swipe speed (`|pts/s| / 260 pt`), damped against 1-frame spikes.

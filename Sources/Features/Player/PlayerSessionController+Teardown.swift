@@ -346,6 +346,10 @@ extension PlayerSessionController {
             chapters: host?.trackController.chapters ?? []
         )
         let stoppedForHandoff = wasStoppedForHandoff || (currentSessionId.map { handedOffSessionIDs.contains($0) } ?? false)
+        let itemId = activeSession?.item.itemId ?? currentRequest?.itemId
+        let tmdbId = activeSession?.item.ids.tmdb
+            ?? currentRequest?.preparedSession?.item.ids.tmdb
+            ?? PlaybackStopReceipt.extractTmdbId(from: itemId)
         return PendingStopSnapshot(
             client: activeClient, sessionId: currentSessionId,
             abandonedPrewarmSessionId: abandonedPrewarmSessionId,
@@ -354,7 +358,9 @@ extension PlayerSessionController {
             cancelPrepareToken: hasActive ? nil : pendingInflightPrepareToken,
             inflightPrepareTask: hasActive ? nil : pendingInflightPrepareTask,
             finalPos: finalPos, finalDur: finalDur, isCompleted: isCompleted,
-            itemId: activeSession?.item.itemId ?? currentRequest?.itemId,
+            didStartPlayback: hasActive,
+            itemId: itemId,
+            tmdbId: tmdbId,
             mediaType: PlaybackSessionPolicy.inferredMediaType(
                 sessionMediaType: activeSession?.item.mediaType,
                 requestItemId: currentRequest?.itemId,

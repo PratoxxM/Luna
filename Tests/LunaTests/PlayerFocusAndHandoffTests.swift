@@ -273,4 +273,35 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         XCTAssertFalse(vm.isItemTransitionInFlight)
         XCTAssertTrue(osd.shouldEnableCanvasAnchor(viewModel: vm))
     }
+
+    @MainActor
+    func testSprint3CompositorScrubViewIdentitySafeDetachAndBubbleState() async throws {
+        let engineScope = try SharedTestEngineScope()
+        defer { engineScope.stop() }
+        let h = PlayerTestFixtures.makePlayerHarness(engine: engineScope.engine)
+        defer { h.cleanup() }
+
+        let oldView = AetherScrubPreviewView()
+        let newView = AetherScrubPreviewView()
+        h.vm.scrubController.attachCompositorPreviewView(oldView)
+        XCTAssertTrue(h.vm.scrubController.compositorPreviewView === oldView)
+        h.vm.scrubController.attachCompositorPreviewView(newView)
+        h.vm.scrubController.detachCompositorPreviewView(oldView)
+        XCTAssertTrue(h.vm.scrubController.compositorPreviewView === newView)
+        h.vm.scrubController.detachCompositorPreviewView(newView)
+        XCTAssertNil(h.vm.scrubController.compositorPreviewView)
+
+        let hiddenCompositorBubble = ScrubPreviewBubbleView(
+            targetSeconds: 420,
+            originSeconds: 120,
+            chapterTitle: "Kapittel 1",
+            previewImage: nil,
+            drawsInCompositorView: false,
+            supportsCompositorView: true,
+            onMountCompositorView: { _ in },
+            onUnmountCompositorView: { _ in }
+        )
+        XCTAssertFalse(hiddenCompositorBubble.hasVisualFrame)
+        XCTAssertEqual(hiddenCompositorBubble.preferredWidth, ScrubPreviewBubbleView.compactWidth)
+    }
 }

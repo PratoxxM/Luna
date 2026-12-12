@@ -77,6 +77,7 @@ struct MediaDetailView: View {
     private enum PendingMoreSheetAction {
         case readOverview
         case toggleWatched
+        case toggleSeasonWatched(Int)
         case deleteSeason(Int)
         case deleteTitle
     }
@@ -156,7 +157,9 @@ struct MediaDetailView: View {
                                 restoreFocusEpisodeID: preserveEpisodeFocusAfterAction ? restoreFocusEpisodeID : nil,
                                 restoreFocusNonce: restoreFocusNonce,
                                 previewAutoOpenSeasonPicker: previewAutoOpenSheet == .seasons,
+                                showSeasonPickerSheet: $viewModel.showSeasonPickerSheet,
                                 onSelectSeason: { seasonNumber in
+                                    preserveEpisodeFocusAfterAction = false
                                     episodeFocusBox.lastFocusedEpisodeID = nil
                                     restoreFocusEpisodeID = nil
                                     viewModel.scheduleSelectSeason(seasonNumber)
@@ -283,6 +286,8 @@ struct MediaDetailView: View {
                     viewModel.showFullOverviewSheet = true
                 case .toggleWatched:
                     await viewModel.handleHeroWatchedTap()
+                case .toggleSeasonWatched(let seasonNumber):
+                    await viewModel.toggleSeasonWatched(season: seasonNumber)
                 case .deleteSeason(let seasonNumber):
                     viewModel.requestDeleteSeason(seasonNumber)
                 case .deleteTitle:
@@ -292,19 +297,30 @@ struct MediaDetailView: View {
         }) {
             if let detail = viewModel.detail {
                 let hasLocalEpisodes = viewModel.hasLocalEpisodes
+                let seasonNum = detail.mediaType == "series" ? viewModel.selectedSeasonNumber : nil
+                let isSeasonWatched = viewModel.hasSelectedSeasonWatchedEpisodes
+                let seasonWatchedTitle: String? = seasonNum.map {
+                    isSeasonWatched ? LunaCopy.markSeasonUnwatched($0) : LunaCopy.markSeasonWatched($0)
+                }
                 DetailMoreSheetView(
                     item: detail,
                     hasLocalEpisodes: hasLocalEpisodes,
-                    selectedSeasonNumber: detail.mediaType == "series" ? viewModel.selectedSeasonNumber : nil,
+                    selectedSeasonNumber: seasonNum,
                     canDeleteSelectedSeason: detail.mediaType == "series" && hasLocalEpisodes,
                     canReadOverview: detail.preferredOverview != nil,
                     watchedActionTitle: moreWatchedActionTitle(detail),
+                    seasonWatchedActionTitle: seasonWatchedTitle,
+                    isSelectedSeasonWatched: isSeasonWatched,
                     onReadOverview: {
                         pendingMoreAction = .readOverview
                         viewModel.showMoreSheet = false
                     },
                     onToggleWatched: {
                         pendingMoreAction = .toggleWatched
+                        viewModel.showMoreSheet = false
+                    },
+                    onToggleSeasonWatched: { num in
+                        pendingMoreAction = .toggleSeasonWatched(num)
                         viewModel.showMoreSheet = false
                     },
                     onToggleMonitor: {
@@ -393,6 +409,7 @@ struct MediaDetailView: View {
             viewModel.sourcePickerContext = nil
             viewModel.showMoreSheet = false
             viewModel.showFullOverviewSheet = false
+            viewModel.showSeasonPickerSheet = false
             selectedCastMember = nil
             viewModel.handleDisappear(sessionContext: sessionStore)
             dismiss()

@@ -330,6 +330,21 @@ final class LinuxDetailSessionContext: MediaDetailSessionContext {
             excluding: preLaunchReceipt
         )
     }
+    func awaitPlaybackStopReceipt(
+        for itemId: String,
+        tmdbId: Int?,
+        timeout: Duration,
+        recordedAfter: Date?,
+        excluding preLaunchReceipt: PlaybackStopReceipt?
+    ) async -> PlaybackStopReceipt? {
+        await receiptStore.awaitReceipt(
+            for: itemId,
+            tmdbId: tmdbId,
+            timeout: timeout,
+            recordedAfter: recordedAfter,
+            excluding: preLaunchReceipt
+        )
+    }
     func handleDetailDisappear(isLaunchingPlayback: Bool, isShowingSourcePicker: Bool) {
         disappearCalls.append((isLaunchingPlayback, isShowingSourcePicker))
     }
@@ -494,7 +509,10 @@ final class HomeEdgeMockClient: HomeClientProviding, CatalogClientProviding, Lib
         }
     }
 
-    func setWatched(watched: Bool, mediaType: String, ids: TvMediaIds, title: String, year: Int?, season: Int?, episode: Int?) async throws {}
+    @discardableResult
+    func setWatched(watched: Bool, mediaType: String, ids: TvMediaIds, title: String, year: Int?, season: Int?, episode: Int?) async throws -> TvWatchedMutationResponse {
+        TvWatchedMutationResponse(ok: true, mediaType: mediaType, tmdbId: ids.tmdb, watched: watched, season: season, episode: episode)
+    }
     func removeFromOngoing(mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws {}
     func removeFromList(rowId: String, mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws -> Bool { true }
 }

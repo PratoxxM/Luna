@@ -162,4 +162,39 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
             )
         )
     }
+
+    func testSprint3ContinuationScrubDeadzoneAndDVDSubtitles() {
+        XCTAssertEqual(RemoteScrubMath.pausedContinuationBreakawayPoints, 7.0)
+        XCTAssertFalse(RemoteScrubMath.shouldActivateTouchScrub(dx: 8, dy: 0, isPlaying: false, isSelectPressed: false, secondsSinceDiscreteClick: nil, isContinuationSwipe: false))
+        XCTAssertTrue(RemoteScrubMath.shouldActivateTouchScrub(dx: 8, dy: 0, isPlaying: false, isSelectPressed: false, secondsSinceDiscreteClick: nil, isContinuationSwipe: true))
+
+        // PAL 4:3 (720x576) and NTSC 4:3 (720x480) in 1920x1080 aspect-fit & clamped within container
+        let pal = SubtitleOverlayLayout.computeBitmapFrame(
+            normalizedPosition: SubtitleOverlayLayout.BitmapRect(x: 0.15, y: 0.85, width: 0.70, height: 0.14),
+            canvasWidth: 720, canvasHeight: 576, containerWidth: 1920, containerHeight: 1080
+        )
+        XCTAssertGreaterThanOrEqual(pal.minX, 285.0)
+        XCTAssertLessThanOrEqual(pal.maxY, 1080.0)
+        XCTAssertEqual(pal.height, 0.14 * 1080.0, accuracy: 0.5)
+
+        let ntsc = SubtitleOverlayLayout.computeBitmapFrame(
+            normalizedPosition: SubtitleOverlayLayout.BitmapRect(x: 0.10, y: 0.92, width: 0.80, height: 0.12),
+            canvasWidth: 720, canvasHeight: 480, containerWidth: 1920, containerHeight: 1080
+        )
+        XCTAssertGreaterThanOrEqual(ntsc.minX, 150.0)
+        XCTAssertLessThanOrEqual(ntsc.maxY, 1080.0)
+
+        // Two simultaneous bottom cues relocated to top stack with +8 pt spacing and 0 overlap
+        let placement = SubtitleOverlayLayout.VerticalPlacement(relocateToTop: true, topInset: 84, bottomInset: 0)
+        let stacked = SubtitleOverlayLayout.layoutBitmapCues(
+            baseRects: [
+                SubtitleOverlayLayout.BitmapRect(x: 660, y: 800, width: 600, height: 70),
+                SubtitleOverlayLayout.BitmapRect(x: 700, y: 880, width: 520, height: 60),
+            ],
+            containerWidth: 1920, containerHeight: 1080, placement: placement, isNerdHUDVisible: false
+        )
+        XCTAssertEqual(stacked.count, 2)
+        XCTAssertEqual(stacked[0].minY, 84, accuracy: 0.5)
+        XCTAssertEqual(stacked[1].minY, stacked[0].maxY + 8.0, accuracy: 0.5)
+    }
 }

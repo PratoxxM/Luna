@@ -139,14 +139,14 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
     public let contextSubtitle: String?
     public let airDate: String?
     public let daysUntil: Int?
-    public let episodeCode: String?
-    public let episodeTitle: String?
+    public var episodeCode: String?
+    public var episodeTitle: String?
     public let airDateBadge: String?
     public let origin: String?
     public let originLabel: String?
     public let preparedSessionId: String?
-    public let directPlayTarget: TvDirectPlayTarget?
-    public let nextUp: TvNextUpPointer?
+    public var directPlayTarget: TvDirectPlayTarget?
+    public var nextUp: TvNextUpPointer?
     public let availability: TvAvailabilityInfo?
     public var progress: TvWatchProgress?
 
@@ -211,6 +211,85 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
             parts.append(mediaType == "series" ? "Serie" : "Film")
         }
         return parts.joined(separator: " · ")
+    }
+
+    public var isCardWatched: Bool {
+        progress?.watched == true
+    }
+
+    public func targetsSeriesEpisodeForWatchedMutation(watched: Bool) -> Bool {
+        let s = directPlayTarget?.season ?? nextUp?.season ?? progress?.season
+        let e = directPlayTarget?.episode ?? nextUp?.episode ?? progress?.episode
+        return mediaType == "series" && (watched || directPlayTarget?.season != nil) && s != nil && e != nil
+    }
+
+    public func applyingWatchedMutation(
+        _ response: TvWatchedMutationResponse,
+        requestedWatched: Bool,
+        targetedEpisode: Bool
+    ) -> TvMediaCard {
+        var copy = self
+        let effectiveWatched: Bool
+        if mediaType == "series" {
+            if let seriesWatched = response.seriesWatched {
+                effectiveWatched = seriesWatched
+            } else if targetedEpisode {
+                effectiveWatched = progress?.watched ?? false
+            } else {
+                effectiveWatched = requestedWatched
+            }
+        } else {
+            effectiveWatched = response.watched ?? requestedWatched
+        }
+
+        let prev = progress
+        if effectiveWatched {
+            copy.progress = TvWatchProgress(
+                positionSeconds: 0,
+                durationSeconds: prev?.durationSeconds ?? 0,
+                percent: 100,
+                season: prev?.season,
+                episode: prev?.episode,
+                watched: true
+            )
+            if mediaType == "series" {
+                copy.nextUp = nil
+                copy.directPlayTarget = nil
+                copy.episodeCode = nil
+                copy.episodeTitle = nil
+            }
+        } else if let nextEp = response.nextEpisode {
+            let code = String(format: "S%02dE%02d", nextEp.season, nextEp.episode)
+            copy.nextUp = TvNextUpPointer(season: nextEp.season, episode: nextEp.episode)
+            copy.directPlayTarget = TvDirectPlayTarget(
+                itemId: nextEp.itemId,
+                mediaType: "episode",
+                tmdbId: ids.tmdb,
+                season: nextEp.season,
+                episode: nextEp.episode,
+                startPositionSeconds: 0
+            )
+            copy.episodeCode = code
+            copy.episodeTitle = nextEp.title
+            copy.progress = TvWatchProgress(
+                positionSeconds: 0,
+                durationSeconds: nextEp.runtimeSeconds ?? (prev?.durationSeconds ?? 0),
+                percent: 0,
+                season: nextEp.season,
+                episode: nextEp.episode,
+                watched: false
+            )
+        } else {
+            copy.progress = TvWatchProgress(
+                positionSeconds: (mediaType == "series" && targetedEpisode) ? 0 : (prev?.positionSeconds ?? 0),
+                durationSeconds: prev?.durationSeconds ?? 0,
+                percent: 0,
+                season: prev?.season,
+                episode: prev?.episode,
+                watched: false
+            )
+        }
+        return copy
     }
 
     public var nonGenericEpisodeTitle: String? {

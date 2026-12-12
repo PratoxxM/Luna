@@ -324,4 +324,46 @@ final class DeviceSyncAndHandoffTests: XCTestCase {
         vis.enterSubpage(subTok)
         XCTAssertFalse(invalidated.get(), "Repeated navigation visibility no-op writes must not invalidate @Observable observers")
     }
+
+    func testSprint3CoalescerMutationEpochAndProfileScopeIsolation() async throws {
+        let host = "sprint3-coalesce-\(UUID().uuidString.lowercased()).invalid"
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+        let baseURL = try XCTUnwrap(URL(string: "http://\(host):8090"))
+        let urlSession = LunaCoreMockURLProtocol.makeSession()
+
+        let cStua = LunaCoreClient(baseURL: baseURL, deviceID: "d1", deviceToken: "t1", allowSelfSignedLanTLS: false, profileScope: "Stua#hdr10-512", session: urlSession)
+        let cKjeller = LunaCoreClient(baseURL: baseURL, deviceID: "d1", deviceToken: "t1", allowSelfSignedLanTLS: false, profileScope: "Kjellerstua#dv-fel-714", session: urlSession)
+        XCTAssertNotEqual(cStua, cKjeller)
+
+        let getCount = CoreLockedBox(0)
+        let firstGetStarted = DispatchSemaphore(value: 0)
+        let releaseFirstGet = DispatchSemaphore(value: 0)
+        let emptyHome = TvHomeResponse(ok: true, roomName: "Stua", hardwareProfile: "hdr10-512", rows: [])
+        let emptyHomeData = try JSONEncoder().encode(emptyHome)
+
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["ETag": "\"v1\""]))
+            if url.path == "/api/tv/v2/home" {
+                let n = getCount.withLock { c -> Int in c += 1; return c }
+                if n == 1 {
+                    firstGetStarted.signal()
+                    _ = releaseFirstGet.wait(timeout: .now() + 2)
+                }
+                return (resp, emptyHomeData)
+            }
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
+
+        let task1 = Task { try await cStua.fetchHomeConditional(ifNoneMatch: nil) }
+        XCTAssertEqual(firstGetStarted.wait(timeout: .now() + 2), .success)
+
+        // Mutating POST while GET #1 is in flight bumps mutationEpoch so GET #2 must not coalesce onto GET #1
+        try await cStua.setWatchlist(listed: true, mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club", year: 1999)
+        let task2 = Task { try await cStua.fetchHomeConditional(ifNoneMatch: nil) }
+        _ = try await task2.value
+        releaseFirstGet.signal()
+        _ = try await task1.value
+        XCTAssertEqual(getCount.withLock { $0 }, 2)
+    }
 }

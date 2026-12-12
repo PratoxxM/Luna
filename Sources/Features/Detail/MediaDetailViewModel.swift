@@ -23,6 +23,13 @@ protocol MediaDetailSessionContext: AnyObject {
         recordedAfter: Date?,
         excluding preLaunchReceipt: PlaybackStopReceipt?
     ) async -> PlaybackStopReceipt?
+    func awaitPlaybackStopReceipt(
+        for itemId: String,
+        tmdbId: Int?,
+        timeout: Duration,
+        recordedAfter: Date?,
+        excluding preLaunchReceipt: PlaybackStopReceipt?
+    ) async -> PlaybackStopReceipt?
     func handleDetailDisappear(isLaunchingPlayback: Bool, isShowingSourcePicker: Bool)
 }
 
@@ -39,6 +46,20 @@ extension MediaDetailSessionContext {
         excluding preLaunchReceipt: PlaybackStopReceipt?
     ) async -> PlaybackStopReceipt? {
         nil
+    }
+    func awaitPlaybackStopReceipt(
+        for itemId: String,
+        tmdbId: Int?,
+        timeout: Duration,
+        recordedAfter: Date?,
+        excluding preLaunchReceipt: PlaybackStopReceipt?
+    ) async -> PlaybackStopReceipt? {
+        await awaitPlaybackStopReceipt(
+            for: itemId,
+            timeout: timeout,
+            recordedAfter: recordedAfter,
+            excluding: preLaunchReceipt
+        )
     }
     func handleDetailDisappear(isLaunchingPlayback: Bool, isShowingSourcePicker: Bool) {}
 }
@@ -63,6 +84,7 @@ final class MediaDetailViewModel {
     var sourcePickerContext: SourcePickerContext?
     var showMoreSheet: Bool = false
     var showFullOverviewSheet: Bool = false
+    var showSeasonPickerSheet: Bool = false
 
     let preResolve: DetailPreResolveController
 
@@ -101,6 +123,11 @@ final class MediaDetailViewModel {
             || pendingDeleteTarget != nil
             || showMoreSheet
             || showFullOverviewSheet
+            || showSeasonPickerSheet
+    }
+
+    var hasSelectedSeasonWatchedEpisodes: Bool {
+        !episodes.isEmpty && episodes.allSatisfy(\.watched)
     }
 
     var hasLocalEpisodes: Bool {
@@ -192,12 +219,14 @@ final class MediaDetailViewModel {
             seasonSelectToken &+= 1
         } else if let oldTarget {
             // Await the player's `PlaybackStopReceipt` directly (`0 ms` when already emitted)
-            // across both the launched itemId (e.g. episode) and the detail itemId (e.g. series),
+            // matching both exact `itemId` and marathon episodes sharing the series `tmdbId`,
             // apply optimistic progress/completion immediately, then invalidate cache and refresh.
             postPlaybackReloadGeneration &+= 1
             let expectedGeneration = postPlaybackReloadGeneration
             postPlaybackReloadFallbackTask?.cancel()
-            let lookupIDs = oldTarget.itemId == itemId ? [itemId] : [oldTarget.itemId, itemId]
+            let minRecordedAt = lastPlaybackLaunchAt?.addingTimeInterval(-0.05)
+            let staleReceipt = preLaunchStopReceipt
+            let targetTmdbId = detail?.ids.tmdb ?? PlaybackStopReceipt.extractTmdbId(from: itemId)
             let timeout = stopReceiptTimeout
             postPlaybackReloadFallbackTask = Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -206,13 +235,19 @@ final class MediaDetailViewModel {
                         self.postPlaybackReloadFallbackTask = nil
                     }
                 }
-                if self.sessionContext != nil,
-                   let receipt = await self.awaitAnyStopReceipt(
-                       lookupIDs: lookupIDs,
-                       timeout: timeout
+                if let sessionContext = self.sessionContext,
+                   let receipt = await sessionContext.awaitPlaybackStopReceipt(
+                       for: oldTarget.itemId,
+                       tmdbId: targetTmdbId,
+                       timeout: timeout,
+                       recordedAfter: minRecordedAt,
+                       excluding: staleReceipt
                    ) {
                     guard !Task.isCancelled,
                           self.sessionContext?.activePlaybackTarget == nil else {
+                        return
+                    }
+                    guard receipt.didStartPlayback else {
                         return
                     }
                     self.applyOptimisticStopReceipt(receipt)
@@ -265,7 +300,7 @@ final class MediaDetailViewModel {
                 if receipt.completed,
                    let s = receipt.seasonNumber,
                    let e = receipt.episodeNumber,
-                   current.nextUp == nil || (current.nextUp?.season == s && current.nextUp?.episode == e),
+                   current.nextUp.map({ $0.season < s || ($0.season == s && $0.episode <= e) }) ?? true,
                    let nextEp = episodes.first(where: {
                        !$0.watched
                            && $0.isUpcoming != true
@@ -355,73 +390,6 @@ final class MediaDetailViewModel {
                 seasons: current.seasons,
                 episodes: current.episodes
             )
-        }
-    }
-
-    private func awaitAnyStopReceipt(
-        lookupIDs: [String],
-        timeout: Duration
-    ) async -> PlaybackStopReceipt? {
-        guard let sessionContext else { return nil }
-        let minRecordedAt = lastPlaybackLaunchAt?.addingTimeInterval(-0.05)
-        let staleReceipt = preLaunchStopReceipt
-        if let immediate = sessionContext.lastPlaybackStopReceipt,
-           lookupIDs.contains(immediate.itemId),
-           immediate != staleReceipt,
-           immediate.recordedAt >= (minRecordedAt ?? .distantPast),
-           Date().timeIntervalSince(immediate.recordedAt) <= 5.0 {
-            return immediate
-        }
-        if lookupIDs.count <= 1, let singleID = lookupIDs.first {
-            return await sessionContext.awaitPlaybackStopReceipt(
-                for: singleID,
-                timeout: timeout,
-                recordedAfter: minRecordedAt,
-                excluding: staleReceipt
-            )
-        }
-        let taskBox = Mutex<[Task<Void, Never>]>([])
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { (continuation: CheckedContinuation<PlaybackStopReceipt?, Never>) in
-                final class RaceBox {
-                    var resumed = false
-                    var remaining: Int
-                    init(remaining: Int) { self.remaining = remaining }
-                }
-                let race = RaceBox(remaining: lookupIDs.count)
-                let spawned = lookupIDs.map { id in
-                    Task { @MainActor [weak self] in
-                        let receipt = await self?.sessionContext?.awaitPlaybackStopReceipt(
-                            for: id,
-                            timeout: timeout,
-                            recordedAfter: minRecordedAt,
-                            excluding: staleReceipt
-                        )
-                        guard !race.resumed else { return }
-                        if let receipt {
-                            race.resumed = true
-                            let toCancel = taskBox.withLock { $0 }
-                            toCancel.forEach { $0.cancel() }
-                            continuation.resume(returning: receipt)
-                        } else {
-                            race.remaining -= 1
-                            if race.remaining <= 0 {
-                                race.resumed = true
-                                continuation.resume(returning: nil)
-                            }
-                        }
-                    }
-                }
-                taskBox.withLock { $0 = spawned }
-                if Task.isCancelled && !race.resumed {
-                    race.resumed = true
-                    spawned.forEach { $0.cancel() }
-                    continuation.resume(returning: nil)
-                }
-            }
-        } onCancel: {
-            let toCancel = taskBox.withLock { $0 }
-            toCancel.forEach { $0.cancel() }
         }
     }
 

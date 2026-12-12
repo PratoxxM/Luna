@@ -310,6 +310,12 @@ extension MediaDetailViewModel {
     }
 
     func markLocalMutationAndReload() async {
+        detailLoadTask?.cancel()
+        detailLoadTask = nil
+        seasonLoadTask?.cancel()
+        seasonLoadTask = nil
+        detailLoadGeneration &+= 1
+        seasonLoadGeneration &+= 1
         ItemDetailMemoryCache.invalidate(itemId: itemId, tmdbId: detail?.ids.tmdb)
         if let sessionContext {
             lastSeenRefreshNonce = sessionContext.detailRefreshNonce &+ 1
@@ -463,6 +469,42 @@ extension MediaDetailViewModel {
             if let idx = episodes.firstIndex(where: { $0.id == episode.id }) {
                 episodes[idx] = episode
             }
+            showMutationError(error)
+        }
+    }
+
+    func toggleSeasonWatched(season: Int) async {
+        guard let detail, detail.mediaType == "series", let client = refreshedClient() else { return }
+        let targetWatched = !hasSelectedSeasonWatchedEpisodes
+        let previousEpisodes = episodes
+        let previousDetail = detail
+        if selectedSeasonNumber == season {
+            episodes = episodes.map { ep in
+                var copy = ep
+                copy.watched = targetWatched
+                if targetWatched {
+                    copy.progress = nil
+                }
+                return copy
+            }
+        }
+        do {
+            _ = try await client.setSeasonWatched(
+                watched: targetWatched,
+                ids: detail.ids,
+                title: detail.title,
+                year: detail.year,
+                season: season
+            )
+            await markLocalMutationAndReload()
+        } catch LunaCoreError.unauthorized {
+            episodes = previousEpisodes
+            self.detail = previousDetail
+            ItemDetailMemoryCache.shared.clear()
+            sessionContext?.unpairDevice()
+        } catch {
+            episodes = previousEpisodes
+            self.detail = previousDetail
             showMutationError(error)
         }
     }

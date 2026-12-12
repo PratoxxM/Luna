@@ -24,6 +24,39 @@
         }
       }
     },
+    "library_hide_watched" : {
+      "comment" : "Filter toggle hiding watched titles in watchlist",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul sette"
+          }
+        }
+      }
+    },
+    "mark_season_unwatched %lld" : {
+      "comment" : "Action marking an entire season unwatched",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marker sesong %lld som usett"
+          }
+        }
+      }
+    },
+    "mark_season_watched %lld" : {
+      "comment" : "Action marking an entire season watched",
+      "localizations" : {
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marker sesong %lld som sett"
+          }
+        }
+      }
+    },
     "media_files_count %lld" : {
       "comment" : "Physical media file count in deletion sheet",
       "localizations" : {

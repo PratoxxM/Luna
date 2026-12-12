@@ -60,6 +60,17 @@ struct SettingsView: View {
         return focusedCategory == SettingsCategory.allCases.first
     }
 
+    nonisolated static func categoryToCommitOnRightMove(
+        directionIsRight: Bool,
+        focusedCategory: SettingsCategory?,
+        selectedCategory: SettingsCategory
+    ) -> SettingsCategory? {
+        guard directionIsRight, let focusedCategory, focusedCategory != selectedCategory else {
+            return nil
+        }
+        return focusedCategory
+    }
+
     var body: some View {
         let caps = AetherEngine.displayCapabilities
 
@@ -83,6 +94,14 @@ struct SettingsView: View {
             .focusScope(settingsSidebarNamespace)
             .focusSection()
             .onMoveCommand { direction in
+                if let nextCategory = Self.categoryToCommitOnRightMove(
+                    directionIsRight: direction == .right,
+                    focusedCategory: focusedCategory,
+                    selectedCategory: selectedCategory
+                ) {
+                    selectedCategory = nextCategory
+                    return
+                }
                 guard Self.shouldRevealTopBarOnUpMove(
                     isActiveTab: isActiveTab,
                     directionIsUp: direction == .up,
@@ -102,7 +121,6 @@ struct SettingsView: View {
             .scrollPosition($scrollPosition)
             .scrollClipDisabled()
             .contentMargins(.zero, for: .scrollContent)
-            .id(selectedCategory)
             .lunaRootScrollTopBarTracking(tab: .settings)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .focusSection()

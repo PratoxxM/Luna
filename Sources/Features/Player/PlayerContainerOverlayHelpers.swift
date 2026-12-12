@@ -385,14 +385,14 @@ extension PlayerContainerView {
         let invalidatedItemId = viewModel.activeSession?.item.itemId ?? initialRequest.itemId
         let invalidatedTmdbId = viewModel.activeSession?.item.ids.tmdb ?? initialRequest.preparedSession?.item.ids.tmdb
         let hadActiveSession = viewModel.activeSession != nil
-        ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
+        if hadActiveSession {
+            ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
+        }
         viewModel.teardownAndStop(
             forceResetDisplayCriteria: !store.isPaired,
             onComplete: {
-                guard store.pairingEpoch == epochAtDisappear else { return }
-                if hadActiveSession {
-                    ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
-                }
+                guard store.pairingEpoch == epochAtDisappear, hadActiveSession else { return }
+                ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
                 store.notifyContentMutated()
             },
             onStopReceipt: { receipt in

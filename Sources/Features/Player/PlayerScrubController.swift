@@ -34,6 +34,8 @@ final class PlayerScrubController {
     @ObservationIgnored private var serverTrickplayFrames: [Int: CGImage] = [:]
     @ObservationIgnored private var serverTrickplayLRUOrder: [Int] = []
     @ObservationIgnored private var isServerTrickplayDisabledForSession: Bool = false
+    @ObservationIgnored private var activeTrickplayTask: Task<TvScrubFrameResult, any Error>?
+    @ObservationIgnored private var activeTrickplayBucket: Int?
 
     init(
         engine: AetherEngine,
@@ -280,7 +282,20 @@ final class PlayerScrubController {
         }
     }
 
+    func detachCompositorPreviewView(_ view: AetherScrubPreviewView) {
+        if compositorPreviewView === view {
+            compositorPreviewView = nil
+        }
+    }
+
+    private func cancelActiveTrickplayFetch() {
+        activeTrickplayTask?.cancel()
+        activeTrickplayTask = nil
+        activeTrickplayBucket = nil
+    }
+
     func clearServerTrickplayCache() {
+        cancelActiveTrickplayFetch()
         serverTrickplayCacheSessionId = nil
         serverTrickplayFrames.removeAll(keepingCapacity: false)
         serverTrickplayLRUOrder.removeAll(keepingCapacity: false)
@@ -292,6 +307,7 @@ final class PlayerScrubController {
         ringHoldLoopTask = nil
         scrubPreviewLoopTask?.cancel()
         scrubPreviewLoopTask = nil
+        cancelActiveTrickplayFetch()
         pendingScrubPreviewTarget = nil
         compositorPreviewView?.clear()
         if isScrubbing { isScrubbing = false }
@@ -300,6 +316,15 @@ final class PlayerScrubController {
     }
 
     private func enqueueScrubPreview(at targetSeconds: Double) {
+        if let activeBucket = activeTrickplayBucket {
+            let nextBucket = PlaybackTrickplayPolicy.quantizedBucketSeconds(
+                for: targetSeconds,
+                durationSeconds: host?.sessionController.effectiveDurationSeconds ?? 0
+            )
+            if activeBucket != nextBucket {
+                cancelActiveTrickplayFetch()
+            }
+        }
         pendingScrubPreviewTarget = targetSeconds
         guard scrubPreviewLoopTask == nil else { return }
 
@@ -311,8 +336,21 @@ final class PlayerScrubController {
 
                 var didObtainEnginePreview = false
                 if self.engine.scrubPreviewDrawsInView {
+                    if self.compositorPreviewView == nil {
+                        for _ in 0..<8 {
+                            try? await Task.sleep(nanoseconds: 15_000_000)
+                            if Task.isCancelled || !self.isScrubbing || self.compositorPreviewView != nil || self.pendingScrubPreviewTarget != nil {
+                                break
+                            }
+                        }
+                        guard !Task.isCancelled, self.isScrubbing else { return }
+                    }
+                    let effectiveRequested = self.pendingScrubPreviewTarget ?? requested
+                    if self.pendingScrubPreviewTarget != nil {
+                        self.pendingScrubPreviewTarget = nil
+                    }
                     if let compView = self.compositorPreviewView {
-                        let placement = await self.engine.showScrubPreview(atSeconds: requested, in: compView)
+                        let placement = await self.engine.showScrubPreview(atSeconds: effectiveRequested, in: compView)
                         guard !Task.isCancelled, self.isScrubbing else { return }
                         if placement != nil {
                             didObtainEnginePreview = true
@@ -370,10 +408,15 @@ final class PlayerScrubController {
             for: requested,
             durationSeconds: dur
         ) else {
+            cancelActiveTrickplayFetch()
             if scrubState.previewImage != nil {
                 scrubState.previewImage = nil
             }
             return
+        }
+
+        if activeTrickplayBucket != bucket {
+            cancelActiveTrickplayFetch()
         }
 
         if let cached = cachedTrickplayFrame(for: bucket) {
@@ -389,11 +432,25 @@ final class PlayerScrubController {
             return
         }
 
-        do {
-            let result = try await client.fetchScrubFrame(
-                sessionId: session.sessionId,
+        cancelActiveTrickplayFetch()
+        let sessionId = session.sessionId
+        let fetchTask = Task<TvScrubFrameResult, any Error> {
+            try await client.fetchScrubFrame(
+                sessionId: sessionId,
                 atSeconds: Double(bucket)
             )
+        }
+        activeTrickplayBucket = bucket
+        activeTrickplayTask = fetchTask
+        defer {
+            if activeTrickplayBucket == bucket {
+                activeTrickplayTask = nil
+                activeTrickplayBucket = nil
+            }
+        }
+
+        do {
+            let result = try await fetchTask.value
             guard !Task.isCancelled,
                   isScrubbing,
                   host?.sessionController.activeSession?.sessionId == session.sessionId else {

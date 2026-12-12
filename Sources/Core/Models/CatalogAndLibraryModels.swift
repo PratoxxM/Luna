@@ -74,7 +74,7 @@ public struct TvLibraryCustomList: Codable, Identifiable, Equatable, Hashable, S
 }
 
 public struct TvLibraryCounts: Codable, Equatable, Sendable {
-    public let watchlist: Int
+    public var watchlist: Int
     public let localTotal: Int
     public let localMovies: Int?
     public let localSeries: Int?
@@ -146,9 +146,9 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
     public let ok: Bool
     public let section: String
     public let activeFilters: TvLibraryActiveFilters?
-    public let counts: TvLibraryCounts
-    public let watchlist: [TvMediaCard]
-    public let localItems: [TvMediaCard]
+    public var counts: TvLibraryCounts
+    public var watchlist: [TvMediaCard]
+    public var localItems: [TvMediaCard]
     public let localHasMore: Bool?
     public let customLists: [TvLibraryCustomList]?
 

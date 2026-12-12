@@ -11,6 +11,7 @@ struct PosterCardView: View {
     let showStorageLabel: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
+    var onFocusChanged: ((Bool) -> Void)? = nil
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
 
@@ -29,6 +30,7 @@ struct PosterCardView: View {
         showStorageLabel: Bool = false,
         showRestingTitle: Bool = false,
         focusRequestNonce: Int = 0,
+        onFocusChanged: ((Bool) -> Void)? = nil,
         onSelect: @escaping () -> Void,
         onPlayShortcut: (() -> Void)? = nil
     ) {
@@ -39,6 +41,7 @@ struct PosterCardView: View {
         self.showStorageLabel = showStorageLabel
         self.showRestingTitle = showRestingTitle
         self.focusRequestNonce = focusRequestNonce
+        self.onFocusChanged = onFocusChanged
         self.onSelect = onSelect
         self.onPlayShortcut = onPlayShortcut
     }
@@ -64,6 +67,7 @@ struct PosterCardView: View {
             showStorageLabel: showStorageLabel,
             showRestingTitle: showRestingTitle,
             focusRequestNonce: focusRequestNonce,
+            onFocusChanged: onFocusChanged,
             onSelect: onSelect,
             onPlayShortcut: onPlayShortcut
         )
@@ -80,6 +84,7 @@ private struct PosterCardFocusContentView: View {
     let showStorageLabel: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
+    let onFocusChanged: ((Bool) -> Void)?
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
 
@@ -135,6 +140,9 @@ private struct PosterCardFocusContentView: View {
             .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.posterRadius, style: .continuous))
             .lunaCardLampGlow(isFocused: isFocused, cornerRadius: LunaTheme.posterRadius)
             .focused($isFocused)
+            .onChange(of: isFocused) { _, focused in
+                onFocusChanged?(focused)
+            }
             .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
             .accessibilityLabel(card.title)
             .onPlayPauseCommand {

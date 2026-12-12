@@ -249,7 +249,17 @@ struct HomeView: View {
             }
         }
         .onChange(of: sessionStore.homeRefreshNonce) { _, newNonce in
-            viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isActiveTab, session: sessionStore)
+            let isVisibleOnTop = isActiveTab && selectedCard == nil && selectedSeeAllRow == nil
+            viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isVisibleOnTop, session: sessionStore)
+        }
+        .onChange(of: selectedCard == nil && selectedSeeAllRow == nil) { wasVisibleOnTop, isVisibleOnTop in
+            if !wasVisibleOnTop && isVisibleOnTop {
+                viewModel.handleHomeRefreshNonceChange(
+                    sessionStore.homeRefreshNonce,
+                    isActiveTab: isActiveTab,
+                    session: sessionStore
+                )
+            }
         }
         .onChange(of: handoffDismissNonce) { _, _ in
             sourcePickerContext = nil

@@ -173,12 +173,7 @@ public final class CatalogBrowseViewModel {
 
     public func handleActivation(session: any TabSessionContext, isActive: Bool) async {
         guard isActive else { return }
-        reloadTask?.cancel()
-        reloadTask = nil
-        loadMoreTask?.cancel()
-        loadMoreTask = nil
-        if isLoadingMore { isLoadingMore = false }
-        reloadGeneration &+= 1
+        cancelPendingLoadsAndBumpGeneration()
         let gen = reloadGeneration
         lastSeenRefreshNonce = session.catalogRefreshNonce
         await loadFirstPage(forceNetwork: false, session: session, generation: gen)
@@ -191,15 +186,11 @@ public final class CatalogBrowseViewModel {
     ) {
         guard isActiveTab, newNonce != lastSeenRefreshNonce else { return }
         lastSeenRefreshNonce = newNonce
-        scheduleReloadFirstPage(forceNetwork: true, session: session)
+        scheduleReloadFirstPage(forceNetwork: false, session: session)
     }
 
     public func scheduleReloadFirstPage(forceNetwork: Bool, session: any TabSessionContext) {
-        reloadTask?.cancel()
-        loadMoreTask?.cancel()
-        loadMoreTask = nil
-        if isLoadingMore { isLoadingMore = false }
-        reloadGeneration &+= 1
+        cancelPendingLoadsAndBumpGeneration()
         let gen = reloadGeneration
         reloadTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -508,6 +499,7 @@ public final class CatalogBrowseViewModel {
 
     public func toggleWatchlist(_ card: TvMediaCard, session: any TabSessionContext) async {
         guard let client = session.makeCatalogClient() else { return }
+        cancelPendingLoadsAndBumpGeneration()
         let nextListed = !(card.inWatchlist ?? false)
         let triggerKey = reloadTriggerKey(for: session)
         if let idx = items.firstIndex(where: { $0.id == card.id }) {
@@ -540,19 +532,31 @@ public final class CatalogBrowseViewModel {
 
     public func toggleWatched(_ card: TvMediaCard, session: any TabSessionContext) async {
         guard let client = session.makeCatalogClient() else { return }
-        let nextWatched = !(card.progress?.watched ?? false)
-        let originalProgress = card.progress
+        cancelPendingLoadsAndBumpGeneration()
+        let nextWatched = !card.isCardWatched
+        let targetedEpisode = card.targetsSeriesEpisodeForWatchedMutation(watched: nextWatched)
+        let originalCard = card
         let triggerKey = reloadTriggerKey(for: session)
-        if let idx = items.firstIndex(where: { $0.id == card.id }) {
-            var updated = items[idx].progress ?? TvWatchProgress()
-            updated.watched = nextWatched
-            items[idx].progress = updated
+        if !targetedEpisode, let idx = items.firstIndex(where: { $0.id == card.id }) {
+            items[idx] = card.applyingWatchedMutation(
+                TvWatchedMutationResponse(ok: true, watched: nextWatched, seriesWatched: card.mediaType == "series" ? nextWatched : nil),
+                requestedWatched: nextWatched,
+                targetedEpisode: false
+            )
             persistSnapshot(for: triggerKey)
         }
         do {
-            try await client.setWatchedResolvingSeriesTarget(for: card, watched: nextWatched)
+            let response = try await client.setWatchedResolvingSeriesTarget(for: card, watched: nextWatched)
+            let updatedCard = originalCard.applyingWatchedMutation(
+                response,
+                requestedWatched: nextWatched,
+                targetedEpisode: targetedEpisode
+            )
+            if let idx = items.firstIndex(where: { $0.id == card.id }) {
+                items[idx] = updatedCard
+            }
             ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
-            if unwatchedOnly && nextWatched {
+            if unwatchedOnly && updatedCard.isCardWatched {
                 items.removeAll { $0.id == card.id }
             }
             let bumped = session.catalogRefreshNonce &+ 1
@@ -563,21 +567,25 @@ public final class CatalogBrowseViewModel {
             session.unpairDevice()
         } catch {
             if let idx = items.firstIndex(where: { $0.id == card.id }) {
-                items[idx].progress = originalProgress
+                items[idx] = originalCard
                 persistSnapshot(for: triggerKey)
             }
             showMutationError(error)
         }
     }
 
-    public func cancelAllTasks() {
+    private func cancelPendingLoadsAndBumpGeneration() {
         reloadTask?.cancel()
         reloadTask = nil
         loadMoreTask?.cancel()
         loadMoreTask = nil
-        reloadGeneration &+= 1
-        if isLoading { isLoading = false }
         if isLoadingMore { isLoadingMore = false }
+        reloadGeneration &+= 1
+    }
+
+    public func cancelAllTasks() {
+        cancelPendingLoadsAndBumpGeneration()
+        if isLoading { isLoading = false }
     }
 
     public func unloadForMemoryWarning() {

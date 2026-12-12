@@ -581,4 +581,110 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         XCTAssertEqual(ctx.activePlaybackTarget?.prepareToken, "prep-watched-ep4")
         XCTAssertEqual(ctx.activePlaybackTarget?.preparedSession?.sessionId, "sess-watched-ep4")
     }
+
+    @MainActor
+    func testSprint3SeasonWatchedShowSeasonModalAndMarathonStopReceipt() async throws {
+        XCTAssertEqual(LunaCopy.markSeasonWatched(0), "Marker Spesialer som sett")
+        XCTAssertEqual(LunaCopy.markSeasonUnwatched(0), "Marker Spesialer som usett")
+        XCTAssertEqual(LunaCopy.markSeasonWatched(2), "Marker sesong 2 som sett")
+        XCTAssertEqual(LunaCopy.markSeasonUnwatched(2), "Marker sesong 2 som usett")
+
+        ItemDetailMemoryCache.shared.clear()
+        defer { ItemDetailMemoryCache.shared.clear() }
+
+        let host = "sprint3-detail-\(UUID().uuidString.lowercased()).invalid"
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+
+        let detailFetchCount = CoreLockedBox(0)
+        let seasonWatchedPayloads = CoreLockedBox<[Data]>([])
+        let ep1 = TvEpisodeCard(itemId: "episode:tmdb:95396:s2:e1", seasonNumber: 2, episodeNumber: 1, title: "E1", watched: false)
+        let ep2 = TvEpisodeCard(itemId: "episode:tmdb:95396:s2:e2", seasonNumber: 2, episodeNumber: 2, title: "E2", watched: false)
+        let ep3 = TvEpisodeCard(itemId: "episode:tmdb:95396:s2:e3", seasonNumber: 2, episodeNumber: 3, title: "E3", watched: false)
+        let seriesDetail = TvItemDetail(
+            itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
+            title: "Severance", inWatchlist: false, watched: false, selectedSeason: 2,
+            nextUp: TvNextUpPointer(season: 2, episode: 1),
+            seasons: [TvSeasonSummary(seasonNumber: 2, name: "Sesong 2", episodeCount: 3, posterUrl: nil, airDate: nil)],
+            episodes: [ep1, ep2, ep3]
+        )
+        let marathonStopped = CoreLockedBox(false)
+
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            if url.path == "/api/tv/v2/watched" {
+                seasonWatchedPayloads.withLock { $0.append(LunaCoreMockURLProtocol.bodyData(for: req)) }
+                return (resp, try JSONEncoder().encode(TvWatchedMutationResponse(ok: true, mediaType: "season", tmdbId: 95396, watched: true, season: 2, scope: "season", seriesWatched: false)))
+            }
+            if url.path.hasPrefix("/api/tv/v2/items/series/") {
+                detailFetchCount.withLock { $0 += 1 }
+                if marathonStopped.withLock({ $0 }) {
+                    var ep2Watched = ep2; ep2Watched.watched = true
+                    let updatedDetail = TvItemDetail(
+                        itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
+                        title: "Severance", inWatchlist: false, watched: false, selectedSeason: 2,
+                        nextUp: TvNextUpPointer(season: 2, episode: 3),
+                        seasons: [TvSeasonSummary(seasonNumber: 2, name: "Sesong 2", episodeCount: 3, posterUrl: nil, airDate: nil)],
+                        episodes: [ep1, ep2Watched, ep3]
+                    )
+                    return (resp, try JSONEncoder().encode(TvItemDetailResponse(ok: true, item: updatedDetail)))
+                }
+                return (resp, try JSONEncoder().encode(TvItemDetailResponse(ok: true, item: seriesDetail)))
+            }
+            return (resp, Data(#"{"ok":true}"#.utf8))
+        }
+
+        let ctx = LinuxDetailSessionContext()
+        ctx.client = LunaCoreMockURLProtocol.makeClient(host: host)
+        let vm = MediaDetailViewModel(mediaType: "series", itemId: "series:tmdb:95396", initialTitle: "Severance")
+        vm.stopReceiptTimeout = .seconds(3)
+        vm.bind(sessionContext: ctx)
+        vm.detail = seriesDetail
+        vm.selectedSeasonNumber = 2
+        vm.episodes = [ep1, ep2, ep3]
+
+        vm.showSeasonPickerSheet = true
+        XCTAssertTrue(vm.isShowingModal)
+        vm.showSeasonPickerSheet = false
+        XCTAssertFalse(vm.isShowingModal)
+
+        await vm.toggleSeasonWatched(season: 2)
+        let rawPayload = try XCTUnwrap(seasonWatchedPayloads.withLock { $0.first })
+        let sentPayload = try XCTUnwrap(JSONSerialization.jsonObject(with: rawPayload) as? [String: Any])
+        XCTAssertEqual(sentPayload["watched"] as? Bool, true)
+        XCTAssertEqual(sentPayload["scope"] as? String, "season")
+        XCTAssertEqual(sentPayload["season"] as? Int, 2)
+        let sentItem = try XCTUnwrap(sentPayload["item"] as? [String: Any])
+        XCTAssertEqual(sentItem["scope"] as? String, "season")
+        let loadsAfterSeasonToggle = detailFetchCount.withLock { $0 }
+
+        // Marathon S2E1 -> S2E2 receipt matches immediately via series tmdbId (0s wait vs 3s timeout)
+        vm.selectedSeasonNumber = 2
+        vm.episodes = [ep1, ep2, ep3]
+        vm.detail = seriesDetail
+        let req1 = PlaybackLaunchRequest(itemId: ep1.itemId, title: "E1", seriesTitle: "Severance", season: 2, episode: 1, startPositionSeconds: 0)
+        ctx.activePlaybackTarget = req1
+        vm.handlePlaybackTargetChange(oldTarget: nil, newTarget: req1)
+        marathonStopped.withLock { $0 = true }
+        let marathonReceipt = PlaybackStopReceipt(itemId: ep2.itemId, tmdbId: 95396, mediaType: "episode", seasonNumber: 2, episodeNumber: 2, positionSeconds: 2600, durationSeconds: 2700, completed: true, didStartPlayback: true)
+        ctx.receiptStore.record(marathonReceipt)
+        let t0 = ContinuousClock.now
+        ctx.activePlaybackTarget = nil
+        vm.handlePlaybackTargetChange(oldTarget: req1, newTarget: nil)
+        await vm.postPlaybackReloadFallbackTask?.value
+        XCTAssertLessThan(ContinuousClock.now - t0, .seconds(1))
+        XCTAssertEqual(vm.episodes.first(where: { $0.id == ep2.id })?.watched, true)
+        let loadsAfterMarathon = detailFetchCount.withLock { $0 }
+        XCTAssertGreaterThan(loadsAfterMarathon, loadsAfterSeasonToggle)
+
+        // Curtain cancel before first playback (`didStartPlayback == false`) skips redundant reload
+        let reqCancel = PlaybackLaunchRequest(itemId: ep3.itemId, title: "E3", seriesTitle: "Severance", season: 2, episode: 3, startPositionSeconds: 0)
+        ctx.activePlaybackTarget = reqCancel
+        vm.handlePlaybackTargetChange(oldTarget: nil, newTarget: reqCancel)
+        ctx.receiptStore.record(PlaybackStopReceipt(itemId: ep3.itemId, tmdbId: 95396, mediaType: "episode", seasonNumber: 2, episodeNumber: 3, positionSeconds: 0, durationSeconds: 0, completed: false, didStartPlayback: false))
+        ctx.activePlaybackTarget = nil
+        vm.handlePlaybackTargetChange(oldTarget: reqCancel, newTarget: nil)
+        await vm.postPlaybackReloadFallbackTask?.value
+        XCTAssertEqual(detailFetchCount.withLock { $0 }, loadsAfterMarathon)
+    }
 }

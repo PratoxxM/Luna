@@ -13,7 +13,9 @@ struct PendingStopSnapshot {
     let finalPos: Double
     let finalDur: Double
     let isCompleted: Bool
+    let didStartPlayback: Bool
     let itemId: String?
+    let tmdbId: Int?
     let mediaType: String
     let seasonNumber: Int?
     let episodeNumber: Int?
@@ -168,6 +170,8 @@ enum PlayerResolvePipeline {
             let isCompleted = snapshot.isCompleted
             let cancelResolveId = snapshot.resolveId
             let itemId = snapshot.itemId
+            let tmdbId = snapshot.tmdbId
+            let didStartPlayback = snapshot.didStartPlayback
             let mediaType = snapshot.mediaType
             let seasonNumber = snapshot.seasonNumber
             let episodeNumber = snapshot.episodeNumber
@@ -201,12 +205,14 @@ enum PlayerResolvePipeline {
                 let receipt: PlaybackStopReceipt? = if onStopReceipt != nil, let itemId, !itemId.isEmpty {
                     PlaybackStopReceipt(
                         itemId: itemId,
+                        tmdbId: tmdbId,
                         mediaType: mediaType,
                         seasonNumber: seasonNumber,
                         episodeNumber: episodeNumber,
                         positionSeconds: finalPos,
                         durationSeconds: finalDur,
                         completed: effectiveCompleted,
+                        didStartPlayback: didStartPlayback,
                         recordedAt: Date()
                     )
                 } else {
@@ -230,6 +236,8 @@ enum PlayerResolvePipeline {
             let cancelItemId = snapshot.cancelItemId
             let cancelPrepareToken = snapshot.cancelPrepareToken
             let itemId = snapshot.itemId
+            let tmdbId = snapshot.tmdbId
+            let didStartPlayback = snapshot.didStartPlayback
             let mediaType = snapshot.mediaType
             let seasonNumber = snapshot.seasonNumber
             let episodeNumber = snapshot.episodeNumber
@@ -272,12 +280,14 @@ enum PlayerResolvePipeline {
                 let receipt: PlaybackStopReceipt? = if onStopReceipt != nil, let itemId, !itemId.isEmpty {
                     PlaybackStopReceipt(
                         itemId: itemId,
+                        tmdbId: tmdbId,
                         mediaType: mediaType,
                         seasonNumber: seasonNumber,
                         episodeNumber: episodeNumber,
                         positionSeconds: finalPos,
                         durationSeconds: finalDur,
                         completed: isCompleted,
+                        didStartPlayback: didStartPlayback,
                         recordedAt: Date()
                     )
                 } else {
@@ -297,12 +307,14 @@ enum PlayerResolvePipeline {
             if let onStopReceipt, let itemId = snapshot.itemId, !itemId.isEmpty {
                 let receipt = PlaybackStopReceipt(
                     itemId: itemId,
+                    tmdbId: snapshot.tmdbId,
                     mediaType: snapshot.mediaType,
                     seasonNumber: snapshot.seasonNumber,
                     episodeNumber: snapshot.episodeNumber,
                     positionSeconds: snapshot.finalPos,
                     durationSeconds: snapshot.finalDur,
                     completed: snapshot.isCompleted,
+                    didStartPlayback: snapshot.didStartPlayback,
                     recordedAt: Date()
                 )
                 onStopReceipt(receipt)

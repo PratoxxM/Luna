@@ -100,6 +100,126 @@ public enum SubtitleOverlayLayout: Sendable {
             trailingInset: 120
         )
     }
+
+    public struct BitmapRect: Equatable, Sendable {
+        public let x: SubtitleLayoutScalar
+        public let y: SubtitleLayoutScalar
+        public let width: SubtitleLayoutScalar
+        public let height: SubtitleLayoutScalar
+
+        public var minX: SubtitleLayoutScalar { x }
+        public var minY: SubtitleLayoutScalar { y }
+        public var maxX: SubtitleLayoutScalar { x + width }
+        public var maxY: SubtitleLayoutScalar { y + height }
+        public var midX: SubtitleLayoutScalar { x + width * 0.5 }
+        public var midY: SubtitleLayoutScalar { y + height * 0.5 }
+
+        public init(
+            x: SubtitleLayoutScalar,
+            y: SubtitleLayoutScalar,
+            width: SubtitleLayoutScalar,
+            height: SubtitleLayoutScalar
+        ) {
+            self.x = x
+            self.y = y
+            self.width = width
+            self.height = height
+        }
+    }
+
+    /// Computes aspect-fit frame for DVD/PGS bitmap subtitles (including 4:3 PAL/NTSC canvases)
+    /// clamped unconditionally within the 1080p container.
+    public static func computeBitmapFrame(
+        normalizedPosition: BitmapRect,
+        canvasWidth: SubtitleLayoutScalar,
+        canvasHeight: SubtitleLayoutScalar,
+        containerWidth: SubtitleLayoutScalar,
+        containerHeight: SubtitleLayoutScalar
+    ) -> BitmapRect {
+        let fw = max(1, containerWidth)
+        let fh = max(1, containerHeight)
+        guard canvasWidth > 0, canvasHeight > 0 else {
+            let rawW = max(1, min(fw, normalizedPosition.width * fw))
+            let rawH = max(1, min(fh, normalizedPosition.height * fh))
+            let safeX = min(max(0, normalizedPosition.minX * fw), max(0, fw - rawW))
+            let safeY = min(max(0, normalizedPosition.minY * fh), max(0, fh - rawH))
+            return BitmapRect(x: safeX, y: safeY, width: rawW, height: rawH)
+        }
+        let scale = min(fw / canvasWidth, fh / canvasHeight)
+        let scaledCanvasW = canvasWidth * scale
+        let scaledCanvasH = canvasHeight * scale
+        let originX = (fw - scaledCanvasW) * 0.5
+        let originY = (fh - scaledCanvasH) * 0.5
+        let rawW = max(1, min(fw, normalizedPosition.width * scaledCanvasW))
+        let rawH = max(1, min(fh, normalizedPosition.height * scaledCanvasH))
+        let rawX = originX + normalizedPosition.minX * scaledCanvasW
+        let rawY = originY + normalizedPosition.minY * scaledCanvasH
+        let safeX = min(max(0, rawX), max(0, fw - rawW))
+        let safeY = min(max(0, rawY), max(0, fh - rawH))
+        return BitmapRect(x: safeX, y: safeY, width: rawW, height: rawH)
+    }
+
+    /// Lifts, avoids NerdHUD, and stacks simultaneous relocated bitmap cues with `+8 pt` spacing.
+    public static func layoutBitmapCues(
+        baseRects: [BitmapRect],
+        containerWidth: SubtitleLayoutScalar,
+        containerHeight: SubtitleLayoutScalar,
+        placement: VerticalPlacement,
+        isNerdHUDVisible: Bool
+    ) -> [BitmapRect] {
+        let fw = max(1, containerWidth)
+        let fh = max(1, containerHeight)
+        var nextRelocatedTopY: SubtitleLayoutScalar = max(24, placement.topInset)
+
+        return baseRects.map { baseRect in
+            var width = max(1, min(fw, baseRect.width))
+            var height = max(1, min(fh, baseRect.height))
+            var midX = baseRect.midX
+            var midY = baseRect.midY
+
+            let isRelocatedBottomCue = placement.relocateToTop && baseRect.midY > fh * 0.48
+            let isTopZoneCue = isRelocatedBottomCue || baseRect.minY < placement.topInset
+
+            if isTopZoneCue {
+                if placement.leadingInset > 120 {
+                    let corridorMinX = placement.leadingInset
+                    let corridorMaxX = max(corridorMinX + 60, fw - placement.trailingInset)
+                    let corridorWidth = corridorMaxX - corridorMinX
+                    if width > corridorWidth {
+                        let scale = corridorWidth / width
+                        width *= scale
+                        height *= scale
+                    }
+                    if isRelocatedBottomCue {
+                        midX = (corridorMinX + corridorMaxX) * 0.5
+                    } else {
+                        midX = min(max(corridorMinX + width * 0.5, midX), corridorMaxX - width * 0.5)
+                    }
+                }
+                if isRelocatedBottomCue {
+                    let minCenterY = height * 0.5 + 24
+                    let maxCenterY = max(minCenterY, fh - 24 - height * 0.5)
+                    let desiredTop = max(24, nextRelocatedTopY)
+                    midY = min(max(minCenterY, desiredTop + height * 0.5), maxCenterY)
+                    nextRelocatedTopY = (midY + height * 0.5) + 8.0
+                } else if isNerdHUDVisible && midY - height * 0.5 < placement.topInset && midX - width * 0.5 < 856 {
+                    let minCenterY = height * 0.5 + 24
+                    midY = max(minCenterY, placement.topInset + height * 0.5)
+                    nextRelocatedTopY = max(nextRelocatedTopY, (midY + height * 0.5) + 8.0)
+                }
+            } else if placement.bottomInset > 74 {
+                let safeBottomY = fh - placement.bottomInset
+                if baseRect.maxY > safeBottomY {
+                    let shift = baseRect.maxY - safeBottomY
+                    midY = max(height * 0.5 + 24, baseRect.midY - shift)
+                }
+            }
+
+            let safeX = min(max(0, midX - width * 0.5), max(0, fw - width))
+            let safeY = min(max(0, midY - height * 0.5), max(0, fh - height))
+            return BitmapRect(x: safeX, y: safeY, width: width, height: height)
+        }
+    }
 }
 
 /// Pure-Swift interval index for subtitle cue lookup supporting `O(1)` amortized monotonic

@@ -237,6 +237,7 @@ public final class SearchViewModel {
 
     public func toggleWatchlist(_ card: TvMediaCard, session: any SearchSessionContext) async {
         guard let client = session.makeSearchClient() else { return }
+        searchGeneration &+= 1
         let previous = card.inWatchlist
         let nextListed = !(card.inWatchlist ?? false)
         if let idx = results.firstIndex(where: { $0.id == card.id }) {
@@ -265,20 +266,27 @@ public final class SearchViewModel {
 
     public func toggleWatched(_ card: TvMediaCard, session: any SearchSessionContext) async {
         guard let client = session.makeSearchClient() else { return }
-        let previousProgress = card.progress
-        let nextWatched = !(card.progress?.watched ?? false)
-        if let idx = results.firstIndex(where: { $0.id == card.id }) {
-            results[idx].progress = TvWatchProgress(
-                positionSeconds: nextWatched ? 0 : (previousProgress?.positionSeconds ?? 0),
-                durationSeconds: previousProgress?.durationSeconds ?? 0,
-                percent: nextWatched ? 100 : 0,
-                season: previousProgress?.season,
-                episode: previousProgress?.episode,
-                watched: nextWatched
+        searchGeneration &+= 1
+        let originalCard = card
+        let nextWatched = !card.isCardWatched
+        let targetedEpisode = card.targetsSeriesEpisodeForWatchedMutation(watched: nextWatched)
+        if !targetedEpisode, let idx = results.firstIndex(where: { $0.id == card.id }) {
+            results[idx] = card.applyingWatchedMutation(
+                TvWatchedMutationResponse(ok: true, watched: nextWatched, seriesWatched: card.mediaType == "series" ? nextWatched : nil),
+                requestedWatched: nextWatched,
+                targetedEpisode: false
             )
         }
         do {
-            try await client.setWatchedResolvingSeriesTarget(for: card, watched: nextWatched)
+            let response = try await client.setWatchedResolvingSeriesTarget(for: card, watched: nextWatched)
+            let updatedCard = originalCard.applyingWatchedMutation(
+                response,
+                requestedWatched: nextWatched,
+                targetedEpisode: targetedEpisode
+            )
+            if let idx = results.firstIndex(where: { $0.id == card.id }) {
+                results[idx] = updatedCard
+            }
             ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
             lastSeenRefreshNonce = session.homeRefreshNonce &+ 1
             session.notifyContentMutated()
@@ -286,7 +294,7 @@ public final class SearchViewModel {
             session.unpairDevice()
         } catch {
             if let idx = results.firstIndex(where: { $0.id == card.id }) {
-                results[idx].progress = previousProgress
+                results[idx] = originalCard
             }
             showMutationError(error)
         }

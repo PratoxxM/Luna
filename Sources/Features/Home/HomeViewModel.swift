@@ -13,6 +13,7 @@ public final class HomeViewModel {
 
     @ObservationIgnored public private(set) var cachedEtag: String?
     @ObservationIgnored public var lastSeenRefreshNonce: Int = -1
+    @ObservationIgnored private var inFlightRefreshNonce: Int?
     @ObservationIgnored public private(set) var lastValidatedAt: Date = .distantPast
     @ObservationIgnored public private(set) var isUnloadedForMemoryWarning: Bool = false
 
@@ -79,12 +80,13 @@ public final class HomeViewModel {
         reloadTask = nil
         reloadGeneration &+= 1
         let gen = reloadGeneration
-        lastSeenRefreshNonce = session.homeRefreshNonce
+        inFlightRefreshNonce = session.homeRefreshNonce
         await revalidateHomeCore(
             forceUnconditional: false,
             session: session,
             scopeKey: currentScope,
             generation: gen,
+            targetRefreshNonce: session.homeRefreshNonce,
             alreadySyncedDiskScope: syncedDiskScope
         )
     }
@@ -95,8 +97,13 @@ public final class HomeViewModel {
         session: any TabSessionContext
     ) {
         guard isActiveTab, newNonce != lastSeenRefreshNonce else { return }
-        lastSeenRefreshNonce = newNonce
-        scheduleRevalidateHome(forceUnconditional: false, session: session)
+        guard inFlightRefreshNonce != newNonce else { return }
+        inFlightRefreshNonce = newNonce
+        scheduleRevalidateHome(
+            forceUnconditional: false,
+            session: session,
+            targetRefreshNonce: newNonce
+        )
     }
 
     public func handleForegroundTransition(
@@ -120,18 +127,22 @@ public final class HomeViewModel {
     public func scheduleRevalidateHome(
         forceUnconditional: Bool,
         session: any TabSessionContext,
-        scopeKey: String? = nil
+        scopeKey: String? = nil,
+        targetRefreshNonce: Int? = nil
     ) {
         reloadTask?.cancel()
         reloadGeneration &+= 1
         let gen = reloadGeneration
+        let targetNonce = targetRefreshNonce ?? session.homeRefreshNonce
+        inFlightRefreshNonce = targetNonce
         reloadTask = Task { @MainActor [weak self] in
             guard let self else { return }
             await self.revalidateHome(
                 forceUnconditional: forceUnconditional,
                 session: session,
                 scopeKey: scopeKey,
-                generation: gen
+                generation: gen,
+                targetRefreshNonce: targetNonce
             )
             if self.reloadGeneration == gen {
                 self.reloadTask = nil
@@ -151,13 +162,15 @@ public final class HomeViewModel {
         forceUnconditional: Bool,
         session: any TabSessionContext,
         scopeKey: String? = nil,
-        generation: UInt64? = nil
+        generation: UInt64? = nil,
+        targetRefreshNonce: Int? = nil
     ) async {
         await revalidateHomeCore(
             forceUnconditional: forceUnconditional,
             session: session,
             scopeKey: scopeKey,
             generation: generation,
+            targetRefreshNonce: targetRefreshNonce,
             alreadySyncedDiskScope: nil
         )
     }
@@ -167,8 +180,10 @@ public final class HomeViewModel {
         session: any TabSessionContext,
         scopeKey: String? = nil,
         generation: UInt64? = nil,
+        targetRefreshNonce: Int? = nil,
         alreadySyncedDiskScope: String?
     ) async {
+        let targetNonce = targetRefreshNonce ?? session.homeRefreshNonce
         guard let client = session.makeHomeClient() else { return }
         let targetHost = session.serverBaseURL?.host
         let targetRoom = session.roomName
@@ -201,8 +216,11 @@ public final class HomeViewModel {
             isInitialColdFetch = true
         }
         defer {
-            if (generation == nil || generation == reloadGeneration), isInitialColdFetch {
-                isInitialColdFetch = false
+            if generation == nil || generation == reloadGeneration {
+                if isInitialColdFetch {
+                    isInitialColdFetch = false
+                }
+                inFlightRefreshNonce = nil
             }
         }
         if errorMessage != nil {
@@ -223,6 +241,7 @@ public final class HomeViewModel {
             case .notModified:
                 if homePayload != nil {
                     lastValidatedAt = Date()
+                    lastSeenRefreshNonce = targetNonce
                     if validatedScopeKey != resolvedScope {
                         validatedScopeKey = resolvedScope
                     }
@@ -240,6 +259,7 @@ public final class HomeViewModel {
                 }
                 cachedEtag = newEtag
                 lastValidatedAt = Date()
+                lastSeenRefreshNonce = targetNonce
                 if validatedScopeKey != resolvedScope {
                     validatedScopeKey = resolvedScope
                 }
@@ -541,6 +561,7 @@ public final class HomeViewModel {
         reloadTask?.cancel()
         reloadTask = nil
         reloadGeneration &+= 1
+        inFlightRefreshNonce = nil
         if isInitialColdFetch {
             isInitialColdFetch = false
         }
@@ -566,8 +587,9 @@ public final class HomeViewModel {
         reloadTask = nil
         reloadGeneration &+= 1
         let gen = reloadGeneration
-        lastSeenRefreshNonce = session.homeRefreshNonce &+ 1
+        let expectedNonce = session.homeRefreshNonce &+ 1
+        inFlightRefreshNonce = expectedNonce
         session.notifyContentMutated()
-        await revalidateHome(forceUnconditional: true, session: session, generation: gen)
+        await revalidateHome(forceUnconditional: true, session: session, generation: gen, targetRefreshNonce: expectedNonce)
     }
 }

@@ -126,8 +126,12 @@ struct TimelineScrubberLeafView: View {
                             chapterTitle: chapterTitle,
                             previewImage: scrubState.previewImage,
                             drawsInCompositorView: engine.scrubPreviewDrawsInView && scrubState.previewImage == nil,
+                            supportsCompositorView: engine.scrubPreviewDrawsInView,
                             onMountCompositorView: { compView in
                                 viewModel.scrubController.attachCompositorPreviewView(compView)
+                            },
+                            onUnmountCompositorView: { compView in
+                                viewModel.scrubController.detachCompositorPreviewView(compView)
                             }
                         )
                         let bubbleWidth = bubble.preferredWidth

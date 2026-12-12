@@ -164,38 +164,36 @@ enum MediaCardMutator {
         watched: Bool,
         preferSeriesEpisodeTarget: Bool = false,
         sessionStore: AppSessionStore
-    ) async throws -> Bool {
-        guard let client = sessionStore.makeClient() else { return false }
+    ) async throws -> TvWatchedMutationResponse? {
+        guard let client = sessionStore.makeClient() else { return nil }
         do {
-            if preferSeriesEpisodeTarget && card.mediaType == "series" && (watched || card.directPlayTarget?.season != nil) {
-                let s = card.directPlayTarget?.season ?? card.nextUp?.season ?? card.progress?.season
-                let e = card.directPlayTarget?.episode ?? card.nextUp?.episode ?? card.progress?.episode
-                if let s, let e {
-                    try await client.setWatched(
-                        watched: watched,
-                        mediaType: "episode",
-                        ids: card.ids,
-                        title: card.title,
-                        year: card.year,
-                        season: s,
-                        episode: e
-                    )
-                    ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
-                    return true
-                }
+            let response: TvWatchedMutationResponse
+            if preferSeriesEpisodeTarget && card.mediaType == "series" && (watched || card.directPlayTarget?.season != nil),
+               let s = card.directPlayTarget?.season ?? card.nextUp?.season ?? card.progress?.season,
+               let e = card.directPlayTarget?.episode ?? card.nextUp?.episode ?? card.progress?.episode {
+                response = try await client.setWatched(
+                    watched: watched,
+                    mediaType: "episode",
+                    ids: card.ids,
+                    title: card.title,
+                    year: card.year,
+                    season: s,
+                    episode: e
+                )
+            } else {
+                response = try await client.setWatched(
+                    watched: watched,
+                    mediaType: card.mediaType,
+                    ids: card.ids,
+                    title: card.title,
+                    year: card.year
+                )
             }
-            try await client.setWatched(
-                watched: watched,
-                mediaType: card.mediaType,
-                ids: card.ids,
-                title: card.title,
-                year: card.year
-            )
             ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
-            return true
+            return response
         } catch LunaCoreError.unauthorized {
             sessionStore.unpairDevice()
-            return false
+            return nil
         }
     }
 }

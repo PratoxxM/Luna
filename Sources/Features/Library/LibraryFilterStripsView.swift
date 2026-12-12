@@ -33,7 +33,7 @@ struct LibraryFilterStripsView: View {
                     onScrollToTop()
                 },
                 onMoveDown: {
-                    if viewModel.supportsTierAndSortFilters {
+                    if viewModel.supportsTierAndSortFilters || viewModel.supportsWatchlistFilters {
                         tierSortFocusNonce &+= 1
                     } else if Date() >= suppressDownMoveUntil {
                         onFocusGridContent()
@@ -43,6 +43,25 @@ struct LibraryFilterStripsView: View {
 
             if viewModel.supportsTierAndSortFilters {
                 LibraryTierAndSortStripView(
+                    viewModel: viewModel,
+                    focusRequestNonce: tierSortFocusNonce,
+                    sortRestoreFocusNonce: sortRestoreFocusNonce,
+                    isEntryActive: isEntryActive,
+                    onFocusPresenceChanged: onFocusPresenceChanged,
+                    onHorizontalFocusShift: {
+                        extendDownMoveGuard(seconds: 0.14)
+                    },
+                    onMoveUp: {
+                        sectionFilterFocusNonce &+= 1
+                    },
+                    onOpenSortSheet: onOpenSortSheet,
+                    onMoveDown: {
+                        guard Date() >= suppressDownMoveUntil else { return }
+                        onFocusGridContent()
+                    }
+                )
+            } else if viewModel.supportsWatchlistFilters {
+                LibraryWatchlistFilterStripView(
                     viewModel: viewModel,
                     focusRequestNonce: tierSortFocusNonce,
                     sortRestoreFocusNonce: sortRestoreFocusNonce,
@@ -259,6 +278,93 @@ private struct LibraryTierAndSortStripView: View {
             triggerOnInitialNonZeroNonce: false,
             focus: $focusedControl,
             target: { "sort-trigger" },
+            onTrigger: nil
+        )
+        .onMoveCommand { direction in
+            if direction == .down {
+                onMoveDown()
+            } else if direction == .up {
+                onMoveUp()
+            }
+        }
+    }
+}
+
+private struct LibraryWatchlistFilterStripView: View {
+    @Bindable var viewModel: LibraryViewModel
+    let focusRequestNonce: Int
+    var sortRestoreFocusNonce: Int = 0
+    let isEntryActive: Bool
+    var onFocusPresenceChanged: @MainActor (Bool) -> Void = { _ in }
+    var onHorizontalFocusShift: @MainActor () -> Void = {}
+    var onMoveUp: @MainActor () -> Void = {}
+    let onOpenSortSheet: @MainActor () -> Void
+    let onMoveDown: @MainActor () -> Void
+
+    @State private var lastFocusedControl: String = "watchlist-hide-watched"
+    @FocusState private var focusedControl: String?
+    @Namespace private var watchlistFocusNamespace
+
+    var body: some View {
+        HStack(spacing: 10) {
+            LunaPillButton(
+                LunaCopy.libraryHideWatchedLabel,
+                systemImage: viewModel.hideWatchedInWatchlist ? "eye.slash.fill" : "eye",
+                isSelected: viewModel.hideWatchedInWatchlist,
+                prominence: .glassPill,
+                size: .compact
+            ) {
+                viewModel.hideWatchedInWatchlist.toggle()
+            }
+            .focused($focusedControl, equals: "watchlist-hide-watched")
+            .prefersDefaultFocus(lastFocusedControl == "watchlist-hide-watched", in: watchlistFocusNamespace)
+
+            Rectangle()
+                .fill(LunaTheme.warmBorderStrong)
+                .frame(width: 1, height: 22)
+                .padding(.horizontal, 4)
+                .allowsHitTesting(false)
+
+            LunaPillButton(
+                viewModel.watchlistSort.label,
+                systemImage: "arrow.up.arrow.down",
+                isSelected: viewModel.watchlistSort != .recent,
+                prominence: .glassPill,
+                size: .compact
+            ) {
+                onOpenSortSheet()
+            }
+            .focused($focusedControl, equals: "watchlist-sort-trigger")
+            .prefersDefaultFocus(lastFocusedControl == "watchlist-sort-trigger", in: watchlistFocusNamespace)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, LunaTheme.horizontalGutter)
+        .padding(.vertical, 4)
+        .focusScope(watchlistFocusNamespace)
+        .focusSection()
+        .onChange(of: focusedControl) { oldValue, newValue in
+            if let newValue {
+                lastFocusedControl = newValue
+                if let oldValue, oldValue != newValue {
+                    onHorizontalFocusShift()
+                }
+            }
+            onFocusPresenceChanged(newValue != nil)
+        }
+        .lunaEntryFocusTarget(
+            nonce: focusRequestNonce,
+            isActive: isEntryActive,
+            focus: $focusedControl,
+            target: { lastFocusedControl },
+            onTrigger: {}
+        )
+        .lunaEntryFocusTarget(
+            nonce: sortRestoreFocusNonce,
+            isActive: isEntryActive,
+            triggerOnInitialNonZeroNonce: false,
+            focus: $focusedControl,
+            target: { "watchlist-sort-trigger" },
             onTrigger: nil
         )
         .onMoveCommand { direction in

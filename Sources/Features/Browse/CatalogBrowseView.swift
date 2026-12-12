@@ -269,7 +269,20 @@ struct CatalogBrowseView: View {
             await viewModel.handleActivation(session: sessionStore, isActive: isActiveTab || !isRootTab)
         }
         .onChange(of: sessionStore.catalogRefreshNonce) { _, newNonce in
-            viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isActiveTab, session: sessionStore)
+            viewModel.handleHomeRefreshNonceChange(
+                newNonce,
+                isActiveTab: isActiveTab && selectedCard == nil,
+                session: sessionStore
+            )
+        }
+        .onChange(of: selectedCard == nil) { wasVisibleOnTop, isVisibleOnTop in
+            if !wasVisibleOnTop && isVisibleOnTop {
+                viewModel.handleHomeRefreshNonceChange(
+                    sessionStore.catalogRefreshNonce,
+                    isActiveTab: isActiveTab,
+                    session: sessionStore
+                )
+            }
         }
         .onChange(of: handoffDismissNonce) { _, _ in
             selectedCard = nil

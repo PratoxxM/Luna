@@ -14,10 +14,16 @@ struct ScrubPreviewBubbleView: View {
     let chapterTitle: String?
     let previewImage: CGImage?
     let drawsInCompositorView: Bool
+    var supportsCompositorView: Bool? = nil
     let onMountCompositorView: (AetherScrubPreviewView?) -> Void
+    var onUnmountCompositorView: ((AetherScrubPreviewView) -> Void)? = nil
 
     static let frameWidth: CGFloat = 284
     static let compactWidth: CGFloat = 252
+
+    private var resolvedSupportsCompositor: Bool {
+        supportsCompositorView ?? drawsInCompositorView
+    }
 
     var hasVisualFrame: Bool {
         drawsInCompositorView || previewImage != nil
@@ -29,16 +35,19 @@ struct ScrubPreviewBubbleView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if drawsInCompositorView {
-                CompositorScrubPreviewRepresentable(onMount: onMountCompositorView)
+            if hasVisualFrame {
+                Color.clear
                     .frame(width: 260, height: 146)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            } else if let cg = previewImage {
-                Image(decorative: cg, scale: 1.0)
-                    .resizable()
-                    .interpolation(.medium)
-                    .aspectRatio(16.0 / 9.0, contentMode: .fill)
-                    .frame(width: 260, height: 146)
+                    .overlay {
+                        if !drawsInCompositorView, let cg = previewImage {
+                            Image(decorative: cg, scale: 1.0)
+                                .resizable()
+                                .interpolation(.medium)
+                                .aspectRatio(16.0 / 9.0, contentMode: .fill)
+                                .frame(width: 260, height: 146)
+                                .clipped()
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
 
@@ -74,6 +83,18 @@ struct ScrubPreviewBubbleView: View {
             shadowRadius: 12,
             shadowY: 6
         )
+        .overlay(alignment: .top) {
+            if resolvedSupportsCompositor {
+                CompositorScrubPreviewRepresentable(
+                    onMount: onMountCompositorView,
+                    onUnmount: onUnmountCompositorView
+                )
+                .frame(width: 260, height: 146)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .padding(.top, 10)
+                .opacity(drawsInCompositorView ? 1 : 0)
+            }
+        }
         .allowsHitTesting(false)
     }
 
@@ -96,6 +117,19 @@ struct ScrubPreviewBubbleView: View {
 @MainActor
 private struct CompositorScrubPreviewRepresentable: UIViewRepresentable {
     let onMount: (AetherScrubPreviewView?) -> Void
+    let onUnmount: ((AetherScrubPreviewView) -> Void)?
+
+    final class Coordinator {
+        var onUnmount: ((AetherScrubPreviewView) -> Void)?
+
+        init(onUnmount: ((AetherScrubPreviewView) -> Void)?) {
+            self.onUnmount = onUnmount
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onUnmount: onUnmount)
+    }
 
     func makeUIView(context: Context) -> AetherScrubPreviewView {
         let view = AetherScrubPreviewView()
@@ -104,9 +138,12 @@ private struct CompositorScrubPreviewRepresentable: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: AetherScrubPreviewView, context: Context) {}
+    func updateUIView(_ uiView: AetherScrubPreviewView, context: Context) {
+        context.coordinator.onUnmount = onUnmount
+    }
 
-    static func dismantleUIView(_ uiView: AetherScrubPreviewView, coordinator: ()) {
+    static func dismantleUIView(_ uiView: AetherScrubPreviewView, coordinator: Coordinator) {
+        coordinator.onUnmount?(uiView)
         uiView.clear()
     }
 }

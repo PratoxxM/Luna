@@ -17,6 +17,27 @@ struct SearchView: View {
     @Environment(\.lunaScrollToTopNonce) private var scrollToTopNonce
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
+    @Environment(\.lunaSearchTopBarRevealed) private var isSearchTopBarRevealed
+
+    nonisolated static func shouldForceKindFilterEntryFocus(trimmedQuery: String) -> Bool {
+        !trimmedQuery.isEmpty
+    }
+
+    nonisolated static func shouldRevealTopBarOnUpMove(
+        isRootTab: Bool,
+        isActiveTab: Bool,
+        directionIsUp: Bool,
+        hasInternalControlFocus: Bool
+    ) -> Bool {
+        isRootTab && isActiveTab && directionIsUp && !hasInternalControlFocus
+    }
+
+    nonisolated static func topInsetForSearchContainer(
+        isRootTab: Bool,
+        isSearchTopBarRevealed: Bool
+    ) -> CGFloat {
+        (isRootTab && isSearchTopBarRevealed) ? LunaTopBarView.contentTopPadding : 0
+    }
 
     let isRootTab: Bool
     let isActiveTab: Bool
@@ -63,6 +84,10 @@ struct SearchView: View {
             #if os(tvOS)
             // System-owned search (field, inline keyboard, iPhone Continuity & Siri dictation):
             // results live in the same SwiftUI hierarchy, so focus, layout and artwork stay stable.
+            let topInset = Self.topInsetForSearchContainer(
+                isRootTab: isRootTab,
+                isSearchTopBarRevealed: isSearchTopBarRevealed
+            )
             resultsScrollBody(trimmedQuery: trimmedQuery)
                 .searchable(text: $viewModel.query, prompt: LunaCopy.searchPlaceholder)
                 .autocorrectionDisabled()
@@ -70,12 +95,26 @@ struct SearchView: View {
                     viewModel.commitRecentSearch(session: sessionStore)
                     viewModel.triggerRetry()
                 }
+                .padding(.top, topInset)
+                .animation(
+                    LunaFocusStyle.calmEaseOut(duration: 0.22, reduceMotion: reduceMotion),
+                    value: topInset
+                )
             #else
             resultsScrollBody(trimmedQuery: trimmedQuery)
                 .padding(.top, isRootTab ? LunaTokens.Layout.contentTop : LunaTokens.Layout.subpageTop)
             #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onMoveCommand { direction in
+            guard Self.shouldRevealTopBarOnUpMove(
+                isRootTab: isRootTab,
+                isActiveTab: isActiveTab,
+                directionIsUp: direction == .up,
+                hasInternalControlFocus: controlFocus != nil
+            ) else { return }
+            subpageVisibility.revealTopBar()
+        }
         .onChange(of: controlFocus) { _, newFocus in
             if newFocus != nil {
                 clearPendingCardFocusHandoff()
@@ -89,7 +128,7 @@ struct SearchView: View {
         }
         .lunaEntryFocusTarget(
             nonce: contentEntryFocusNonce,
-            isActive: isRootTab && isActiveTab,
+            isActive: isRootTab && isActiveTab && Self.shouldForceKindFilterEntryFocus(trimmedQuery: trimmedQuery),
             focus: $controlFocus,
             target: { .kindFilter(viewModel.selectedKind) },
             onTrigger: {

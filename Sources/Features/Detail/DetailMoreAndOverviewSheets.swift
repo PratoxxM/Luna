@@ -4,6 +4,7 @@ struct DetailMoreSheetView: View {
     enum ActionRowID: Hashable, Sendable {
         case readOverview
         case toggleWatched
+        case toggleSeasonWatched
         case monitor
         case deleteSeason
         case deleteTitle
@@ -15,8 +16,11 @@ struct DetailMoreSheetView: View {
     var canDeleteSelectedSeason: Bool = false
     var canReadOverview: Bool = false
     var watchedActionTitle: String = "Marker som sett"
+    var seasonWatchedActionTitle: String? = nil
+    var isSelectedSeasonWatched: Bool = false
     let onReadOverview: () -> Void
     let onToggleWatched: () -> Void
+    var onToggleSeasonWatched: ((Int) -> Void)? = nil
     let onToggleMonitor: () -> Void
     var onDeleteSeason: ((Int) -> Void)? = nil
     let onDeleteTitle: () -> Void
@@ -105,6 +109,21 @@ struct DetailMoreSheetView: View {
                 }
                 .focused($focusedAction, equals: .toggleWatched)
                 .prefersDefaultFocus(defaultAction == .toggleWatched, in: moreSheetFocusNamespace)
+
+                if let seasonNum = selectedSeasonNumber,
+                   let seasonWatchedActionTitle,
+                   let onToggleSeasonWatched {
+                    LunaListDivider()
+
+                    LunaListRow(
+                        title: seasonWatchedActionTitle,
+                        leadingSystemImage: isSelectedSeasonWatched ? "checkmark.circle.fill" : "checkmark.circle",
+                        isSelected: isSelectedSeasonWatched
+                    ) {
+                        onToggleSeasonWatched(seasonNum)
+                    }
+                    .focused($focusedAction, equals: .toggleSeasonWatched)
+                }
 
                 if shouldShowMonitorButton {
                     LunaListDivider()

@@ -494,4 +494,129 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         XCTAssertEqual(libVM.localItems.map(\.itemId), [card.itemId])
         XCTAssertNil(libVM.errorMessage)
     }
+
+    @MainActor
+    func testSprint3WatchlistFiltersSortNeighborFocusAndOptimisticMutations() async throws {
+        await DiskSWRTestGate.shared.withLock { @MainActor in
+            LibraryBrowseMemoryCache.shared.clear()
+            await DiskSWRStore.clearAllAsync()
+            defer { LibraryBrowseMemoryCache.shared.clear() }
+
+            let cardA = TvMediaCard(itemId: "movie:tmdb:1", mediaType: "movie", ids: TvMediaIds(tmdb: 1), title: "Alpha", year: 2020, imdbRating: 9.0, inWatchlist: true, progress: TvWatchProgress(percent: 100, watched: true))
+            let cardB = TvMediaCard(itemId: "movie:tmdb:2", mediaType: "movie", ids: TvMediaIds(tmdb: 2), title: "Beta", year: 2021, imdbRating: 7.5, inWatchlist: true)
+            let cardC = TvMediaCard(itemId: "movie:tmdb:3", mediaType: "movie", ids: TvMediaIds(tmdb: 3), title: "Charlie", year: 2022, imdbRating: 8.8, inWatchlist: true)
+            let counts = TvLibraryCounts(watchlist: 3, localTotal: 1, nvme: 1, archive: 0, vfs: 0, customLists: 0)
+            let resp = TvLibraryResponse(ok: true, section: "local", counts: counts, watchlist: [cardA, cardB, cardC], localItems: [cardA])
+
+            let client = HomeEdgeMockClient()
+            let session = HomeEdgeTabSession(client: client)
+            client.lock.withLock { s in
+                s.libraryHandlers = [{ _, _, _, _ in .updated(payload: resp, etag: "\"w1\"", rawPayloadData: Data()) }]
+            }
+            let vm = LibraryViewModel()
+            await vm.handleActivation(session: session, isActiveTab: true)
+            vm.activeSection = .watchlist
+
+            vm.watchlistSort = .recent
+            XCTAssertEqual(vm.activeMediaCards.map(\.id), ["movie:tmdb:1", "movie:tmdb:2", "movie:tmdb:3"])
+            vm.watchlistSort = .rating
+            XCTAssertEqual(vm.activeMediaCards.map(\.id), ["movie:tmdb:1", "movie:tmdb:3", "movie:tmdb:2"])
+            vm.watchlistSort = .title
+            XCTAssertEqual(vm.activeMediaCards.map(\.id), ["movie:tmdb:1", "movie:tmdb:2", "movie:tmdb:3"])
+            vm.hideWatchedInWatchlist = true
+            XCTAssertEqual(vm.activeMediaCards.map(\.id), ["movie:tmdb:2", "movie:tmdb:3"])
+            vm.watchlistSort = .rating
+            XCTAssertEqual(vm.activeMediaCards.map(\.id), ["movie:tmdb:3", "movie:tmdb:2"])
+
+            XCTAssertEqual(LibraryViewModel.neighborCardID(afterRemoving: "b", from: ["a", "b", "c"]), "c")
+            XCTAssertEqual(LibraryViewModel.neighborCardID(afterRemoving: "c", from: ["a", "b", "c"]), "b")
+            XCTAssertNil(LibraryViewModel.neighborCardID(afterRemoving: "a", from: ["a"]))
+
+            // Optimistic watchlist removal keeps localItems intact (zero reload clear)
+            await vm.toggleWatchlist(cardA, session: session)
+            XCTAssertEqual(vm.localItems.map(\.id), ["movie:tmdb:1"])
+            XCTAssertEqual(vm.libraryPayload?.watchlist.contains(where: { $0.id == "movie:tmdb:1" }), false)
+        }
+    }
+
+    @MainActor
+    func testSprint3CanonicalSeriesRollupAndPaginationPreserving304() async throws {
+        try await DiskSWRTestGate.shared.withLock { @MainActor in
+            CatalogBrowseMemoryCache.shared.clear()
+            await DiskSWRStore.clearAllAsync()
+            defer { CatalogBrowseMemoryCache.shared.clear() }
+
+            let series = TvMediaCard(
+                itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100),
+                title: "Silo", episodeCode: "S01E01", nextUp: TvNextUpPointer(season: 1, episode: 1),
+                progress: TvWatchProgress(season: 1, episode: 1, watched: false)
+            )
+            let updatedEp = series.applyingWatchedMutation(
+                TvWatchedMutationResponse(ok: true, mediaType: "episode", tmdbId: 100, watched: true, season: 1, episode: 1, seriesWatched: false, watchedEpisodes: 1, totalEpisodes: 10, nextEpisode: TvWatchedNextEpisode(itemId: "episode:tmdb:100:s1:e2", season: 1, episode: 2, title: "Holston's Pick")),
+                requestedWatched: true,
+                targetedEpisode: true
+            )
+            XCTAssertFalse(updatedEp.isCardWatched)
+            XCTAssertEqual(updatedEp.episodeCode, "S01E02")
+            XCTAssertEqual(updatedEp.nextUp, TvNextUpPointer(season: 1, episode: 2))
+
+            let host = "sprint3-rollup-\(UUID().uuidString.lowercased()).invalid"
+            defer { LunaCoreMockURLProtocol.unregister(host: host) }
+            let seenIfNoneMatch = CoreLockedBox<[String?]>([])
+            let watchedStep = CoreLockedBox(0)
+            let page1 = TvCatalogResponse(ok: true, mediaType: "series", title: "Serier", sort: "popular", localOnly: false, unwatchedOnly: true, page: 1, limit: 1, hasMore: true, items: [series])
+            let page2Card = TvMediaCard(itemId: "series:tmdb:200", mediaType: "series", ids: TvMediaIds(tmdb: 200), title: "Dark")
+            let page2 = TvCatalogResponse(ok: true, mediaType: "series", title: "Serier", sort: "popular", localOnly: false, unwatchedOnly: true, page: 2, limit: 1, hasMore: false, items: [page2Card])
+
+            LunaCoreMockURLProtocol.register(host: host) { req in
+                let url = try XCTUnwrap(req.url)
+                if url.path == "/api/tv/v2/catalog/series" {
+                    let q = url.query ?? ""
+                    if q.contains("page=1") {
+                        let inm = req.value(forHTTPHeaderField: "If-None-Match")
+                        seenIfNoneMatch.withLock { $0.append(inm) }
+                        if inm == "\"cat-p1\"" {
+                            return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 304, httpVersion: nil, headerFields: nil)), Data())
+                        }
+                        return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["ETag": "\"cat-p1\""])), try JSONEncoder().encode(page1))
+                    }
+                    return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), try JSONEncoder().encode(page2))
+                }
+                if url.path == "/api/tv/v2/watched" {
+                    let step = watchedStep.withLock { s -> Int in s += 1; return s }
+                    let bodyRes = step == 1
+                        ? TvWatchedMutationResponse(ok: true, mediaType: "episode", tmdbId: 100, watched: true, season: 1, episode: 1, seriesWatched: false, nextEpisode: TvWatchedNextEpisode(itemId: "episode:tmdb:100:s1:e2", season: 1, episode: 2, title: "Next"))
+                        : TvWatchedMutationResponse(ok: true, mediaType: "episode", tmdbId: 100, watched: true, season: 1, episode: 2, seriesWatched: true)
+                    return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), try JSONEncoder().encode(bodyRes))
+                }
+                return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data(#"{"ok":true}"#.utf8))
+            }
+
+            let session = HomeEdgeTabSession(wireHost: host)
+            let vm = CatalogBrowseViewModel(mediaType: "series", isRootTab: true, pageSize: 1)
+            vm.unwatchedOnly = true
+            await vm.handleActivation(session: session, isActive: true)
+            await vm.loadNextPage(session: session)
+            XCTAssertEqual(vm.items.map(\.id), ["series:tmdb:100", "series:tmdb:200"])
+
+            // Refresh nonce triggers conditional GET (304) and preserves pages 1 + 2!
+            session.homeRefreshNonce &+= 1
+            vm.handleHomeRefreshNonceChange(session.catalogRefreshNonce, isActiveTab: true, session: session)
+            for _ in 0..<50 where seenIfNoneMatch.withLock({ $0.count }) < 2 {
+                try await Task.sleep(nanoseconds: 10_000_000)
+            }
+            XCTAssertEqual(seenIfNoneMatch.withLock { $0.last ?? nil }, "\"cat-p1\"")
+            XCTAssertEqual(vm.items.map(\.id), ["series:tmdb:100", "series:tmdb:200"])
+
+            // Episode watched keep series visible in unwatchedOnly when seriesWatched == false
+            await vm.toggleWatched(series, session: session)
+            XCTAssertEqual(vm.items.first?.id, "series:tmdb:100")
+            XCTAssertEqual(vm.items.first?.episodeCode, "S01E02")
+            // Series completed removes it from unwatchedOnly
+            if let currentSeries = vm.items.first {
+                await vm.toggleWatched(currentSeries, session: session)
+            }
+            XCTAssertEqual(vm.items.map(\.id), ["series:tmdb:200"])
+        }
+    }
 }

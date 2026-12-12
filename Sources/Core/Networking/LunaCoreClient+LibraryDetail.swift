@@ -195,6 +195,7 @@ extension LunaCoreClient {
         )
     }
 
+    @discardableResult
     public func setWatched(
         watched: Bool,
         mediaType: String,
@@ -203,7 +204,49 @@ extension LunaCoreClient {
         year: Int?,
         season: Int? = nil,
         episode: Int? = nil
-    ) async throws {
+    ) async throws -> TvWatchedMutationResponse {
+        try await postWatched(
+            watched: watched,
+            mediaType: mediaType,
+            ids: ids,
+            title: title,
+            year: year,
+            season: season,
+            episode: episode,
+            scope: nil
+        )
+    }
+
+    @discardableResult
+    public func setSeasonWatched(
+        watched: Bool,
+        ids: TvMediaIds,
+        title: String,
+        year: Int?,
+        season: Int
+    ) async throws -> TvWatchedMutationResponse {
+        try await postWatched(
+            watched: watched,
+            mediaType: "series",
+            ids: ids,
+            title: title,
+            year: year,
+            season: season,
+            episode: nil,
+            scope: "season"
+        )
+    }
+
+    private func postWatched(
+        watched: Bool,
+        mediaType: String,
+        ids: TvMediaIds,
+        title: String,
+        year: Int?,
+        season: Int?,
+        episode: Int?,
+        scope: String?
+    ) async throws -> TvWatchedMutationResponse {
         struct ItemPayload: Encodable, Sendable {
             let kind: String
             let title: String
@@ -211,17 +254,30 @@ extension LunaCoreClient {
             let ids: TvMediaIds
             let season: Int?
             let episode: Int?
+            let scope: String?
         }
         struct BodyPayload: Encodable, Sendable {
             let watched: Bool
+            let scope: String?
+            let season: Int?
             let item: ItemPayload
         }
-        let _: TvMutationAckResponse = try await sendJSON(
+        return try await sendJSON(
             method: "POST",
             path: "/api/tv/v2/watched",
             body: BodyPayload(
                 watched: watched,
-                item: ItemPayload(kind: mediaType, title: title, year: year, ids: ids, season: season, episode: episode)
+                scope: scope,
+                season: scope == nil ? nil : season,
+                item: ItemPayload(
+                    kind: mediaType,
+                    title: title,
+                    year: year,
+                    ids: ids,
+                    season: season,
+                    episode: episode,
+                    scope: scope
+                )
             )
         )
     }

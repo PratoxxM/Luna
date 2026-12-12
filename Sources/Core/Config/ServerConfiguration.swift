@@ -106,6 +106,26 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
             osVersion: osVersion
         )
     }
+
+    func makeClient(
+        baseURL: URL,
+        deviceID: String,
+        deviceToken: String?,
+        allowSelfSignedLanTLS: Bool,
+        appVersion: String,
+        osVersion: String,
+        profileScope: String
+    ) -> LunaCoreClient {
+        LunaCoreClient(
+            baseURL: baseURL,
+            deviceID: deviceID,
+            deviceToken: deviceToken,
+            allowSelfSignedLanTLS: allowSelfSignedLanTLS,
+            appVersion: appVersion,
+            osVersion: osVersion,
+            profileScope: profileScope
+        )
+    }
 }
 
 @MainActor
@@ -202,6 +222,23 @@ final class AppSessionStore {
     ) async -> PlaybackStopReceipt? {
         await core.awaitPlaybackStopReceipt(
             for: itemId,
+            tmdbId: nil,
+            timeout: timeout,
+            recordedAfter: recordedAfter,
+            excluding: preLaunchReceipt
+        )
+    }
+
+    func awaitPlaybackStopReceipt(
+        for itemId: String,
+        tmdbId: Int?,
+        timeout: Duration = .seconds(3),
+        recordedAfter: Date?,
+        excluding preLaunchReceipt: PlaybackStopReceipt?
+    ) async -> PlaybackStopReceipt? {
+        await core.awaitPlaybackStopReceipt(
+            for: itemId,
+            tmdbId: tmdbId,
             timeout: timeout,
             recordedAfter: recordedAfter,
             excluding: preLaunchReceipt

@@ -223,6 +223,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
                 client: nil,
                 detailGutter: LunaTheme.horizontalGutter,
                 hideEpisodeSpoilers: true,
+                showSeasonPickerSheet: .constant(false),
                 onSelectSeason: { _ in },
                 onPlayEpisode: { _ in },
                 onPickEpisodeSource: { _ in },
@@ -376,5 +377,38 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertFalse(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: true, entryCardID: nil))
         XCTAssertFalse(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: false, entryCardID: "movie:tmdb:100"))
         XCTAssertFalse(LibraryHubView.shouldScrollToTopOnLoadCompletion(isLoading: true, entryCardID: "movie:tmdb:100"))
+    }
+
+    @MainActor
+    func testSprint3SearchFocusInsetSettingsRightCommitAndMoreSheetSeasonAction() throws {
+        XCTAssertFalse(SearchView.shouldForceKindFilterEntryFocus(trimmedQuery: ""))
+        XCTAssertTrue(SearchView.shouldForceKindFilterEntryFocus(trimmedQuery: "Dune"))
+        XCTAssertTrue(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, hasInternalControlFocus: false))
+        XCTAssertFalse(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, hasInternalControlFocus: true))
+        XCTAssertEqual(SearchView.topInsetForSearchContainer(isRootTab: true, isSearchTopBarRevealed: true), LunaTopBarView.contentTopPadding)
+        XCTAssertEqual(SearchView.topInsetForSearchContainer(isRootTab: true, isSearchTopBarRevealed: false), 0)
+
+        XCTAssertEqual(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .subtitles, selectedCategory: .audioAndVideo), .subtitles)
+        XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .audioAndVideo, selectedCategory: .audioAndVideo))
+        XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: false, focusedCategory: .subtitles, selectedCategory: .audioAndVideo))
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        let host = UIHostingController(
+            rootView: DetailMoreSheetView(
+                item: PreviewMockFixtures.luksusfellenDetail,
+                hasLocalEpisodes: true,
+                selectedSeasonNumber: 28,
+                canDeleteSelectedSeason: true,
+                canReadOverview: true,
+                watchedActionTitle: "Marker som sett",
+                seasonWatchedActionTitle: LunaCopy.markSeasonWatched(28),
+                isSelectedSeasonWatched: false,
+                onReadOverview: {}, onToggleWatched: {}, onToggleSeasonWatched: { _ in },
+                onToggleMonitor: {}, onDeleteSeason: { _ in }, onDeleteTitle: {}, onClose: {}
+            )
+        )
+        window.rootViewController = host
+        window.layoutIfNeeded()
+        XCTAssertGreaterThan(host.sizeThatFits(in: CGSize(width: 1920, height: 1080)).height, 300)
     }
 }

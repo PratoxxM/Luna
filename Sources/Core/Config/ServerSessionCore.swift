@@ -23,6 +23,36 @@ public protocol SessionPlatformAdapting: Sendable {
         appVersion: String,
         osVersion: String
     ) -> LunaCoreClient
+    func makeClient(
+        baseURL: URL,
+        deviceID: String,
+        deviceToken: String?,
+        allowSelfSignedLanTLS: Bool,
+        appVersion: String,
+        osVersion: String,
+        profileScope: String
+    ) -> LunaCoreClient
+}
+
+public extension SessionPlatformAdapting {
+    func makeClient(
+        baseURL: URL,
+        deviceID: String,
+        deviceToken: String?,
+        allowSelfSignedLanTLS: Bool,
+        appVersion: String,
+        osVersion: String,
+        profileScope: String
+    ) -> LunaCoreClient {
+        makeClient(
+            baseURL: baseURL,
+            deviceID: deviceID,
+            deviceToken: deviceToken,
+            allowSelfSignedLanTLS: allowSelfSignedLanTLS,
+            appVersion: appVersion,
+            osVersion: osVersion
+        )
+    }
 }
 
 public struct NoopSessionPlatformAdapter: SessionPlatformAdapting {
@@ -54,6 +84,26 @@ public struct NoopSessionPlatformAdapter: SessionPlatformAdapting {
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: appVersion,
             osVersion: osVersion
+        )
+    }
+
+    public func makeClient(
+        baseURL: URL,
+        deviceID: String,
+        deviceToken: String?,
+        allowSelfSignedLanTLS: Bool,
+        appVersion: String,
+        osVersion: String,
+        profileScope: String
+    ) -> LunaCoreClient {
+        LunaCoreClient(
+            baseURL: baseURL,
+            deviceID: deviceID,
+            deviceToken: deviceToken,
+            allowSelfSignedLanTLS: allowSelfSignedLanTLS,
+            appVersion: appVersion,
+            osVersion: osVersion,
+            profileScope: profileScope
         )
     }
 }
@@ -320,7 +370,8 @@ public final class ServerSessionCore {
             deviceToken: deviceToken,
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: cachedAppVersion,
-            osVersion: cachedOSVersion
+            osVersion: cachedOSVersion,
+            profileScope: "\(roomName)#\(hardwareProfile)"
         )
     }
 
@@ -355,6 +406,7 @@ public final class ServerSessionCore {
     }
 
     public func notifyContentMutated() {
+        LunaCoreSessionPool.shared.bumpMutationEpoch()
         bumpAllContentRefreshNonces()
     }
 
@@ -364,12 +416,14 @@ public final class ServerSessionCore {
 
     public func awaitPlaybackStopReceipt(
         for itemId: String,
+        tmdbId: Int? = nil,
         timeout: Duration = .seconds(3),
         recordedAfter: Date?,
         excluding preLaunchReceipt: PlaybackStopReceipt?
     ) async -> PlaybackStopReceipt? {
         await stopReceiptStore.awaitReceipt(
             for: itemId,
+            tmdbId: tmdbId,
             timeout: timeout,
             recordedAfter: recordedAfter,
             excluding: preLaunchReceipt
@@ -390,7 +444,8 @@ public final class ServerSessionCore {
             deviceToken: deviceToken,
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: cachedAppVersion,
-            osVersion: cachedOSVersion
+            osVersion: cachedOSVersion,
+            profileScope: "\(roomName)#\(hardwareProfile)"
         )
     }
 

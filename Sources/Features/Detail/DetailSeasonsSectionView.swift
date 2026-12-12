@@ -14,6 +14,7 @@ struct DetailSeasonsSectionView: View {
     var restoreFocusEpisodeID: String? = nil
     var restoreFocusNonce: Int = 0
     var previewAutoOpenSeasonPicker: Bool = false
+    @Binding var showSeasonPickerSheet: Bool
 
     let onSelectSeason: (Int) -> Void
     var onEpisodeFocused: ((TvEpisodeCard) -> Void)? = nil
@@ -22,9 +23,9 @@ struct DetailSeasonsSectionView: View {
     let onToggleEpisodeWatched: (TvEpisodeCard) -> Void
     let onDeleteEpisode: (TvEpisodeCard) -> Void
 
-    @State private var showSeasonPickerSheet: Bool = false
     @State private var didAutoOpenPreviewSeasonPicker: Bool = false
     @State private var episodeScrollPosition = ScrollPosition(idType: String.self)
+    @FocusState private var isSeasonPickerTriggerFocused: Bool
     @Namespace private var seasonsFocusNamespace
     @Namespace private var episodesFocusNamespace
 
@@ -142,6 +143,7 @@ struct DetailSeasonsSectionView: View {
                     ) {
                         showSeasonPickerSheet = true
                     }
+                    .focused($isSeasonPickerTriggerFocused)
                     .prefersDefaultFocus(true, in: seasonsFocusNamespace)
 
                     let displayedEpisodeCount = selectedSeasonSummary?.episodeCount ?? episodes.count
@@ -232,18 +234,32 @@ struct DetailSeasonsSectionView: View {
             )
             .preferredColorScheme(.dark)
         }
+        .onChange(of: selectedSeasonNumber) { _, _ in
+            episodeScrollPosition = ScrollPosition(idType: String.self)
+        }
+        .onChange(of: showSeasonPickerSheet) { wasShowing, isShowing in
+            if wasShowing && !isShowing && Self.usesSeasonPickerSheet(seasonCount: displaySeasons.count) {
+                Task { @MainActor in
+                    await Task.yield()
+                    isSeasonPickerTriggerFocused = true
+                }
+            }
+        }
         .onChange(of: handoffDismissNonce) { _, _ in
             showSeasonPickerSheet = false
         }
     }
 
     private func scrollToTargetEpisode(overrideID: String? = nil) {
-        guard let targetID = Self.scrollTargetEpisodeID(
+        if let targetID = Self.scrollTargetEpisodeID(
             overrideID: overrideID,
             detail: detail,
             episodes: episodes
-        ) else { return }
-        episodeScrollPosition.scrollTo(id: targetID, anchor: .leading)
+        ) {
+            episodeScrollPosition.scrollTo(id: targetID, anchor: .leading)
+        } else if let firstID = episodes.first?.id {
+            episodeScrollPosition.scrollTo(id: firstID, anchor: .leading)
+        }
     }
 }
 

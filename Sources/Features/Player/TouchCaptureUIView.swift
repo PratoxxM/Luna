@@ -161,8 +161,10 @@ final class TouchCaptureUIView: UIView, UIGestureRecognizerDelegate {
 
             switch panAxis {
             case .undecided:
+                let isContinuation = isScrubbingProvider()
+                let minDistance = isContinuation ? RemoteScrubMath.pausedContinuationBreakawayPoints : 14.0
                 let distance = hypot(dx, dy)
-                guard distance >= 14 else { return }
+                guard distance >= minDistance else { return }
 
                 if abs(dy) > abs(dx) * RemoteScrubMath.axisLockRatio, distance >= 42 {
                     panAxis = .verticalCommand
@@ -178,7 +180,8 @@ final class TouchCaptureUIView: UIView, UIGestureRecognizerDelegate {
                     dy: dy,
                     isPlaying: isPlayingProvider(),
                     isSelectPressed: activeSelectPress,
-                    secondsSinceDiscreteClick: elapsedSinceClick
+                    secondsSinceDiscreteClick: elapsedSinceClick,
+                    isContinuationSwipe: isContinuation
                 ) else {
                     return
                 }

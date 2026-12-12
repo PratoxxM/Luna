@@ -398,6 +398,9 @@ struct CustomRowBrowseView: View {
     }
 
     private func toggleCustomWatchlist(_ card: TvMediaCard) async {
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        reloadGeneration &+= 1
         let nextVal = !(card.inWatchlist ?? false)
         if let idx = items.firstIndex(where: { $0.id == card.id }) {
             items[idx].inWatchlist = nextVal
@@ -428,6 +431,9 @@ struct CustomRowBrowseView: View {
     }
 
     private func removeCardFromCurrentList(_ card: TvMediaCard) async {
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        reloadGeneration &+= 1
         do {
             let ok: Bool
             if effectiveIsOngoing {
@@ -446,26 +452,39 @@ struct CustomRowBrowseView: View {
     }
 
     private func toggleCustomWatched(_ card: TvMediaCard) async {
-        let nextVal = !(card.progress?.watched ?? false)
-        let original = card.progress
-        if let idx = items.firstIndex(where: { $0.id == card.id }) {
-            var updated = items[idx].progress ?? TvWatchProgress()
-            updated.watched = nextVal
-            items[idx].progress = updated
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        reloadGeneration &+= 1
+        let nextVal = !card.isCardWatched
+        let targetedEpisode = card.targetsSeriesEpisodeForWatchedMutation(watched: nextVal)
+        let originalCard = card
+        if !targetedEpisode, let idx = items.firstIndex(where: { $0.id == card.id }) {
+            items[idx] = card.applyingWatchedMutation(
+                TvWatchedMutationResponse(ok: true, watched: nextVal, seriesWatched: card.mediaType == "series" ? nextVal : nil),
+                requestedWatched: nextVal,
+                targetedEpisode: false
+            )
         }
         do {
-            if try await MediaCardMutator.toggleWatched(
+            if let response = try await MediaCardMutator.toggleWatched(
                 for: card,
                 watched: nextVal,
                 preferSeriesEpisodeTarget: true,
                 sessionStore: sessionStore
             ) {
+                if let idx = items.firstIndex(where: { $0.id == card.id }) {
+                    items[idx] = originalCard.applyingWatchedMutation(
+                        response,
+                        requestedWatched: nextVal,
+                        targetedEpisode: targetedEpisode
+                    )
+                }
                 suppressNextRefreshReload = true
                 sessionStore.notifyContentMutated()
             }
         } catch {
             if let idx = items.firstIndex(where: { $0.id == card.id }) {
-                items[idx].progress = original
+                items[idx] = originalCard
             }
             showMutationError(error)
         }

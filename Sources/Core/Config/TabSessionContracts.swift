@@ -2,6 +2,7 @@ import Foundation
 
 public protocol CardMutatingClient: Sendable {
     func setWatchlist(listed: Bool, mediaType: String, ids: TvMediaIds, title: String, year: Int?) async throws
+    @discardableResult
     func setWatched(
         watched: Bool,
         mediaType: String,
@@ -10,7 +11,7 @@ public protocol CardMutatingClient: Sendable {
         year: Int?,
         season: Int?,
         episode: Int?
-    ) async throws
+    ) async throws -> TvWatchedMutationResponse
     func removeFromOngoing(mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws
     @discardableResult
     func removeFromList(rowId: String, mediaType: String, itemId: String?, ids: TvMediaIds, title: String?) async throws -> Bool
@@ -18,12 +19,13 @@ public protocol CardMutatingClient: Sendable {
 
 public extension CardMutatingClient {
     /// Resolves series episode target (`directPlayTarget` / `nextUp` / `progress`) when toggling watched state from a card.
-    func setWatchedResolvingSeriesTarget(for card: TvMediaCard, watched: Bool) async throws {
+    @discardableResult
+    func setWatchedResolvingSeriesTarget(for card: TvMediaCard, watched: Bool) async throws -> TvWatchedMutationResponse {
         let s = card.directPlayTarget?.season ?? card.nextUp?.season ?? card.progress?.season
         let e = card.directPlayTarget?.episode ?? card.nextUp?.episode ?? card.progress?.episode
-        if card.mediaType == "series" && (watched || card.directPlayTarget?.season != nil),
+        if card.targetsSeriesEpisodeForWatchedMutation(watched: watched),
            let s, let e {
-            try await setWatched(
+            return try await setWatched(
                 watched: watched,
                 mediaType: "episode",
                 ids: card.ids,
@@ -33,7 +35,7 @@ public extension CardMutatingClient {
                 episode: e
             )
         } else {
-            try await setWatched(
+            return try await setWatched(
                 watched: watched,
                 mediaType: card.mediaType,
                 ids: card.ids,

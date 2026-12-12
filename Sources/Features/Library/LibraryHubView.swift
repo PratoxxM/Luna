@@ -1,5 +1,10 @@
 import SwiftUI
 
+@MainActor
+private final class LibraryCardFocusBox {
+    var lastFocusedCardID: String?
+}
+
 struct LibraryHubView: View {
     private enum LibraryFallbackFocus: Hashable {
         case retry
@@ -24,6 +29,7 @@ struct LibraryHubView: View {
     @State private var pendingDeleteTarget: TvDeleteRequestTarget?
     @State private var modalToken = UUID()
     @State private var mountedTracker = MountedEntryCardTracker()
+    @State private var cardFocusBox = LibraryCardFocusBox()
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
     @State private var entryCardResetTask: Task<Void, Never>?
@@ -129,11 +135,11 @@ struct LibraryHubView: View {
             sortRestoreFocusNonce &+= 1
         }) {
             LibrarySortPickerSheetView(
-                selectedSort: viewModel.selectedSort,
+                selectedSort: viewModel.activeSortOption,
                 onSelectSort: { nextSort in
                     showSortSheet = false
-                    if viewModel.selectedSort != nextSort {
-                        viewModel.selectedSort = nextSort
+                    if viewModel.activeSortOption != nextSort {
+                        viewModel.activeSortOption = nextSort
                     }
                 },
                 onClose: {
@@ -153,8 +159,11 @@ struct LibraryHubView: View {
             DetailDeleteSheetView(
                 target: target,
                 onDeleted: { _ in
+                    let beforeIDs = viewModel.activeMediaCards.map(\.id)
+                    let focusedBeforeDelete = cardFocusBox.lastFocusedCardID
                     viewModel.removeOptimisticLocalItem(itemId: target.itemId)
                     pendingDeleteTarget = nil
+                    restoreNeighborFocusIfNeeded(removedID: target.itemId, focusedID: focusedBeforeDelete, beforeIDs: beforeIDs)
                     Task { await viewModel.markLocalMutationAndReload(session: sessionStore) }
                 },
                 onCancel: {
@@ -183,6 +192,14 @@ struct LibraryHubView: View {
             clearEntryCardHandoff()
             scrollPosition.scrollTo(edge: .top)
         }
+        .onChange(of: viewModel.watchlistSort) { _, _ in
+            clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
+        }
+        .onChange(of: viewModel.hideWatchedInWatchlist) { _, _ in
+            clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
+        }
         .onChange(of: viewModel.isLoading) { _, isLoading in
             if Self.shouldScrollToTopOnLoadCompletion(isLoading: isLoading, entryCardID: entryCardID) {
                 scrollPosition.scrollTo(edge: .top)
@@ -192,7 +209,20 @@ struct LibraryHubView: View {
             await viewModel.handleActivation(session: sessionStore, isActiveTab: isActiveTab)
         }
         .onChange(of: sessionStore.libraryRefreshNonce) { _, newNonce in
-            viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isActiveTab, session: sessionStore)
+            viewModel.handleHomeRefreshNonceChange(
+                newNonce,
+                isActiveTab: isActiveTab && selectedCard == nil && selectedCustomList == nil,
+                session: sessionStore
+            )
+        }
+        .onChange(of: selectedCard == nil && selectedCustomList == nil) { wasVisibleOnTop, isVisibleOnTop in
+            if !wasVisibleOnTop && isVisibleOnTop {
+                viewModel.handleHomeRefreshNonceChange(
+                    sessionStore.libraryRefreshNonce,
+                    isActiveTab: isActiveTab,
+                    session: sessionStore
+                )
+            }
         }
         .onChange(of: handoffDismissNonce) { _, _ in
             showSortSheet = false
@@ -230,6 +260,18 @@ struct LibraryHubView: View {
         entryCardResetTask?.cancel()
         entryCardResetTask = nil
         entryCardID = nil
+    }
+
+    private func restoreNeighborFocusIfNeeded(removedID: String, focusedID: String?, beforeIDs: [String]) {
+        let afterIDs = viewModel.activeMediaCards.map(\.id)
+        guard !afterIDs.contains(removedID), (focusedID == nil || focusedID == removedID || !afterIDs.contains(focusedID ?? "")) else {
+            return
+        }
+        if let neighbor = LibraryViewModel.neighborCardID(afterRemoving: removedID, from: beforeIDs),
+           afterIDs.contains(neighbor) {
+            cardFocusBox.lastFocusedCardID = neighbor
+            handoffFocusToCard(neighbor)
+        }
     }
 
     nonisolated static func shouldScrollToTopOnLoadCompletion(
@@ -320,6 +362,11 @@ struct LibraryHubView: View {
                         showStorageLabel: true,
                         showRestingTitle: true,
                         focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                        onFocusChanged: { focused in
+                            if focused {
+                                cardFocusBox.lastFocusedCardID = card.id
+                            }
+                        },
                         onSelect: {
                             selectedCard = card
                         },
@@ -339,10 +386,20 @@ struct LibraryHubView: View {
                                 selectedCard = card
                             },
                             onToggleWatched: {
-                                Task { await viewModel.toggleWatched(card, session: sessionStore) }
+                                let beforeIDs = viewModel.activeMediaCards.map(\.id)
+                                let focusedBefore = cardFocusBox.lastFocusedCardID
+                                Task {
+                                    await viewModel.toggleWatched(card, session: sessionStore)
+                                    restoreNeighborFocusIfNeeded(removedID: card.id, focusedID: focusedBefore, beforeIDs: beforeIDs)
+                                }
                             },
                             onToggleWatchlist: {
-                                Task { await viewModel.toggleWatchlist(card, session: sessionStore) }
+                                let beforeIDs = viewModel.activeMediaCards.map(\.id)
+                                let focusedBefore = cardFocusBox.lastFocusedCardID
+                                Task {
+                                    await viewModel.toggleWatchlist(card, session: sessionStore)
+                                    restoreNeighborFocusIfNeeded(removedID: card.id, focusedID: focusedBefore, beforeIDs: beforeIDs)
+                                }
                             },
                             onRequestDelete: viewModel.activeSection != .watchlist ? {
                                 pendingDeleteTarget = TvDeleteRequestTarget(

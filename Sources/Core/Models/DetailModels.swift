@@ -332,6 +332,74 @@ public struct TvMutationAckResponse: Codable, Equatable, Sendable {
     }
 }
 
+public struct TvWatchedNextEpisode: Codable, Equatable, Hashable, Sendable {
+    public let itemId: String
+    public let season: Int
+    public let episode: Int
+    public let title: String
+    public let stillUrl: String?
+    public let runtimeSeconds: Double?
+
+    public init(
+        itemId: String,
+        season: Int,
+        episode: Int,
+        title: String,
+        stillUrl: String? = nil,
+        runtimeSeconds: Double? = nil
+    ) {
+        self.itemId = itemId
+        self.season = season
+        self.episode = episode
+        self.title = title
+        self.stillUrl = stillUrl
+        self.runtimeSeconds = runtimeSeconds
+    }
+}
+
+public struct TvWatchedMutationResponse: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let mediaType: String?
+    public let tmdbId: Int?
+    public let watched: Bool?
+    public let season: Int?
+    public let episode: Int?
+    public let scope: String?
+    public let affectedEpisodes: Int?
+    public let seriesWatched: Bool?
+    public let watchedEpisodes: Int?
+    public let totalEpisodes: Int?
+    public let nextEpisode: TvWatchedNextEpisode?
+
+    public init(
+        ok: Bool,
+        mediaType: String? = nil,
+        tmdbId: Int? = nil,
+        watched: Bool? = nil,
+        season: Int? = nil,
+        episode: Int? = nil,
+        scope: String? = nil,
+        affectedEpisodes: Int? = nil,
+        seriesWatched: Bool? = nil,
+        watchedEpisodes: Int? = nil,
+        totalEpisodes: Int? = nil,
+        nextEpisode: TvWatchedNextEpisode? = nil
+    ) {
+        self.ok = ok
+        self.mediaType = mediaType
+        self.tmdbId = tmdbId
+        self.watched = watched
+        self.season = season
+        self.episode = episode
+        self.scope = scope
+        self.affectedEpisodes = affectedEpisodes
+        self.seriesWatched = seriesWatched
+        self.watchedEpisodes = watchedEpisodes
+        self.totalEpisodes = totalEpisodes
+        self.nextEpisode = nextEpisode
+    }
+}
+
 public struct TvMonitorResponse: Codable, Equatable, Sendable {
     public let ok: Bool
     public let monitored: Bool?

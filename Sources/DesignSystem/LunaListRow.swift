@@ -177,6 +177,7 @@ struct LunaControlRow<Controls: View>: View {
         .padding(.horizontal, LunaTokens.Layout.listRowPadX)
         .padding(.vertical, LunaTokens.Layout.listRowPadY)
         .frame(minHeight: LunaTokens.Layout.listRowMinH)
+        .focusSection()
     }
 }
 

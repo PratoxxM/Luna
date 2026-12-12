@@ -21,6 +21,18 @@ public enum LunaCopy: Sendable {
         }
         return resolved
     }
+
+    private nonisolated static func localized(
+        _ value: String.LocalizationValue,
+        keyPrefix: String,
+        fallback: String
+    ) -> String {
+        let resolved = String(localized: value, bundle: .main, locale: norwegianLocale)
+        if resolved.contains("%lld") || resolved.hasPrefix(keyPrefix) {
+            return fallback
+        }
+        return resolved
+    }
     #else
     private nonisolated static func localizedCount(
         _ _: String,
@@ -29,6 +41,14 @@ public enum LunaCopy: Sendable {
         pluralForm: String
     ) -> String {
         plural(fallbackCount, singular, pluralForm)
+    }
+
+    private nonisolated static func localized(
+        _ _: String,
+        keyPrefix _: String,
+        fallback: String
+    ) -> String {
+        fallback
     }
     #endif
 
@@ -82,6 +102,29 @@ public enum LunaCopy: Sendable {
     }
 
     public static let libraryListsSectionTitle = "Lister"
+    public static var libraryHideWatchedLabel: String {
+        localized("library_hide_watched", keyPrefix: "library_hide_watched", fallback: "Skjul sette")
+    }
+    public nonisolated static func markSeasonWatched(_ season: Int) -> String {
+        if season == 0 {
+            return "Marker Spesialer som sett"
+        }
+        return localized(
+            "mark_season_watched \(Int64(season))",
+            keyPrefix: "mark_season_watched",
+            fallback: "Marker sesong \(season) som sett"
+        )
+    }
+    public nonisolated static func markSeasonUnwatched(_ season: Int) -> String {
+        if season == 0 {
+            return "Marker Spesialer som usett"
+        }
+        return localized(
+            "mark_season_unwatched \(Int64(season))",
+            keyPrefix: "mark_season_unwatched",
+            fallback: "Marker sesong \(season) som usett"
+        )
+    }
     public static let emptyCustomListsHeadline = "Ingen egne lister ennå"
     public static let libraryTierAllLabel = "Alle"
     public static let libraryTierNvmeLabel = "Rask (SSD)"

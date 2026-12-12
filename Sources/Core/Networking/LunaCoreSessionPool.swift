@@ -62,9 +62,18 @@ public final class LunaCoreSessionPool: Sendable {
     public static let shared = LunaCoreSessionPool()
 
     private let sessions = Mutex<[String: URLSession]>([:])
+    private let mutationEpoch = Mutex<UInt64>(0)
     public let inflightGETRequests = InflightTaskCoalescer<String, any Sendable>()
 
     private init() {}
+
+    public var currentMutationEpoch: UInt64 {
+        mutationEpoch.withLock { $0 }
+    }
+
+    public func bumpMutationEpoch() {
+        mutationEpoch.withLock { $0 &+= 1 }
+    }
 
     public func session(for baseURL: URL, allowSelfSignedLanTLS: Bool) -> URLSession {
         makeOrReuseSession(

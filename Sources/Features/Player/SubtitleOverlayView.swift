@@ -43,12 +43,18 @@ struct SubtitleOverlayView: View {
                     relocateToTop: placement.relocateToTop,
                     useBitmapOCR: usesBitmapSubtitleOCR
                 )
+                let adjustedBitmapRects = Self.layoutBitmapRects(
+                    for: partitioned.bitmap,
+                    containerSize: geo.size,
+                    placement: placement,
+                    isNerdHUDVisible: isNerdHUDVisible
+                )
 
                 ZStack {
                     Color.clear
 
-                    ForEach(partitioned.bitmap) { cue in
-                        renderBitmapCue(cue, containerSize: geo.size, rangeMode: rangeMode, placement: placement)
+                    ForEach(Array(zip(partitioned.bitmap, adjustedBitmapRects)), id: \.0.id) { cue, rect in
+                        renderBitmapCue(cue, adjustedRect: rect, rangeMode: rangeMode, placement: placement)
                     }
 
                     if !partitioned.top.isEmpty {
@@ -229,51 +235,58 @@ struct SubtitleOverlayView: View {
         )?.text
     }
 
+    private struct PartitionedTextCue: Identifiable {
+        let cue: SubtitleCue
+        let overrideText: String?
+        var id: SubtitleCue.ID { cue.id }
+    }
+
     private nonisolated static func partitionVisibleCues(
         _ cues: [SubtitleCue],
         relocateToTop: Bool,
         useBitmapOCR: Bool = false
-    ) -> (top: [SubtitleCue], center: [SubtitleCue], bottom: [SubtitleCue], bitmap: [SubtitleCue]) {
-        var top: [SubtitleCue] = []
-        var center: [SubtitleCue] = []
-        var bottom: [SubtitleCue] = []
+    ) -> (top: [PartitionedTextCue], center: [PartitionedTextCue], bottom: [PartitionedTextCue], bitmap: [SubtitleCue]) {
+        var top: [PartitionedTextCue] = []
+        var center: [PartitionedTextCue] = []
+        var bottom: [PartitionedTextCue] = []
         var bitmap: [SubtitleCue] = []
         for cue in cues {
-            let slot: VerticalSlot? = {
+            let resolved: (slot: VerticalSlot, overrideText: String?)? = {
                 switch cue.body {
                 case .text, .richText:
-                    return resolveVerticalSlot(for: cue.placement)
+                    return (resolveVerticalSlot(for: cue.placement), nil)
                 case .image(let bitmapImage):
-                    guard resolvedOCRText(for: cue, bitmap: bitmapImage, useBitmapOCR: useBitmapOCR) != nil else {
+                    guard let ocrText = resolvedOCRText(for: cue, bitmap: bitmapImage, useBitmapOCR: useBitmapOCR) else {
                         return nil
                     }
                     let midY = (bitmapImage.position.height > 0) ? Double(bitmapImage.position.midY) : nil
-                    return resolveVerticalSlot(alignment: cue.placement?.alignment, positionY: midY)
+                    return (resolveVerticalSlot(alignment: cue.placement?.alignment, positionY: midY), ocrText)
                 }
             }()
-            guard let slot else {
+            guard let resolved else {
                 bitmap.append(cue)
                 continue
             }
-            switch slot {
-            case .top: top.append(cue)
-            case .center: center.append(cue)
-            case .bottom: if relocateToTop { top.append(cue) } else { bottom.append(cue) }
+            let entry = PartitionedTextCue(cue: cue, overrideText: resolved.overrideText)
+            switch resolved.slot {
+            case .top: top.append(entry)
+            case .center: center.append(entry)
+            case .bottom: if relocateToTop { top.append(entry) } else { bottom.append(entry) }
             }
         }
         return (top, center, bottom, bitmap)
     }
 
     private func stackedTextSlot(
-        _ slotCues: [SubtitleCue],
+        _ slotCues: [PartitionedTextCue],
         verticalSlot: VerticalSlot,
         rangeMode: SubtitleDynamicRangeMode,
         placement: SubtitleOverlayLayout.VerticalPlacement
     ) -> some View {
         let alignment: Alignment = verticalSlot == .top ? .top : (verticalSlot == .center ? .center : .bottom)
         return VStack(spacing: 8) {
-            ForEach(slotCues) { cue in
-                renderTextCue(cue, rangeMode: rangeMode)
+            ForEach(slotCues) { entry in
+                renderTextCue(entry, rangeMode: rangeMode)
             }
         }
         .padding(.leading, verticalSlot == .top ? placement.leadingInset : 120)
@@ -285,9 +298,9 @@ struct SubtitleOverlayView: View {
     }
 
     @ViewBuilder
-    private func renderTextCue(_ cue: SubtitleCue, rangeMode: SubtitleDynamicRangeMode) -> some View {
+    private func renderTextCue(_ entry: PartitionedTextCue, rangeMode: SubtitleDynamicRangeMode) -> some View {
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
-        switch cue.body {
+        switch entry.cue.body {
         case .text(let plain):
             Self.makeStyledPlainCue(plain, comfort: comfort, rangeMode: rangeMode)
         case .richText(let runs):
@@ -300,8 +313,8 @@ struct SubtitleOverlayView: View {
                 outlineAttributedText: styled.outline,
                 boxAlpha: boxAlpha
             )
-        case .image(let bitmap):
-            if let ocrText = Self.resolvedOCRText(for: cue, bitmap: bitmap, useBitmapOCR: usesBitmapSubtitleOCR) {
+        case .image:
+            if let ocrText = entry.overrideText {
                 Self.makeStyledPlainCue(ocrText, comfort: comfort, rangeMode: rangeMode)
             } else {
                 EmptyView()
@@ -309,32 +322,52 @@ struct SubtitleOverlayView: View {
         }
     }
 
+    private static func layoutBitmapRects(
+        for bitmapCues: [SubtitleCue],
+        containerSize: CGSize,
+        placement: SubtitleOverlayLayout.VerticalPlacement,
+        isNerdHUDVisible: Bool
+    ) -> [CGRect] {
+        let baseRects: [SubtitleOverlayLayout.BitmapRect] = bitmapCues.map { cue in
+            guard case .image(let bitmap) = cue.body else {
+                return SubtitleOverlayLayout.BitmapRect(x: 0, y: 0, width: 1, height: 1)
+            }
+            return SubtitleOverlayLayout.computeBitmapFrame(
+                normalizedPosition: SubtitleOverlayLayout.BitmapRect(
+                    x: bitmap.position.minX,
+                    y: bitmap.position.minY,
+                    width: bitmap.position.width,
+                    height: bitmap.position.height
+                ),
+                canvasWidth: bitmap.canvasSize.width,
+                canvasHeight: bitmap.canvasSize.height,
+                containerWidth: containerSize.width,
+                containerHeight: containerSize.height
+            )
+        }
+        return SubtitleOverlayLayout.layoutBitmapCues(
+            baseRects: baseRects,
+            containerWidth: containerSize.width,
+            containerHeight: containerSize.height,
+            placement: placement,
+            isNerdHUDVisible: isNerdHUDVisible
+        ).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height) }
+    }
+
     @ViewBuilder
     private func renderBitmapCue(
         _ cue: SubtitleCue,
-        containerSize: CGSize,
+        adjustedRect: CGRect,
         rangeMode: SubtitleDynamicRangeMode,
         placement: SubtitleOverlayLayout.VerticalPlacement
     ) -> some View {
         if case .image(let bitmap) = cue.body {
-            let baseRect = Self.computeBitmapFrame(
-                position: bitmap.position,
-                canvasSize: bitmap.canvasSize,
-                containerSize: containerSize
-            )
-            let adjusted = Self.adjustedBitmapRect(
-                baseRect: baseRect,
-                containerSize: containerSize,
-                placement: placement,
-                isNerdHUDVisible: isNerdHUDVisible
-            )
-
             Image(decorative: bitmap.cgImage, scale: 1.0)
                 .resizable()
                 .interpolation(.high)
                 .colorMultiply(comfort.hdrSubtitlePreset.bitmapMultiplyColor(for: rangeMode))
-                .frame(width: max(1, adjusted.width), height: max(1, adjusted.height))
-                .position(x: adjusted.midX, y: adjusted.midY)
+                .frame(width: max(1, adjustedRect.width), height: max(1, adjustedRect.height))
+                .position(x: adjustedRect.midX, y: adjustedRect.midY)
                 .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: placement)
         }
     }
@@ -516,89 +549,30 @@ struct SubtitleOverlayView: View {
         return (fillResult, outlineResult)
     }
 
-    /// Matches `SubtitleFrameCompositor.imageRect` so cropped Blu-ray / Remux PGS canvases
-    /// align width-wise and center vertically on 16:9 displays.
-    private static func computeBitmapFrame(
-        position: CGRect,
-        canvasSize: CGSize,
-        containerSize: CGSize
-    ) -> CGRect {
-        let fw = max(1, containerSize.width)
-        let fh = max(1, containerSize.height)
-        guard canvasSize != .zero, canvasSize.width > 0 else {
-            return CGRect(
-                x: position.minX * fw,
-                y: position.minY * fh,
-                width: position.width * fw,
-                height: position.height * fh
-            )
-        }
-        let px = position.minX * canvasSize.width
-        let py = position.minY * canvasSize.height
-        let scale = fw / canvasSize.width
-        let frameCenterY = fh / 2.0
-        let canvasCenterY = canvasSize.height / 2.0
-        return CGRect(
-            x: px * scale,
-            y: frameCenterY + (py - canvasCenterY) * scale,
-            width: position.width * canvasSize.width * scale,
-            height: position.height * canvasSize.height * scale
-        )
-    }
-
-    /// Lifts or relocates PGS/DVB bitmap subtitles cleanly above bottom OSD / series continuity
-    /// cards (`placement.bottomInset`) and outside `NerdHUDView` (`x = 90..830, y = 60..428`).
     static func adjustedBitmapRect(
         baseRect: CGRect,
         containerSize: CGSize,
         placement: SubtitleOverlayLayout.VerticalPlacement,
         isNerdHUDVisible: Bool
     ) -> CGRect {
-        let fw = max(1, containerSize.width)
-        let fh = max(1, containerSize.height)
-        var width = max(1, baseRect.width)
-        var height = max(1, baseRect.height)
-        var midX = baseRect.midX
-        var midY = baseRect.midY
-
-        let isRelocatedBottomCue = placement.relocateToTop && baseRect.midY > fh * 0.48
-        let isTopZoneCue = isRelocatedBottomCue || baseRect.minY < placement.topInset
-
-        if isTopZoneCue {
-            if placement.leadingInset > 120 {
-                let corridorMinX = placement.leadingInset
-                let corridorMaxX = max(corridorMinX + 60, fw - placement.trailingInset)
-                let corridorWidth = corridorMaxX - corridorMinX
-                if width > corridorWidth {
-                    let scale = corridorWidth / width
-                    width *= scale
-                    height *= scale
-                }
-                if isRelocatedBottomCue {
-                    midX = (corridorMinX + corridorMaxX) * 0.5
-                } else {
-                    midX = min(max(corridorMinX + width * 0.5, midX), corridorMaxX - width * 0.5)
-                }
-            }
-            if isRelocatedBottomCue {
-                midY = max(height * 0.5 + 24, placement.topInset + height * 0.5)
-            } else if isNerdHUDVisible && midY - height * 0.5 < placement.topInset && midX - width * 0.5 < 856 {
-                midY = max(height * 0.5 + 24, placement.topInset + height * 0.5)
-            }
-        } else if placement.bottomInset > 74 {
-            let safeBottomY = fh - placement.bottomInset
-            if baseRect.maxY > safeBottomY {
-                let shift = baseRect.maxY - safeBottomY
-                midY = max(height * 0.5 + 24, baseRect.midY - shift)
-            }
-        }
-
-        return CGRect(
-            x: midX - width * 0.5,
-            y: midY - height * 0.5,
-            width: width,
-            height: height
+        let layout = SubtitleOverlayLayout.layoutBitmapCues(
+            baseRects: [
+                SubtitleOverlayLayout.BitmapRect(
+                    x: baseRect.minX,
+                    y: baseRect.minY,
+                    width: baseRect.width,
+                    height: baseRect.height
+                ),
+            ],
+            containerWidth: containerSize.width,
+            containerHeight: containerSize.height,
+            placement: placement,
+            isNerdHUDVisible: isNerdHUDVisible
         )
+        let first = layout.first ?? SubtitleOverlayLayout.BitmapRect(
+            x: baseRect.minX, y: baseRect.minY, width: baseRect.width, height: baseRect.height
+        )
+        return CGRect(x: first.x, y: first.y, width: first.width, height: first.height)
     }
 }
 

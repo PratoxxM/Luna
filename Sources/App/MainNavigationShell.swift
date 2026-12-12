@@ -526,6 +526,10 @@ private struct NavigationShellVisibilityBridgeModifier: ViewModifier {
         content
             .environment(\.lunaScrollToTopNonce, navBarVisibility.scrollToTopNonce)
             .environment(\.lunaContentEntryFocusNonce, navBarVisibility.contentEntryFocusNonce)
+            .environment(
+                \.lunaSearchTopBarRevealed,
+                !navBarVisibility.isTopBarHidden && navBarVisibility.isSearchTopBarRevealed
+            )
             .onExitCommand(perform: interceptMenu ? {
                 navBarVisibility.handleMenuPressToRevealTopBar()
             } : nil)
