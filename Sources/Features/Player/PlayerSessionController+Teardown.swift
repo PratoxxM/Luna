@@ -166,7 +166,8 @@ extension PlayerSessionController {
         atPositionSeconds: Double?,
         preferredCandidateId: String?,
         autoplay: Bool,
-        cancelFailoverTask: Bool = true
+        cancelFailoverTask: Bool = true,
+        cancelResolveTask: Bool = true
     ) async -> Bool {
         guard let host,
               let client = activeClient,
@@ -182,7 +183,9 @@ extension PlayerSessionController {
         }
         didRenewExpiredSession = true
         activeSwitchGeneration &+= 1
-        resolveTask?.cancel(); resolveTask = nil
+        if cancelResolveTask {
+            resolveTask?.cancel(); resolveTask = nil
+        }
         switchSourceTask?.cancel(); switchSourceTask = nil
         if cancelFailoverTask {
             failoverTask?.cancel(); failoverTask = nil

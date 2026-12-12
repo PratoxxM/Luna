@@ -304,9 +304,14 @@ extension PlayerSessionController {
                     reason: PlaybackFailoverPolicy.serverReason(for: mountCategory),
                     fallbackErrorMessage: PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: mountErrInfo),
                     overrideFrozenPosition: request.startPositionSeconds ?? resolvedSession.stream.startPositionSeconds,
-                    autoplayOverride: autoplay
+                    autoplayOverride: autoplay,
+                    cancelResolveTask: false
                 )
-                if fatalError == nil && activeSession != nil { host.qosReporter.startHeartbeatLoop() }
+                if fatalError != nil {
+                    setIdleTimerIfOwner(false)
+                } else if activeSession != nil {
+                    host.qosReporter.startHeartbeatLoop()
+                }
                 return
             }
             throw error

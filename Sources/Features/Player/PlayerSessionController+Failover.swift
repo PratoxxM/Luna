@@ -266,7 +266,8 @@ extension PlayerSessionController {
         reason: String,
         fallbackErrorMessage: String,
         overrideFrozenPosition: Double? = nil,
-        autoplayOverride: Bool? = nil
+        autoplayOverride: Bool? = nil,
+        cancelResolveTask: Bool = true
     ) async {
         guard !Task.isCancelled else { return }
         guard let host, let client = activeClient, var currentSession = activeSession,
@@ -276,7 +277,9 @@ extension PlayerSessionController {
             failoverTask = nil
             return
         }
-        resolveTask?.cancel(); resolveTask = nil
+        if cancelResolveTask {
+            resolveTask?.cancel(); resolveTask = nil
+        }
         activeResolveId = nil
 
         let scrubTarget = host.scrubController.isScrubbing ? host.scrubController.scrubState.targetSeconds : nil
@@ -428,7 +431,8 @@ extension PlayerSessionController {
                     atPositionSeconds: frozenPosition,
                     preferredCandidateId: nil,
                     autoplay: shouldAutoplay,
-                    cancelFailoverTask: false
+                    cancelFailoverTask: false,
+                    cancelResolveTask: cancelResolveTask
                 ) {
                     return
                 }
