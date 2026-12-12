@@ -22,7 +22,8 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
                   "offsetMs": 340,
                   "scale": 1.0,
                   "subtitleDelayMs": 0,
-                  "updatedSubtitle": {
+                  "appliedToFile": true,
+                  "subtitle": {
                     "id": "ext-nob-1",
                     "url": "/api/tv/v2/subtitles/sess-fq-1/0/nob.srt",
                     "format": "srt",
@@ -113,6 +114,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         XCTAssertTrue(aligned)
         XCTAssertEqual(transport.reloadCallCount, reloadsBefore + 1)
         XCTAssertEqual(vm.trackController.activeSubtitleTrackIndex, 0)
+        XCTAssertTrue(transport.events.contains("selectSubtitle(0)"))
         XCTAssertTrue(vm.trackController.subtitleAutoAlignStatusMessage?.contains("+340 ms") == true)
         XCTAssertNil(vm.trackController.subtitleSearchStatusMessage)
         _ = client
