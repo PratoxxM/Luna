@@ -15,7 +15,7 @@ struct PlayerCurtainBackdropView: View {
         let raw = request.backdropUrl
             ?? session?.item.backdropUrl
             ?? request.preparedSession?.item.backdropUrl
-        return client?.resolveArtworkURL(raw, target: .hero4K)
+        return client?.resolveArtworkURL(raw, target: .backdrop)
     }
 
     var body: some View {

@@ -194,7 +194,7 @@ extension MediaDetailViewModel {
             seasonLoadTask = nil
             seasonSelectToken &+= 1
             if let sessionContext {
-                lastSeenRefreshNonce = sessionContext.homeRefreshNonce &+ 1
+                lastSeenRefreshNonce = sessionContext.detailRefreshNonce &+ 1
                 sessionContext.notifyContentMutated()
             }
             return true

@@ -422,7 +422,7 @@ extension PlayerSessionController {
                 guard !Task.isCancelled, !isDismissing, !didTeardown else { return }
                 onUnauthorized?()
                 return
-            } catch let LunaCoreError.serverMessage(statusCode, msg) where (statusCode == 410 || statusCode == 404) && !didRenewExpiredSession {
+            } catch let LunaCoreError.serverMessage(statusCode, msg) where (statusCode == 410 || statusCode == 404) && !didRenewExpiredSession && !wasStoppedForHandoff && !handedOffSessionIDs.contains(currentSession.sessionId) {
                 guard !Task.isCancelled, !isDismissing, !didTeardown,
                       activeSwitchGeneration == switchGeneration else {
                     return

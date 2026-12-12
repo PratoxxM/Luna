@@ -6,14 +6,15 @@ import Observation
 public final class HomeViewModel {
     public private(set) var homePayload: TvHomeResponse?
     public private(set) var visibleRows: [TvShelfRow]
-    public private(set) var cachedEtag: String?
     public private(set) var isInitialColdFetch: Bool = false
     public private(set) var errorMessage: String?
     public var mutationErrorMessage: String?
-    public var lastSeenRefreshNonce: Int = -1
-    public private(set) var lastValidatedAt: Date = .distantPast
     public private(set) var validatedScopeKey: String?
-    public private(set) var isUnloadedForMemoryWarning: Bool = false
+
+    @ObservationIgnored public private(set) var cachedEtag: String?
+    @ObservationIgnored public var lastSeenRefreshNonce: Int = -1
+    @ObservationIgnored public private(set) var lastValidatedAt: Date = .distantPast
+    @ObservationIgnored public private(set) var isUnloadedForMemoryWarning: Bool = false
 
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
     @ObservationIgnored private var reloadGeneration: UInt64 = 0
@@ -196,15 +197,17 @@ public final class HomeViewModel {
             self.validatedScopeKey = nil
         }
 
-        if homePayload == nil {
+        if homePayload == nil, !isInitialColdFetch {
             isInitialColdFetch = true
         }
         defer {
-            if generation == nil || generation == reloadGeneration {
+            if (generation == nil || generation == reloadGeneration), isInitialColdFetch {
                 isInitialColdFetch = false
             }
         }
-        errorMessage = nil
+        if errorMessage != nil {
+            errorMessage = nil
+        }
 
         do {
             let effectiveIfNoneMatch = (forceUnconditional || homePayload == nil) ? nil : cachedEtag
@@ -220,7 +223,9 @@ public final class HomeViewModel {
             case .notModified:
                 if homePayload != nil {
                     lastValidatedAt = Date()
-                    validatedScopeKey = resolvedScope
+                    if validatedScopeKey != resolvedScope {
+                        validatedScopeKey = resolvedScope
+                    }
                     loadedScopeKey = targetDiskScope
                 }
                 isUnloadedForMemoryWarning = false
@@ -235,7 +240,9 @@ public final class HomeViewModel {
                 }
                 cachedEtag = newEtag
                 lastValidatedAt = Date()
-                validatedScopeKey = resolvedScope
+                if validatedScopeKey != resolvedScope {
+                    validatedScopeKey = resolvedScope
+                }
                 loadedScopeKey = targetDiskScope
                 isUnloadedForMemoryWarning = false
                 if !(homePayload?.isSemanticallyEqual(to: payload) ?? false) {
@@ -534,17 +541,19 @@ public final class HomeViewModel {
         reloadTask?.cancel()
         reloadTask = nil
         reloadGeneration &+= 1
-        isInitialColdFetch = false
+        if isInitialColdFetch {
+            isInitialColdFetch = false
+        }
     }
 
     public func unloadForMemoryWarning() {
         cancelAllTasks()
-        homePayload = nil
-        visibleRows = []
+        if homePayload != nil { homePayload = nil }
+        if !visibleRows.isEmpty { visibleRows = [] }
         cachedEtag = nil
         loadedScopeKey = nil
-        validatedScopeKey = nil
-        isInitialColdFetch = false
+        if validatedScopeKey != nil { validatedScopeKey = nil }
+        if isInitialColdFetch { isInitialColdFetch = false }
         isUnloadedForMemoryWarning = true
     }
 

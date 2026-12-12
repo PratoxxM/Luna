@@ -24,6 +24,7 @@ final class PlayerOSDCoordinator {
     var isSeriesPromptFocused: Bool = false
     var seriesPromptDismissNonce: Int = 0
     var seriesPromptFocusNonce: Int = 0
+    var seriesPromptClearFocusNonce: Int = 0
     var dismissedNextForSessionID: String? = nil
     var isAutoHideArmed: Bool = false
     var autoHideNonce: Int = 0
@@ -38,10 +39,12 @@ final class PlayerOSDCoordinator {
     }
 
     func shouldEnableCanvasAnchor(viewModel: PlayerViewModel) -> Bool {
-        viewModel.isPictureReadyForReveal &&
-            viewModel.fatalError == nil &&
-            activeQuickPanel == nil &&
-            !isQuickActionsModeActive
+        PlayerOSDVisibilityPolicy.shouldEnableTouchCanvas(
+            isPictureReadyForReveal: viewModel.isPictureReadyForReveal,
+            isQuickPanelOpen: activeQuickPanel != nil,
+            hasFatalError: viewModel.fatalError != nil,
+            isTransitioningItem: viewModel.isItemTransitionInFlight
+        ) && !isQuickActionsModeActive
     }
 
     func isBottomBarShown(viewModel: PlayerViewModel) -> Bool {
@@ -52,7 +55,8 @@ final class PlayerOSDCoordinator {
             isScrubbing: viewModel.isScrubbing,
             showBottomBar: showBottomBar,
             playbackPhase: viewModel.playbackPhase,
-            isPausedOSDResting: isPausedOSDResting
+            isPausedOSDResting: isPausedOSDResting,
+            isTransitioningItem: viewModel.isItemTransitionInFlight
         )
     }
 
@@ -102,9 +106,17 @@ final class PlayerOSDCoordinator {
     }
 
     func handlePlayPauseCommand(viewModel: PlayerViewModel) {
-        guard !viewModel.isResolving else { return }
+        guard !viewModel.isResolving,
+              viewModel.fatalError == nil,
+              !viewModel.sessionController.isHoldingOutgoingPicture,
+              !viewModel.sessionController.isReplacingSourceItem,
+              !viewModel.sessionController.isSwitchingSource else {
+            return
+        }
         if activeQuickPanel != nil {
-            closeQuickPanel(viewModel: viewModel, returnFocusToPill: false)
+            guard suspendedFatalErrorForPanel == nil else { return }
+            viewModel.togglePlayPause()
+            return
         }
         if viewModel.isScrubbing {
             ringHoldCancelNonce &+= 1
@@ -123,6 +135,10 @@ final class PlayerOSDCoordinator {
         viewModel.togglePlayPause()
 
         let enteredPausedState = wasActivelyPlaying || hadPendingResumeOrScrub
+        if enteredPausedState && isSeriesPromptFocused {
+            isSeriesPromptFocused = false
+            seriesPromptClearFocusNonce &+= 1
+        }
         if isQuickActionsModeActive && enteredPausedState {
             isAutoHideArmed = false
             isQuickActionsModeActive = false
@@ -200,10 +216,21 @@ final class PlayerOSDCoordinator {
         onClosePlayer: () -> Void
     ) {
         if newPhase == .paused {
+            if viewModel.isItemTransitionInFlight {
+                if activeQuickPanel != nil {
+                    closeQuickPanel(viewModel: viewModel, returnFocusToPill: false)
+                }
+                return
+            }
             if oldPhase != .paused && isQuickActionsModeActive && activeQuickPanel == nil {
                 isAutoHideArmed = false
                 isQuickActionsModeActive = false
                 bottomBarClearFocusNonce &+= 1
+                restoreCanvasFocusSoon()
+            }
+            if oldPhase != .paused && isSeriesPromptFocused && activeQuickPanel == nil {
+                isSeriesPromptFocused = false
+                seriesPromptClearFocusNonce &+= 1
                 restoreCanvasFocusSoon()
             }
             withAnimation(Self.osdAnimation(.easeOut(duration: 0.16))) {

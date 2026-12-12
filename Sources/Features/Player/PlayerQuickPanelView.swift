@@ -167,7 +167,7 @@ struct PlayerQuickPanelView: View {
             }
         }
         .frame(height: min(max(contentHeight, 120), maxHeight))
-        .task(id: "\(tab.rawValue)#\(tab == .source ? viewModel.alternatives.count : 0)#\(viewModel.activeSession?.sessionId ?? "")") {
+        .task(id: "\(tab.rawValue)#\(tab == .source ? "\(viewModel.alternatives.count):\(viewModel.isLoadingAlternatives)" : "0")#\(viewModel.activeSession?.sessionId ?? "")") {
             let snapshotSeconds = currentPlayheadSnapshotSeconds
             chapterSnapshotTime = snapshotSeconds
             let targetID = preferredActiveItemID(at: snapshotSeconds)

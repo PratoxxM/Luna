@@ -12,15 +12,15 @@ public final class LibraryViewModel {
     public private(set) var libraryPayload: TvLibraryResponse?
     public private(set) var lastKnownCounts: TvLibraryCounts?
     public private(set) var localItems: [TvMediaCard] = []
-    public private(set) var localOffset: Int = 0
+    @ObservationIgnored public private(set) var localOffset: Int = 0
     public private(set) var localHasMore: Bool = false
-    public private(set) var cachedEtag: String?
+    @ObservationIgnored public private(set) var cachedEtag: String?
     public private(set) var isLoading: Bool = true
     public private(set) var isLoadingMoreLocal: Bool = false
     public private(set) var errorMessage: String?
     public var mutationErrorBanner: String?
-    public var lastSeenRefreshNonce: Int = -1
-    public private(set) var isUnloadedForMemoryWarning: Bool = false
+    @ObservationIgnored public var lastSeenRefreshNonce: Int = -1
+    @ObservationIgnored public private(set) var isUnloadedForMemoryWarning: Bool = false
 
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
     @ObservationIgnored private var loadMoreTask: Task<Void, Never>?
@@ -82,10 +82,10 @@ public final class LibraryViewModel {
         reloadTask = nil
         loadMoreTask?.cancel()
         loadMoreTask = nil
-        isLoadingMoreLocal = false
+        if isLoadingMoreLocal { isLoadingMoreLocal = false }
         reloadGeneration &+= 1
         let gen = reloadGeneration
-        lastSeenRefreshNonce = session.homeRefreshNonce
+        lastSeenRefreshNonce = session.libraryRefreshNonce
         await loadLibrary(forceNetwork: false, session: session, generation: gen)
     }
 
@@ -103,7 +103,7 @@ public final class LibraryViewModel {
         reloadTask?.cancel()
         loadMoreTask?.cancel()
         loadMoreTask = nil
-        isLoadingMoreLocal = false
+        if isLoadingMoreLocal { isLoadingMoreLocal = false }
         reloadGeneration &+= 1
         let gen = reloadGeneration
         reloadTask = Task { @MainActor [weak self] in
@@ -136,7 +136,7 @@ public final class LibraryViewModel {
     ) async {
         guard let client = session.makeLibraryClient() else { return }
         var targetKey = queryKey(for: session)
-        let currentNonce = session.homeRefreshNonce
+        let currentNonce = session.libraryRefreshNonce
         let wasUnloaded = isUnloadedForMemoryWarning
 
         if loadedQueryKey != targetKey {
@@ -149,24 +149,24 @@ public final class LibraryViewModel {
         }
 
         if let cached = LibraryBrowseMemoryCache.shared.snapshot(for: targetKey) {
-            libraryPayload = cached.payload
-            lastKnownCounts = cached.payload.counts
-            localItems = cached.localItems
+            if libraryPayload != cached.payload { libraryPayload = cached.payload }
+            if lastKnownCounts != cached.payload.counts { lastKnownCounts = cached.payload.counts }
+            if localItems != cached.localItems { localItems = cached.localItems }
             localOffset = cached.localOffset
-            localHasMore = cached.localHasMore
+            if localHasMore != cached.localHasMore { localHasMore = cached.localHasMore }
             cachedEtag = cached.etag
-            isLoading = false
+            if isLoading { isLoading = false }
             isUnloadedForMemoryWarning = false
             let switchedSection = applyInitialSectionResolutionIfNeeded(counts: cached.payload.counts)
             if switchedSection {
                 targetKey = queryKey(for: session)
                 loadedQueryKey = targetKey
-                libraryPayload = nil
-                localItems = []
+                if libraryPayload != nil { libraryPayload = nil }
+                if !localItems.isEmpty { localItems = [] }
                 localOffset = 0
-                localHasMore = false
+                if localHasMore { localHasMore = false }
                 cachedEtag = nil
-                isLoading = true
+                if !isLoading { isLoading = true }
             } else if !forceNetwork,
                       !wasUnloaded,
                       TabContentFreshnessPolicy.isCacheFresh(
@@ -176,7 +176,7 @@ public final class LibraryViewModel {
                           currentRefreshNonce: currentNonce,
                           freshnessInterval: TabContentFreshnessPolicy.effectiveFreshnessInterval
                       ) {
-                errorMessage = nil
+                if errorMessage != nil { errorMessage = nil }
                 return
             }
         } else if shouldUseDiskSWRStore {
@@ -238,14 +238,14 @@ public final class LibraryViewModel {
                 isLoading = true
             }
         } else {
-            libraryPayload = nil
-            localItems = []
+            if libraryPayload != nil { libraryPayload = nil }
+            if !localItems.isEmpty { localItems = [] }
             localOffset = 0
-            localHasMore = false
+            if localHasMore { localHasMore = false }
             cachedEtag = nil
-            isLoading = true
+            if !isLoading { isLoading = true }
         }
-        errorMessage = nil
+        if errorMessage != nil { errorMessage = nil }
 
         do {
             let effectiveIfNoneMatch = (forceNetwork || libraryPayload == nil) ? nil : cachedEtag
@@ -274,22 +274,23 @@ public final class LibraryViewModel {
                         for: targetKey,
                         payload: payload,
                         fetchedAt: Date(),
-                        refreshNonce: session.homeRefreshNonce
+                        refreshNonce: session.libraryRefreshNonce
                     )
                 }
             case .updated(let res, let newEtag, let rawData):
-                libraryPayload = res
-                lastKnownCounts = res.counts
-                localItems = res.localItems
+                if libraryPayload != res { libraryPayload = res }
+                if lastKnownCounts != res.counts { lastKnownCounts = res.counts }
+                if localItems != res.localItems { localItems = res.localItems }
                 localOffset = res.localItems.count
-                localHasMore = res.localHasMore ?? false
+                let nextHasMore = res.localHasMore ?? false
+                if localHasMore != nextHasMore { localHasMore = nextHasMore }
                 cachedEtag = newEtag
                 isUnloadedForMemoryWarning = false
                 persistLibrarySnapshot(
                     for: targetKey,
                     payload: res,
                     fetchedAt: Date(),
-                    refreshNonce: session.homeRefreshNonce,
+                    refreshNonce: session.libraryRefreshNonce,
                     preserveExistingEtag: false
                 )
                 if shouldUseDiskSWRStore {
@@ -326,7 +327,7 @@ public final class LibraryViewModel {
         } catch where ServerFailoverPolicy.isFailoverEligibleError(error) {
             if !didAttemptFailover, await session.probeAndFailoverServerURLIfNeeded() {
                 guard !Task.isCancelled, (generation == nil || generation == reloadGeneration) else { return }
-                lastSeenRefreshNonce = session.homeRefreshNonce
+                lastSeenRefreshNonce = session.libraryRefreshNonce
                 await loadLibrary(
                     forceNetwork: forceNetwork,
                     session: session,
@@ -346,7 +347,7 @@ public final class LibraryViewModel {
             }
         }
         if generation == nil || generation == reloadGeneration {
-            isLoading = false
+            if isLoading { isLoading = false }
         }
     }
 
@@ -388,7 +389,7 @@ public final class LibraryViewModel {
             localOffset += res.localItems.count
             localHasMore = res.localHasMore ?? false
             if let payload = libraryPayload {
-                persistLibrarySnapshot(for: targetKey, payload: payload, refreshNonce: session.homeRefreshNonce)
+                persistLibrarySnapshot(for: targetKey, payload: payload, refreshNonce: session.libraryRefreshNonce)
             }
         } catch where LunaCoreError.isCancellation(error) {
             return
@@ -410,12 +411,12 @@ public final class LibraryViewModel {
         reloadTask = nil
         loadMoreTask?.cancel()
         loadMoreTask = nil
-        isLoadingMoreLocal = false
+        if isLoadingMoreLocal { isLoadingMoreLocal = false }
         reloadGeneration &+= 1
         let gen = reloadGeneration
         LibraryBrowseMemoryCache.shared.clear()
         cachedEtag = nil
-        lastSeenRefreshNonce = session.homeRefreshNonce &+ 1
+        lastSeenRefreshNonce = session.libraryRefreshNonce &+ 1
         session.notifyContentMutated()
         await loadLibrary(forceNetwork: true, session: session, generation: gen)
     }
@@ -460,21 +461,21 @@ public final class LibraryViewModel {
         loadMoreTask?.cancel()
         loadMoreTask = nil
         reloadGeneration &+= 1
-        isLoading = false
-        isLoadingMoreLocal = false
+        if isLoading { isLoading = false }
+        if isLoadingMoreLocal { isLoadingMoreLocal = false }
     }
 
     public func unloadForMemoryWarning() {
         cancelAllTasks()
-        libraryPayload = nil
-        lastKnownCounts = nil
-        localItems = []
+        if libraryPayload != nil { libraryPayload = nil }
+        if lastKnownCounts != nil { lastKnownCounts = nil }
+        if !localItems.isEmpty { localItems = [] }
         localOffset = 0
-        localHasMore = false
+        if localHasMore { localHasMore = false }
         cachedEtag = nil
         loadedQueryKey = nil
-        isLoading = false
-        isLoadingMoreLocal = false
+        if isLoading { isLoading = false }
+        if isLoadingMoreLocal { isLoadingMoreLocal = false }
         isUnloadedForMemoryWarning = true
     }
 
@@ -485,7 +486,9 @@ public final class LibraryViewModel {
             didApplyInitialFallback: didApplyInitialSectionFallback,
             current: activeSection
         )
-        didApplyInitialSectionFallback = resolution.didApplyInitialFallback
+        if didApplyInitialSectionFallback != resolution.didApplyInitialFallback {
+            didApplyInitialSectionFallback = resolution.didApplyInitialFallback
+        }
         if resolution.section != activeSection {
             activeSection = resolution.section
             return true

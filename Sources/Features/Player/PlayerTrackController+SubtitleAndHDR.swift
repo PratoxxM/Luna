@@ -52,7 +52,7 @@ extension PlayerTrackController {
         guard let session = activeSubtitleActionSession(expectedGeneration: expectedGeneration),
               let client = host?.sessionController.activeClient else { return false }
         isSearchingSubtitles = true
-        subtitleActionStatusMessage = LunaCopy.searchingSubtitlesTitle
+        setSubtitleSearchStatus(LunaCopy.searchingSubtitlesTitle)
         defer { finishSubtitleActionTask(expectedGeneration: expectedGeneration, isSearch: true) }
         do {
             let langs = PlaybackSubtitleSyncActionPolicy.preferredSearchLanguages(originalLanguage: session.item.originalLanguage)
@@ -65,7 +65,7 @@ extension PlayerTrackController {
                 existing: currentSession.tracks?.externalSubtitles ?? [], response: res
             )
             guard res.attached || !mergedExternals.isEmpty else {
-                subtitleActionStatusMessage = LunaCopy.noSubtitlesFoundStatus
+                setSubtitleSearchStatus(LunaCopy.noSubtitlesFoundStatus)
                 return false
             }
             let updatedSession = updatingSessionTracks(currentSession, externalSubtitles: mergedExternals, subtitleDelayMs: res.subtitleDelayMs ?? currentSession.subtitleDelayMs)
@@ -81,10 +81,10 @@ extension PlayerTrackController {
             let targetID = SmartTrackRuleEngine.selectBestSubtitleID(forLanguage: "nob", in: descriptors)
                 ?? descriptors.last(where: { $0.isExternal })?.id ?? descriptors.last?.id
             if let targetID { selectSubtitleManually(targetID) }
-            subtitleActionStatusMessage = LunaCopy.subtitleAttachedStatus
+            setSubtitleSearchStatus(LunaCopy.subtitleAttachedStatus)
             return true
         } catch {
-            handleSubtitleActionError(error, expectedGeneration: expectedGeneration, sessionId: session.sessionId, fallback: LunaCopy.noSubtitlesFoundStatus)
+            handleSubtitleActionError(error, expectedGeneration: expectedGeneration, sessionId: session.sessionId, fallback: LunaCopy.noSubtitlesFoundStatus, isSearch: true)
             return false
         }
     }
@@ -110,14 +110,17 @@ extension PlayerTrackController {
         guard let session = activeSubtitleActionSession(expectedGeneration: expectedGeneration),
               let client = host?.sessionController.activeClient else { return false }
         let descriptors = effectiveSubtitleDescriptors()
-        let activeSubID = activeSubtitleTrackIndex ?? transport.activeSubtitleTrackIndex
+        guard let activeSubID = activeSubtitleTrackIndex ?? transport.activeSubtitleTrackIndex else {
+            setSubtitleAutoAlignStatus(LunaCopy.autoAlignSelectTrackFirst)
+            return false
+        }
         let activeSub = descriptors.first(where: { $0.id == activeSubID })
         let matchedExt = PlaybackSubtitleSyncActionPolicy.matchingExternalSubtitle(for: activeSub, in: session.tracks?.externalSubtitles ?? [])
         let resolvedTrackIndex: Int? = matchedExt != nil ? activeSub?.id : PlaybackSubtitleSyncActionPolicy.resolvedEmbeddedTrackIndex(
             for: activeSub, embeddedSubtitles: session.tracks?.embeddedSubtitles ?? [], allDescriptors: descriptors
         )
         isAutoAligningSubtitles = true
-        subtitleActionStatusMessage = LunaCopy.autoAligningSubtitlesTitle
+        setSubtitleAutoAlignStatus(LunaCopy.autoAligningSubtitlesTitle)
         defer { finishSubtitleActionTask(expectedGeneration: expectedGeneration, isSearch: false) }
         do {
             let res = try await client.autoAlignSubtitles(
@@ -129,7 +132,7 @@ extension PlayerTrackController {
                 return false
             }
             guard res.applied else {
-                subtitleActionStatusMessage = PlaybackSubtitleSyncActionPolicy.friendlyAlignReasonMessage(res.reason)
+                setSubtitleAutoAlignStatus(PlaybackSubtitleSyncActionPolicy.friendlyAlignReasonMessage(res.reason))
                 return false
             }
             applyAndPersistSubtitleDelayMs(res.subtitleDelayMs, syncToServer: false)
@@ -142,11 +145,23 @@ extension PlayerTrackController {
                 guard activeSubtitleActionSession(expectedGeneration: expectedGeneration, requiredSessionId: session.sessionId) != nil else {
                     return false
                 }
+                if !engine.subtitleTracks.isEmpty { subtitleTracks = engine.subtitleTracks }
+                if let targetID = PlaybackSubtitleSyncActionPolicy.resolveReSelectionSubtitleID(
+                    updatedSubtitle: updatedSub,
+                    previousActiveTrack: activeSub,
+                    in: effectiveSubtitleDescriptors()
+                ) {
+                    selectSubtitleManually(targetID)
+                }
             }
-            subtitleActionStatusMessage = "\(LunaCopy.subtitlesAlignedStatus) · \(PlaybackSyncTimingPolicy.formatSignedDelayMs(subtitleDelayMs))"
+            let formattedOffset = PlaybackSubtitleSyncActionPolicy.formatAlignedOffsetMs(
+                offsetMs: res.offsetMs,
+                resultingDelayMs: subtitleDelayMs
+            )
+            setSubtitleAutoAlignStatus("\(LunaCopy.subtitlesAlignedStatus) · \(formattedOffset)")
             return true
         } catch {
-            handleSubtitleActionError(error, expectedGeneration: expectedGeneration, sessionId: session.sessionId, fallback: LunaCopy.subtitlesAlignFailedStatus)
+            handleSubtitleActionError(error, expectedGeneration: expectedGeneration, sessionId: session.sessionId, fallback: LunaCopy.subtitlesAlignFailedStatus, isSearch: false)
             return false
         }
     }
@@ -242,7 +257,7 @@ extension PlayerTrackController {
         subtitleActionTask = nil
     }
 
-    private func handleSubtitleActionError(_ error: Error, expectedGeneration: UInt64?, sessionId: String, fallback: String) {
+    private func handleSubtitleActionError(_ error: Error, expectedGeneration: UInt64?, sessionId: String, fallback: String, isSearch: Bool) {
         guard expectedGeneration == nil || subtitleActionGeneration == expectedGeneration,
               let host,
               !host.sessionController.isDismissing,
@@ -250,10 +265,13 @@ extension PlayerTrackController {
               host.sessionController.activeSession?.sessionId == sessionId else {
             return
         }
-        if LunaCoreError.isCancellation(error) || Task.isCancelled {
-            subtitleActionStatusMessage = nil
+        let message: String? = (LunaCoreError.isCancellation(error) || Task.isCancelled)
+            ? nil
+            : LunaCopy.friendlyErrorMessage(error, fallback: fallback)
+        if isSearch {
+            setSubtitleSearchStatus(message)
         } else {
-            subtitleActionStatusMessage = LunaCopy.friendlyErrorMessage(error, fallback: fallback)
+            setSubtitleAutoAlignStatus(message)
         }
     }
 

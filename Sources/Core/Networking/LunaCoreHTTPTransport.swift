@@ -47,7 +47,7 @@ public enum ConditionalHTTPResult<Payload: Decodable & Sendable>: Sendable {
 
 public typealias HomeConditionalResult = ConditionalHTTPResult<TvHomeResponse>
 
-public struct LunaCoreClient: Sendable {
+public struct LunaCoreClient: Equatable, Sendable {
     public let baseURL: URL
     public let deviceID: String
     public let deviceToken: String?
@@ -60,6 +60,17 @@ public struct LunaCoreClient: Sendable {
     private let externalImageSession: URLSession
     private let hasInjectedSession: Bool
     internal let inflightGETRequests: InflightTaskCoalescer<String, any Sendable>
+
+    public static func == (lhs: LunaCoreClient, rhs: LunaCoreClient) -> Bool {
+        lhs.baseURL == rhs.baseURL &&
+            lhs.deviceID == rhs.deviceID &&
+            lhs.deviceToken == rhs.deviceToken &&
+            lhs.allowSelfSignedLanTLS == rhs.allowSelfSignedLanTLS &&
+            lhs.appVersion == rhs.appVersion &&
+            lhs.osVersion == rhs.osVersion &&
+            lhs.hasInjectedSession == rhs.hasInjectedSession &&
+            lhs.session === rhs.session
+    }
 
     private static let sharedEncoder = Mutex(JSONEncoder())
 
@@ -139,6 +150,7 @@ public struct LunaCoreClient: Sendable {
         case preserve
         case poster2x
         case landscape2x
+        case backdrop
         case hero4K
 
         public var targetPixels: Int {
@@ -146,6 +158,7 @@ public struct LunaCoreClient: Sendable {
             case .preserve: return 0
             case .poster2x: return 780
             case .landscape2x: return 1280
+            case .backdrop: return 2560
             case .hero4K: return 3840
             }
         }
@@ -155,6 +168,7 @@ public struct LunaCoreClient: Sendable {
             case .preserve: return ""
             case .poster2x: return "w780"
             case .landscape2x: return "w1280"
+            case .backdrop: return "w1280"
             case .hero4K: return "original"
             }
         }
@@ -193,10 +207,15 @@ public struct LunaCoreClient: Sendable {
 
         let imgPrefix = "/api/tv/v2/img/"
         if comps.path.hasPrefix(imgPrefix) {
+            let suffix = comps.path.dropFirst(imgPrefix.count)
             if target == .hero4K {
-                let suffix = comps.path.dropFirst(imgPrefix.count)
                 for variant in ["card/", "still/", "backdrop/"] where suffix.hasPrefix(variant) {
                     comps.path = imgPrefix + "backdrop4k/" + suffix.dropFirst(variant.count)
+                    return comps.url ?? url
+                }
+            } else if target == .backdrop {
+                for variant in ["card/", "still/", "backdrop4k/"] where suffix.hasPrefix(variant) {
+                    comps.path = imgPrefix + "backdrop/" + suffix.dropFirst(variant.count)
                     return comps.url ?? url
                 }
             }

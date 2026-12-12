@@ -160,28 +160,28 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
         cornerRadius: CGFloat,
         isFocused: Bool
     ) -> some View {
-        if cornerRadius >= LunaTokens.Radius.pill {
-            Capsule()
-                .fill(LunaTheme.surface)
-                .shadow(
-                    color: color.opacity(strength),
-                    radius: LunaFocusStyle.glowBlur,
-                    x: 0,
-                    y: LunaFocusStyle.glowOffsetY
-                )
-                .opacity(isFocused ? 1.0 : 0.0)
-                .allowsHitTesting(false)
-        } else {
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .fill(LunaTheme.surface)
-                .shadow(
-                    color: color.opacity(strength),
-                    radius: LunaFocusStyle.glowBlur,
-                    x: 0,
-                    y: LunaFocusStyle.glowOffsetY
-                )
-                .opacity(isFocused ? 1.0 : 0.0)
-                .allowsHitTesting(false)
+        if isFocused {
+            if cornerRadius >= LunaTokens.Radius.pill {
+                Capsule()
+                    .fill(LunaTheme.surface)
+                    .shadow(
+                        color: color.opacity(strength),
+                        radius: LunaFocusStyle.glowBlur,
+                        x: 0,
+                        y: LunaFocusStyle.glowOffsetY
+                    )
+                    .allowsHitTesting(false)
+            } else {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(LunaTheme.surface)
+                    .shadow(
+                        color: color.opacity(strength),
+                        radius: LunaFocusStyle.glowBlur,
+                        x: 0,
+                        y: LunaFocusStyle.glowOffsetY
+                    )
+                    .allowsHitTesting(false)
+            }
         }
     }
 }
@@ -232,18 +232,19 @@ private struct LunaCardLampGlowModifier: ViewModifier {
 
         content
             .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(LunaTheme.surface)
-                    .shadow(
-                        color: roomAtmosphere.lampColor.opacity(roomAtmosphere.lampStrength),
-                        radius: LunaFocusStyle.glowBlur,
-                        x: 0,
-                        y: LunaFocusStyle.glowOffsetY
-                    )
-                    .scaleEffect(scale)
-                    .opacity(isFocused ? 1.0 : 0.0)
-                    .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
-                    .allowsHitTesting(false)
+                if isFocused {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(LunaTheme.surface)
+                        .shadow(
+                            color: roomAtmosphere.lampColor.opacity(roomAtmosphere.lampStrength),
+                            radius: LunaFocusStyle.glowBlur,
+                            x: 0,
+                            y: LunaFocusStyle.glowOffsetY
+                        )
+                        .scaleEffect(scale)
+                        .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
+                        .allowsHitTesting(false)
+                }
             }
     }
 }

@@ -510,6 +510,14 @@ public enum DiskSWRStore {
         }
     }
 
+    public static func clearMemory(matchingPrefix prefix: String) {
+        state.withLock { s in
+            for key in s.snapshots.keys where key.hasPrefix(prefix) {
+                s.snapshots.removeValue(forKey: key)
+            }
+        }
+    }
+
     internal static func drainPendingWrites() async {
         while true {
             let tasks = state.withLock { Array($0.activeTasks.values) }

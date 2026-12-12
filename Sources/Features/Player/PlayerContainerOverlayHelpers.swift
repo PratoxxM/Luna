@@ -110,6 +110,7 @@ extension PlayerContainerView {
             dismissedNextForSessionID: $osd.dismissedNextForSessionID,
             dismissNonce: osd.seriesPromptDismissNonce,
             focusPromptNonce: osd.seriesPromptFocusNonce,
+            clearFocusNonce: osd.seriesPromptClearFocusNonce,
             onReturnFocusToCanvas: {
                 osd.revealBottomBarTemporarily(viewModel: viewModel)
                 osd.restoreCanvasFocusSoon()
@@ -321,11 +322,14 @@ extension PlayerContainerView {
             viewModel.remoteCommandHandler.shouldExecuteCommand = { [weak store] commandId in
                 store?.claimDeviceCommand(commandId: commandId) ?? true
             }
+            viewModel.remoteCommandHandler.onAcknowledgeCommand = { [weak store] sessionId, commandId in
+                store?.acknowledgeDeviceCommand(sessionId: sessionId, commandId: commandId)
+            }
             viewModel.remoteCommandHandler.onRemoteDismissRequested = {
                 closePlayer()
             }
             store.registerActivePlayerEventHandler(token: handlerToken) { [weak vm] event in
-                vm?.handleDeviceSocketEvent(event, alreadyClaimed: true)
+                vm?.handleDeviceSocketEvent(event, alreadyClaimed: true) ?? false
             }
             viewModel.start(request: initialRequest, client: client)
         }

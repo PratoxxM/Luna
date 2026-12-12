@@ -25,7 +25,7 @@ struct DetailHeroHeaderView: View {
     }
 
     var body: some View {
-        let landscapeURL = client?.resolveArtworkURL(item.backdropUrl ?? item.cardBackdropUrl, target: .hero4K)
+        let landscapeURL = client?.resolveArtworkURL(item.backdropUrl ?? item.cardBackdropUrl, target: .backdrop)
         let fallbackPosterURL = landscapeURL == nil ? client?.resolveArtworkURL(item.posterUrl, target: .poster2x) : nil
         let isMovie = (item.mediaType == "movie")
         let formatBadges = Array(displayedBadges.prefix(4))

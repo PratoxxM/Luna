@@ -439,7 +439,7 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
     func testDeviceEventSocketWireContractsLifecycleAndLateSubtitleMerge() async throws {
         // 1. Decode every WS envelope type + encodePing/encodeCommandAck
         let hello = try DeviceEventSocket.decodeEventData(Data(#"{"type":"device.hello","deviceId":"dev-1","roomName":"Kjellerstua","pingIntervalMs":25000,"serverTime":"2026-12-12T10:00:00Z"}"#.utf8))
-        guard case .hello(let devId, let room, _, let pingMs) = hello else { return XCTFail("Expected hello") }
+        guard case .hello(let devId, let room, _, _, let pingMs) = hello else { return XCTFail("Expected hello") }
         XCTAssertEqual(devId, "dev-1"); XCTAssertEqual(room, "Kjellerstua"); XCTAssertEqual(pingMs, 25000)
 
         let pong = try DeviceEventSocket.decodeEventData(Data(#"{"type":"pong","serverTime":"2026-12-12T10:00:01Z"}"#.utf8))

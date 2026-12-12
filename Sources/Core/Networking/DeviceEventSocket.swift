@@ -4,8 +4,84 @@ import FoundationNetworking
 #endif
 import Synchronization
 
+public struct TvContentInvalidationEvent: Equatable, Sendable {
+    public let domains: [String]
+    public let itemId: String?
+    public let tmdbId: Int?
+    public let mediaType: String?
+    public let originDeviceId: String?
+    public let serverRev: Int?
+    public let serverTime: String?
+
+    public init(
+        domains: [String] = [],
+        itemId: String? = nil,
+        tmdbId: Int? = nil,
+        mediaType: String? = nil,
+        originDeviceId: String? = nil,
+        serverRev: Int? = nil,
+        serverTime: String? = nil
+    ) {
+        self.domains = domains.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
+        self.itemId = itemId?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        self.tmdbId = tmdbId
+        self.mediaType = mediaType?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().nilIfEmpty
+        self.originDeviceId = originDeviceId?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+        self.serverRev = serverRev
+        self.serverTime = serverTime
+    }
+
+    public var isWildcardAll: Bool {
+        domains.isEmpty || domains.contains("all")
+    }
+
+    public var isWildcardItemScope: Bool {
+        itemId == nil && (tmdbId == nil || (tmdbId ?? 0) <= 0)
+    }
+
+    public var affectsHome: Bool {
+        isWildcardAll || !Set(domains).isDisjoint(with: ["watched", "progress", "watchlist", "library", "custom_lists", "home"])
+    }
+
+    public var affectsCatalog: Bool {
+        isWildcardAll || !Set(domains).isDisjoint(with: ["watched", "watchlist", "library", "catalog"])
+    }
+
+    public var affectsLibrary: Bool {
+        isWildcardAll || !Set(domains).isDisjoint(with: ["watched", "progress", "watchlist", "library", "custom_lists"])
+    }
+
+    public var affectsDetail: Bool {
+        isWildcardAll || !Set(domains).isDisjoint(with: ["watched", "progress", "watchlist", "library", "detail"])
+    }
+
+    public func matches(mediaType targetMediaType: String?, itemId targetItemId: String?, tmdbId targetTmdbId: Int?) -> Bool {
+        if isWildcardItemScope {
+            return true
+        }
+        if let evMedia = mediaType, let tgtMedia = targetMediaType?.lowercased(), !tgtMedia.isEmpty {
+            let compatible = (evMedia == tgtMedia) || (evMedia == "episode" && tgtMedia == "series") || (evMedia == "series" && tgtMedia == "episode")
+            if !compatible { return false }
+        }
+        let cleanTargetItem = targetItemId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let evItem = itemId, let cleanTargetItem, !cleanTargetItem.isEmpty, evItem == cleanTargetItem {
+            return true
+        }
+        let resolvedEventTmdb = tmdbId ?? ItemDetailMemoryCache.extractTmdbId(from: itemId)
+        let resolvedTargetTmdb = targetTmdbId ?? ItemDetailMemoryCache.extractTmdbId(from: cleanTargetItem)
+        if let resolvedEventTmdb, let resolvedTargetTmdb, resolvedEventTmdb == resolvedTargetTmdb {
+            return true
+        }
+        return false
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
 public enum TvDeviceSocketEvent: Equatable, Sendable {
-    case hello(deviceId: String, roomName: String, serverTime: String?, pingIntervalMs: Int?)
+    case hello(deviceId: String, roomName: String, serverRev: Int? = nil, serverTime: String?, pingIntervalMs: Int?)
     case pong(serverTime: String?)
     case profileUpdated(deviceId: String?, device: TvPairedDeviceInfo?, serverTime: String?)
     case playbackCommand(sessionId: String?, commandId: String?, command: TvPendingCommand, serverTime: String?)
@@ -18,6 +94,7 @@ public enum TvDeviceSocketEvent: Equatable, Sendable {
         nextEpisodePrewarm: TvNextEpisodePrewarmInfo,
         serverTime: String?
     )
+    case contentInvalidated(TvContentInvalidationEvent)
     case unknown(type: String)
 }
 
@@ -25,6 +102,7 @@ private struct RawTvDeviceSocketEnvelope: Decodable {
     let type: String
     let deviceId: String?
     let roomName: String?
+    let serverRev: Int?
     let serverTime: String?
     let pingIntervalMs: Int?
     let sessionId: String?
@@ -32,6 +110,11 @@ private struct RawTvDeviceSocketEnvelope: Decodable {
     let commandId: String?
     let cleared: Bool?
     let refreshed: Bool?
+    let domains: [String]?
+    let itemId: String?
+    let tmdbId: Int?
+    let mediaType: String?
+    let originDeviceId: String?
     let device: TvPairedDeviceInfo?
     let command: TvPendingCommand?
     let externalSubtitles: [TvExternalSubtitle]?
@@ -45,6 +128,14 @@ public struct DeviceCommandDeduplicator: Sendable {
 
     public init(maxEntries: Int = 64) {
         self.maxEntries = max(1, maxEntries)
+    }
+
+    public func hasClaimed(commandId: String?) -> Bool {
+        guard let trimmed = commandId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return false
+        }
+        return seenSet.contains(trimmed)
     }
 
     public mutating func claim(commandId: String?) -> Bool {
@@ -333,7 +424,7 @@ public final class DeviceEventSocket {
                         guard let event = try? Self.decodeEventData(Data(rawText.utf8)) else {
                             continue
                         }
-                        if case .hello(_, _, _, let pingMs) = event {
+                        if case .hello(_, _, _, _, let pingMs) = event {
                             attempt = 0
                             if let pingMs, pingMs > 0 {
                                 currentPingIntervalSeconds = max(0.01, Double(pingMs) / 1000.0)
@@ -433,6 +524,7 @@ public final class DeviceEventSocket {
             return .hello(
                 deviceId: env.deviceId ?? "",
                 roomName: env.roomName ?? "",
+                serverRev: env.serverRev,
                 serverTime: env.serverTime,
                 pingIntervalMs: env.pingIntervalMs
             )
@@ -499,6 +591,18 @@ public final class DeviceEventSocket {
                 refreshed: env.refreshed ?? false,
                 nextEpisodePrewarm: prewarm,
                 serverTime: env.serverTime
+            )
+        case "content.invalidated":
+            return .contentInvalidated(
+                TvContentInvalidationEvent(
+                    domains: env.domains ?? [],
+                    itemId: env.itemId,
+                    tmdbId: env.tmdbId,
+                    mediaType: env.mediaType,
+                    originDeviceId: env.originDeviceId,
+                    serverRev: env.serverRev,
+                    serverTime: env.serverTime
+                )
             )
         default:
             return .unknown(type: env.type)

@@ -18,6 +18,7 @@ struct PendingStopSnapshot {
     let seasonNumber: Int?
     let episodeNumber: Int?
     let subtitleDelayMs: Int
+    var wasStoppedForHandoff: Bool = false
 }
 
 private actor ResolveFirstEventLatch {
@@ -157,7 +158,10 @@ enum PlayerResolvePipeline {
         onStopReceipt: (@MainActor @Sendable (PlaybackStopReceipt) -> Void)?
     ) {
         let abandonedPrewarmId = snapshot.abandonedPrewarmSessionId
-        if let client = snapshot.client, let sessionId = snapshot.sessionId, !sessionId.isEmpty {
+        if !snapshot.wasStoppedForHandoff,
+           let client = snapshot.client,
+           let sessionId = snapshot.sessionId,
+           !sessionId.isEmpty {
             snapshot.inflightPrepareTask?.cancel()
             let finalPos = snapshot.finalPos
             let finalDur = snapshot.finalDur
@@ -217,7 +221,8 @@ enum PlayerResolvePipeline {
                     }
                 }
             }
-        } else if let client = snapshot.client,
+        } else if !snapshot.wasStoppedForHandoff,
+                  let client = snapshot.client,
                   (snapshot.resolveId != nil || snapshot.inflightPrepareTask != nil || snapshot.cancelItemId != nil || abandonedPrewarmId != nil) {
             let inflightPrep = snapshot.inflightPrepareTask
             inflightPrep?.cancel()
@@ -394,7 +399,7 @@ enum PlayerResolvePipeline {
         let backdropRaw = request.backdropUrl ?? session?.item.backdropUrl ?? request.preparedSession?.item.backdropUrl
         let logoRaw = session?.item.logoUrl ?? request.logoUrl ?? request.preparedSession?.item.logoUrl
         return [
-            client.resolveArtworkURL(backdropRaw, target: .hero4K),
+            client.resolveArtworkURL(backdropRaw, target: .backdrop),
             client.resolveArtworkURL(logoRaw),
         ].compactMap { $0 }
     }

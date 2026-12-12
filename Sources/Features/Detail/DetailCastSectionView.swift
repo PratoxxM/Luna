@@ -7,7 +7,6 @@ struct DetailCastSectionView: View {
     var sectionTitle: String = LunaCopy.castSectionTitle
     var onSelectCastMember: ((TvCastMember) -> Void)? = nil
 
-    @FocusState private var focusedMemberID: String?
     @Namespace private var castFocusNamespace
 
     private static let cardWidth: CGFloat = 180
@@ -30,12 +29,10 @@ struct DetailCastSectionView: View {
                                 member: member,
                                 client: client,
                                 cardWidth: Self.cardWidth,
-                                cardHeight: Self.cardHeight,
-                                isFocused: focusedMemberID == member.id
+                                cardHeight: Self.cardHeight
                             ) {
                                 onSelectCastMember?(member)
                             }
-                            .focused($focusedMemberID, equals: member.id)
                             .prefersDefaultFocus(index == 0, in: castFocusNamespace)
                         }
                     }
@@ -56,8 +53,9 @@ private struct CastMemberCardButton: View {
     let client: LunaCoreClient?
     let cardWidth: CGFloat
     let cardHeight: CGFloat
-    let isFocused: Bool
     let action: () -> Void
+
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         let profileURL = client?.resolveArtworkURL(member.profileUrl, target: .poster2x)
@@ -106,6 +104,7 @@ private struct CastMemberCardButton: View {
         }
         .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.posterRadius, style: .continuous))
         .lunaCardLampGlow(isFocused: isFocused, cornerRadius: LunaTheme.posterRadius)
+        .focused($isFocused)
         .accessibilityLabel(
             member.character.map { "\(member.name), \($0)" } ?? member.name
         )

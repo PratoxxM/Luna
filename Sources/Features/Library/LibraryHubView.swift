@@ -191,7 +191,7 @@ struct LibraryHubView: View {
         .task(id: "\(viewModel.queryKey(for: sessionStore))#active:\(isActiveTab)") {
             await viewModel.handleActivation(session: sessionStore, isActiveTab: isActiveTab)
         }
-        .onChange(of: sessionStore.homeRefreshNonce) { _, newNonce in
+        .onChange(of: sessionStore.libraryRefreshNonce) { _, newNonce in
             viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isActiveTab, session: sessionStore)
         }
         .onChange(of: handoffDismissNonce) { _, _ in
@@ -200,7 +200,11 @@ struct LibraryHubView: View {
             selectedCard = nil
             selectedCustomList = nil
         }
+        .onChange(of: viewModel.activeSection) { oldSection, _ in
+            ArtworkPipeline.shared.cancelPrefetch(scope: "library:\(oldSection.rawValue)")
+        }
         .onDisappear {
+            ArtworkPipeline.shared.cancelPrefetch(scope: "library:\(viewModel.activeSection.rawValue)")
             clearEntryCardHandoff()
             viewModel.cancelAllTasks()
             if pendingDeleteTarget == nil && !showSortSheet {
@@ -357,6 +361,7 @@ struct LibraryHubView: View {
                         ArtworkPipeline.shared.prefetchUpcomingCards(
                             in: activeItems,
                             afterIndex: idx,
+                            scope: "library:\(viewModel.activeSection.rawValue)",
                             client: client
                         )
                         if (viewModel.activeSection == .movies || viewModel.activeSection == .series),

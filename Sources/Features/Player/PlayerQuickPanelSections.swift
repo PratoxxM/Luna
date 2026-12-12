@@ -12,11 +12,44 @@ extension PlayerQuickPanelView {
             if viewModel.isLoadingAlternatives && viewModel.alternatives.isEmpty {
                 LunaLoadingRow(message: "Henter tilgjengelige utgaver…")
                     .padding(.horizontal, 12)
+                LunaListRow(
+                    title: "Lukk",
+                    leadingSystemImage: "xmark",
+                    dimUnfocusedTitle: true,
+                    externalIsFocused: focusedItemID == "src-empty"
+                ) {
+                    onClose(false)
+                }
+                .id("src-empty")
+                .focused($focusedItemID, equals: "src-empty")
+                .prefersDefaultFocus(preferredActiveItemID == "src-empty", in: panelFocusNamespace)
             } else if viewModel.alternatives.isEmpty {
                 Text("Ingen alternative utgaver funnet for denne tittelen.")
                     .font(LunaTheme.Font.subtitle)
                     .foregroundStyle(LunaTheme.muted)
-                    .padding(20)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                LunaListRow(
+                    title: "Prøv igjen",
+                    leadingSystemImage: "arrow.clockwise",
+                    dimUnfocusedTitle: true,
+                    externalIsFocused: focusedItemID == "src-empty"
+                ) {
+                    Task { await viewModel.loadAlternatives(forceRefresh: true) }
+                }
+                .id("src-empty")
+                .focused($focusedItemID, equals: "src-empty")
+                .prefersDefaultFocus(preferredActiveItemID == "src-empty", in: panelFocusNamespace)
+                LunaListRow(
+                    title: "Lukk",
+                    leadingSystemImage: "xmark",
+                    dimUnfocusedTitle: true,
+                    externalIsFocused: focusedItemID == "src-empty-close"
+                ) {
+                    onClose(false)
+                }
+                .id("src-empty-close")
+                .focused($focusedItemID, equals: "src-empty-close")
             } else {
                 ForEach(Array(viewModel.alternatives.enumerated()), id: \.element.id) { idx, cand in
                     let isCurrent = activeCandidateId != nil
@@ -124,7 +157,20 @@ extension PlayerQuickPanelView {
     var chaptersList: some View {
         let activeChapterID = viewModel.trackController.activeChapter(at: effectiveChapterSnapshotSeconds)?.id
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(viewModel.chapters) { ch in
+            if viewModel.chapters.isEmpty {
+                LunaListRow(
+                    title: "Lukk",
+                    leadingSystemImage: "xmark",
+                    dimUnfocusedTitle: true,
+                    externalIsFocused: focusedItemID == "ch-empty"
+                ) {
+                    onClose(false)
+                }
+                .id("ch-empty")
+                .focused($focusedItemID, equals: "ch-empty")
+                .prefersDefaultFocus(preferredActiveItemID == "ch-empty", in: panelFocusNamespace)
+            } else {
+                ForEach(viewModel.chapters) { ch in
                 let rowID = "ch-\(ch.id)"
                 let isCurrent = ch.id == activeChapterID
                 LunaListRow(
@@ -139,8 +185,9 @@ extension PlayerQuickPanelView {
                     onClose(false)
                 }
                 .id(rowID)
-                .focused($focusedItemID, equals: rowID)
-                .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
+                    .focused($focusedItemID, equals: rowID)
+                    .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
+                }
             }
         }
         .quickPanelRowTabSwitch(

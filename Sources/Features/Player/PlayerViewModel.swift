@@ -93,6 +93,11 @@ final class PlayerViewModel {
     var isAwaitingDisplaySwitch: Bool { get { sessionController.isAwaitingDisplaySwitch } set { sessionController.isAwaitingDisplaySwitch = newValue } }
     var activeClient: LunaCoreClient? { get { sessionController.activeClient } set { sessionController.activeClient = newValue } }
     var isPictureReadyForReveal: Bool { sessionController.isPictureReadyForReveal }
+    var isItemTransitionInFlight: Bool {
+        sessionController.isResolving ||
+            sessionController.isReplacingSourceItem ||
+            sessionController.isHoldingOutgoingPicture
+    }
     var effectiveDurationSeconds: Double { sessionController.effectiveDurationSeconds }
     var onUnauthorized: (() -> Void)? { get { sessionController.onUnauthorized } set { sessionController.onUnauthorized = newValue } }
     var onServerUnreachable: (@MainActor () async -> LunaCoreClient?)? { get { sessionController.onServerUnreachable } set { sessionController.onServerUnreachable = newValue } }
@@ -110,7 +115,9 @@ final class PlayerViewModel {
     }
     func start(request: PlaybackLaunchRequest, client: LunaCoreClient?) { sessionController.start(request: request, client: client) }
     func playNextEpisode(_ next: TvNextEpisodeSummary) { sessionController.playNextEpisode(next) }
-    func loadAlternatives() async { await sessionController.loadAlternatives() }
+    func loadAlternatives(forceRefresh: Bool = false) async {
+        await sessionController.loadAlternatives(forceRefresh: forceRefresh)
+    }
     func triggerSourceSwitch(to candidateId: String) { sessionController.triggerSourceSwitch(to: candidateId) }
     func prepareForDismissal() { sessionController.prepareForDismissal() }
     func teardownAndStop(
@@ -175,35 +182,50 @@ final class PlayerViewModel {
     func handleScenePhaseChange(_ phase: ScenePhase) { restoreController.handleScenePhaseChange(phase) }
     func togglePlayPause() { restoreController.togglePlayPause() }
 
-    func handleDeviceSocketEvent(_ event: TvDeviceSocketEvent, alreadyClaimed: Bool = false) {
+    @discardableResult
+    func handleDeviceSocketEvent(_ event: TvDeviceSocketEvent, alreadyClaimed: Bool = false) -> Bool {
         switch event {
-        case .playbackCommand(let sessionId, _, let command, _):
-            let pos = max(0, transport.currentTime)
-            let client = activeClient
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                await self.remoteCommandHandler.handleRemoteCommand(
-                    command,
-                    expectedSessionId: sessionId,
-                    client: client,
-                    currentPosition: pos,
-                    alreadyClaimed: alreadyClaimed
-                )
+        case .playbackCommand(let sessionId, let commandId, let command, _):
+            switch remoteCommandHandler.evaluateSocketCommand(command, expectedSessionId: sessionId) {
+            case .ignore:
+                return false
+            case .deferUntilMounted:
+                remoteCommandHandler.bufferSocketCommand(command, commandId: commandId, sessionId: sessionId)
+                return false
+            case .executeNow:
+                let pos = max(0, transport.currentTime)
+                let client = activeClient
+                if command.type == "stop_for_handoff" {
+                    sessionController.markStoppedForHandoff(sessionId: sessionId)
+                }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    await self.remoteCommandHandler.handleRemoteCommand(
+                        command,
+                        expectedSessionId: sessionId,
+                        client: client,
+                        currentPosition: pos,
+                        alreadyClaimed: alreadyClaimed
+                    )
+                }
+                return true
             }
         case .prewarmReady(let sessionId, let parentSessionId, _, let prewarmInfo, _):
-            guard let client = activeClient else { return }
+            guard let client = activeClient else { return false }
             nextEpisodePrewarmer.handlePrewarmReadyEvent(
                 parentSessionId: parentSessionId ?? sessionId,
                 prewarmInfo: prewarmInfo,
                 client: client
             )
+            return true
         case .subtitlesAttached(let sessionId, let externalSubtitles, _):
             trackController.attachLateExternalSubtitles(
                 sessionId: sessionId,
                 externalSubtitles: externalSubtitles
             )
-        case .hello, .pong, .profileUpdated, .commandAcked, .unknown:
-            break
+            return true
+        case .hello, .pong, .profileUpdated, .commandAcked, .contentInvalidated, .unknown:
+            return false
         }
     }
 

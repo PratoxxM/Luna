@@ -35,13 +35,14 @@ public final class SearchViewModel {
     public private(set) var errorMessage: String?
     public var mutationErrorBanner: String?
     public private(set) var recentSearches: [String] = []
-    public private(set) var lastCompletedQuery: String = ""
-    public private(set) var lastCompletedKind: TvSearchKindFilter = .all
-    public private(set) var didConsumeInitialQuery: Bool = false
     public private(set) var searchRetryNonce: Int = 0
-    public private(set) var lastHandledRetryNonce: Int = 0
-    public var lastSeenRefreshNonce: Int = -1
-    public private(set) var isUnloadedForMemoryWarning: Bool = false
+
+    @ObservationIgnored public private(set) var lastCompletedQuery: String = ""
+    @ObservationIgnored public private(set) var lastCompletedKind: TvSearchKindFilter = .all
+    @ObservationIgnored public private(set) var didConsumeInitialQuery: Bool = false
+    @ObservationIgnored public private(set) var lastHandledRetryNonce: Int = 0
+    @ObservationIgnored public var lastSeenRefreshNonce: Int = -1
+    @ObservationIgnored public private(set) var isUnloadedForMemoryWarning: Bool = false
 
     @ObservationIgnored private var searchGeneration: UInt64 = 0
     @ObservationIgnored private var skipNextDebounce: Bool = false

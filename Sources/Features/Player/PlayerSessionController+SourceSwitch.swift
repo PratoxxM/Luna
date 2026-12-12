@@ -86,6 +86,10 @@ extension PlayerSessionController {
         evaluateOutgoingPictureRelease()
         if !Task.isCancelled, !isDismissing, !didTeardown {
             host.qosReporter.startHeartbeatLoop()
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                await self.host?.remoteCommandHandler.flushBufferedCommandIfReady(client: self.activeClient)
+            }
         }
         scheduleAlternativesPrefetch()
     }

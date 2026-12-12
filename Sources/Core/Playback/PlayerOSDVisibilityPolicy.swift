@@ -16,9 +16,10 @@ public enum PlayerOSDVisibilityPolicy: Sendable {
         isScrubbing: Bool,
         showBottomBar: Bool,
         isPaused: Bool,
-        isPausedOSDResting: Bool
+        isPausedOSDResting: Bool,
+        isTransitioningItem: Bool = false
     ) -> Bool {
-        guard isPictureReadyForReveal, !hasFatalError else {
+        guard isPictureReadyForReveal, !hasFatalError, !isTransitioningItem else {
             return false
         }
         if isQuickPanelOpen || isScrubbing || showBottomBar {
@@ -43,12 +44,22 @@ public enum PlayerOSDVisibilityPolicy: Sendable {
         hasFatalError: Bool,
         hasSuspendedFatalError: Bool,
         isPictureReadyForReveal: Bool,
-        isPreviewMode: Bool = false
+        isPreviewMode: Bool = false,
+        isTransitioningItem: Bool = false
     ) -> Bool {
-        guard !hasFatalError, !hasSuspendedFatalError else {
+        guard !hasFatalError, !hasSuspendedFatalError, !isTransitioningItem else {
             return false
         }
         return isPictureReadyForReveal || isPreviewMode
+    }
+
+    public static func shouldEnableTouchCanvas(
+        isPictureReadyForReveal: Bool,
+        isQuickPanelOpen: Bool,
+        hasFatalError: Bool,
+        isTransitioningItem: Bool = false
+    ) -> Bool {
+        isPictureReadyForReveal && !isQuickPanelOpen && !hasFatalError && !isTransitioningItem
     }
 
     #if canImport(AetherBridge)
@@ -59,7 +70,8 @@ public enum PlayerOSDVisibilityPolicy: Sendable {
         isScrubbing: Bool,
         showBottomBar: Bool,
         playbackPhase: PlaybackPhase,
-        isPausedOSDResting: Bool
+        isPausedOSDResting: Bool,
+        isTransitioningItem: Bool = false
     ) -> Bool {
         shouldShowBottomBar(
             isPictureReadyForReveal: isPictureReadyForReveal,
@@ -68,7 +80,8 @@ public enum PlayerOSDVisibilityPolicy: Sendable {
             isScrubbing: isScrubbing,
             showBottomBar: showBottomBar,
             isPaused: playbackPhase == .paused,
-            isPausedOSDResting: isPausedOSDResting
+            isPausedOSDResting: isPausedOSDResting,
+            isTransitioningItem: isTransitioningItem
         )
     }
 

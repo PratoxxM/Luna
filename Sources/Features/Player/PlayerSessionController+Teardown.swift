@@ -33,6 +33,7 @@ extension PlayerSessionController {
         activeSwitchGeneration &+= 1
         let switchGeneration = activeSwitchGeneration
         didRenewExpiredSession = false
+        wasStoppedForHandoff = false
         resetFailoverState()
         cancelFirstFrameFallbackWatchdog()
         isSwitchingSource = false
@@ -96,6 +97,11 @@ extension PlayerSessionController {
         }
 
         if matchedSessionId != nil {
+            isReplacingSourceItem = true
+            isResolving = true
+            hasFirstFrameReadyForDisplay = false
+            firstFrameFallbackUnlocked = false
+            cancelFirstFrameFallbackWatchdog()
             transport.pause()
             resolveTask = Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -112,10 +118,6 @@ extension PlayerSessionController {
                 holdToken = await self.beginOutgoingPictureHold()
                 guard !Task.isCancelled, !self.isDismissing, !self.didTeardown else { return }
                 self.cancelFirstFrameFallbackWatchdog()
-                self.isReplacingSourceItem = true
-                self.isResolving = true
-                self.hasFirstFrameReadyForDisplay = false
-                self.firstFrameFallbackUnlocked = false
                 self.transport.prepareForItemReplacement()
                 self.transport.discardSessionCaches(preservePrewarmedSources: true)
                 await self.runResolveAndLoad(request: req, client: client)
@@ -127,9 +129,11 @@ extension PlayerSessionController {
                         self.armFirstFrameFallbackWatchdog()
                     }
                     self.evaluateOutgoingPictureRelease()
+                    await self.host?.remoteCommandHandler.flushBufferedCommandIfReady(client: self.activeClient)
                 }
             }
         } else {
+            isReplacingSourceItem = false
             releaseOutgoingPictureIfHeld()
             isResolving = true
             hasFirstFrameReadyForDisplay = false
@@ -147,7 +151,13 @@ extension PlayerSessionController {
         preferredCandidateId: String?,
         autoplay: Bool
     ) {
-        guard !isDismissing, !didTeardown, !didRenewExpiredSession, renewSessionTask == nil else {
+        let activeSid = activeSession?.sessionId
+        guard !isDismissing,
+              !didTeardown,
+              !wasStoppedForHandoff,
+              !(activeSid.map { handedOffSessionIDs.contains($0) } ?? false),
+              !didRenewExpiredSession,
+              renewSessionTask == nil else {
             return
         }
         renewSessionTask = Task { @MainActor [weak self] in
@@ -169,10 +179,13 @@ extension PlayerSessionController {
         cancelFailoverTask: Bool = true,
         cancelResolveTask: Bool = true
     ) async -> Bool {
+        let activeSid = activeSession?.sessionId
         guard let host,
               let client = activeClient,
               !isDismissing,
               !didTeardown,
+              !wasStoppedForHandoff,
+              !(activeSid.map { handedOffSessionIDs.contains($0) } ?? false),
               !didRenewExpiredSession else {
             return false
         }
@@ -332,6 +345,7 @@ extension PlayerSessionController {
             playbackEnded: host?.qosReporter.playbackPhase == .ended,
             chapters: host?.trackController.chapters ?? []
         )
+        let stoppedForHandoff = wasStoppedForHandoff || (currentSessionId.map { handedOffSessionIDs.contains($0) } ?? false)
         return PendingStopSnapshot(
             client: activeClient, sessionId: currentSessionId,
             abandonedPrewarmSessionId: abandonedPrewarmSessionId,
@@ -348,7 +362,8 @@ extension PlayerSessionController {
             ),
             seasonNumber: activeSession?.item.season ?? currentRequest?.season,
             episodeNumber: activeSession?.item.episode ?? currentRequest?.episode,
-            subtitleDelayMs: host?.trackController.subtitleDelayMs ?? 0
+            subtitleDelayMs: host?.trackController.subtitleDelayMs ?? 0,
+            wasStoppedForHandoff: stoppedForHandoff
         )
     }
 

@@ -23,6 +23,7 @@ struct SeriesFlowOverlays: View {
     @Binding var dismissedNextForSessionID: String?
     let dismissNonce: Int
     var focusPromptNonce: Int = 0
+    var clearFocusNonce: Int = 0
     var onReturnFocusToCanvas: () -> Void = {}
     var onSilentReturnFocusToCanvas: () -> Void = {}
     var onFocusQuickActions: () -> Void = {}
@@ -109,7 +110,7 @@ struct SeriesFlowOverlays: View {
                             dismissedStingerChapterIDs.insert(stingerChapter.id)
                             activeStingerChapter = nil
                             activeStingerTargetSeconds = nil
-                            focusedPromptControl = nil
+                            clearPromptFocus()
                             syncOverlayAndPromptFlags()
                             onReturnFocusToCanvas()
                             viewModel.seekToPosition(stingerTarget, exact: true)
@@ -141,10 +142,13 @@ struct SeriesFlowOverlays: View {
             .onChange(of: focusPromptNonce) { _, _ in
                 handleFocusPromptRequest()
             }
+            .onChange(of: clearFocusNonce) { _, nonce in
+                guard nonce > 0 else { return }
+                clearPromptFocus()
+            }
             .onChange(of: isResting) { _, resting in
                 if resting {
-                    autoFocusTarget = nil
-                    focusedPromptControl = nil
+                    clearPromptFocus()
                 }
                 syncOverlayAndPromptFlags()
             }
@@ -154,8 +158,7 @@ struct SeriesFlowOverlays: View {
                 } else {
                     countdownState.hideWithoutCancellingSession()
                     if focusedPromptControl == .playNext || focusedPromptControl == .dismissNext {
-                        autoFocusTarget = nil
-                        focusedPromptControl = nil
+                        clearPromptFocus()
                         onReturnFocusToCanvas()
                     }
                 }
@@ -168,8 +171,7 @@ struct SeriesFlowOverlays: View {
             }
             .onChange(of: activeStingerChapter?.id) { _, newID in
                 if newID == nil && focusedPromptControl == .skipToPostCredits {
-                    autoFocusTarget = nil
-                    focusedPromptControl = nil
+                    clearPromptFocus()
                     onReturnFocusToCanvas()
                 }
                 syncOverlayAndPromptFlags()
@@ -236,14 +238,28 @@ struct SeriesFlowOverlays: View {
             .onChange(of: viewModel.durationSeconds) { _, _ in
                 evaluateContinuityState(at: clockBox.currentTime)
             }
+            .onChange(of: viewModel.playbackPhase) { _, _ in
+                evaluateContinuityState(at: clockBox.currentTime)
+            }
             .onChange(of: viewModel.activeSession?.sessionId) { _, _ in
                 resetForNewSession()
             }
             .task(id: isResumeAutoHideArmed ? resumeAutoHideNonce : 0) {
                 guard isResumeAutoHideArmed, resumeAutoHideNonce > 0 else { return }
-                let ns = UInt64(resumeAutoHideSeconds * 1_000_000_000)
-                try? await Task.sleep(nanoseconds: ns)
-                guard !Task.isCancelled else { return }
+                let targetSeconds = resumeAutoHideSeconds
+                var elapsedPlayingSeconds: Double = 0
+                let sliceSeconds: Double = 0.25
+                let sliceNs = UInt64(sliceSeconds * 1_000_000_000)
+                while !Task.isCancelled && isResumeAutoHideArmed && elapsedPlayingSeconds < targetSeconds {
+                    try? await Task.sleep(nanoseconds: sliceNs)
+                    guard !Task.isCancelled, isResumeAutoHideArmed else { return }
+                    if viewModel.playbackPhase == .playing &&
+                        !viewModel.isItemTransitionInFlight &&
+                        focusedPromptControl != .restartFromBeginning {
+                        elapsedPlayingSeconds += sliceSeconds
+                    }
+                }
+                guard !Task.isCancelled, isResumeAutoHideArmed else { return }
                 let wasFocused = (focusedPromptControl == .restartFromBeginning)
                 hideResumeBanner(returningFocus: wasFocused, silentFocusReturn: true)
             }
@@ -263,10 +279,10 @@ struct SeriesFlowOverlays: View {
 @MainActor
 final class SeriesFlowClockBox {
     var currentTime: Double = 0
-    var enteredCreditsAtWallTime: Date?
+    var passiveMediaTracker = SeriesFlowPassiveMediaTracker()
 
     func reset(initialTime: Double) {
         currentTime = initialTime
-        enteredCreditsAtWallTime = nil
+        passiveMediaTracker.reset()
     }
 }

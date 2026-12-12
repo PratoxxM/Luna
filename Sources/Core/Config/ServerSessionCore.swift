@@ -75,6 +75,9 @@ public final class ServerSessionCore {
     public internal(set) var availableRooms: [TvRoomDefinition] = HardwareProfilePreset.fallbackRooms
     public internal(set) var detectedDeviceCapabilities: TvDeviceCapabilities = DeviceHardwareCapabilities.asTvCapabilities
     public internal(set) var homeRefreshNonce: Int = 0
+    public internal(set) var catalogRefreshNonce: Int = 0
+    public internal(set) var libraryRefreshNonce: Int = 0
+    public internal(set) var detailRefreshNonce: Int = 0
     public let comfort: ComfortPreferences
 
     public var allowSelfSignedLanTLS: Bool {
@@ -121,7 +124,11 @@ public final class ServerSessionCore {
     @ObservationIgnored internal var isDeviceRealtimeWsSupported: Bool = true
     @ObservationIgnored internal var commandDeduplicator = DeviceCommandDeduplicator()
     @ObservationIgnored internal var activePlayerEventToken: UUID?
-    @ObservationIgnored internal var activePlayerEventHandler: (@MainActor (TvDeviceSocketEvent) -> Void)?
+    @ObservationIgnored internal var activePlayerEventHandler: (@MainActor (TvDeviceSocketEvent) -> Bool)?
+    @ObservationIgnored internal var lastKnownServerRev: Int? = nil
+    @ObservationIgnored public internal(set) var lastContentInvalidation: TvContentInvalidationEvent? = nil
+    @ObservationIgnored internal var pendingCommandAcks: [(sessionId: String?, commandId: String?)] = []
+    @ObservationIgnored internal var pendingUnboundPlayerCommand: (event: TvDeviceSocketEvent, receivedAt: Date)? = nil
 
     public var isPaired: Bool {
         serverBaseURL != nil && !(deviceToken ?? "").isEmpty
@@ -319,7 +326,9 @@ public final class ServerSessionCore {
 
     private func scheduleOverridesSync(_ overrides: TvDeviceOverrides) {
         let caps = platform.currentDeviceCapabilities()
-        detectedDeviceCapabilities = caps
+        if detectedDeviceCapabilities != caps {
+            detectedDeviceCapabilities = caps
+        }
         _ = applyEffectiveRoomProfile(with: caps)
         let syncCaps = (Self.isTransientDisplayRevocation(caps) ? lastSyncedCapabilities : caps) ?? caps
         overrideSyncTask?.cancel()
@@ -346,7 +355,7 @@ public final class ServerSessionCore {
     }
 
     public func notifyContentMutated() {
-        homeRefreshNonce &+= 1
+        bumpAllContentRefreshNonces()
     }
 
     public func recordPlaybackStopReceipt(_ receipt: PlaybackStopReceipt) {
@@ -388,12 +397,16 @@ public final class ServerSessionCore {
     public func setFallbackServerURL(_ rawURL: String?) {
         let trimmed = rawURL?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if trimmed.isEmpty {
-            fallbackServerURL = nil
+            if fallbackServerURL != nil {
+                fallbackServerURL = nil
+            }
             defaults.removeObject(forKey: SideloadSafeStorage.fallbackServerURLKey)
             return
         }
         if let parsed = ServerFailoverPolicy.normalizeServerURL(trimmed) {
-            fallbackServerURL = parsed
+            if fallbackServerURL != parsed {
+                fallbackServerURL = parsed
+            }
             defaults.set(parsed.absoluteString, forKey: SideloadSafeStorage.fallbackServerURLKey)
         }
     }
@@ -470,9 +483,12 @@ public final class ServerSessionCore {
         syncComfortRoomSpeakerLayout()
         pendingHandoffPlaybackTarget = nil
         commandDeduplicator.reset()
+        lastKnownServerRev = nil
+        pendingCommandAcks.removeAll()
+        pendingUnboundPlayerCommand = nil
         isDeviceRealtimeWsSupported = true
         syncDeviceEventSocketState(forceReconnect: true)
-        homeRefreshNonce &+= 1
+        bumpAllContentRefreshNonces()
     }
 
     public func unpairDevice() {
@@ -486,6 +502,9 @@ public final class ServerSessionCore {
         activePlayerEventHandler = nil
         pendingHandoffPlaybackTarget = nil
         commandDeduplicator.reset()
+        lastKnownServerRev = nil
+        pendingCommandAcks.removeAll()
+        pendingUnboundPlayerCommand = nil
         deviceWebsocketPath = "/api/tv/v2/ws/device"
         isDeviceRealtimeWsSupported = true
         if let old = deviceToken, old.count >= 8 {
@@ -512,7 +531,7 @@ public final class ServerSessionCore {
         availableRooms = HardwareProfilePreset.fallbackRooms
         activePlaybackTarget = nil
         syncComfortRoomSpeakerLayout()
-        homeRefreshNonce &+= 1
+        bumpAllContentRefreshNonces()
         rebuildCachedClient()
     }
 

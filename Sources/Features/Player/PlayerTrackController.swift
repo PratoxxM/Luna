@@ -29,6 +29,8 @@ final class PlayerTrackController {
     var isSearchingSubtitles: Bool = false
     var isAutoAligningSubtitles: Bool = false
     var subtitleActionStatusMessage: String?
+    var subtitleSearchStatusMessage: String?
+    var subtitleAutoAlignStatusMessage: String?
 
     var previewAudioOptions: [PlayerDrawerAudioOption] = []
     var previewSubtitleOptions: [PlayerDrawerSubtitleOption] = []
@@ -104,6 +106,8 @@ final class PlayerTrackController {
         userManuallySelectedSubtitle = false
         didApplyInitialSmartRule = false
         subtitleActionStatusMessage = nil
+        subtitleSearchStatusMessage = nil
+        subtitleAutoAlignStatusMessage = nil
         clearPendingTrackIntent()
     }
 
@@ -111,7 +115,19 @@ final class PlayerTrackController {
         userManuallySelectedSubtitle = false
         didApplyInitialSmartRule = false
         subtitleActionStatusMessage = nil
+        subtitleSearchStatusMessage = nil
+        subtitleAutoAlignStatusMessage = nil
         clearPendingTrackIntent()
+    }
+
+    func setSubtitleSearchStatus(_ message: String?) {
+        subtitleSearchStatusMessage = message
+        subtitleActionStatusMessage = message
+    }
+
+    func setSubtitleAutoAlignStatus(_ message: String?) {
+        subtitleAutoAlignStatusMessage = message
+        subtitleActionStatusMessage = message
     }
 
     @discardableResult
@@ -147,6 +163,12 @@ final class PlayerTrackController {
             if subtitleActionStatusMessage == LunaCopy.searchingSubtitlesTitle
                 || subtitleActionStatusMessage == LunaCopy.autoAligningSubtitlesTitle {
                 subtitleActionStatusMessage = nil
+            }
+            if subtitleSearchStatusMessage == LunaCopy.searchingSubtitlesTitle {
+                subtitleSearchStatusMessage = nil
+            }
+            if subtitleAutoAlignStatusMessage == LunaCopy.autoAligningSubtitlesTitle {
+                subtitleAutoAlignStatusMessage = nil
             }
         }
         return prior

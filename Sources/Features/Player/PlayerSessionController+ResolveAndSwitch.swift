@@ -112,6 +112,10 @@ extension PlayerSessionController {
         armFirstFrameFallbackWatchdog()
         evaluateOutgoingPictureRelease()
         host.qosReporter.startHeartbeatLoop()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.host?.remoteCommandHandler.flushBufferedCommandIfReady(client: self.activeClient)
+        }
     }
 
     private func extractResolvedSession(
@@ -232,6 +236,7 @@ extension PlayerSessionController {
             promoteTask.cancel()
         } catch {
             isSpeculativeWarmMountInFlight = false; skipDisplaySwitchWaitForContinuousNextEpisode = false
+            releaseOutgoingPictureIfHeld()
             if didAttemptPromotedMount {
                 try Task.checkCancellation()
                 guard !isTeardownCompleted, !isDismissing, activeSwitchGeneration == promotedSwitchGeneration else { return }
@@ -268,6 +273,7 @@ extension PlayerSessionController {
         startupState.resolveStageLabel = "Tilpasser skjerm og starter avspilling…"
         startupState.resolvePercent = 95
         didAttemptEngineLoad = true
+        releaseOutgoingPictureIfHeld()
         do {
             try await mountSessionInEngine(
                 resolvedSession, client: client,

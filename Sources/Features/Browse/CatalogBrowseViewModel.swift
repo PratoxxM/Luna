@@ -92,15 +92,16 @@ public final class CatalogBrowseViewModel {
 
     public private(set) var availableGenres: [TvGenreChip] = []
     public private(set) var items: [TvMediaCard] = []
-    public private(set) var currentPage: Int = 1
     public private(set) var hasMore: Bool = false
-    public private(set) var cachedEtag: String?
     public private(set) var isLoading: Bool = true
     public private(set) var isLoadingMore: Bool = false
     public private(set) var errorMessage: String?
     public var mutationErrorBanner: String?
-    public var lastSeenRefreshNonce: Int = -1
-    public private(set) var isUnloadedForMemoryWarning: Bool = false
+
+    @ObservationIgnored public private(set) var currentPage: Int = 1
+    @ObservationIgnored public private(set) var cachedEtag: String?
+    @ObservationIgnored public var lastSeenRefreshNonce: Int = -1
+    @ObservationIgnored public private(set) var isUnloadedForMemoryWarning: Bool = false
 
     @ObservationIgnored private var reloadTask: Task<Void, Never>?
     @ObservationIgnored private var loadMoreTask: Task<Void, Never>?
@@ -176,10 +177,10 @@ public final class CatalogBrowseViewModel {
         reloadTask = nil
         loadMoreTask?.cancel()
         loadMoreTask = nil
-        isLoadingMore = false
+        if isLoadingMore { isLoadingMore = false }
         reloadGeneration &+= 1
         let gen = reloadGeneration
-        lastSeenRefreshNonce = session.homeRefreshNonce
+        lastSeenRefreshNonce = session.catalogRefreshNonce
         await loadFirstPage(forceNetwork: false, session: session, generation: gen)
     }
 
@@ -197,7 +198,7 @@ public final class CatalogBrowseViewModel {
         reloadTask?.cancel()
         loadMoreTask?.cancel()
         loadMoreTask = nil
-        isLoadingMore = false
+        if isLoadingMore { isLoadingMore = false }
         reloadGeneration &+= 1
         let gen = reloadGeneration
         reloadTask = Task { @MainActor [weak self] in
@@ -226,7 +227,7 @@ public final class CatalogBrowseViewModel {
     ) async {
         guard let client = session.makeCatalogClient() else { return }
         let triggerKey = reloadTriggerKey(for: session)
-        let currentNonce = session.homeRefreshNonce
+        let currentNonce = session.catalogRefreshNonce
         let wasUnloaded = isUnloadedForMemoryWarning
 
         if loadedTriggerKey != triggerKey {
@@ -379,7 +380,7 @@ public final class CatalogBrowseViewModel {
                 if isUnloadedForMemoryWarning {
                     isUnloadedForMemoryWarning = false
                 }
-                persistSnapshot(for: triggerKey, fetchedAt: Date(), refreshNonce: session.homeRefreshNonce)
+                persistSnapshot(for: triggerKey, fetchedAt: Date(), refreshNonce: session.catalogRefreshNonce)
             case .updated(let res, let newEtag, let rawData):
                 if currentPage != 1 {
                     currentPage = 1
@@ -405,7 +406,7 @@ public final class CatalogBrowseViewModel {
                 persistSnapshot(
                     for: triggerKey,
                     fetchedAt: Date(),
-                    refreshNonce: session.homeRefreshNonce,
+                    refreshNonce: session.catalogRefreshNonce,
                     preserveExistingEtag: false
                 )
                 if isDefaultUnfilteredQuery {
@@ -433,7 +434,7 @@ public final class CatalogBrowseViewModel {
         } catch where ServerFailoverPolicy.isFailoverEligibleError(error) {
             if !didAttemptFailover, await session.probeAndFailoverServerURLIfNeeded() {
                 guard !Task.isCancelled, (generation == nil || generation == reloadGeneration) else { return }
-                lastSeenRefreshNonce = session.homeRefreshNonce
+                lastSeenRefreshNonce = session.catalogRefreshNonce
                 await loadFirstPage(
                     forceNetwork: forceNetwork,
                     session: session,
@@ -522,10 +523,10 @@ public final class CatalogBrowseViewModel {
                 year: card.year
             )
             ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
-            let bumped = session.homeRefreshNonce &+ 1
+            let bumped = session.catalogRefreshNonce &+ 1
             lastSeenRefreshNonce = bumped
             session.notifyContentMutated()
-            persistSnapshot(for: triggerKey, refreshNonce: session.homeRefreshNonce)
+            persistSnapshot(for: triggerKey, refreshNonce: session.catalogRefreshNonce)
         } catch LunaCoreError.unauthorized {
             session.unpairDevice()
         } catch {
@@ -554,10 +555,10 @@ public final class CatalogBrowseViewModel {
             if unwatchedOnly && nextWatched {
                 items.removeAll { $0.id == card.id }
             }
-            let bumped = session.homeRefreshNonce &+ 1
+            let bumped = session.catalogRefreshNonce &+ 1
             lastSeenRefreshNonce = bumped
             session.notifyContentMutated()
-            persistSnapshot(for: triggerKey, refreshNonce: session.homeRefreshNonce)
+            persistSnapshot(for: triggerKey, refreshNonce: session.catalogRefreshNonce)
         } catch LunaCoreError.unauthorized {
             session.unpairDevice()
         } catch {
@@ -575,8 +576,8 @@ public final class CatalogBrowseViewModel {
         loadMoreTask?.cancel()
         loadMoreTask = nil
         reloadGeneration &+= 1
-        isLoading = false
-        isLoadingMore = false
+        if isLoading { isLoading = false }
+        if isLoadingMore { isLoadingMore = false }
     }
 
     public func unloadForMemoryWarning() {

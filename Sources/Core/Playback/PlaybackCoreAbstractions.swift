@@ -8,6 +8,7 @@ import Foundation
 public enum PlaybackCurtainWatchdog: Sendable {
     public static let defaultFallbackTimeoutSeconds: Double = 5.0
     public static let sourceSwitchFallbackTimeoutSeconds: Double = 2.5
+    public static let heldStillFallbackTimeoutSeconds: Double = 1.8
 
     public static func effectiveFallbackTimeoutSeconds(
         isHoldingOutgoingPicture: Bool,

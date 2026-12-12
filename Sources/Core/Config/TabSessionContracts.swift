@@ -103,6 +103,8 @@ public protocol TabSessionContext: AnyObject {
     var roomName: String { get }
     var hardwareProfile: String { get }
     var homeRefreshNonce: Int { get }
+    var catalogRefreshNonce: Int { get }
+    var libraryRefreshNonce: Int { get }
     var hasActivePlayback: Bool { get }
     func makeHomeClient() -> (any HomeClientProviding)?
     func makeCatalogClient() -> (any CatalogClientProviding)?
@@ -114,6 +116,8 @@ public protocol TabSessionContext: AnyObject {
 }
 
 public extension TabSessionContext {
+    var catalogRefreshNonce: Int { homeRefreshNonce }
+    var libraryRefreshNonce: Int { homeRefreshNonce }
     func probeAndFailoverServerURLIfNeeded() async -> Bool { false }
 }
 

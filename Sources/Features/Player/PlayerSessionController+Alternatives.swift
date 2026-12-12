@@ -26,7 +26,7 @@ extension PlayerSessionController {
         }
     }
 
-    func loadAlternatives() async {
+    func loadAlternatives(forceRefresh: Bool = false) async {
         guard let client = activeClient,
               let session = activeSession,
               !isDismissing,
@@ -34,7 +34,7 @@ extension PlayerSessionController {
             return
         }
         let targetSessionId = session.sessionId
-        if alternativesSessionId == targetSessionId {
+        if !forceRefresh && alternativesSessionId == targetSessionId {
             return
         }
         if let existingTask = alternativesLoadTask,

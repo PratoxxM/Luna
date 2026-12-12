@@ -463,6 +463,66 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: tempDir.path))
     }
 
+    func testBackgroundLifecycleMemoryWarningNoEpochBumpAndReservedInteractivePermits() async throws {
+        let host = "artwork-bg-perm-\(UUID().uuidString.lowercased()).local"
+        try await withCleanArtworkPipeline(host: host) {
+            let didBecomeActive = TestLockedBox(false)
+            let obs = NotificationCenter.default.addObserver(
+                forName: ArtworkPipeline.didBecomeActiveNotification,
+                object: nil,
+                queue: .main
+            ) { _ in
+                didBecomeActive.withLock { $0 = true }
+            }
+            defer { NotificationCenter.default.removeObserver(obs) }
+
+            ArtworkPipeline.shared.handleSceneDidEnterBackground()
+            XCTAssertTrue(ArtworkPipeline.shared.isBackgrounded)
+            let epochAfterBackground = ArtworkPipeline.shared.memoryEpoch
+            ArtworkPipeline.shared.handleSceneDidBecomeActive()
+            XCTAssertFalse(ArtworkPipeline.shared.isBackgrounded)
+            XCTAssertEqual(ArtworkPipeline.shared.memoryEpoch, epochAfterBackground)
+            for _ in 0..<50 where !didBecomeActive.withLock({ $0 }) {
+                try await Task.sleep(nanoseconds: 5_000_000)
+            }
+            XCTAssertTrue(didBecomeActive.withLock { $0 })
+
+            // UIApplicationDidReceiveMemoryWarningNotification must clear RAM without bumping memoryEpoch
+            let memURL = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w780/mem_warn_only.jpg"))
+            let sampleCG = try XCTUnwrap(BlurHashDecoder.decode("LEHV6nWB2yk8pyo0adR*.7kCMdnj", width: 32, height: 24))
+            ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: memURL, maxPixelSize: 64)
+            XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: memURL, preferredMaxPixelSize: 64))
+            let epochBeforeWarn = ArtworkPipeline.shared.memoryEpoch
+            NotificationCenter.default.post(name: UIApplication.didReceiveMemoryWarningNotification, object: nil)
+            XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: memURL, preferredMaxPixelSize: 64))
+            XCTAssertEqual(ArtworkPipeline.shared.memoryEpoch, epochBeforeWarn)
+
+            // maxPrefetchDecodes reserves 2 interactive slots so saturated prefetch never starves visible cards
+            let expectedReserved = min(2, max(1, ArtworkPipeline.shared.maxConcurrentDecodes - 1))
+            XCTAssertEqual(
+                ArtworkPipeline.shared.maxConcurrentDecodes - ArtworkPipeline.shared.maxPrefetchDecodes,
+                expectedReserved
+            )
+            let prefetchLimit = ArtworkPipeline.shared.maxPrefetchDecodes
+            var heldPrefetch: [ArtworkPipeline.DecodePermitKind] = []
+            defer {
+                for kind in heldPrefetch {
+                    ArtworkPipeline.shared.releaseDecodePermit(kind)
+                }
+            }
+            for idx in 0..<prefetchLimit {
+                let permit = await ArtworkPipeline.shared.acquireDecodePermit(key: "pf-\(idx)", priority: .prefetch)
+                XCTAssertEqual(permit, .prefetch)
+                if let permit { heldPrefetch.append(permit) }
+            }
+            let interactivePermit = await ArtworkPipeline.shared.acquireDecodePermit(key: "interactive-1", priority: .interactive)
+            XCTAssertEqual(interactivePermit, .interactive)
+            if let interactivePermit {
+                ArtworkPipeline.shared.releaseDecodePermit(interactivePermit)
+            }
+        }
+    }
+
     // MARK: - Minimal Valid SFNT TrueType Generator
 
     nonisolated private static func appendBE16(_ data: inout Data, _ value: UInt16) {

@@ -535,23 +535,34 @@ public struct TvHeartbeatResponse: Codable, Equatable, Sendable {
     public let sessionId: String?
     public let state: String
     public let watchCompleted: Bool?
+    public let handedOff: Bool?
+    public let stopReason: String?
     public let subtitleDelayMs: Int?
     public let pendingCommand: TvPendingCommand?
     public let vfsTelemetry: TvVfsTelemetry?
     public let nextEpisodePrewarm: TvNextEpisodePrewarmInfo?
+
+    public var isHandedOffStop: Bool {
+        handedOff == true
+            || stopReason?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "room_handoff"
+            || pendingCommand?.type == "stop_for_handoff"
+    }
 
     public init(
         ok: Bool,
         sessionId: String? = nil,
         state: String,
         watchCompleted: Bool? = nil,
+        handedOff: Bool? = nil,
+        stopReason: String? = nil,
         subtitleDelayMs: Int? = nil,
         pendingCommand: TvPendingCommand? = nil,
         vfsTelemetry: TvVfsTelemetry? = nil,
         nextEpisodePrewarm: TvNextEpisodePrewarmInfo? = nil
     ) {
         self.ok = ok; self.sessionId = sessionId; self.state = state
-        self.watchCompleted = watchCompleted; self.subtitleDelayMs = subtitleDelayMs
+        self.watchCompleted = watchCompleted; self.handedOff = handedOff; self.stopReason = stopReason
+        self.subtitleDelayMs = subtitleDelayMs
         self.pendingCommand = pendingCommand; self.vfsTelemetry = vfsTelemetry; self.nextEpisodePrewarm = nextEpisodePrewarm
     }
 }

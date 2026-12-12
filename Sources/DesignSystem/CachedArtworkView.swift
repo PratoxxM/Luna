@@ -15,6 +15,7 @@ fileprivate final class ArtworkMemoryNotificationRelay {
 
     @ObservationIgnored private var purgeObserver: NSObjectProtocol?
     @ObservationIgnored private var exitPlaybackObserver: NSObjectProtocol?
+    @ObservationIgnored private var activeObserver: NSObjectProtocol?
 
     private init() {
         purgeObserver = NotificationCenter.default.addObserver(
@@ -28,6 +29,15 @@ fileprivate final class ArtworkMemoryNotificationRelay {
         }
         exitPlaybackObserver = NotificationCenter.default.addObserver(
             forName: ArtworkPipeline.didExitPlaybackMemoryModeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.rehydrateEpoch &+= 1
+            }
+        }
+        activeObserver = NotificationCenter.default.addObserver(
+            forName: ArtworkPipeline.didBecomeActiveNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
@@ -260,7 +270,7 @@ struct CachedArtworkView: View, Equatable {
             }
         }
         .task(id: "\(currentImageKey ?? "nil")#\(currentBlurKey ?? "")#\(purgeEpoch)#\(rehydrateToken)") {
-            guard retainDuringPlayback || !ArtworkPipeline.shared.isPlaybackActive else {
+            guard retainDuringPlayback || (!ArtworkPipeline.shared.isPlaybackActive && !ArtworkPipeline.shared.isBackgrounded) else {
                 return
             }
 

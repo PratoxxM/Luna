@@ -24,11 +24,11 @@ struct PlayerPreviewCinemaStageView: View {
             placementMode: comfort.subtitlePlacement
         )
         ZStack {
-            if let backdropURL = client?.resolveArtworkURL(backdropPath, target: .hero4K) {
+            if let backdropURL = client?.resolveArtworkURL(backdropPath, target: .backdrop) {
                 CachedArtworkView(
                     url: backdropURL,
                     client: client,
-                    maxPixelSize: 3840,
+                    maxPixelSize: ArtworkDecodeTargets.detailHeroMaxPixelSize,
                     placeholderSymbol: "film",
                     contentMode: .fill,
                     reuseAnyCachedSize: true,

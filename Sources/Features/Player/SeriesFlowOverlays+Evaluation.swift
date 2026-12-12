@@ -12,9 +12,16 @@ extension SeriesFlowOverlays {
         }
     }
 
-    func triggerPlayNextEpisode(_ next: TvNextEpisodeSummary) {
+    func clearPromptFocus() {
         autoFocusTarget = nil
         focusedPromptControl = nil
+        if isPromptFocused {
+            isPromptFocused = false
+        }
+    }
+
+    func triggerPlayNextEpisode(_ next: TvNextEpisodeSummary) {
+        clearPromptFocus()
         showNextButton = false
         hasActivePrompt = false
         activeOverlayKind = .none
@@ -63,21 +70,18 @@ extension SeriesFlowOverlays {
             focusedPromptControl = nextControl
 
         case .silentReturnToCanvas(let dismissResumeBanner):
-            autoFocusTarget = nil
+            clearPromptFocus()
             if dismissResumeBanner { hideResumeBanner(returningFocus: false) }
-            focusedPromptControl = nil
             onSilentReturnFocusToCanvas()
 
         case .focusQuickActions(let dismissResumeBanner):
-            autoFocusTarget = nil
+            clearPromptFocus()
             if dismissResumeBanner { hideResumeBanner(returningFocus: false) }
-            focusedPromptControl = nil
             onFocusQuickActions()
 
         case .seekRelativeAndReturnToCanvas(let seconds, let dismissResumeBanner):
-            autoFocusTarget = nil
+            clearPromptFocus()
             if dismissResumeBanner { hideResumeBanner(returningFocus: false) }
-            focusedPromptControl = nil
             onSeekRelative(seconds)
 
         case .noOp:
@@ -94,7 +98,6 @@ extension SeriesFlowOverlays {
         autoFocusTarget = nil
         isResumeAutoHideArmed = false
         activeResumeStartSeconds = nil
-        activeStingerChapter = nil
         activeStingerChapter = nil
         activeStingerTargetSeconds = nil
         showNextButton = false
@@ -123,16 +126,14 @@ extension SeriesFlowOverlays {
     func evaluateContinuityState(at t: Double) {
         let stingerEval = computePostCreditsStinger(at: t)
         let eligible = computeNextEpisodeWindowEligible(at: t)
-        if eligible && clockBox.enteredCreditsAtWallTime == nil {
-            clockBox.enteredCreditsAtWallTime = Date()
-        } else if !eligible {
-            clockBox.enteredCreditsAtWallTime = nil
-        }
+        clockBox.passiveMediaTracker.update(
+            isTrackingActive: eligible && stingerEval == nil,
+            currentTime: t,
+            isPlaying: viewModel.playbackPhase == .playing
+        )
 
         var nextVisible = computeShouldShowNextEpisodeButton(at: t, isWindowEligible: eligible)
-        let hasExplicitPostCredits = viewModel.chapters.contains { $0.kind == .postCredits }
-        if let stinger = stingerEval,
-           (viewModel.activeSession?.nextEpisode == nil || hasExplicitPostCredits) {
+        if let stinger = stingerEval {
             nextVisible = false
             if activeStingerChapter != stinger.chapter || activeStingerTargetSeconds != stinger.target {
                 activeStingerChapter = stinger.chapter
@@ -195,8 +196,7 @@ extension SeriesFlowOverlays {
            !viewModel.comfort.autoPlayNextEpisode,
            !isNextCardFocused,
            !isBottomBarVisible,
-           let entered = clockBox.enteredCreditsAtWallTime,
-           Date().timeIntervalSince(entered) > SeriesFlowEligibility.passiveCreditsDisplayCapSeconds {
+           clockBox.passiveMediaTracker.accumulatedMediaSeconds > SeriesFlowEligibility.passiveCreditsDisplayCapSeconds {
             return false
         }
         return true
@@ -230,8 +230,8 @@ extension SeriesFlowOverlays {
     func hideResumeBanner(returningFocus: Bool, silentFocusReturn: Bool = false) {
         isResumeAutoHideArmed = false
         activeResumeStartSeconds = nil
-        if focusedPromptControl == .restartFromBeginning {
-            focusedPromptControl = nil
+        if focusedPromptControl == .restartFromBeginning || returningFocus {
+            clearPromptFocus()
         }
         syncOverlayAndPromptFlags()
         if returningFocus {
@@ -273,7 +273,7 @@ extension SeriesFlowOverlays {
     }
 
     func dismissCurrentPrompt() {
-        autoFocusTarget = nil
+        clearPromptFocus()
         if activeResumeStartSeconds != nil && !showNextButton {
             hideResumeBanner(returningFocus: true)
             return
@@ -287,7 +287,6 @@ extension SeriesFlowOverlays {
             activeStingerChapter = nil
             activeStingerTargetSeconds = nil
         }
-        focusedPromptControl = nil
         syncOverlayAndPromptFlags()
         onSilentReturnFocusToCanvas()
     }

@@ -16,6 +16,7 @@ struct SearchView: View {
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaScrollToTopNonce) private var scrollToTopNonce
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     let isRootTab: Bool
     let isActiveTab: Bool
@@ -120,6 +121,10 @@ struct SearchView: View {
                 didApplyPreviewResultFocus = true
                 handoffFocusToCard(firstID)
             }
+        }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            selectedCard = nil
+            selectedPerson = nil
         }
         .onDisappear {
             clearPendingCardFocusHandoff()

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Synchronization
 import XCTest
 @testable import LunaCore
@@ -280,6 +281,98 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
                 session: session, isPreviewMode: false, delayNanoseconds: 0, memoryProfile: a19Profile
             )
             XCTAssertEqual(CatalogBrowseMemoryCache.shared.snapshot(for: movieKey)?.items.map(\.title), ["Fight Club"])
+        }
+    }
+
+    @MainActor
+    func testZeroObservationCascadeOnHomeAndLibrary304AndCacheHits() async throws {
+        try await DiskSWRTestGate.shared.withLock { @MainActor in
+            await DiskSWRStore.clearAllAsync()
+            LibraryBrowseMemoryCache.shared.clear()
+            defer {
+                LibraryBrowseMemoryCache.shared.clear()
+                Task { await DiskSWRStore.clearAllAsync() }
+            }
+
+            let host = "obs-\(UUID().uuidString.lowercased()).local"
+            let card = TvMediaCard(itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club")
+            let homePayload = TvHomeResponse(
+                ok: true, roomName: "Stua", hardwareProfile: "hdr10-512",
+                rows: [TvShelfRow(rowId: "r1", title: "Populært", rowStyle: "poster", items: [card])]
+            )
+            let libCounts = TvLibraryCounts(
+                watchlist: 1, localTotal: 1, nvme: 1, archive: 0, vfs: 0, customLists: 0
+            )
+            let libPayload = TvLibraryResponse(
+                ok: true, section: "local", activeFilters: nil, counts: libCounts,
+                watchlist: [card], localItems: [card], localHasMore: false, customLists: []
+            )
+            let homeRaw = try JSONEncoder().encode(homePayload)
+            let libRaw = try JSONEncoder().encode(libPayload)
+
+            let client = HomeEdgeMockClient()
+            client.lock.withLock { s in
+                s.homeHandlers = [
+                    { _ in .updated(payload: homePayload, etag: "\"obs-h1\"", rawPayloadData: homeRaw) },
+                    { _ in .notModified },
+                ]
+                s.libraryHandlers = [
+                    { _, _, _, _ in .updated(payload: libPayload, etag: "\"obs-l1\"", rawPayloadData: libRaw) },
+                    { _, _, _, _ in .notModified },
+                ]
+            }
+            let session = HomeEdgeTabSession(client: client, host: host, roomName: "Stua", hardwareProfile: "hdr10-512")
+
+            let homeVM = HomeViewModel(initialServerHost: host, initialRoomName: "Stua", initialHardwareProfile: "hdr10-512")
+            await homeVM.handleActivation(session: session, isActiveTab: true)
+            XCTAssertEqual(homeVM.cachedEtag, "\"obs-h1\"")
+
+            let homeInvalidated = CoreLockedBox(false)
+            withObservationTracking {
+                _ = homeVM.homePayload
+                _ = homeVM.visibleRows
+                _ = homeVM.isInitialColdFetch
+                _ = homeVM.errorMessage
+                _ = homeVM.validatedScopeKey
+            } onChange: {
+                homeInvalidated.set(true)
+            }
+            await homeVM.revalidateHome(forceUnconditional: false, session: session)
+            XCTAssertFalse(homeInvalidated.get(), "HTTP 304 on warm HomeViewModel must not trigger UI re-render cascade")
+
+            let libVM = LibraryViewModel()
+            await libVM.handleActivation(session: session, isActiveTab: true)
+            XCTAssertFalse(libVM.isLoading)
+
+            let libCacheHitInvalidated = CoreLockedBox(false)
+            withObservationTracking {
+                _ = libVM.libraryPayload
+                _ = libVM.lastKnownCounts
+                _ = libVM.localItems
+                _ = libVM.localHasMore
+                _ = libVM.isLoading
+                _ = libVM.isLoadingMoreLocal
+                _ = libVM.errorMessage
+            } onChange: {
+                libCacheHitInvalidated.set(true)
+            }
+            await libVM.handleActivation(session: session, isActiveTab: true)
+            XCTAssertFalse(libCacheHitInvalidated.get(), "Fresh Library cache hit must not trigger UI invalidation")
+
+            let lib304Invalidated = CoreLockedBox(false)
+            withObservationTracking {
+                _ = libVM.libraryPayload
+                _ = libVM.lastKnownCounts
+                _ = libVM.localItems
+                _ = libVM.localHasMore
+                _ = libVM.isLoading
+                _ = libVM.isLoadingMoreLocal
+                _ = libVM.errorMessage
+            } onChange: {
+                lib304Invalidated.set(true)
+            }
+            await libVM.loadLibrary(forceNetwork: true, session: session)
+            XCTAssertFalse(lib304Invalidated.get(), "HTTP 304 on warm LibraryViewModel must not trigger UI invalidation")
         }
     }
 }

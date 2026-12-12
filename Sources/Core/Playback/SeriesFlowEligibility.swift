@@ -33,9 +33,11 @@ public enum SeriesFlowEligibility: Sendable {
         guard authoritativeDurationSeconds > 90, currentTime > 30 else {
             return false
         }
-        let inPostCredits = chapters.contains {
-            $0.kind == .postCredits && currentTime >= $0.startSeconds && currentTime < $0.endSeconds
-        }
+        let inPostCredits = isInPostCreditsSection(
+            currentTime: currentTime,
+            authoritativeDurationSeconds: authoritativeDurationSeconds,
+            chapters: chapters
+        )
         let remaining = authoritativeDurationSeconds - currentTime
         if inPostCredits {
             return remaining <= 8.0 && remaining >= -5.0
@@ -94,6 +96,32 @@ public enum SeriesFlowEligibility: Sendable {
         return nil
     }
 
+    public static func isInPostCreditsSection(
+        currentTime: Double,
+        authoritativeDurationSeconds: Double,
+        chapters: [PlaybackChapter]
+    ) -> Bool {
+        guard authoritativeDurationSeconds.isFinite, authoritativeDurationSeconds > 0, currentTime.isFinite, currentTime >= 0 else {
+            return false
+        }
+        if chapters.contains(where: {
+            $0.kind == .postCredits && currentTime >= $0.startSeconds && currentTime < $0.endSeconds
+        }) {
+            return true
+        }
+        // Protect an unmarked post-credits tail (`duration - credits.end >= 25 s`) once credits finish.
+        if chapters.contains(where: {
+            $0.kind == .credits && currentTime >= $0.startSeconds && currentTime < $0.endSeconds
+        }) {
+            return false
+        }
+        return chapters.contains(where: {
+            $0.kind == .credits &&
+                currentTime >= $0.endSeconds &&
+                (authoritativeDurationSeconds - $0.endSeconds) >= minPostCreditsTailSeconds
+        })
+    }
+
     public static func initialResumeBannerSeconds(
         sessionId: String?,
         streamStartPositionSeconds: Double?,
@@ -105,5 +133,43 @@ public enum SeriesFlowEligibility: Sendable {
         }
         let startPos = streamStartPositionSeconds ?? requestStartPositionSeconds ?? 0
         return startPos > 15.0 ? startPos : nil
+    }
+}
+
+/// Tracks played media seconds while an end-of-episode prompt is passively visible,
+/// so pausing playback freezes auto-dismiss countdowns cleanly.
+public struct SeriesFlowPassiveMediaTracker: Sendable, Equatable {
+    public private(set) var accumulatedMediaSeconds: Double = 0
+    private var lastTrackedMediaTime: Double?
+
+    public init() {}
+
+    public mutating func reset() {
+        accumulatedMediaSeconds = 0
+        lastTrackedMediaTime = nil
+    }
+
+    @discardableResult
+    public mutating func update(
+        isTrackingActive: Bool,
+        currentTime: Double,
+        isPlaying: Bool
+    ) -> Double {
+        guard isTrackingActive, currentTime.isFinite else {
+            reset()
+            return 0
+        }
+        guard isPlaying else {
+            lastTrackedMediaTime = currentTime
+            return accumulatedMediaSeconds
+        }
+        if let prev = lastTrackedMediaTime {
+            let delta = currentTime - prev
+            if delta > 0 && delta <= 5.0 {
+                accumulatedMediaSeconds += delta
+            }
+        }
+        lastTrackedMediaTime = currentTime
+        return accumulatedMediaSeconds
     }
 }

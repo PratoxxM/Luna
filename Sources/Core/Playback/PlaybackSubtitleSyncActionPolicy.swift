@@ -135,6 +135,55 @@ public enum PlaybackSubtitleSyncActionPolicy: Sendable {
         return directMatch?.streamIndex ?? ordinalMatch?.streamIndex ?? track.id
     }
 
+    public static func formatAlignedOffsetMs(offsetMs: Double, resultingDelayMs: Int) -> String {
+        let roundedOffset = offsetMs.isFinite ? Int(offsetMs.rounded()) : 0
+        let displayMs = roundedOffset != 0 ? roundedOffset : resultingDelayMs
+        return PlaybackSyncTimingPolicy.formatSignedDelayMs(displayMs)
+    }
+
+    public static func resolveReSelectionSubtitleID(
+        updatedSubtitle: TvExternalSubtitle?,
+        previousActiveTrack: SmartTrackDescriptor?,
+        in descriptors: [SmartTrackDescriptor]
+    ) -> Int? {
+        guard !descriptors.isEmpty else { return nil }
+        if let updatedName = updatedSubtitle?.name?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !updatedName.isEmpty {
+            if let match = descriptors.first(where: {
+                $0.isExternal && $0.name.caseInsensitiveCompare(updatedName) == .orderedSame
+            }) ?? descriptors.first(where: {
+                $0.name.caseInsensitiveCompare(updatedName) == .orderedSame
+            }) {
+                return match.id
+            }
+        }
+        if let prevName = previousActiveTrack?.name.trimmingCharacters(in: .whitespacesAndNewlines),
+           !prevName.isEmpty,
+           let match = descriptors.first(where: {
+               $0.isExternal == (previousActiveTrack?.isExternal ?? $0.isExternal) &&
+                   $0.name.caseInsensitiveCompare(prevName) == .orderedSame
+           }) ?? descriptors.first(where: {
+               $0.name.caseInsensitiveCompare(prevName) == .orderedSame
+           }) {
+            return match.id
+        }
+        if let lang = PlaybackTrackIntent.canonicalLanguageKey(
+            updatedSubtitle?.language ?? previousActiveTrack?.language,
+            fallbackName: updatedSubtitle?.name ?? previousActiveTrack?.name ?? ""
+        ),
+           let langMatch = SmartTrackRuleEngine.selectBestSubtitleID(
+               forLanguage: lang,
+               in: descriptors.filter(\.isExternal)
+           ) ?? SmartTrackRuleEngine.selectBestSubtitleID(forLanguage: lang, in: descriptors) {
+            return langMatch
+        }
+        if let prevID = previousActiveTrack?.id,
+           descriptors.contains(where: { $0.id == prevID }) {
+            return prevID
+        }
+        return descriptors.last(where: { $0.isExternal })?.id ?? descriptors.first?.id
+    }
+
     public static func friendlyAlignReasonMessage(_ reason: String?) -> String {
         let code = (reason ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)

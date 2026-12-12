@@ -116,7 +116,8 @@ struct PlayerContainerView: View {
                 hasFatalError: viewModel.fatalError != nil,
                 hasSuspendedFatalError: osd.suspendedFatalErrorForPanel != nil,
                 isPictureReadyForReveal: viewModel.isPictureReadyForReveal,
-                isPreviewMode: isPreviewMode
+                isPreviewMode: isPreviewMode,
+                isTransitioningItem: viewModel.isItemTransitionInFlight
             ) {
                 SubtitleOverlayView(
                     engine: engine,
@@ -152,7 +153,7 @@ struct PlayerContainerView: View {
             }
 
             // 3. Optional 1 Hz Isolated Nerd-HUD (top-left, also dims during 12s OLED pause rest)
-            if comfort.showNerdHUD && viewModel.isPictureReadyForReveal && !isHUDResting && !isQuickPanelOpen {
+            if comfort.showNerdHUD && viewModel.isPictureReadyForReveal && !viewModel.isItemTransitionInFlight && !isHUDResting && !isQuickPanelOpen {
                 VStack {
                     HStack {
                         NerdHUDView(engine: engine, viewModel: viewModel)
@@ -168,7 +169,7 @@ struct PlayerContainerView: View {
             }
 
             // 4. Series Continuity Overlays
-            if viewModel.isPictureReadyForReveal && !isQuickPanelOpen && !viewModel.isScrubbing && viewModel.fatalError == nil {
+            if viewModel.isPictureReadyForReveal && !viewModel.isItemTransitionInFlight && !isQuickPanelOpen && !viewModel.isScrubbing && viewModel.fatalError == nil {
                 seriesFlowLayer(
                     client: client,
                     isBottomBarShown: isBottomBarShown,
@@ -223,6 +224,12 @@ struct PlayerContainerView: View {
         }
         .onChange(of: shouldEnableCanvasAnchor) { _, enabled in
             if !isPreviewMode && enabled {
+                osd.restoreCanvasFocusSoon()
+            }
+        }
+        .onChange(of: viewModel.isItemTransitionInFlight) { _, inFlight in
+            if !isPreviewMode && !inFlight && viewModel.isPictureReadyForReveal &&
+                osd.activeQuickPanel == nil && !osd.isQuickActionsModeActive {
                 osd.restoreCanvasFocusSoon()
             }
         }

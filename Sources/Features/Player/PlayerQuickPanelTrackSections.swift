@@ -35,46 +35,7 @@ extension PlayerQuickPanelView {
     @ViewBuilder
     var subtitlesList: some View {
         let track = viewModel.trackController
-        VStack(alignment: .leading, spacing: 4) {
-            LunaListRow(
-                title: "Av",
-                isSelected: track.activeSubtitleTrackIndex == nil,
-                dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "sub-off"
-            ) {
-                track.clearSubtitleManually()
-                onClose(false)
-            }
-            .id("sub-off")
-            .focused($focusedItemID, equals: "sub-off")
-            .prefersDefaultFocus(preferredActiveItemID == "sub-off", in: panelFocusNamespace)
-
-            ForEach(track.drawerSubtitleOptions) { sub in
-                let rowID = "sub-\(sub.id)"
-                let selected = track.activeSubtitleTrackIndex == sub.id
-                LunaListRow(
-                    title: sub.humanLanguageTitle,
-                    subtitle: sub.humanSubtitleDescription,
-                    isSelected: selected,
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == rowID
-                ) {
-                    track.selectSubtitleManually(sub.id)
-                    onClose(false)
-                }
-                .id(rowID)
-                .focused($focusedItemID, equals: rowID)
-                .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
-            }
-        }
-        .quickPanelRowTabSwitch(
-            enabled: canSwitchTabs,
-            focusedItemID: focusedItemID,
-            onSwitchTab: onSwitchTab
-        )
-
-        LunaListDivider()
-            .padding(.vertical, 4)
+        let hasActiveSubtitle = (track.activeSubtitleTrackIndex != nil)
 
         if let lockReason = track.kveldslysLockReason {
             HStack(spacing: 12) {
@@ -121,23 +82,21 @@ extension PlayerQuickPanelView {
                 baseTitle: "Tekstsynk",
                 delayMs: track.subtitleDelayMs
             ),
-            subtitleNotice: nil,
+            subtitleNotice: hasActiveSubtitle ? nil : LunaCopy.autoAlignSelectTrackFirst,
             minusLabel: "−50 ms",
             plusLabel: "+50 ms",
             isNonZero: track.subtitleDelayMs != 0,
+            isEnabled: hasActiveSubtitle,
             focusPrefix: "sub-sync",
             onMinus: { track.adjustSubtitleDelay(byMs: -PlaybackSyncTimingPolicy.subtitleStepMs) },
             onReset: { track.resetSubtitleDelay() },
             onPlus: { track.adjustSubtitleDelay(byMs: PlaybackSyncTimingPolicy.subtitleStepMs) }
         )
 
-        LunaListDivider()
-            .padding(.vertical, 4)
-
         VStack(alignment: .leading, spacing: 4) {
             LunaListRow(
                 title: track.isSearchingSubtitles ? LunaCopy.searchingSubtitlesTitle : LunaCopy.fetchSubtitlesTitle,
-                subtitle: track.subtitleActionStatusMessage,
+                subtitle: track.subtitleSearchStatusMessage,
                 leadingSystemImage: "magnifyingglass",
                 trailingText: track.isSearchingSubtitles ? "…" : nil,
                 dimUnfocusedTitle: true,
@@ -150,9 +109,9 @@ extension PlayerQuickPanelView {
 
             LunaListRow(
                 title: track.isAutoAligningSubtitles ? LunaCopy.autoAligningSubtitlesTitle : LunaCopy.autoAlignSubtitlesTitle,
-                subtitle: track.activeSubtitleTrackIndex == nil
+                subtitle: !hasActiveSubtitle
                     ? LunaCopy.autoAlignSelectTrackFirst
-                    : LunaCopy.autoAlignSubtitleIdle,
+                    : (track.subtitleAutoAlignStatusMessage ?? LunaCopy.autoAlignSubtitleIdle),
                 leadingSystemImage: "waveform.path.ecg",
                 trailingText: track.isAutoAligningSubtitles ? "…" : nil,
                 dimUnfocusedTitle: true,
@@ -162,6 +121,49 @@ extension PlayerQuickPanelView {
             }
             .id("sub-auto-align")
             .focused($focusedItemID, equals: "sub-auto-align")
+            .disabled(!hasActiveSubtitle || track.isAutoAligningSubtitles)
+            .opacity(hasActiveSubtitle ? 1.0 : 0.45)
+        }
+        .quickPanelRowTabSwitch(
+            enabled: canSwitchTabs,
+            focusedItemID: focusedItemID,
+            onSwitchTab: onSwitchTab
+        )
+
+        LunaListDivider()
+            .padding(.vertical, 4)
+
+        VStack(alignment: .leading, spacing: 4) {
+            LunaListRow(
+                title: "Av",
+                isSelected: track.activeSubtitleTrackIndex == nil,
+                dimUnfocusedTitle: true,
+                externalIsFocused: focusedItemID == "sub-off"
+            ) {
+                track.clearSubtitleManually()
+                onClose(false)
+            }
+            .id("sub-off")
+            .focused($focusedItemID, equals: "sub-off")
+            .prefersDefaultFocus(preferredActiveItemID == "sub-off", in: panelFocusNamespace)
+
+            ForEach(track.drawerSubtitleOptions) { sub in
+                let rowID = "sub-\(sub.id)"
+                let selected = track.activeSubtitleTrackIndex == sub.id
+                LunaListRow(
+                    title: sub.humanLanguageTitle,
+                    subtitle: sub.humanSubtitleDescription,
+                    isSelected: selected,
+                    dimUnfocusedTitle: true,
+                    externalIsFocused: focusedItemID == rowID
+                ) {
+                    track.selectSubtitleManually(sub.id)
+                    onClose(false)
+                }
+                .id(rowID)
+                .focused($focusedItemID, equals: rowID)
+                .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
+            }
         }
         .quickPanelRowTabSwitch(
             enabled: canSwitchTabs,
@@ -296,6 +298,7 @@ extension PlayerQuickPanelView {
         minusLabel: String,
         plusLabel: String,
         isNonZero: Bool,
+        isEnabled: Bool = true,
         focusPrefix: String,
         onMinus: @escaping () -> Void,
         onReset: @escaping () -> Void,
@@ -357,6 +360,8 @@ extension PlayerQuickPanelView {
             }
             .fixedSize(horizontal: true, vertical: false)
             .focusSection()
+            .disabled(!isEnabled)
+            .opacity(isEnabled ? 1.0 : 0.45)
         }
         .padding(.horizontal, 12)
         .padding(.top, 6)

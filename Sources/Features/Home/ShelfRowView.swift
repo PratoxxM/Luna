@@ -157,6 +157,7 @@ struct ShelfRowView: View {
                                 afterIndex: idx,
                                 isBackdrop: isBackdrop,
                                 maxLookahead: 10,
+                                scope: "home:\(row.id)",
                                 client: client
                             )
                         }
@@ -178,6 +179,9 @@ struct ShelfRowView: View {
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
             .focusSection()
+            .onDisappear {
+                ArtworkPipeline.shared.cancelPrefetch(scope: "home:\(row.id)")
+            }
         }
     }
 

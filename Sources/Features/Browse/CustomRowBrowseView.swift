@@ -4,6 +4,7 @@ import SwiftUI
 struct CustomRowBrowseView: View {
     @Environment(AppSessionStore.self) private var sessionStore
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     let title: String
     let pathOrRowId: String
@@ -160,6 +161,9 @@ struct CustomRowBrowseView: View {
             reloadGeneration &+= 1
             let gen = reloadGeneration
             await loadInitial(generation: gen)
+        }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            selectedCard = nil
         }
         .onDisappear {
             loadMoreTask?.cancel()

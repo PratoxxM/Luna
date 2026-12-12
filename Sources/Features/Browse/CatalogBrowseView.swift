@@ -1,5 +1,10 @@
 import SwiftUI
 
+@MainActor
+private final class FilterBarFocusBox {
+    var isFocused: Bool = false
+}
+
 struct CatalogBrowseView: View {
     private enum CatalogFallbackFocus: Hashable {
         case retry
@@ -11,6 +16,7 @@ struct CatalogBrowseView: View {
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaScrollToTopNonce) private var scrollToTopNonce
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     let isActiveTab: Bool
     let isRootTab: Bool
@@ -23,7 +29,7 @@ struct CatalogBrowseView: View {
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
     @State private var entryCardResetTask: Task<Void, Never>?
-    @State private var isFilterBarFocused: Bool = false
+    @State private var filterBarFocusBox = FilterBarFocusBox()
     @State private var didInitialSubpageFocus: Bool = false
     @State private var filterRestoreFocusNonce: Int = 0
     @FocusState private var fallbackFocus: CatalogFallbackFocus?
@@ -91,7 +97,7 @@ struct CatalogBrowseView: View {
                         }
                     },
                     onFocusPresenceChanged: { isFocused in
-                        isFilterBarFocused = isFocused
+                        filterBarFocusBox.isFocused = isFocused
                         if isFocused {
                             clearEntryCardHandoff()
                         }
@@ -176,6 +182,7 @@ struct CatalogBrowseView: View {
                                     ArtworkPipeline.shared.prefetchUpcomingCards(
                                         in: items,
                                         afterIndex: idx,
+                                        scope: "catalog:\(viewModel.mediaType)",
                                         client: client
                                     )
                                     if idx >= prefetchThreshold && viewModel.hasMore && !viewModel.isLoadingMore {
@@ -230,14 +237,14 @@ struct CatalogBrowseView: View {
         .onAppear {
             if !isRootTab {
                 subpageVisibility.enterSubpage(subpageToken)
-                if !didInitialSubpageFocus, !isFilterBarFocused, let firstID = items.first?.id {
+                if !didInitialSubpageFocus, !filterBarFocusBox.isFocused, let firstID = items.first?.id {
                     didInitialSubpageFocus = true
                     handoffFocusToCard(firstID)
                 }
             }
         }
         .onChange(of: viewModel.items.first?.id) { oldFirst, newFirst in
-            if !isRootTab, !didInitialSubpageFocus, !isFilterBarFocused, oldFirst == nil, let newFirst {
+            if !isRootTab, !didInitialSubpageFocus, !filterBarFocusBox.isFocused, oldFirst == nil, let newFirst {
                 didInitialSubpageFocus = true
                 handoffFocusToCard(newFirst)
             }
@@ -261,10 +268,14 @@ struct CatalogBrowseView: View {
         .task(id: "\(viewModel.reloadTriggerKey(for: sessionStore))#active:\(isActiveTab || !isRootTab)") {
             await viewModel.handleActivation(session: sessionStore, isActive: isActiveTab || !isRootTab)
         }
-        .onChange(of: sessionStore.homeRefreshNonce) { _, newNonce in
+        .onChange(of: sessionStore.catalogRefreshNonce) { _, newNonce in
             viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isActiveTab, session: sessionStore)
         }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            selectedCard = nil
+        }
         .onDisappear {
+            ArtworkPipeline.shared.cancelPrefetch(scope: "catalog:\(viewModel.mediaType)")
             clearEntryCardHandoff()
             viewModel.cancelAllTasks()
             if SubpageVisibilityPolicy.shouldLeaveSubpageOnDisappear(

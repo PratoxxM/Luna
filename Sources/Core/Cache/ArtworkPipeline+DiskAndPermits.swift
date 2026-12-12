@@ -7,10 +7,19 @@ import ImageIO
 import Synchronization
 
 extension ArtworkPipeline {
+    internal enum DecodePermitKind: Sendable {
+        case interactive
+        case prefetch
+    }
+
+    internal nonisolated var maxPrefetchDecodes: Int {
+        max(1, maxConcurrentDecodes - min(2, max(1, maxConcurrentDecodes - 1)))
+    }
+
     internal final class DecodeWaiterBox: Sendable {
         private enum Resolution: Sendable {
-            case waiting(CheckedContinuation<Bool, Never>?)
-            case resolved(Bool)
+            case waiting(CheckedContinuation<DecodePermitKind?, Never>?)
+            case resolved(DecodePermitKind?)
         }
 
         let key: String
@@ -20,28 +29,28 @@ extension ArtworkPipeline {
             self.key = key
         }
 
-        func resolve(_ granted: Bool) {
-            let cont: CheckedContinuation<Bool, Never>? = state.withLock { current in
+        func resolve(_ kind: DecodePermitKind?) {
+            let cont: CheckedContinuation<DecodePermitKind?, Never>? = state.withLock { current in
                 switch current {
                 case .waiting(let maybeCont):
-                    current = .resolved(granted)
+                    current = .resolved(kind)
                     return maybeCont
                 case .resolved:
                     return nil
                 }
             }
-            cont?.resume(returning: granted)
+            cont?.resume(returning: kind)
         }
 
-        func awaitPermit() async -> Bool {
+        func awaitPermit() async -> DecodePermitKind? {
             await withCheckedContinuation { continuation in
-                let immediate: Bool? = state.withLock { current in
+                let immediate: DecodePermitKind? = state.withLock { current in
                     switch current {
                     case .waiting:
                         current = .waiting(continuation)
                         return nil
-                    case .resolved(let granted):
-                        return granted
+                    case .resolved(let kind):
+                        return kind
                     }
                 }
                 if let immediate {
@@ -54,6 +63,7 @@ extension ArtworkPipeline {
     internal struct DecodePermitState: Sendable {
         static let maxPromotedKeys = 128
         var activeDecodeCount: Int = 0
+        var activePrefetchCount: Int = 0
         var interactiveWaiters: [DecodeWaiterBox] = []
         var prefetchWaiters: [DecodeWaiterBox] = []
         var promotedKeys: [String] = []
@@ -327,13 +337,14 @@ extension ArtworkPipeline {
         }
     }
 
-    internal nonisolated func acquireDecodePermit(key: String, priority: ArtworkLoadPriority) async -> Bool {
+    internal nonisolated func acquireDecodePermit(key: String, priority: ArtworkLoadPriority) async -> DecodePermitKind? {
         let box = DecodeWaiterBox(key: key)
         enum EnqueueOutcome {
-            case acquired
+            case acquired(DecodePermitKind)
             case cancelledBeforeQueue
             case queued
         }
+        let prefetchLimit = maxPrefetchDecodes
         let outcome: EnqueueOutcome = decodePermitState.withLock { s in
             if Task.isCancelled {
                 return .cancelledBeforeQueue
@@ -345,26 +356,31 @@ extension ArtworkPipeline {
             } else {
                 wasPromoted = false
             }
-            if s.activeDecodeCount < maxConcurrentDecodes {
-                s.activeDecodeCount += 1
-                return .acquired
-            }
             let effectivePriority: ArtworkLoadPriority = (priority == .interactive || wasPromoted)
                 ? .interactive
                 : .prefetch
             switch effectivePriority {
             case .interactive:
+                if s.activeDecodeCount < maxConcurrentDecodes {
+                    s.activeDecodeCount += 1
+                    return .acquired(.interactive)
+                }
                 s.interactiveWaiters.append(box)
             case .prefetch:
+                if s.activeDecodeCount < maxConcurrentDecodes && s.activePrefetchCount < prefetchLimit {
+                    s.activeDecodeCount += 1
+                    s.activePrefetchCount += 1
+                    return .acquired(.prefetch)
+                }
                 s.prefetchWaiters.append(box)
             }
             return .queued
         }
         switch outcome {
-        case .acquired:
-            return true
+        case .acquired(let kind):
+            return kind
         case .cancelledBeforeQueue:
-            return false
+            return nil
         case .queued:
             return await withTaskCancellationHandler {
                 await box.awaitPermit()
@@ -384,21 +400,36 @@ extension ArtworkPipeline {
             }
             return nil
         }
-        removed?.resolve(false)
+        removed?.resolve(nil)
     }
 
-    internal nonisolated func releaseDecodePermit() {
-        let next: DecodeWaiterBox? = decodePermitState.withLock { s in
+    internal nonisolated func releaseDecodePermit(_ kind: DecodePermitKind) {
+        let prefetchLimit = maxPrefetchDecodes
+        let next: (box: DecodeWaiterBox, kind: DecodePermitKind)? = decodePermitState.withLock { s in
             if !s.interactiveWaiters.isEmpty {
-                return s.interactiveWaiters.removeFirst()
+                if kind == .prefetch {
+                    s.activePrefetchCount = max(0, s.activePrefetchCount - 1)
+                }
+                return (box: s.interactiveWaiters.removeFirst(), kind: .interactive)
             }
             if !s.prefetchWaiters.isEmpty {
-                return s.prefetchWaiters.removeFirst()
+                if kind == .prefetch {
+                    return (box: s.prefetchWaiters.removeFirst(), kind: .prefetch)
+                }
+                if s.activePrefetchCount < prefetchLimit {
+                    s.activePrefetchCount += 1
+                    return (box: s.prefetchWaiters.removeFirst(), kind: .prefetch)
+                }
+            }
+            if kind == .prefetch {
+                s.activePrefetchCount = max(0, s.activePrefetchCount - 1)
             }
             s.activeDecodeCount = max(0, s.activeDecodeCount - 1)
             return nil
         }
-        next?.resolve(true)
+        if let next {
+            next.box.resolve(next.kind)
+        }
     }
 
     private nonisolated func recordDiskWriteCompleted() {

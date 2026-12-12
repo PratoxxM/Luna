@@ -38,10 +38,19 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
         physicalMemoryBytes: UInt64 = DeviceHardwareCapabilities.physicalMemoryBytes,
         activeProcessorCount: Int = ProcessInfo.processInfo.activeProcessorCount
     ) {
-        _ = physicalMemoryBytes
         let cores = max(2, activeProcessorCount)
-        self.artworkMemoryBytes = 640 * 1024 * 1024
-        self.artworkMemoryCountLimit = 2_400
+        let gib: UInt64 = 1_073_741_824
+        let effectiveMem = physicalMemoryBytes > 0 ? physicalMemoryBytes : 8 * gib
+        if effectiveMem >= 7 * gib {
+            self.artworkMemoryBytes = 640 * 1024 * 1024
+            self.artworkMemoryCountLimit = 2_400
+        } else if effectiveMem >= 3_750_000_000 {
+            self.artworkMemoryBytes = 320 * 1024 * 1024
+            self.artworkMemoryCountLimit = 1_200
+        } else {
+            self.artworkMemoryBytes = 192 * 1024 * 1024
+            self.artworkMemoryCountLimit = 720
+        }
         self.artworkDiskMaxBytes = 2 * 1_073_741_824
         self.artworkDiskTrimWriteInterval = 128
         self.maxConcurrentDecodes = min(8, max(6, cores + 2))
@@ -242,5 +251,5 @@ public enum ArtworkDecodeTargets: Sendable {
     public static let posterCardMaxPixelSize: Int = 820
     public static let backdropCardMaxPixelSize: Int = 1092
     public static let episodeCardMaxPixelSize: Int = 882
-    public static let detailHeroMaxPixelSize: Int = 3840
+    public static let detailHeroMaxPixelSize: Int = 2560
 }

@@ -577,6 +577,8 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertFalse(didSearch); XCTAssertEqual(transport.reloadCallCount, reloadsBefore); XCTAssertEqual(vm.activeSession?.sessionId, "sess-other-3")
 
         vm.activeSession = switched; await subGate.reset()
+        transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 0, name: "Norsk", codec: "srt", language: "nob", isExternal: true)]
+        vm.trackController.activeSubtitleTrackIndex = 0
         async let alignOK = vm.trackController.performAutoAlignActiveSubtitle()
         await subGate.waitUntilStarted()
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-other-4", candidateId: "cand-1")

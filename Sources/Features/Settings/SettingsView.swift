@@ -34,6 +34,7 @@ struct SettingsView: View {
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaScrollToTopNonce) private var scrollToTopNonce
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
+    @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     let isActiveTab: Bool
     @State private var selectedCategory: SettingsCategory
@@ -138,6 +139,9 @@ struct SettingsView: View {
             guard isActiveTab else { return }
             await refreshCacheMetricsAsync()
             await sessionStore.refreshProfileFromServer()
+        }
+        .onChange(of: handoffDismissNonce) { _, _ in
+            showReconnectDialog = false
         }
         .onChange(of: showReconnectDialog) { _, isShowingDialog in
             if isShowingDialog {

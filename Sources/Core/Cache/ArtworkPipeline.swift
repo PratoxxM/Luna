@@ -7,10 +7,48 @@ import UIKit
 #endif
 
 /// Off-main-thread WebP/JPEG/PNG artwork loader, GPU-ready bitmap cache, and adaptive NVMe disk cache.
+private final class PrefetchTaskRegistry: Sendable {
+    private let tasks = Mutex<[String: (token: UUID, task: Task<Void, Never>)]>([:])
+
+    func replace(scope: String, token: UUID, task: Task<Void, Never>) {
+        let prev = tasks.withLock { map -> Task<Void, Never>? in
+            let existing = map[scope]?.task
+            map[scope] = (token: token, task: task)
+            return existing
+        }
+        prev?.cancel()
+    }
+
+    func removeIfMatching(scope: String, token: UUID) {
+        _ = tasks.withLock { map in
+            if map[scope]?.token == token {
+                map.removeValue(forKey: scope)
+            }
+        }
+    }
+
+    func cancel(scope: String) {
+        let task = tasks.withLock { $0.removeValue(forKey: scope)?.task }
+        task?.cancel()
+    }
+
+    func cancelAll() {
+        let running = tasks.withLock { map -> [Task<Void, Never>] in
+            let list = map.values.map(\.task)
+            map.removeAll()
+            return list
+        }
+        for task in running {
+            task.cancel()
+        }
+    }
+}
+
 actor ArtworkPipeline {
     static let shared = ArtworkPipeline()
 
     nonisolated static let didPurgeMemoryNotification = Notification.Name("LunaArtworkPipelineDidPurgeMemory")
+    nonisolated static let didBecomeActiveNotification = Notification.Name("LunaArtworkPipelineDidBecomeActive")
     nonisolated static let didExitPlaybackMemoryModeNotification = Notification.Name("LunaArtworkPipelineDidExitPlaybackMemoryMode")
 
     private nonisolated let ramCache = ThreadSafeImageMemoryCache(
@@ -21,11 +59,16 @@ actor ArtworkPipeline {
     private nonisolated let inflightImages = InflightTaskCoalescer<String, CGImage?>()
     internal nonisolated let inflightRawFetches = InflightTaskCoalescer<String, RawDataFetchResult?>()
     private nonisolated let isPlaybackActiveFlag = Mutex(false)
+    private nonisolated let isBackgroundedFlag = Mutex(false)
     private static let memoryEpochCounter = Mutex<UInt64>(0)
-    private nonisolated let activePrefetchTasks = Mutex<[UUID: Task<Void, Never>]>([:])
+    private nonisolated let activePrefetchTasks = PrefetchTaskRegistry()
 
     nonisolated var isPlaybackActive: Bool {
         isPlaybackActiveFlag.withLock { $0 }
+    }
+
+    nonisolated var isBackgrounded: Bool {
+        isBackgroundedFlag.withLock { $0 }
     }
 
     nonisolated var memoryEpoch: UInt64 {
@@ -47,17 +90,15 @@ actor ArtworkPipeline {
 
     private init() {
         let cache = self.ramCache
+        let prefetchTasks = self.activePrefetchTasks
         NotificationCenter.default.addObserver(
             forName: Notification.Name("UIApplicationDidReceiveMemoryWarningNotification"),
             object: nil,
             queue: nil
         ) { _ in
+            prefetchTasks.cancelAll()
             cache.removeAll()
             BlurHashDecoder.clearCache()
-            ArtworkPipeline.memoryEpochCounter.withLock { $0 &+= 1 }
-            Task { @MainActor in
-                NotificationCenter.default.post(name: ArtworkPipeline.didPurgeMemoryNotification, object: nil)
-            }
         }
     }
 
@@ -154,7 +195,7 @@ actor ArtworkPipeline {
                       !Task.isCancelled else {
                     return nil
                 }
-                guard await self.acquireDecodePermit(key: key, priority: priority) else {
+                guard let permitKind = await self.acquireDecodePermit(key: key, priority: priority) else {
                     return nil
                 }
                 var didAttemptDecode = false
@@ -165,7 +206,7 @@ actor ArtworkPipeline {
                     didAttemptDecode = true
                     decoded = await Self.downsampleAndDecode(data: rawResult.data, maxPixelSize: maxPixelSize)
                 }
-                self.releaseDecodePermit()
+                self.releaseDecodePermit(permitKind)
                 guard let decoded else {
                     if didAttemptDecode && !Task.isCancelled {
                         withExtendedLifetime(rawResult.lease) {
@@ -205,10 +246,12 @@ actor ArtworkPipeline {
         afterIndex index: Int,
         isBackdrop: Bool = false,
         maxLookahead: Int? = nil,
+        scope: String = "default",
         client: LunaCoreClient?
     ) {
         guard let client,
               !(isPlaybackActiveFlag.withLock { $0 }),
+              !(isBackgroundedFlag.withLock { $0 }),
               index >= 0,
               index + 1 < cards.count else {
             return
@@ -228,26 +271,33 @@ actor ArtworkPipeline {
             window: window,
             client: client
         )
-        prefetchImages(urls: urls, maxPixelSize: targetPixelSize, client: client)
+        prefetchImages(urls: urls, maxPixelSize: targetPixelSize, scope: scope, client: client)
     }
 
     nonisolated func prefetchImages(
         urls: [URL],
         maxPixelSize: Int,
+        scope: String = "default",
         client: LunaCoreClient?
     ) {
-        guard !urls.isEmpty, !(isPlaybackActiveFlag.withLock { $0 }) else { return }
+        guard !urls.isEmpty,
+              !(isPlaybackActiveFlag.withLock { $0 }),
+              !(isBackgroundedFlag.withLock { $0 }) else {
+            return
+        }
         let missingURLs = urls.filter { memoryCachedImage(for: $0, maxPixelSize: maxPixelSize) == nil }
         guard !missingURLs.isEmpty else { return }
 
-        let taskID = UUID()
+        let taskToken = UUID()
         let created = Task.detached(priority: .utility) { [self] in
             defer {
-                _ = self.activePrefetchTasks.withLock { $0.removeValue(forKey: taskID) }
+                self.activePrefetchTasks.removeIfMatching(scope: scope, token: taskToken)
             }
             let floorBytes = DeviceMemoryProfile.current.playbackMemoryShedFloorBytes
             for url in missingURLs {
-                guard !Task.isCancelled, !(self.isPlaybackActiveFlag.withLock { $0 }) else {
+                guard !Task.isCancelled,
+                      !(self.isPlaybackActiveFlag.withLock { $0 }),
+                      !(self.isBackgroundedFlag.withLock { $0 }) else {
                     return
                 }
                 if self.memoryCachedImage(for: url, maxPixelSize: maxPixelSize) != nil {
@@ -265,9 +315,9 @@ actor ArtworkPipeline {
                     if let rawResult = await self.acquireRawData(url: url, rawKey: rawKey, client: client, priority: .utility),
                        !rawResult.fromDisk {
                         let permitKey = Self.cacheKey(for: url, maxPixelSize: maxPixelSize)
-                        if await self.acquireDecodePermit(key: permitKey, priority: .prefetch) {
+                        if let permitKind = await self.acquireDecodePermit(key: permitKey, priority: .prefetch) {
                             let isValid = !Task.isCancelled && Self.isDecodableImagePayload(rawResult.data)
-                            self.releaseDecodePermit()
+                            self.releaseDecodePermit(permitKind)
                             let diskURL = Self.diskFileURL(for: url)
                             if isValid {
                                 self.scheduleDiskWrite(
@@ -287,14 +337,11 @@ actor ArtworkPipeline {
                 }
             }
         }
-        activePrefetchTasks.withLock { map in
-            if map.count >= 8 {
-                let oldest = Array(map.values)
-                map.removeAll(keepingCapacity: true)
-                for task in oldest { task.cancel() }
-            }
-            map[taskID] = created
-        }
+        activePrefetchTasks.replace(scope: scope, token: taskToken, task: created)
+    }
+
+    nonisolated func cancelPrefetch(scope: String) {
+        activePrefetchTasks.cancel(scope: scope)
     }
 
     /// Cancels background artwork prefetches and proactively frees RAM bitmaps under A19 memory pressure
@@ -346,21 +393,28 @@ actor ArtworkPipeline {
     }
 
     nonisolated func handleSceneDidEnterBackground() {
+        isBackgroundedFlag.withLock { $0 = true }
         cancelAllPrefetchTasks()
         ramCache.removeAll()
         BlurHashDecoder.clearCache()
         recordAndPostMemoryPurge()
     }
 
+    nonisolated func handleSceneDidBecomeActive() {
+        let wasBackgrounded = isBackgroundedFlag.withLock { flag -> Bool in
+            let prev = flag
+            flag = false
+            return prev
+        }
+        if wasBackgrounded {
+            Task { @MainActor in
+                NotificationCenter.default.post(name: Self.didBecomeActiveNotification, object: nil)
+            }
+        }
+    }
+
     private nonisolated func cancelAllPrefetchTasks() {
-        let tasks = activePrefetchTasks.withLock { map -> [Task<Void, Never>] in
-            let running = Array(map.values)
-            map.removeAll()
-            return running
-        }
-        for task in tasks {
-            task.cancel()
-        }
+        activePrefetchTasks.cancelAll()
     }
 
     func clearAll() {
@@ -411,7 +465,7 @@ actor ArtworkPipeline {
     /// on a background worker thread, falling back cleanly to `ImageIO` `CGImage` if
     /// `byPreparingForDisplay()` returns `nil` (grayscale / indexed / special color profiles).
     private nonisolated static func downsampleAndDecode(data: Data, maxPixelSize: Int) async -> CGImage? {
-        let clampedMax = max(128, maxPixelSize)
+        let clampedMax = max(32, maxPixelSize)
         #if canImport(UIKit)
         guard let lazyThumbnail = decodeThumbnail(from: data, maxPixelSize: clampedMax, cacheImmediately: false) else {
             return nil

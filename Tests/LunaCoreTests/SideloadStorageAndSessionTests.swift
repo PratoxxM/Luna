@@ -623,7 +623,7 @@ final class SideloadStorageAndSessionTests: XCTestCase {
 
         var forwardedEvents: [TvDeviceSocketEvent] = []
         let token = UUID()
-        core.registerActivePlayerEventHandler(token: token) { forwardedEvents.append($0) }
+        core.registerActivePlayerEventHandler(token: token) { forwardedEvents.append($0); return true }
         core.handleIncomingDeviceEvent(.playbackCommand(sessionId: "sess-1", commandId: "cmd-ws-1", command: TvPendingCommand(type: "pause", commandId: "cmd-ws-1"), serverTime: nil))
         for _ in 0..<50 where conn.state.withLock({ $0.sentTexts.isEmpty }) { try? await Task.sleep(nanoseconds: 5_000_000) }
         XCTAssertTrue(conn.state.withLock { $0.sentTexts.first ?? "" }.contains("cmd-ws-1"))

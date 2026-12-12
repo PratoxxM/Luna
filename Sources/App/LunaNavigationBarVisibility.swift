@@ -134,6 +134,27 @@ public final class LunaNavigationBarVisibility {
     @ObservationIgnored private var scrollZonesByTab: [MainNavigationTab: ScrollTopZone] = [:]
     @ObservationIgnored private var activeTab: MainNavigationTab = .home
     @ObservationIgnored private var menuRevealGraceUntil: Date = .distantPast
+    @ObservationIgnored public private(set) lazy var sink: LunaSubpageVisibilitySink = LunaSubpageVisibilitySink(
+        id: UUID(),
+        enterSubpage: { [weak self] token in
+            self?.enterSubpage(token)
+        },
+        leaveSubpage: { [weak self] token in
+            self?.leaveSubpage(token)
+        },
+        enterModal: { [weak self] token in
+            self?.enterModal(token)
+        },
+        leaveModal: { [weak self] token in
+            self?.leaveModal(token)
+        },
+        reportScrollSample: { [weak self] oldSample, newSample, tab in
+            self?.reportScrollSample(oldSample, newSample, for: tab)
+        },
+        revealTopBar: { [weak self] in
+            self?.handleUpNavigationToRevealTopBar()
+        }
+    )
 
     public init() {}
 
@@ -164,33 +185,10 @@ public final class LunaNavigationBarVisibility {
         return isCollapsedByScroll && !isTopBarFocused
     }
 
-    public var sink: LunaSubpageVisibilitySink {
-        LunaSubpageVisibilitySink(
-            enterSubpage: { [weak self] token in
-                self?.enterSubpage(token)
-            },
-            leaveSubpage: { [weak self] token in
-                self?.leaveSubpage(token)
-            },
-            enterModal: { [weak self] token in
-                self?.enterModal(token)
-            },
-            leaveModal: { [weak self] token in
-                self?.leaveModal(token)
-            },
-            reportScrollSample: { [weak self] oldSample, newSample, tab in
-                self?.reportScrollSample(oldSample, newSample, for: tab)
-            },
-            revealTopBar: { [weak self] in
-                self?.handleUpNavigationToRevealTopBar()
-            }
-        )
-    }
-
     public func enterSubpage(_ token: UUID) {
         guard !activeSubpageTokens.contains(token) else { return }
         activeSubpageTokens.insert(token)
-        pendingMenuBypassExit = false
+        if pendingMenuBypassExit { pendingMenuBypassExit = false }
     }
 
     public func leaveSubpage(_ token: UUID) {
@@ -201,7 +199,7 @@ public final class LunaNavigationBarVisibility {
     public func enterModal(_ token: UUID) {
         guard !activeModalTokens.contains(token) else { return }
         activeModalTokens.insert(token)
-        pendingMenuBypassExit = false
+        if pendingMenuBypassExit { pendingMenuBypassExit = false }
     }
 
     public func leaveModal(_ token: UUID) {
@@ -211,8 +209,11 @@ public final class LunaNavigationBarVisibility {
 
     public func syncActiveTab(_ tab: MainNavigationTab) {
         activeTab = tab
-        pendingMenuBypassExit = false
-        isSearchTopBarRevealed = (tab == .search) ? isTopBarFocused : false
+        if pendingMenuBypassExit { pendingMenuBypassExit = false }
+        let nextSearchReveal = (tab == .search) ? isTopBarFocused : false
+        if isSearchTopBarRevealed != nextSearchReveal {
+            isSearchTopBarRevealed = nextSearchReveal
+        }
         if isTopBarFocused || !Self.allowsScrollCollapse(for: tab) {
             if isCollapsedByScroll {
                 isCollapsedByScroll = false
@@ -233,7 +234,7 @@ public final class LunaNavigationBarVisibility {
     ) {
         scrollZonesByTab[tab] = newSample.zone
         guard tab == activeTab else { return }
-        if now >= menuRevealGraceUntil {
+        if now >= menuRevealGraceUntil, pendingMenuBypassExit {
             pendingMenuBypassExit = false
         }
         guard Self.allowsScrollCollapse(for: tab) else {
@@ -264,20 +265,20 @@ public final class LunaNavigationBarVisibility {
         guard isTopBarFocused != focused else { return }
         isTopBarFocused = focused
         if focused {
-            pendingMenuBypassExit = false
-            if activeTab == .search {
+            if pendingMenuBypassExit { pendingMenuBypassExit = false }
+            if activeTab == .search, !isSearchTopBarRevealed {
                 isSearchTopBarRevealed = true
             }
             if isCollapsedByScroll {
                 isCollapsedByScroll = false
             }
         } else if now < menuRevealGraceUntil {
-            pendingMenuBypassExit = true
+            if !pendingMenuBypassExit { pendingMenuBypassExit = true }
         } else {
-            if activeTab == .search {
+            if activeTab == .search, isSearchTopBarRevealed {
                 isSearchTopBarRevealed = false
             }
-            if Self.allowsScrollCollapse(for: activeTab), scrollZonesByTab[activeTab] == .scrolledDown {
+            if Self.allowsScrollCollapse(for: activeTab), scrollZonesByTab[activeTab] == .scrolledDown, !isCollapsedByScroll {
                 isCollapsedByScroll = true
             }
         }
@@ -292,11 +293,11 @@ public final class LunaNavigationBarVisibility {
     }
 
     public func handleMenuPressToRevealTopBar(now: Date = Date()) {
-        isCollapsedByScroll = false
-        if activeTab == .search {
+        if isCollapsedByScroll { isCollapsedByScroll = false }
+        if activeTab == .search, !isSearchTopBarRevealed {
             isSearchTopBarRevealed = true
         }
-        pendingMenuBypassExit = true
+        if !pendingMenuBypassExit { pendingMenuBypassExit = true }
         menuRevealGraceUntil = now.addingTimeInterval(Self.menuFocusBounceGraceSeconds)
         focusRequestNonce &+= 1
         scrollToTopNonce &+= 1
@@ -304,11 +305,11 @@ public final class LunaNavigationBarVisibility {
 
     public func handleUpNavigationToRevealTopBar(now: Date = Date()) {
         guard !isTopBarFocused, !isSubpageActive, !isModalActive else { return }
-        isCollapsedByScroll = false
-        if activeTab == .search {
+        if isCollapsedByScroll { isCollapsedByScroll = false }
+        if activeTab == .search, !isSearchTopBarRevealed {
             isSearchTopBarRevealed = true
         }
-        pendingMenuBypassExit = false
+        if pendingMenuBypassExit { pendingMenuBypassExit = false }
         menuRevealGraceUntil = now.addingTimeInterval(Self.menuFocusBounceGraceSeconds)
         focusRequestNonce &+= 1
         scrollToTopNonce &+= 1
@@ -316,15 +317,19 @@ public final class LunaNavigationBarVisibility {
 
     public func requestContentEntryFocus(for tab: MainNavigationTab) {
         activeTab = tab
-        pendingMenuBypassExit = false
-        isTopBarFocused = false
-        isSearchTopBarRevealed = false
-        isCollapsedByScroll = Self.allowsScrollCollapse(for: tab) && (scrollZonesByTab[tab] == .scrolledDown)
+        if pendingMenuBypassExit { pendingMenuBypassExit = false }
+        if isTopBarFocused { isTopBarFocused = false }
+        if isSearchTopBarRevealed { isSearchTopBarRevealed = false }
+        let shouldCollapse = Self.allowsScrollCollapse(for: tab) && (scrollZonesByTab[tab] == .scrolledDown)
+        if isCollapsedByScroll != shouldCollapse {
+            isCollapsedByScroll = shouldCollapse
+        }
         contentEntryFocusNonce &+= 1
     }
 }
 
-public struct LunaSubpageVisibilitySink: Sendable {
+public struct LunaSubpageVisibilitySink: Equatable, Sendable {
+    public let id: UUID
     public let enterSubpage: @MainActor @Sendable (UUID) -> Void
     public let leaveSubpage: @MainActor @Sendable (UUID) -> Void
     public let enterModal: @MainActor @Sendable (UUID) -> Void
@@ -332,7 +337,12 @@ public struct LunaSubpageVisibilitySink: Sendable {
     public let reportScrollSample: @MainActor @Sendable (ScrollTopSample?, ScrollTopSample, MainNavigationTab) -> Void
     public let revealTopBar: @MainActor @Sendable () -> Void
 
+    public static func == (lhs: LunaSubpageVisibilitySink, rhs: LunaSubpageVisibilitySink) -> Bool {
+        lhs.id == rhs.id
+    }
+
     public init(
+        id: UUID = UUID(),
         enterSubpage: @escaping @MainActor @Sendable (UUID) -> Void,
         leaveSubpage: @escaping @MainActor @Sendable (UUID) -> Void,
         enterModal: @escaping @MainActor @Sendable (UUID) -> Void,
@@ -340,6 +350,7 @@ public struct LunaSubpageVisibilitySink: Sendable {
         reportScrollSample: @escaping @MainActor @Sendable (ScrollTopSample?, ScrollTopSample, MainNavigationTab) -> Void,
         revealTopBar: @escaping @MainActor @Sendable () -> Void = {}
     ) {
+        self.id = id
         self.enterSubpage = enterSubpage
         self.leaveSubpage = leaveSubpage
         self.enterModal = enterModal

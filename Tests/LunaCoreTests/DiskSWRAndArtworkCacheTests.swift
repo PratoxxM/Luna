@@ -236,7 +236,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertEqual(ArtworkDecodeTargets.posterCardMaxPixelSize, 820)
         XCTAssertEqual(ArtworkDecodeTargets.backdropCardMaxPixelSize, 1092)
         XCTAssertEqual(ArtworkDecodeTargets.episodeCardMaxPixelSize, 882)
-        XCTAssertEqual(ArtworkDecodeTargets.detailHeroMaxPixelSize, 3840)
+        XCTAssertEqual(ArtworkDecodeTargets.detailHeroMaxPixelSize, 2560)
 
         // Legacy LunaV2/img -> Luna/img migration, read-touch LRU trim & 0-byte maxBytes=0 trim
         let tempRoot = FileManager.default.temporaryDirectory
@@ -562,5 +562,47 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertTrue(LunaCoreError.isCancellation(URLError(.cancelled)))
         XCTAssertFalse(LunaCoreError.isCancellation(URLError(.timedOut)))
         XCTAssertFalse(LunaCoreError.isCancellation(LunaCoreError.unauthorized))
+    }
+
+    func testMemoryTierScalingBackdropTargetAndScopedDiskSWRClear() throws {
+        let gib: UInt64 = 1_073_741_824
+        let tier8 = DeviceMemoryProfile(physicalMemoryBytes: 8 * gib, activeProcessorCount: 6)
+        let tier4 = DeviceMemoryProfile(physicalMemoryBytes: 4 * gib, activeProcessorCount: 6)
+        let tier2 = DeviceMemoryProfile(physicalMemoryBytes: 2 * gib, activeProcessorCount: 4)
+        XCTAssertEqual(tier8.artworkMemoryBytes, 640 * 1024 * 1024)
+        XCTAssertEqual(tier8.artworkMemoryCountLimit, 2_400)
+        XCTAssertEqual(tier4.artworkMemoryBytes, 320 * 1024 * 1024)
+        XCTAssertEqual(tier4.artworkMemoryCountLimit, 1_200)
+        XCTAssertEqual(tier2.artworkMemoryBytes, 192 * 1024 * 1024)
+        XCTAssertEqual(tier2.artworkMemoryCountLimit, 720)
+
+        let cardURL = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920/api/tv/v2/img/card/tmdb/dune.jpg"))
+        let hero4KURL = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920/api/tv/v2/img/backdrop4k/tmdb/dune.jpg"))
+        let tmdb780 = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w780/dune.jpg"))
+        XCTAssertEqual(
+            LunaCoreClient.upgradeArtworkURL(cardURL, target: .backdrop).path,
+            "/api/tv/v2/img/backdrop/tmdb/dune.jpg"
+        )
+        XCTAssertEqual(
+            LunaCoreClient.upgradeArtworkURL(hero4KURL, target: .backdrop).path,
+            "/api/tv/v2/img/backdrop/tmdb/dune.jpg"
+        )
+        XCTAssertEqual(
+            LunaCoreClient.upgradeArtworkURL(tmdb780, target: .backdrop).path,
+            "/t/p/w1280/dune.jpg"
+        )
+
+        let scopedHost = "swr-prefix-\(UUID().uuidString.lowercased()).local"
+        DiskSWRStore.clearMemory()
+        defer { DiskSWRStore.clearMemory() }
+        let homePayload = TvHomeResponse(ok: true, roomName: "Stua", hardwareProfile: "hdr10-512", rows: [])
+        let catPayload = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: 1, limit: 48, hasMore: false, items: [])
+        DiskSWRStore.saveHomeInBackground(rawPayloadData: Data(), etag: "\"h\"", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: homePayload)
+        DiskSWRStore.saveCatalogInBackground(rawPayloadData: Data(), etag: "\"c\"", kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: catPayload)
+        XCTAssertNotNil(DiskSWRStore.memorySnapshot(serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
+        XCTAssertNotNil(DiskSWRStore.catalogMemorySnapshot(kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
+        DiskSWRStore.clearMemory(matchingPrefix: "catalog-")
+        XCTAssertNil(DiskSWRStore.catalogMemorySnapshot(kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
+        XCTAssertNotNil(DiskSWRStore.memorySnapshot(serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
     }
 }

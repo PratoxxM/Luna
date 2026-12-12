@@ -7,6 +7,8 @@ protocol MediaDetailSessionContext: AnyObject {
     var roomName: String { get }
     var hardwareProfile: String { get }
     var homeRefreshNonce: Int { get }
+    var detailRefreshNonce: Int { get }
+    var lastContentInvalidation: TvContentInvalidationEvent? { get }
     var activePlaybackTarget: PlaybackLaunchRequest? { get set }
     var keepDisplayModeInMenuAfterPlayback: Bool { get }
     var lastPlaybackStopReceipt: PlaybackStopReceipt? { get }
@@ -25,6 +27,8 @@ protocol MediaDetailSessionContext: AnyObject {
 }
 
 extension MediaDetailSessionContext {
+    var detailRefreshNonce: Int { homeRefreshNonce }
+    var lastContentInvalidation: TvContentInvalidationEvent? { nil }
     var lastPlaybackStopReceipt: PlaybackStopReceipt? { nil }
     var detailStreamPrewarmer: any DetailStreamPrewarming { NoopDetailStreamPrewarmer() }
     func probeAndFailoverServerURLIfNeeded() async -> Bool { false }
@@ -115,11 +119,12 @@ final class MediaDetailViewModel {
 
     func bind(sessionContext: any MediaDetailSessionContext) {
         self.sessionContext = sessionContext
-        self.client = sessionContext.makeClient()
+        setClient(sessionContext.makeClient())
         self.preResolve.configure(prewarmer: sessionContext.detailStreamPrewarmer)
     }
 
     func setClient(_ next: LunaCoreClient?) {
+        guard client != next else { return }
         self.client = next
     }
 
@@ -133,7 +138,7 @@ final class MediaDetailViewModel {
             loadedScopeKey: loadedScopeKey,
             currentScopeKey: scopeKey,
             lastSeenRefreshNonce: lastSeenRefreshNonce,
-            currentRefreshNonce: sessionContext.homeRefreshNonce
+            currentRefreshNonce: sessionContext.detailRefreshNonce
         )
         switch action {
         case .skip:
@@ -142,20 +147,28 @@ final class MediaDetailViewModel {
             postPlaybackReloadGeneration &+= 1
             postPlaybackReloadFallbackTask?.cancel()
             postPlaybackReloadFallbackTask = nil
-            lastSeenRefreshNonce = sessionContext.homeRefreshNonce
+            lastSeenRefreshNonce = sessionContext.detailRefreshNonce
             await runSerializedDetailLoad(preserveSeason: false, expectedScope: scopeKey)
         case .reloadPreservingSeason:
             postPlaybackReloadGeneration &+= 1
             postPlaybackReloadFallbackTask?.cancel()
             postPlaybackReloadFallbackTask = nil
-            lastSeenRefreshNonce = sessionContext.homeRefreshNonce
+            lastSeenRefreshNonce = sessionContext.detailRefreshNonce
             await runSerializedDetailLoad(preserveSeason: true, expectedScope: scopeKey)
         }
     }
 
     func handleHomeRefreshNonceChange(_ newNonce: Int) {
+        handleDetailRefreshNonceChange(newNonce)
+    }
+
+    func handleDetailRefreshNonceChange(_ newNonce: Int) {
         guard newNonce != lastSeenRefreshNonce else { return }
         lastSeenRefreshNonce = newNonce
+        if let invalidation = sessionContext?.lastContentInvalidation,
+           !invalidation.matches(mediaType: mediaType, itemId: itemId, tmdbId: detail?.ids.tmdb) {
+            return
+        }
         guard postPlaybackReloadFallbackTask == nil else { return }
         launchSerializedDetailLoad(preserveSeason: true)
     }
@@ -209,12 +222,12 @@ final class MediaDetailViewModel {
                     return
                 }
                 if let sessionContext = self.sessionContext {
-                    self.lastSeenRefreshNonce = sessionContext.homeRefreshNonce
+                    self.lastSeenRefreshNonce = sessionContext.detailRefreshNonce
                 }
                 ItemDetailMemoryCache.invalidate(itemId: self.itemId, tmdbId: self.detail?.ids.tmdb)
                 await self.runSerializedDetailLoad(preserveSeason: true, bypassCache: true)
                 if let sessionContext = self.sessionContext {
-                    self.lastSeenRefreshNonce = sessionContext.homeRefreshNonce
+                    self.lastSeenRefreshNonce = sessionContext.detailRefreshNonce
                 }
             }
         }

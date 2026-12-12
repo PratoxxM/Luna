@@ -42,7 +42,16 @@ extension ServerSessionCore {
                 if reconnectDeviceSocket {
                     syncDeviceEventSocketState(forceReconnect: true)
                 }
-                homeRefreshNonce &+= 1
+                if let rev = boot.resolvedServerRev, rev > 0 {
+                    lastKnownServerRev = rev
+                }
+                bumpAllContentRefreshNonces()
+                if let pendingHandoff = boot.pendingHandoff {
+                    _ = handlePendingHandoffCommand(
+                        pendingHandoff,
+                        sessionId: pendingHandoff.prepareToken ?? pendingHandoff.playbackSession?.sessionId
+                    )
+                }
                 return true
             } catch LunaCoreError.unauthorized {
                 guard !Task.isCancelled,
@@ -113,7 +122,9 @@ extension ServerSessionCore {
             self.comfort.adoptServerOverrides(device.overrides)
         }
         let localCaps = platform.currentDeviceCapabilities()
-        self.detectedDeviceCapabilities = localCaps
+        if self.detectedDeviceCapabilities != localCaps {
+            self.detectedDeviceCapabilities = localCaps
+        }
         if applyEffectiveRoomProfile(with: localCaps, bumpRefreshNonce: false) {
             clientInputsChanged = true
         }
@@ -162,23 +173,36 @@ extension ServerSessionCore {
             pairedHardwareProfile: pairedHardwareProfile
         )
         let profileChanged = (resolved.roomName != roomName || resolved.hardwareProfile != hardwareProfile)
-        self.roomName = resolved.roomName
-        self.hardwareProfile = resolved.hardwareProfile
+        if self.roomName != resolved.roomName {
+            self.roomName = resolved.roomName
+        }
+        if self.hardwareProfile != resolved.hardwareProfile {
+            self.hardwareProfile = resolved.hardwareProfile
+        }
 
         let usingPaired = (resolved.roomName == pairedRoomName && resolved.hardwareProfile == pairedHardwareProfile)
         let matchedRoom = availableRooms.first {
             $0.roomName == resolved.roomName && $0.hardwareProfile == resolved.hardwareProfile
         } ?? availableRooms.first { $0.hardwareProfile == resolved.hardwareProfile }
 
-        self.serverAtmosphere = usingPaired
+        let nextAtmosphere: String? = usingPaired
             ? (pairedAtmosphere ?? matchedRoom?.atmosphere)
             : (matchedRoom?.atmosphere ?? (resolved.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue ? "living" : "cinema"))
-        self.serverEquipmentLabel = usingPaired
+        if self.serverAtmosphere != nextAtmosphere {
+            self.serverAtmosphere = nextAtmosphere
+        }
+        let nextEquip: String? = usingPaired
             ? (pairedEquipmentLabel ?? matchedRoom?.equipmentLabel)
             : (matchedRoom?.equipmentLabel ?? LunaCopy.roomEquipmentLabel(hardwareProfile: resolved.hardwareProfile, roomName: resolved.roomName))
-        self.serverSpeakerLayout = usingPaired
+        if self.serverEquipmentLabel != nextEquip {
+            self.serverEquipmentLabel = nextEquip
+        }
+        let nextSpeaker: String? = usingPaired
             ? (pairedSpeakerLayout ?? matchedRoom?.speakerLayout)
             : (matchedRoom?.speakerLayout ?? resolved.speakerLayout)
+        if self.serverSpeakerLayout != nextSpeaker {
+            self.serverSpeakerLayout = nextSpeaker
+        }
 
         defaults.set(pairedRoomName, forKey: SideloadSafeStorage.roomNameKey)
         defaults.set(pairedHardwareProfile, forKey: SideloadSafeStorage.hardwareProfileKey)
@@ -187,7 +211,7 @@ extension ServerSessionCore {
         if profileChanged {
             rebuildCachedClient()
             if bumpRefreshNonce {
-                homeRefreshNonce &+= 1
+                bumpAllContentRefreshNonces()
             }
         }
         return profileChanged
@@ -196,7 +220,9 @@ extension ServerSessionCore {
     @discardableResult
     public func refreshDetectedDeviceCapabilities(forceSync: Bool = false) -> Bool {
         let caps = platform.currentDeviceCapabilities()
-        detectedDeviceCapabilities = caps
+        if detectedDeviceCapabilities != caps {
+            detectedDeviceCapabilities = caps
+        }
         let profileChanged = applyEffectiveRoomProfile(with: caps)
 
         guard isPaired else { return profileChanged }
@@ -242,6 +268,13 @@ extension ServerSessionCore {
                 guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
                 syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms, server: boot.server)
                 syncDeviceEventSocketState()
+                observeServerRev(boot.resolvedServerRev)
+                if let pendingHandoff = boot.pendingHandoff {
+                    _ = handlePendingHandoffCommand(
+                        pendingHandoff,
+                        sessionId: pendingHandoff.prepareToken ?? pendingHandoff.playbackSession?.sessionId
+                    )
+                }
             } catch LunaCoreError.unauthorized {
                 guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
                 unpairDevice()
@@ -258,7 +291,7 @@ extension ServerSessionCore {
         }
         guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
         if roomName != previousRoom || hardwareProfile != previousProfile {
-            homeRefreshNonce &+= 1
+            bumpAllContentRefreshNonces()
         }
     }
 

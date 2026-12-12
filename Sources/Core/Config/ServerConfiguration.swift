@@ -127,6 +127,10 @@ final class AppSessionStore {
     }
     var detectedDeviceCapabilities: TvDeviceCapabilities { core.detectedDeviceCapabilities }
     var homeRefreshNonce: Int { core.homeRefreshNonce }
+    var catalogRefreshNonce: Int { core.catalogRefreshNonce }
+    var libraryRefreshNonce: Int { core.libraryRefreshNonce }
+    var detailRefreshNonce: Int { core.detailRefreshNonce }
+    var lastContentInvalidation: TvContentInvalidationEvent? { core.lastContentInvalidation }
     var comfort: ComfortPreferences { core.comfort }
 
     var activePlaybackTarget: PlaybackLaunchRequest? {
@@ -235,7 +239,7 @@ final class AppSessionStore {
 
     func registerActivePlayerEventHandler(
         token: UUID,
-        handler: @escaping @MainActor (TvDeviceSocketEvent) -> Void
+        handler: @escaping @MainActor (TvDeviceSocketEvent) -> Bool
     ) {
         core.registerActivePlayerEventHandler(token: token, handler: handler)
     }
@@ -247,6 +251,10 @@ final class AppSessionStore {
     @discardableResult
     func claimDeviceCommand(commandId: String?) -> Bool {
         core.claimDeviceCommand(commandId: commandId)
+    }
+
+    func acknowledgeDeviceCommand(sessionId: String?, commandId: String?) {
+        core.acknowledgeDeviceCommand(sessionId: sessionId, commandId: commandId)
     }
 
     func promotePendingHandoffPlaybackTarget() {

@@ -34,14 +34,13 @@ struct EpisodeCardView: View {
                     CachedArtworkView(
                         url: stillURL,
                         client: client,
-                        maxPixelSize: ArtworkDecodeTargets.episodeCardMaxPixelSize,
+                        maxPixelSize: shouldMaskSpoilers ? 40 : ArtworkDecodeTargets.episodeCardMaxPixelSize,
                         placeholderSymbol: upcoming ? "calendar" : "play.tv",
                         contentMode: .fill
                     )
                     .equatable()
                     .frame(width: cardWidth, height: cardHeight)
                     .scaleEffect(shouldMaskSpoilers ? 1.08 : 1.0)
-                    .blur(radius: shouldMaskSpoilers ? 18 : 0)
                     .opacity(
                         shouldMaskSpoilers
                             ? 0.72
@@ -49,6 +48,10 @@ struct EpisodeCardView: View {
                     )
                     .frame(width: cardWidth, height: cardHeight)
                     .clipped()
+
+                    if shouldMaskSpoilers {
+                        LunaTheme.canvas.opacity(0.32)
+                    }
 
                     LinearGradient(
                         colors: [.clear, LunaTheme.canvas.opacity(0.78)],

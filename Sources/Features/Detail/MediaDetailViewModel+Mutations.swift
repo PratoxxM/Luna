@@ -94,7 +94,7 @@ extension MediaDetailViewModel {
                 detail: loaded,
                 episodesBySeason: existingMap,
                 fetchedAt: Date(),
-                refreshNonce: sessionContext?.homeRefreshNonce ?? 0
+                refreshNonce: sessionContext?.detailRefreshNonce ?? 0
             ),
             for: key
         )
@@ -112,7 +112,7 @@ extension MediaDetailViewModel {
             return
         }
         let cacheKey = detailCacheKey
-        let currentNonce = sessionContext?.homeRefreshNonce ?? 0
+        let currentNonce = sessionContext?.detailRefreshNonce ?? 0
 
         if !bypassCache, !preserveSeason, let cached = ItemDetailMemoryCache.shared.snapshot(for: cacheKey) {
             let targetSeason = resolveInitialTargetSeason(for: cached.detail, preserveSeason: false)
@@ -126,14 +126,15 @@ extension MediaDetailViewModel {
             let hasRequiredSeason = cached.detail.mediaType != "series" || cached.episodesBySeason[targetSeason] != nil
             if isFresh && hasRequiredSeason {
                 loadedScopeKey = expectedScope
-                detail = cached.detail
+                if detail != cached.detail { detail = cached.detail }
                 if cached.detail.mediaType == "series" {
-                    selectedSeasonNumber = targetSeason
-                    episodes = cached.episodesBySeason[targetSeason] ?? []
+                    if selectedSeasonNumber != targetSeason { selectedSeasonNumber = targetSeason }
+                    let nextEps = cached.episodesBySeason[targetSeason] ?? []
+                    if episodes != nextEps { episodes = nextEps }
                 }
-                errorMessage = nil
-                isLoading = false
-                isLoadingEpisodes = false
+                if errorMessage != nil { errorMessage = nil }
+                if isLoading { isLoading = false }
+                if isLoadingEpisodes { isLoadingEpisodes = false }
                 if sessionContext?.activePlaybackTarget == nil {
                     schedulePreResolve(for: cached.detail, immediate: true)
                 }
@@ -141,12 +142,14 @@ extension MediaDetailViewModel {
             }
         }
 
-        if detail == nil {
+        if detail == nil, !isLoading {
             isLoading = true
         }
-        errorMessage = nil
+        if errorMessage != nil {
+            errorMessage = nil
+        }
         defer {
-            if generation == detailLoadGeneration {
+            if generation == detailLoadGeneration, isLoading {
                 isLoading = false
             }
         }
@@ -165,7 +168,7 @@ extension MediaDetailViewModel {
                 return
             }
             loadedScopeKey = expectedScope
-            detail = loaded
+            if detail != loaded { detail = loaded }
 
             if loaded.mediaType == "movie" {
                 persistDetailSnapshot(loaded, season: nil, seasonEpisodes: nil)
@@ -178,15 +181,15 @@ extension MediaDetailViewModel {
 
             if loaded.mediaType == "series" {
                 let targetSeason = resolveInitialTargetSeason(for: loaded, preserveSeason: preserveSeason)
-                if !preserveSeason {
+                if !preserveSeason, selectedSeasonNumber != targetSeason {
                     selectedSeasonNumber = targetSeason
                 }
                 if let inlineEpisodes = loaded.episodes,
                    !inlineEpisodes.isEmpty,
                    (loaded.selectedSeason == targetSeason || inlineEpisodes.first?.seasonNumber == targetSeason) {
                     seasonLoadGeneration &+= 1
-                    isLoadingEpisodes = false
-                    episodes = inlineEpisodes
+                    if isLoadingEpisodes { isLoadingEpisodes = false }
+                    if episodes != inlineEpisodes { episodes = inlineEpisodes }
                     persistDetailSnapshot(loaded, season: targetSeason, seasonEpisodes: inlineEpisodes)
                 } else {
                     _ = await loadSeasonEpisodes(detail: loaded, seasonNumber: targetSeason, previousSeason: nil)
@@ -210,7 +213,7 @@ extension MediaDetailViewModel {
                let sessionContext,
                await sessionContext.probeAndFailoverServerURLIfNeeded() {
                 guard !Task.isCancelled, generation == detailLoadGeneration else { return }
-                lastSeenRefreshNonce = sessionContext.homeRefreshNonce
+                lastSeenRefreshNonce = sessionContext.detailRefreshNonce
                 await loadDetail(
                     preserveSeason: preserveSeason,
                     generation: generation,
@@ -236,12 +239,12 @@ extension MediaDetailViewModel {
     ) async -> Bool {
         let cacheKey = detailCacheKey
         if let cached = ItemDetailMemoryCache.shared.snapshot(for: cacheKey),
-           cached.refreshNonce == (sessionContext?.homeRefreshNonce ?? -1),
+           cached.refreshNonce == (sessionContext?.detailRefreshNonce ?? -1),
            let cachedSeasonEps = cached.episodesBySeason[seasonNumber],
            !cachedSeasonEps.isEmpty {
             seasonLoadGeneration &+= 1
-            episodes = cachedSeasonEps
-            isLoadingEpisodes = false
+            if episodes != cachedSeasonEps { episodes = cachedSeasonEps }
+            if isLoadingEpisodes { isLoadingEpisodes = false }
             return true
         }
 
@@ -249,9 +252,9 @@ extension MediaDetailViewModel {
               let tmdbId = detail.ids.tmdb else { return false }
         seasonLoadGeneration &+= 1
         let generation = seasonLoadGeneration
-        isLoadingEpisodes = true
+        if !isLoadingEpisodes { isLoadingEpisodes = true }
         defer {
-            if generation == seasonLoadGeneration {
+            if generation == seasonLoadGeneration, isLoadingEpisodes {
                 isLoadingEpisodes = false
             }
         }
@@ -262,7 +265,7 @@ extension MediaDetailViewModel {
                   selectedSeasonNumber == seasonNumber else {
                 return false
             }
-            episodes = seasonRes.episodes
+            if episodes != seasonRes.episodes { episodes = seasonRes.episodes }
             persistDetailSnapshot(detail, season: seasonNumber, seasonEpisodes: seasonRes.episodes)
             return true
         } catch where LunaCoreError.isCancellation(error) {
@@ -294,7 +297,7 @@ extension MediaDetailViewModel {
 
     private func persistOptimisticDetailMutation() {
         if let sessionContext {
-            lastSeenRefreshNonce = sessionContext.homeRefreshNonce &+ 1
+            lastSeenRefreshNonce = sessionContext.detailRefreshNonce &+ 1
             sessionContext.notifyContentMutated()
         }
         if let updated = detail {
@@ -309,7 +312,7 @@ extension MediaDetailViewModel {
     func markLocalMutationAndReload() async {
         ItemDetailMemoryCache.invalidate(itemId: itemId, tmdbId: detail?.ids.tmdb)
         if let sessionContext {
-            lastSeenRefreshNonce = sessionContext.homeRefreshNonce &+ 1
+            lastSeenRefreshNonce = sessionContext.detailRefreshNonce &+ 1
             sessionContext.notifyContentMutated()
         }
         await runSerializedDetailLoad(preserveSeason: true, bypassCache: true)

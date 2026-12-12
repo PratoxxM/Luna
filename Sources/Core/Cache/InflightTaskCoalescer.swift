@@ -268,7 +268,7 @@ public enum ItemDetailMemoryCache {
         }
     }
 
-    private nonisolated static func extractTmdbId(from itemId: String?) -> Int? {
+    public nonisolated static func extractTmdbId(from itemId: String?) -> Int? {
         guard let raw = itemId?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
             return nil
         }

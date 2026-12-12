@@ -347,6 +347,25 @@ final class PlayerQoSReporter {
             if let prewarmInfo = hb.nextEpisodePrewarm {
                 host.nextEpisodePrewarmer.handleNextEpisodePrewarm(prewarmInfo, client: client)
             }
+            if hb.isHandedOffStop {
+                host.sessionController.markStoppedForHandoff(sessionId: session.sessionId)
+                heartbeatTask?.cancel()
+                heartbeatTask = nil
+                if let cmd = hb.pendingCommand {
+                    await host.remoteCommandHandler.handleRemoteCommand(
+                        cmd,
+                        expectedSessionId: session.sessionId,
+                        client: client,
+                        currentPosition: pos,
+                        alreadyClaimed: false
+                    )
+                } else if let dismiss = host.remoteCommandHandler.onRemoteDismissRequested {
+                    dismiss()
+                } else {
+                    host.sessionController.prepareForDismissal()
+                }
+                return false
+            }
             if overrideState == nil,
                !host.sessionController.isResolving,
                !host.sessionController.isSwitchingSource,
@@ -382,6 +401,8 @@ final class PlayerQoSReporter {
             let sc = host.sessionController
             if overrideState != "stopped",
                !completed,
+               !sc.wasStoppedForHandoff,
+               !sc.handedOffSessionIDs.contains(session.sessionId),
                host.restoreController.isForegroundActive,
                playbackPhase == .playing,
                !sc.isResolving,

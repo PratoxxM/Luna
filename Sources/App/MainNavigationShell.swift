@@ -385,7 +385,7 @@ struct MainNavigationShell: View {
             guard bootstrapRefreshNonce > 0 else { return }
             await refreshBootstrapProfile()
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase) { oldPhase, phase in
             if previewConfiguration == nil {
                 if phase == .background {
                     sessionStore.setAppForegroundActive(false)
@@ -408,6 +408,7 @@ struct MainNavigationShell: View {
             if phase != .active {
                 return
             }
+            ArtworkPipeline.shared.handleSceneDidBecomeActive()
             sessionStore.refreshDetectedDeviceCapabilities()
             if AetherEngine.displayCapabilities.supportsHDR == false {
                 capabilitySettleTask?.cancel()
@@ -421,7 +422,8 @@ struct MainNavigationShell: View {
                 return
             }
             PlayerAudioSessionCoordinator.shared.sampleMenuRefreshRateIfIdle(hasActivePlayback: false)
-            guard Date().timeIntervalSince(lastBootstrapRefreshAt) >= 30 else {
+            let minInterval: TimeInterval = (oldPhase == .background) ? 3 : 30
+            guard Date().timeIntervalSince(lastBootstrapRefreshAt) >= minInterval else {
                 return
             }
             bootstrapRefreshNonce &+= 1

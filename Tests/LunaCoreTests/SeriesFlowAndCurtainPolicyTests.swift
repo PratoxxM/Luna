@@ -373,4 +373,93 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         )
         XCTAssertNil(VideoDynamicRangeFormatter.compactOutputAnnotation(for: unprobedDV))
     }
+
+    func testHeldStillCurtainTransitionOSDAndPostCreditsPauseSafeTimers() {
+        XCTAssertEqual(PlaybackCurtainWatchdog.heldStillFallbackTimeoutSeconds, 1.8, accuracy: 0.001)
+
+        XCTAssertFalse(
+            PlayerOSDVisibilityPolicy.shouldShowBottomBar(
+                isPictureReadyForReveal: true,
+                isQuickPanelOpen: false,
+                hasFatalError: false,
+                isScrubbing: false,
+                showBottomBar: true,
+                isPaused: true,
+                isPausedOSDResting: false,
+                isTransitioningItem: true
+            )
+        )
+        XCTAssertFalse(
+            PlayerOSDVisibilityPolicy.shouldShowSubtitleOverlay(
+                hasFatalError: false,
+                hasSuspendedFatalError: false,
+                isPictureReadyForReveal: true,
+                isPreviewMode: false,
+                isTransitioningItem: true
+            )
+        )
+        XCTAssertFalse(
+            PlayerOSDVisibilityPolicy.shouldEnableTouchCanvas(
+                isPictureReadyForReveal: true,
+                isQuickPanelOpen: false,
+                hasFatalError: false,
+                isTransitioningItem: true
+            )
+        )
+        XCTAssertTrue(
+            PlayerOSDVisibilityPolicy.shouldEnableTouchCanvas(
+                isPictureReadyForReveal: true,
+                isQuickPanelOpen: false,
+                hasFatalError: false,
+                isTransitioningItem: false
+            )
+        )
+
+        // Unmarked >= 25 s post-credits tail after .credits is protected down to remaining <= 8 s
+        let unmarkedTailChapters = [
+            PlaybackChapter(id: "c1", index: 1, title: "Credits", startSeconds: 2280, endSeconds: 2640, kind: .credits),
+            PlaybackChapter(id: "c2", index: 2, title: "Preview", startSeconds: 2640, endSeconds: 2700, kind: .chapter),
+        ]
+        XCTAssertFalse(
+            SeriesFlowEligibility.isInPostCreditsSection(
+                currentTime: 2300,
+                authoritativeDurationSeconds: 2700,
+                chapters: unmarkedTailChapters
+            )
+        )
+        XCTAssertTrue(
+            SeriesFlowEligibility.isInPostCreditsSection(
+                currentTime: 2675,
+                authoritativeDurationSeconds: 2700,
+                chapters: unmarkedTailChapters
+            )
+        )
+        XCTAssertFalse(
+            SeriesFlowEligibility.shouldShowNextEpisodePrompt(
+                hasNextEpisode: true,
+                isDismissedForCurrentSession: false,
+                currentTime: 2675,
+                authoritativeDurationSeconds: 2700,
+                chapters: unmarkedTailChapters
+            )
+        )
+        XCTAssertTrue(
+            SeriesFlowEligibility.shouldShowNextEpisodePrompt(
+                hasNextEpisode: true,
+                isDismissedForCurrentSession: false,
+                currentTime: 2694,
+                authoritativeDurationSeconds: 2700,
+                chapters: unmarkedTailChapters
+            )
+        )
+
+        // SeriesFlowPassiveMediaTracker only advances on playing <= 5 s deltas and freezes while paused
+        var tracker = SeriesFlowPassiveMediaTracker()
+        XCTAssertEqual(tracker.update(isTrackingActive: true, currentTime: 2300, isPlaying: true), 0, accuracy: 0.001)
+        XCTAssertEqual(tracker.update(isTrackingActive: true, currentTime: 2304, isPlaying: true), 4, accuracy: 0.001)
+        XCTAssertEqual(tracker.update(isTrackingActive: true, currentTime: 2304, isPlaying: false), 4, accuracy: 0.001)
+        XCTAssertEqual(tracker.update(isTrackingActive: true, currentTime: 2324, isPlaying: true), 4, accuracy: 0.001)
+        XCTAssertEqual(tracker.update(isTrackingActive: true, currentTime: 2326, isPlaying: true), 6, accuracy: 0.001)
+        XCTAssertEqual(tracker.update(isTrackingActive: false, currentTime: 2327, isPlaying: true), 0, accuracy: 0.001)
+    }
 }

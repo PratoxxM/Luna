@@ -47,6 +47,11 @@ enum PreviewDetailAutoOpenSheet: Equatable, Sendable {
     case delete
 }
 
+@MainActor
+private final class DetailEpisodeFocusBox {
+    var lastFocusedEpisodeID: String?
+}
+
 struct MediaDetailView: View {
     @Environment(AppSessionStore.self) private var sessionStore
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
@@ -62,7 +67,7 @@ struct MediaDetailView: View {
     @State private var subpageToken = UUID()
     @State private var modalToken = UUID()
     @State private var pendingMoreAction: PendingMoreSheetAction?
-    @State private var lastFocusedEpisodeID: String?
+    @State private var episodeFocusBox = DetailEpisodeFocusBox()
     @State private var preserveEpisodeFocusAfterAction: Bool = false
     @State private var restoreFocusEpisodeID: String?
     @State private var restoreFocusNonce: Int = 0
@@ -120,7 +125,9 @@ struct MediaDetailView: View {
                             focusNamespace: detailFocusNamespace,
                             prefersDefaultPlayFocus: !preserveEpisodeFocusAfterAction,
                             onHeroInteracted: {
-                                preserveEpisodeFocusAfterAction = false
+                                if preserveEpisodeFocusAfterAction {
+                                    preserveEpisodeFocusAfterAction = false
+                                }
                             },
                             onPlay: {
                                 viewModel.launchPrimaryPlayback()
@@ -150,33 +157,43 @@ struct MediaDetailView: View {
                                 restoreFocusNonce: restoreFocusNonce,
                                 previewAutoOpenSeasonPicker: previewAutoOpenSheet == .seasons,
                                 onSelectSeason: { seasonNumber in
-                                    lastFocusedEpisodeID = nil
+                                    episodeFocusBox.lastFocusedEpisodeID = nil
                                     restoreFocusEpisodeID = nil
                                     viewModel.scheduleSelectSeason(seasonNumber)
                                 },
                                 onEpisodeFocused: { ep in
-                                    lastFocusedEpisodeID = ep.id
-                                    preserveEpisodeFocusAfterAction = true
+                                    episodeFocusBox.lastFocusedEpisodeID = ep.id
+                                    if !preserveEpisodeFocusAfterAction {
+                                        preserveEpisodeFocusAfterAction = true
+                                    }
                                     viewModel.handleEpisodeFocusChanged(ep)
                                 },
                                 onPlayEpisode: { ep in
-                                    lastFocusedEpisodeID = ep.id
-                                    preserveEpisodeFocusAfterAction = true
+                                    episodeFocusBox.lastFocusedEpisodeID = ep.id
+                                    if !preserveEpisodeFocusAfterAction {
+                                        preserveEpisodeFocusAfterAction = true
+                                    }
                                     viewModel.playEpisode(ep)
                                 },
                                 onPickEpisodeSource: { ep in
-                                    lastFocusedEpisodeID = ep.id
-                                    preserveEpisodeFocusAfterAction = true
+                                    episodeFocusBox.lastFocusedEpisodeID = ep.id
+                                    if !preserveEpisodeFocusAfterAction {
+                                        preserveEpisodeFocusAfterAction = true
+                                    }
                                     viewModel.openEpisodeSourcePicker(ep)
                                 },
                                 onToggleEpisodeWatched: { ep in
-                                    lastFocusedEpisodeID = ep.id
-                                    preserveEpisodeFocusAfterAction = true
+                                    episodeFocusBox.lastFocusedEpisodeID = ep.id
+                                    if !preserveEpisodeFocusAfterAction {
+                                        preserveEpisodeFocusAfterAction = true
+                                    }
                                     Task { await viewModel.toggleEpisodeWatched(ep) }
                                 },
                                 onDeleteEpisode: { ep in
-                                    lastFocusedEpisodeID = ep.id
-                                    preserveEpisodeFocusAfterAction = true
+                                    episodeFocusBox.lastFocusedEpisodeID = ep.id
+                                    if !preserveEpisodeFocusAfterAction {
+                                        preserveEpisodeFocusAfterAction = true
+                                    }
                                     viewModel.requestDeleteEpisode(ep)
                                 }
                             )
@@ -371,6 +388,7 @@ struct MediaDetailView: View {
             }
         }
         .onChange(of: handoffDismissNonce) { _, _ in
+            viewModel.pendingSeriesWatchedItem = nil
             viewModel.pendingDeleteTarget = nil
             viewModel.sourcePickerContext = nil
             viewModel.showMoreSheet = false
@@ -379,8 +397,8 @@ struct MediaDetailView: View {
             viewModel.handleDisappear(sessionContext: sessionStore)
             dismiss()
         }
-        .onChange(of: sessionStore.homeRefreshNonce) { _, newNonce in
-            viewModel.handleHomeRefreshNonceChange(newNonce)
+        .onChange(of: sessionStore.detailRefreshNonce) { _, newNonce in
+            viewModel.handleDetailRefreshNonceChange(newNonce)
         }
         .onChange(of: sessionStore.activePlaybackTarget) { oldTarget, newTarget in
             viewModel.handlePlaybackTargetChange(oldTarget: oldTarget, newTarget: newTarget)
@@ -413,11 +431,11 @@ struct MediaDetailView: View {
     private func requestEpisodeFocusRestoreIfNeeded() {
         guard let detail = viewModel.detail, detail.mediaType == "series" else { return }
         if let targetID = MediaDetailViewModel.resolveRestoredEpisodeFocusID(
-            lastFocusedEpisodeID: lastFocusedEpisodeID,
+            lastFocusedEpisodeID: episodeFocusBox.lastFocusedEpisodeID,
             episodes: viewModel.episodes,
             nextUp: detail.nextUp
         ) {
-            lastFocusedEpisodeID = targetID
+            episodeFocusBox.lastFocusedEpisodeID = targetID
             restoreFocusEpisodeID = targetID
             restoreFocusNonce &+= 1
         }

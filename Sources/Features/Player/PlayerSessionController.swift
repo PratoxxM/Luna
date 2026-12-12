@@ -54,6 +54,8 @@ final class PlayerSessionController {
 
     @ObservationIgnored var resolveTask: Task<Void, Never>?
     @ObservationIgnored var firstFrameFallbackTask: Task<Void, Never>?
+    @ObservationIgnored var heldStillWatchdogTask: Task<Void, Never>?
+    @ObservationIgnored var heldStillWatchdogTimeoutNanoseconds: UInt64?
     @ObservationIgnored var nowPlayingArtworkTask: Task<Void, Never>?
     @ObservationIgnored var switchSourceTask: Task<Void, Never>?
     @ObservationIgnored var alternativesLoadTask: Task<Void, Never>?
@@ -86,6 +88,24 @@ final class PlayerSessionController {
     @ObservationIgnored var onUnauthorized: (() -> Void)?
     @ObservationIgnored var onServerUnreachable: (@MainActor () async -> LunaCoreClient?)?
     @ObservationIgnored var didRenewExpiredSession: Bool = false
+    @ObservationIgnored var wasStoppedForHandoff: Bool = false
+    @ObservationIgnored var handedOffSessionIDs: Set<String> = []
+
+    func markStoppedForHandoff(sessionId: String? = nil) {
+        wasStoppedForHandoff = true
+        if let sid = sessionId?.trimmingCharacters(in: .whitespacesAndNewlines), !sid.isEmpty {
+            handedOffSessionIDs.insert(sid)
+        }
+        if let activeSid = activeSession?.sessionId, !activeSid.isEmpty {
+            handedOffSessionIDs.insert(activeSid)
+        }
+        if let pendingSid = pendingHandedOverSessionId, !pendingSid.isEmpty {
+            handedOffSessionIDs.insert(pendingSid)
+        }
+        renewSessionTask?.cancel(); renewSessionTask = nil
+        failoverTask?.cancel(); failoverTask = nil
+        host?.qosReporter.cancelHeartbeatOnly()
+    }
 
     init(
         engine: AetherEngine,
@@ -140,6 +160,31 @@ final class PlayerSessionController {
         firstFrameFallbackTask = nil
     }
 
+    func cancelHeldStillWatchdog() {
+        heldStillWatchdogTask?.cancel()
+        heldStillWatchdogTask = nil
+    }
+
+    func armHeldStillWatchdog() {
+        cancelHeldStillWatchdog()
+        guard !isDismissing, !didTeardown, isHoldingOutgoingPicture else { return }
+        let token = outgoingPictureHoldGeneration
+        let sleepNs = heldStillWatchdogTimeoutNanoseconds
+            ?? UInt64((PlaybackCurtainWatchdog.heldStillFallbackTimeoutSeconds * 1_000_000_000).rounded())
+        heldStillWatchdogTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: sleepNs)
+            guard !Task.isCancelled,
+                  let self,
+                  !self.isDismissing,
+                  !self.didTeardown,
+                  self.isHoldingOutgoingPicture,
+                  token == self.outgoingPictureHoldGeneration else {
+                return
+            }
+            self.releaseOutgoingPictureIfHeld()
+        }
+    }
+
     func beginOutgoingPictureHold() async -> UInt64? {
         releaseOutgoingPictureIfHeld()
         outgoingPictureHoldGeneration &+= 1
@@ -167,6 +212,7 @@ final class PlayerSessionController {
         }
         isHoldingOutgoingPicture = true
         hasUnclaimedTransportHold = false
+        armHeldStillWatchdog()
         return token
     }
 
@@ -176,6 +222,7 @@ final class PlayerSessionController {
     }
 
     func releaseOutgoingPictureIfHeld() {
+        cancelHeldStillWatchdog()
         outgoingPictureHoldGeneration &+= 1
         let shouldRelease = isHoldingOutgoingPicture || (hasUnclaimedTransportHold && inFlightOutgoingPictureHoldCount == 0)
         isHoldingOutgoingPicture = false
@@ -201,7 +248,7 @@ final class PlayerSessionController {
             }
         }
         guard isHoldingOutgoingPicture else { return }
-        if fatalError != nil {
+        if fatalError != nil || awaitingDisplaySwitch {
             releaseOutgoingPictureIfHeld()
             return
         }
@@ -313,6 +360,7 @@ final class PlayerSessionController {
             registeredStreamToken = nil
         }
         didTeardown = false
+        wasStoppedForHandoff = false
         fatalError = nil
         firstFrameFallbackUnlocked = false
         host.qosReporter.resetTelemetryForSession()
@@ -476,6 +524,7 @@ final class PlayerSessionController {
         alternativesPrefetchTask?.cancel(); alternativesPrefetchTask = nil
         isLoadingAlternatives = false
         cancelFirstFrameFallbackWatchdog()
+        cancelHeldStillWatchdog()
         nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
         failoverTask?.cancel(); failoverTask = nil
         stopStallWatchdog()

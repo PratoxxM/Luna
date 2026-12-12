@@ -218,29 +218,42 @@ public struct TvBootstrapServerCapabilities: Codable, Equatable, Sendable {
 public struct TvBootstrapServerInfo: Codable, Equatable, Sendable {
     public let deviceWebsocketPath: String?
     public let capabilities: TvBootstrapServerCapabilities?
+    public let serverRev: Int?
 
     public init(
         deviceWebsocketPath: String? = nil,
-        capabilities: TvBootstrapServerCapabilities? = nil
+        capabilities: TvBootstrapServerCapabilities? = nil,
+        serverRev: Int? = nil
     ) {
         self.deviceWebsocketPath = deviceWebsocketPath
         self.capabilities = capabilities
+        self.serverRev = serverRev
     }
 }
 
 public struct TvBootstrapResponse: Codable, Equatable, Sendable {
     public let ok: Bool
+    public let serverRev: Int?
+    public let pendingHandoff: TvPendingCommand?
     public let server: TvBootstrapServerInfo?
     public let device: TvPairedDeviceInfo
     public let defaultRooms: [TvRoomDefinition]?
+
+    public var resolvedServerRev: Int? {
+        serverRev ?? server?.serverRev
+    }
 
     public init(
         ok: Bool,
         device: TvPairedDeviceInfo,
         defaultRooms: [TvRoomDefinition]? = nil,
-        server: TvBootstrapServerInfo? = nil
+        server: TvBootstrapServerInfo? = nil,
+        serverRev: Int? = nil,
+        pendingHandoff: TvPendingCommand? = nil
     ) {
         self.ok = ok
+        self.serverRev = serverRev
+        self.pendingHandoff = pendingHandoff
         self.server = server
         self.device = device
         self.defaultRooms = defaultRooms
