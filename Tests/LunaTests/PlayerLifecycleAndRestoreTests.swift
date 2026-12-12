@@ -605,7 +605,8 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
                 let st = body?["state"] as? String ?? ""
                 let comp = (body?["completed"] as? Bool) ?? false
                 hbStates.withLock { $0.append((st, comp)) }
-                return try Self.okResponse(url, Data(#"{"ok":true}"#.utf8), status: hbStatus.withLock { $0 })
+                let respJSON = Data(#"{"ok":true,"sessionId":"sess-hb-2","state":"\#(st.isEmpty ? "playing" : st)"}"#.utf8)
+                return try Self.okResponse(url, respJSON, status: hbStatus.withLock { $0 })
             }
             return try Self.okResponse(url)
         }
@@ -640,8 +641,10 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         vm.qosReporter.playbackPhase = .playing
         hbStatus.withLock { $0 = 410 }
         _ = await vm.qosReporter.sendHeartbeatOnce(overrideState: nil)
-        await vm.sessionController.renewSessionTask?.value
         XCTAssertTrue(vm.qosReporter.didObserveEndedSessionOnServer)
+        await vm.sessionController.renewSessionTask?.value
+        XCTAssertTrue(vm.sessionController.didRenewExpiredSession)
+        XCTAssertFalse(vm.qosReporter.didObserveEndedSessionOnServer)
         XCTAssertEqual(resolveCount.withLock { $0 }, 3)
         XCTAssertEqual(transport.state, .playing)
 
