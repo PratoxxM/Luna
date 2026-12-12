@@ -119,7 +119,7 @@ final class PlayerOSDCoordinator {
                 playbackPhase: viewModel.transport.playbackPhase,
                 engineState: viewModel.transport.state
             )
-        let hadPendingResumeOrScrub = (viewModel.pausedRestoreResumeTask != nil || viewModel.scrubCommitTask != nil)
+        let hadPendingResumeOrScrub = (viewModel.scrubCommitTask != nil)
         viewModel.togglePlayPause()
 
         let enteredPausedState = wasActivelyPlaying || hadPendingResumeOrScrub

@@ -100,7 +100,7 @@ extension PlayerQoSReporter {
             return "\(sourceLabel) → 4K MetalFX (Animasjon)"
         }
         if scaler == .lanczos {
-            return "\(sourceLabel) → 4K Lanczos"
+            return "\(sourceLabel) → 4K EWA Lanczos"
         }
         if lowResUpscaleMode == .animeLineArt {
             return "\(sourceLabel) → 4K MetalFX (Animasjon)"
@@ -241,7 +241,9 @@ extension PlayerQoSReporter {
             codec: activeTrack?.codec,
             profile: activeTrack?.profile,
             channelLayout: activeTrack?.channelLayout,
-            audioDelivery: audioDelivery
+            audioDelivery: audioDelivery,
+            audioEnhancement: host?.trackController.audioEnhancement ?? comfort.audioEnhancement,
+            hasObjectAudioActivity: lastTelemetrySnapshot?.objectAudio != nil
         )
     }
 
@@ -253,14 +255,20 @@ extension PlayerQoSReporter {
         codec: String?,
         profile: String?,
         channelLayout: String?,
-        audioDelivery: AudioDelivery
+        audioDelivery: AudioDelivery,
+        audioEnhancement: AudioEnhancementMode = .reference,
+        hasObjectAudioActivity: Bool? = nil
     ) -> String {
         if speakerLayoutOverride == .stereo || configuredLayout == "2.0" {
             return "Stereo 2.0"
         }
+        let shapingOverridesObjectAudio = (audioEnhancement != .reference && hasObjectAudioActivity != true)
         if let codec {
-            if isAtmos == true { return "\(configuredLayout) Atmos" }
-            if isDTSX == true { return "\(configuredLayout) DTS:X" }
+            if isAtmos == true && !shapingOverridesObjectAudio { return "\(configuredLayout) Atmos" }
+            if isDTSX == true && !shapingOverridesObjectAudio { return "\(configuredLayout) DTS:X" }
+            if shapingOverridesObjectAudio && (isAtmos == true || isDTSX == true) {
+                return "LPCM \(channelLayout ?? "")".trimmingCharacters(in: .whitespaces)
+            }
             let codecUpper = codec.uppercased()
             if codecUpper.contains("TRUEHD") {
                 return "TrueHD \(channelLayout ?? "7.1")"

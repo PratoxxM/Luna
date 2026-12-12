@@ -129,13 +129,11 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: preservedURL, maxPixelSize: 1920)
             ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: sheddableURL, maxPixelSize: 480)
             ArtworkPipeline.shared.enterPlaybackMemoryMode(
-                isHeavySoftwareStream: true,
                 preservedURLs: [preservedURL],
                 availableMemoryBytes: 1_500 * 1_048_576
             )
             XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: sheddableURL, preferredMaxPixelSize: 480))
             ArtworkPipeline.shared.enterPlaybackMemoryMode(
-                isHeavySoftwareStream: true,
                 preservedURLs: [preservedURL],
                 availableMemoryBytes: 400 * 1_048_576
             )
@@ -441,10 +439,10 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         let keepURL = try XCTUnwrap(URL(string: "http://lunacore.local:8090/api/tv/v2/artwork/mem-keep"))
         ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: artURL, maxPixelSize: 480)
         ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: keepURL, maxPixelSize: 1920)
-        ArtworkPipeline.shared.enterPlaybackMemoryMode(isHeavySoftwareStream: true, preservedURLs: [keepURL], availableMemoryBytes: 1_500 * 1_048_576)
+        ArtworkPipeline.shared.enterPlaybackMemoryMode(preservedURLs: [keepURL], availableMemoryBytes: 1_500 * 1_048_576)
         XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
         XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
-        ArtworkPipeline.shared.enterPlaybackMemoryMode(isHeavySoftwareStream: true, preservedURLs: [keepURL], availableMemoryBytes: 400 * 1_048_576)
+        ArtworkPipeline.shared.enterPlaybackMemoryMode(preservedURLs: [keepURL], availableMemoryBytes: 400 * 1_048_576)
         XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: artURL, preferredMaxPixelSize: 480))
         XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: keepURL, preferredMaxPixelSize: 1920))
         ArtworkPipeline.shared.exitPlaybackMemoryMode()

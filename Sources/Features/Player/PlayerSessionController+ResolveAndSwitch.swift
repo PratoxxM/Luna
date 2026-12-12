@@ -21,9 +21,7 @@ extension PlayerSessionController {
             startupState.resolvePercent = 16
             startupState.resolveHeadline = nil
         }
-        let initialHeavyStream = isHeavySoftwareStream(request.preparedSession)
         ArtworkPipeline.shared.enterPlaybackMemoryMode(
-            isHeavySoftwareStream: initialHeavyStream,
             preservedURLs: PlayerResolvePipeline.curtainPreservedURLs(request: request, session: request.preparedSession, client: client)
         )
         setIdleTimerIfOwner(true)
@@ -51,8 +49,7 @@ extension PlayerSessionController {
                PlayerResolvePipeline.canDirectMountPreparedSession(request, candidateSession: prepSession) {
                 try await performWarmDirectMount(
                     prepSession, prepareToken: effectivePrepareToken, request: request, client: client,
-                    autoplay: autoplay, alreadyHadPreparedSession: request.preparedSession != nil,
-                    initialHeavyStream: initialHeavyStream, didAttemptEngineLoad: &didAttemptEngineLoad
+                    autoplay: autoplay, didAttemptEngineLoad: &didAttemptEngineLoad
                 )
                 return
             }
@@ -65,7 +62,7 @@ extension PlayerSessionController {
             let resolved = try await extractResolvedSession(status: status, startRes: startRes, client: client)
             try await finishColdMount(
                 resolved, request: request, client: client, autoplay: autoplay,
-                initialHeavyStream: initialHeavyStream, didAttemptEngineLoad: &didAttemptEngineLoad
+                didAttemptEngineLoad: &didAttemptEngineLoad
             )
         } catch where LunaCoreError.isCancellation(error) {
             return
@@ -117,36 +114,6 @@ extension PlayerSessionController {
         host.qosReporter.startHeartbeatLoop()
     }
 
-    private func isHeavySoftwareStream(_ session: TvPlaybackSession?) -> Bool {
-        PlayerEngineConfigurator.isLikelyHeavySoftwareSession(
-            session,
-            dualLayerOverride: comfort.dualLayerOverride,
-            lowResUpscaleMode: comfort.lowResUpscaleMode,
-            upscalesFullHDVideo: comfort.upscalesFullHDVideo
-        )
-    }
-
-    private func upgradePlaybackMemoryModeIfNeeded(
-        for session: TvPlaybackSession,
-        request: PlaybackLaunchRequest,
-        client: LunaCoreClient,
-        alreadyHadPreparedSession: Bool,
-        initialHeavyStream: Bool
-    ) -> Bool {
-        let resolvedHeavyStream = isHeavySoftwareStream(session)
-        if PlayerEngineConfigurator.shouldUpgradePlaybackMemoryMode(
-            alreadyHadPreparedSession: alreadyHadPreparedSession,
-            initialHeavyStream: initialHeavyStream,
-            resolvedHeavyStream: resolvedHeavyStream
-        ) {
-            ArtworkPipeline.shared.enterPlaybackMemoryMode(
-                isHeavySoftwareStream: true,
-                preservedURLs: PlayerResolvePipeline.curtainPreservedURLs(request: request, session: session, client: client)
-            )
-        }
-        return resolvedHeavyStream
-    }
-
     private func extractResolvedSession(
         status: Int,
         startRes: TvResolveStartResponse,
@@ -185,16 +152,10 @@ extension PlayerSessionController {
         request: PlaybackLaunchRequest,
         client: LunaCoreClient,
         autoplay: Bool,
-        alreadyHadPreparedSession: Bool,
-        initialHeavyStream: Bool,
         didAttemptEngineLoad: inout Bool
     ) async throws {
         guard let host else { return }
         pendingHandedOverSessionId = prepSession.sessionId
-        let warmHeavyStream = upgradePlaybackMemoryModeIfNeeded(
-            for: prepSession, request: request, client: client,
-            alreadyHadPreparedSession: alreadyHadPreparedSession, initialHeavyStream: initialHeavyStream
-        )
         startupState.resolveHeadline = prepSession.selectedCandidate.displayHeadline
         startupState.resolveStageLabel = skipDisplaySwitchWaitForContinuousNextEpisode
             ? "Starter neste episode…"
@@ -286,7 +247,7 @@ extension PlayerSessionController {
             let fallbackSession = try await extractResolvedSession(status: status, startRes: startRes, client: client)
             try await finishColdMount(
                 fallbackSession, request: request, client: client, autoplay: autoplay,
-                initialHeavyStream: initialHeavyStream || warmHeavyStream, didAttemptEngineLoad: &didAttemptEngineLoad
+                didAttemptEngineLoad: &didAttemptEngineLoad
             )
         }
     }
@@ -296,7 +257,6 @@ extension PlayerSessionController {
         request: PlaybackLaunchRequest,
         client: LunaCoreClient,
         autoplay: Bool,
-        initialHeavyStream: Bool,
         didAttemptEngineLoad: inout Bool
     ) async throws {
         guard let host else { return }
@@ -305,10 +265,6 @@ extension PlayerSessionController {
         pendingInflightPrepareTask = nil; pendingInflightPrepareToken = nil
         try Task.checkCancellation()
         guard !isTeardownCompleted, !isDismissing else { throw CancellationError() }
-        _ = upgradePlaybackMemoryModeIfNeeded(
-            for: resolvedSession, request: request, client: client,
-            alreadyHadPreparedSession: false, initialHeavyStream: initialHeavyStream
-        )
         startupState.resolveStageLabel = "Tilpasser skjerm og starter avspilling…"
         startupState.resolvePercent = 95
         didAttemptEngineLoad = true
@@ -347,84 +303,6 @@ extension PlayerSessionController {
         guard !isSwitchingSource, activeSession?.selectedCandidate.candidateId != candidateId else { return }
         switchSourceTask?.cancel()
         switchSourceTask = Task { @MainActor [weak self] in await self?.switchSource(to: candidateId) }
-    }
-
-    func scheduleAlternativesPrefetch(delayNanoseconds: UInt64 = 350_000_000) {
-        guard let session = activeSession,
-              alternativesSessionId != session.sessionId,
-              !isDismissing,
-              !isTeardownCompleted else {
-            return
-        }
-        let expectedSessionId = session.sessionId
-        alternativesPrefetchTask?.cancel()
-        alternativesPrefetchTask = Task { @MainActor [weak self] in
-            if delayNanoseconds > 0 {
-                try? await Task.sleep(nanoseconds: delayNanoseconds)
-            }
-            guard !Task.isCancelled,
-                  let self,
-                  !self.isDismissing,
-                  !self.isTeardownCompleted,
-                  self.activeSession?.sessionId == expectedSessionId,
-                  self.alternativesSessionId != expectedSessionId else {
-                return
-            }
-            await self.loadAlternatives()
-        }
-    }
-
-    func loadAlternatives() async {
-        guard let client = activeClient,
-              let session = activeSession,
-              !isDismissing,
-              !isTeardownCompleted else {
-            return
-        }
-        let targetSessionId = session.sessionId
-        if alternativesSessionId == targetSessionId {
-            return
-        }
-        if let existingTask = alternativesLoadTask,
-           alternativesLoadingSessionId == targetSessionId {
-            await existingTask.value
-            return
-        }
-        alternativesLoadTask?.cancel()
-        alternativesLoadingSessionId = targetSessionId
-        isLoadingAlternatives = true
-
-        let task = Task { @MainActor [weak self] in
-            guard let self else { return }
-            defer {
-                if self.alternativesLoadingSessionId == targetSessionId {
-                    self.isLoadingAlternatives = false
-                    self.alternativesLoadTask = nil
-                    self.alternativesLoadingSessionId = nil
-                }
-            }
-            do {
-                let res = try await client.fetchAlternatives(sessionId: targetSessionId)
-                guard !Task.isCancelled,
-                      !self.isDismissing,
-                      !self.isTeardownCompleted,
-                      self.activeSession?.sessionId == targetSessionId else {
-                    return
-                }
-                self.alternatives = res.alternatives
-                self.markAlternativesLoaded(forSessionId: targetSessionId)
-            } catch LunaCoreError.unauthorized {
-                guard !Task.isCancelled,
-                      !self.isDismissing,
-                      !self.isTeardownCompleted,
-                      self.activeSession?.sessionId == targetSessionId else {
-                    return
-                }
-                self.onUnauthorized?()
-            } catch {}
-        }
-        alternativesLoadTask = task
-        await task.value
     }
 
     func mountSwitchedSession(
@@ -501,6 +379,9 @@ extension PlayerSessionController {
         isAutomaticFailoverInProgress = false
         armFirstFrameFallbackWatchdog(isSourceSwitch: true)
         evaluateOutgoingPictureRelease()
+        if !Task.isCancelled, !isDismissing, !didTeardown {
+            host.qosReporter.startHeartbeatLoop()
+        }
         scheduleAlternativesPrefetch()
     }
 
@@ -646,6 +527,23 @@ extension PlayerSessionController {
         }
     }
 
+    func triggerServerSwitchedSession(
+        _ switchedSession: TvPlaybackSession,
+        client: LunaCoreClient,
+        fallbackPosition: Double
+    ) {
+        guard !isSwitchingSource, !isResolving, !isDismissing, !didTeardown else { return }
+        switchSourceTask?.cancel()
+        switchSourceTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.applyServerSwitchedSession(
+                switchedSession,
+                client: client,
+                fallbackPosition: fallbackPosition
+            )
+        }
+    }
+
     func applyServerSwitchedSession(
         _ switchedSession: TvPlaybackSession,
         client: LunaCoreClient,
@@ -657,12 +555,27 @@ extension PlayerSessionController {
             host: host, stageLabel: "Bytter utgave valgt fra iPhone…", percent: 65,
             targetHeadline: switchedSession.selectedCandidate.displayHeadline
         )
+        let switchGeneration = prep.generation
+        var didEnterMount = false
+        defer {
+            if !didEnterMount, activeSwitchGeneration == switchGeneration {
+                isReplacingSourceItem = false
+                isSwitchingSource = false
+                isAutomaticFailoverInProgress = false
+                skipDisplaySwitchWaitForSourceSwitch = false
+            }
+        }
         await Task.yield()
         do {
+            try Task.checkCancellation()
+            guard !isDismissing, !didTeardown, activeSwitchGeneration == switchGeneration else {
+                throw CancellationError()
+            }
+            didEnterMount = true
             try await mountSwitchedSession(
                 switchedSession, client: client,
                 overrideStartPosition: switchedSession.stream.startPositionSeconds ?? fallbackPosition,
-                trackIntent: prep.intent, switchGeneration: prep.generation,
+                trackIntent: prep.intent, switchGeneration: switchGeneration,
                 outgoingDynamicRange: prep.outgoingDynamicRange, outgoingFrameRate: prep.outgoingFrameRate,
                 alreadyStoppedOutgoing: true
             )
@@ -670,7 +583,7 @@ extension PlayerSessionController {
         } catch {
             await handleManualSwitchError(
                 error, host: host, fallbackSession: priorSession, fallbackPosition: fallbackPosition,
-                fallbackIntent: prep.intent, switchGeneration: prep.generation
+                fallbackIntent: prep.intent, switchGeneration: switchGeneration
             )
         }
     }

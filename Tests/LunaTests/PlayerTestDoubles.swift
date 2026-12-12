@@ -15,7 +15,6 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var videoRoute: VideoRoute
     var currentTime: Double
     var needsForegroundVideoRestore: Bool
-    var engineOwnsNativeAudioSessionActivation: Bool = false
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = []
     var activeAudioTrackIndex: Int?
     var subtitleTrackDescriptors: [SmartTrackDescriptor] = []
@@ -45,7 +44,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var onHoldOutgoingPicture: (() async -> Bool)?
     var onReleaseOutgoingPicture: (() -> Void)?
     var onLoadStream: ((URL, Double?, LoadOptions) async throws -> Void)?
-    var onReloadAtCurrentPosition: ((inout LoadOptions) throws -> Void)?
+    var onReloadAtCurrentPosition: ((inout LoadOptions) async throws -> Void)?
     var onStop: ((Bool, Bool) -> Void)?
     var onDiscardSessionCaches: ((Bool) -> Void)?
 
@@ -157,7 +156,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
     func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws {
         var updated = lastReloadedOptions ?? lastLoadedOptions ?? LoadOptions()
         change(&updated)
-        if let onReloadAtCurrentPosition { try onReloadAtCurrentPosition(&updated) }
+        if let onReloadAtCurrentPosition { try await onReloadAtCurrentPosition(&updated) }
         lastReloadedOptions = updated
         lastLoadedOptions = updated
         reloadCallCount += 1
@@ -176,14 +175,6 @@ final class MockPlayerTransport: PlayerTransportControlling {
         lastDiscardPreservePrewarmedSources = preservePrewarmedSources
         events.append("discardSessionCaches(\(preservePrewarmedSources))")
         onDiscardSessionCaches?(preservePrewarmedSources)
-    }
-}
-
-struct MockNativeAudioActivator: NativeAudioActivating {
-    let handler: @Sendable (VideoRoute) async -> Void
-
-    func activateNativePlaybackIfNeeded(videoRoute: VideoRoute) async {
-        await handler(videoRoute)
     }
 }
 

@@ -338,6 +338,15 @@ final class PlayerTrackController {
         if previewSubtitleOptions.isEmpty { transport.selectSubtitleTrack(index: matchID) }
     }
 
+    func handleNativeSubtitleSelectionState(_ selectionState: NativeSubtitleSelectionState) {
+        guard case .refused = selectionState, canCommitLiveTrackAdjustment else { return }
+        let liveIndex = transport.activeSubtitleTrackIndex ?? engine.activeSubtitleTrackIndex
+        if activeSubtitleTrackIndex != liveIndex {
+            activeSubtitleTrackIndex = liveIndex
+        }
+        host?.qosReporter.showTransientBanner("Kunne ikke aktivere valgt undertekstspor.")
+    }
+
     func setAudioEnhancement(_ mode: AudioEnhancementMode) {
         audioEnhancement = mode
         if comfort.audioEnhancement != mode { comfort.audioEnhancement = mode }
@@ -467,10 +476,29 @@ final class PlayerTrackController {
         scheduleLiveEngineOptionsReload()
     }
 
-    func setFullHDUpscaleLive(_ enabled: Bool) {
-        guard comfort.upscalesFullHDVideo != enabled else { return }
-        comfort.upscalesFullHDVideo = enabled
-        scheduleLiveEngineOptionsReload()
+    func reloadEngineWithCurrentComfort(
+        session: TvPlaybackSession?,
+        autoplayOverride: Bool? = nil,
+        externalSubtitlesOverride: [ExternalSubtitleTrack]? = nil
+    ) async throws {
+        let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
+            comfort: comfort,
+            audioEnhancement: audioEnhancement,
+            audioDelaySeconds: effectiveAudioDelaySecondsForActiveRoute(),
+            binauralAudioActive: isBinauralAudioRouteActive,
+            session: session
+        )
+        let extSubs: [ExternalSubtitleTrack]? = externalSubtitlesOverride ?? {
+            guard let session, let client = host?.sessionController.activeClient else { return nil }
+            return PlayerEngineConfigurator.externalSubtitleTracks(for: session, client: client)
+        }()
+        engine.maximumSubtitleAdvanceSeconds = 0
+        engine.maximumSubtitleDelaySeconds = 10
+        try await transport.reloadAtCurrentPosition { options in
+            if let autoplayOverride { options.autoplay = autoplayOverride }
+            PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)
+            if let extSubs { options.externalSubtitles = extSubs }
+        }
     }
 
     private func scheduleLiveEngineOptionsReload() {
@@ -500,22 +528,8 @@ final class PlayerTrackController {
               !host.restoreController.isRestoringFromBackground,
               previewAudioOptions.isEmpty else { return }
         let session = host.sessionController.activeSession
-        let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
-            comfort: comfort, audioEnhancement: audioEnhancement,
-            audioDelaySeconds: effectiveAudioDelaySecondsForActiveRoute(),
-            binauralAudioActive: isBinauralAudioRouteActive, session: session
-        )
-        let client = host.sessionController.activeClient
-        let extSubs: [ExternalSubtitleTrack]? = (session != nil && client != nil)
-            ? PlayerEngineConfigurator.externalSubtitleTracks(for: session!, client: client!)
-            : nil
-        engine.maximumSubtitleAdvanceSeconds = 0
-        engine.maximumSubtitleDelaySeconds = 10
         do {
-            try await transport.reloadAtCurrentPosition { options in
-                PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)
-                if let extSubs { options.externalSubtitles = extSubs }
-            }
+            try await reloadEngineWithCurrentComfort(session: session)
             guard !Task.isCancelled, expectedGeneration == nil || upscaleReloadGeneration == expectedGeneration else { return }
             syncSoftwareSubtitleDelayToTransport()
         } catch where LunaCoreError.isCancellation(error) || Task.isCancelled {

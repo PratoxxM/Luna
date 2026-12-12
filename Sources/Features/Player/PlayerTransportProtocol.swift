@@ -22,7 +22,6 @@ protocol PlayerTransportControlling: AnyObject {
     var videoRoute: VideoRoute { get }
     var currentTime: Double { get }
     var needsForegroundVideoRestore: Bool { get }
-    var engineOwnsNativeAudioSessionActivation: Bool { get }
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] { get }
     var activeAudioTrackIndex: Int? { get }
     var subtitleTrackDescriptors: [SmartTrackDescriptor] { get }
@@ -49,7 +48,6 @@ protocol PlayerTransportControlling: AnyObject {
 }
 
 extension PlayerTransportControlling {
-    var engineOwnsNativeAudioSessionActivation: Bool { false }
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] { [] }
     var activeAudioTrackIndex: Int? { nil }
     var subtitleTrackDescriptors: [SmartTrackDescriptor] { [] }
@@ -87,7 +85,6 @@ final class AetherEngineTransport: PlayerTransportControlling {
     var videoRoute: VideoRoute { engine.videoRoute }
     var currentTime: Double { engine.currentTime }
     var needsForegroundVideoRestore: Bool { engine.needsForegroundVideoRestore }
-    var engineOwnsNativeAudioSessionActivation: Bool { engine.nativeAudioSessionActivationEnabled }
     var heldPictureFrameWaitSeconds: Double { engine.heldPictureFrameWaitSeconds }
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] {
         engine.audioTracks.map(PlaybackAudioTrackDescriptor.init(track:))
@@ -224,17 +221,5 @@ final class AetherEngineTransport: PlayerTransportControlling {
         if !preservePrewarmedSources {
             AetherEngine.discardPrewarmedSources()
         }
-    }
-}
-
-/// Protocol abstraction for activating `AVAudioSession` off the main actor
-/// when resuming or starting native `AVPlayerLayer` routes.
-protocol NativeAudioActivating: Sendable {
-    func activateNativePlaybackIfNeeded(videoRoute: VideoRoute) async
-}
-
-struct DefaultNativeAudioActivator: NativeAudioActivating {
-    func activateNativePlaybackIfNeeded(videoRoute: VideoRoute) async {
-        await PlayerAudioSessionCoordinator.shared.activateNativePlaybackIfNeeded(videoRoute: videoRoute)
     }
 }

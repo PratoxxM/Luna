@@ -228,18 +228,30 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(ocrLowRAMOpts.forwardBufferSegments, 48)
         XCTAssertEqual(ocrLowRAMOpts.sessionCacheByteBudget, 0)
 
-        // 1080p SDR Lanczos vs anime lineArt & single warm playback memory mode entry
+        // 1080p SDR upscale .off disables all upscaling; .auto enables EWA Lanczos; HDR10+ handling follows room & forceOff
         let sdr1080 = PlayerTestFixtures.makeMovieSession(
             sessionId: "sess-1080p-1", itemId: "movie:tmdb:603", tmdbId: 603, title: "The Matrix",
             resolution: "1080p", videoRangeType: "SDR", videoCodec: "h264", dolbyVisionHandling: "baseLayerOnly"
         )
         comfort.lowResUpscaleMode = .off
-        comfort.upscalesFullHDVideo = true
-        let optsLanczos = buildOpts(session: sdr1080, client: client, comfort: comfort, memoryProfile: a19Profile, availableMB: 6 * 1024)
-        XCTAssertFalse(optsLanczos.upscalesLowResolutionVideo)
-        XCTAssertEqual(optsLanczos.upscaleScaler, .lanczos)
-        XCTAssertTrue(optsLanczos.upscalesFullHDVideo)
-        XCTAssertTrue(PlayerViewModel.isLikelyHeavySoftwareSession(sdr1080, dualLayerOverride: .auto, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, supportsHardwareAV1: true))
+        let optsOff = buildOpts(session: sdr1080, client: client, comfort: comfort, memoryProfile: a19Profile, availableMB: 6 * 1024)
+        XCTAssertFalse(optsOff.upscalesLowResolutionVideo)
+        XCTAssertFalse(optsOff.upscalesFullHDVideo)
+        XCTAssertNil(optsOff.ewaLanczos)
+        comfort.lowResUpscaleMode = .auto
+        let optsAuto = buildOpts(session: sdr1080, client: client, comfort: comfort, memoryProfile: a19Profile, availableMB: 6 * 1024)
+        XCTAssertTrue(optsAuto.upscalesLowResolutionVideo)
+        XCTAssertTrue(optsAuto.upscalesFullHDVideo)
+        XCTAssertNotNil(optsAuto.ewaLanczos)
+        comfort.roomProfileLock = .stua
+        comfort.dualLayerOverride = .forceOff
+        let stuaHdr10Plus = buildOpts(session: sdr1080, client: client, comfort: comfort, memoryProfile: a19Profile, availableMB: 6 * 1024)
+        XCTAssertEqual(stuaHdr10Plus.hdr10PlusHandling, .keep)
+        comfort.roomProfileLock = .kjellerstua
+        let kjellerStrip = buildOpts(session: sdr1080, client: client, comfort: comfort, memoryProfile: a19Profile, availableMB: 6 * 1024)
+        XCTAssertEqual(kjellerStrip.hdr10PlusHandling, .strip)
+        comfort.roomProfileLock = .auto
+        comfort.dualLayerOverride = .auto
         #if os(tvOS)
         XCTAssertFalse(DeviceHardwareCapabilities.supportsHardwareAV1)
         #endif
@@ -258,7 +270,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
         comfort.audioDelayMs = 0
         let transport = MockPlayerTransport()
-        let vm = PlayerViewModel(engine: engine, comfort: comfort, transport: transport, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        let vm = PlayerViewModel(engine: engine, comfort: comfort, transport: transport, bindOnInit: false)
         vm.start(request: PlaybackLaunchRequest(itemId: "movie:tmdb:603", title: "The Matrix", startPositionSeconds: 0, prepareToken: "sess-1080p-1", preparedSession: sdr1080), client: client)
         await vm.sessionController.resolveTask?.value
         XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
@@ -379,7 +391,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         }
 
         let promoTransport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 100)
-        let promoVM = PlayerViewModel(engine: engine, comfort: comfort, transport: promoTransport, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        let promoVM = PlayerViewModel(engine: engine, comfort: comfort, transport: promoTransport, bindOnInit: false)
         let promoClient = try MockURLProtocol.makeClient(host: h.host)
         promoVM.activeClient = promoClient
 
@@ -415,49 +427,11 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
 
-        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .loopback))
-        XCTAssertTrue(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .remoteBypass))
-        XCTAssertFalse(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .software))
-        XCTAssertFalse(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .loopback, engineOwnsNativeActivation: true))
-        XCTAssertFalse(PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: .remoteBypass, engineOwnsNativeActivation: true))
-        XCTAssertFalse(PlayerRestoreController.shouldActivateNativeAudioDuringRestore(shouldPlay: true, videoRoute: .loopback, engineOwnsNativeActivation: true))
         XCTAssertTrue(PlayerAudioSessionCoordinator.isPureHDMIOutput(portTypes: [.HDMI]))
         XCTAssertFalse(PlayerAudioSessionCoordinator.isPureHDMIOutput(portTypes: [.HDMI, .airPlay]))
         XCTAssertFalse(PlayerAudioSessionCoordinator.isPureHDMIOutput(portTypes: []))
         XCTAssertTrue(PlayerAudioSessionCoordinator.isBinauralAudioRoute(portTypes: [.bluetoothA2DP]))
         XCTAssertFalse(PlayerAudioSessionCoordinator.isBinauralAudioRoute(portTypes: [.HDMI]))
-
-        // Paused restore: off-main native audio activation strictly precedes play() and respects cancellation
-        let log = TestLockedBox<[String]>([])
-        let gate = TestStepGate()
-        let pausedTransport = MockPlayerTransport(state: .paused, playbackPhase: .paused)
-        pausedTransport.onPlay = { log.withLock { $0.append("play") } }
-        let pausedVM = PlayerViewModel(
-            engine: engine, comfort: comfort, transport: pausedTransport,
-            audioActivator: MockNativeAudioActivator { _ in await gate.wait(label: "activate", log: log) }
-        )
-        pausedVM.isResolving = false
-        pausedVM.needsNativeAudioActivationAfterPausedRestore = true
-        pausedVM.togglePlayPause()
-        await gate.waitUntilStarted()
-        let task1 = pausedVM.pausedRestoreResumeTask
-        await gate.finish()
-        await task1?.value
-        XCTAssertEqual(log.withLock { $0 }, ["activate_start", "activate_end", "play"])
-        XCTAssertFalse(pausedVM.needsNativeAudioActivationAfterPausedRestore)
-
-        log.withLock { $0.removeAll() }
-        await gate.reset()
-        pausedTransport.state = .paused; pausedTransport.playbackPhase = .paused
-        pausedVM.needsNativeAudioActivationAfterPausedRestore = true
-        pausedVM.togglePlayPause()
-        await gate.waitUntilStarted()
-        let task2 = pausedVM.pausedRestoreResumeTask
-        pausedVM.handleScenePhaseChange(.background)
-        await gate.finish()
-        await task2?.value
-        XCTAssertEqual(log.withLock { $0 }, ["activate_start", "activate_end"])
-        pausedVM.teardownAndStop()
 
         // Foreground restore reloads options with external subtitles + wireless lip-sync zeroing + stereo 2.0 binaural suppression
         comfort.audioDelayMs = -50
@@ -495,31 +469,6 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertFalse(stereoOpts.audioShaping.binaural)
         XCTAssertEqual(stereoOpts.audioShaping.maxChannels, 2)
         restoreVM.teardownAndStop()
-
-        // AE#1110: When engine owns native activation, foreground restore skips redundant host setActive(true) calls
-        let activationCount = TestLockedBox<Int>(0)
-        let ownedTransport = MockPlayerTransport(state: .paused, playbackPhase: .paused, videoRoute: .loopback, currentTime: 300, needsForegroundVideoRestore: true)
-        ownedTransport.engineOwnsNativeAudioSessionActivation = true
-        let ownedVM = PlayerViewModel(
-            engine: engine, comfort: comfort, transport: ownedTransport,
-            audioActivator: MockNativeAudioActivator { _ in activationCount.withLock { $0 += 1 } },
-            bindOnInit: false
-        )
-        ownedVM.activeSession = restoreSession; ownedVM.activeClient = client; ownedVM.isResolving = false
-        ownedVM.lastForegroundPlaybackWasPlaying = true
-        ownedVM.handleScenePhaseChange(.active)
-        await ownedVM.restoreController.foregroundRestoreTask?.value
-        XCTAssertEqual(ownedTransport.reloadCallCount, 1)
-        XCTAssertEqual(ownedTransport.state, .playing)
-        XCTAssertEqual(activationCount.withLock { $0 }, 0)
-        XCTAssertFalse(ownedVM.needsNativeAudioActivationAfterPausedRestore)
-
-        ownedTransport.pause(); ownedTransport.needsForegroundVideoRestore = true; ownedVM.lastForegroundPlaybackWasPlaying = false
-        ownedVM.handleScenePhaseChange(.active)
-        await ownedVM.restoreController.foregroundRestoreTask?.value
-        XCTAssertEqual(activationCount.withLock { $0 }, 0)
-        XCTAssertFalse(ownedVM.needsNativeAudioActivationAfterPausedRestore)
-        ownedVM.teardownAndStop()
     }
 
     // MARK: - Rapid Close/Reopen Owner Guard & Background During Stall/Scrub/Restore (L-F1, L-F6)
@@ -540,12 +489,12 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             return try Self.okResponse(url)
         }
         let client = try MockURLProtocol.makeClient(host: h.host), comfort = h.comfort
-        let vm1 = PlayerViewModel(engine: h.engine, comfort: comfort, transport: MockPlayerTransport(), audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        let vm1 = PlayerViewModel(engine: h.engine, comfort: comfort, transport: MockPlayerTransport(), bindOnInit: false)
         vm1.start(request: PlaybackLaunchRequest(itemId: "movie:tmdb:550", title: "Fight Club"), client: client)
         await vm1.sessionController.resolveTask?.value
         XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled && ArtworkPipeline.shared.isPlaybackActive)
         vm1.prepareForDismissal()
-        let vm2 = PlayerViewModel(engine: h.engine, comfort: comfort, transport: MockPlayerTransport(), audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        let vm2 = PlayerViewModel(engine: h.engine, comfort: comfort, transport: MockPlayerTransport(), bindOnInit: false)
         vm2.start(request: PlaybackLaunchRequest(itemId: "movie:tmdb:693134", title: "Dune"), client: client)
         await vm2.sessionController.resolveTask?.value
         XCTAssertNotEqual(vm1.engineOwnerToken, vm2.engineOwnerToken)
@@ -558,7 +507,8 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         // L-F6: .background during stall watchdog + scrub + foreground restore cancels all & blocks resume
         let restoreGate = TestStepGate(), gateLog = TestLockedBox<[String]>([])
         let bgTransport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 120, needsForegroundVideoRestore: true)
-        let bgVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: bgTransport, audioActivator: MockNativeAudioActivator { _ in await restoreGate.wait(label: "restore", log: gateLog) }, bindOnInit: false)
+        bgTransport.onReloadAtCurrentPosition = { _ in await restoreGate.wait(label: "restore", log: gateLog) }
+        let bgVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: bgTransport, bindOnInit: false)
         bgVM.activeClient = client; bgVM.activeSession = s1; bgVM.isResolving = false
         bgVM.durationSeconds = 3600; bgVM.lastForegroundPlaybackWasPlaying = true; bgVM.playbackPhase = .stalled(reconnecting: false)
         bgVM.sessionController.startStallWatchdogIfNeeded(); bgVM.qosReporter.startHeartbeatLoop()
@@ -603,7 +553,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         // 1. .error during isResolving (502 on stop()) is ignored; 2. Play/Pause preserved during isFallbackRestoreInFlight
         let fbT = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 240, needsForegroundVideoRestore: true)
         fbT.onReloadAtCurrentPosition = { _ in throw URLError(.cannotConnectToHost) }
-        let fbVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: fbT, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        let fbVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: fbT, bindOnInit: false)
         fbVM.activeClient = client; fbVM.activeSession = sOld; fbVM.isResolving = true
         fbVM.sessionController.handleObservedPlaybackPhaseChange(.error("HTTP 502 Bad Gateway"), errorInfo: nil)
         XCTAssertNil(fbVM.fatalError); XCTAssertFalse(fbVM.isAutomaticFailoverInProgress)
@@ -616,7 +566,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         // 3. Long pause (>= 120s) observes 410 heartbeat and renews via /resolve without reloadAtCurrentPosition
         await resolveGate.reset()
         let lpT = MockPlayerTransport(state: .paused, playbackPhase: .paused, videoRoute: .loopback, currentTime: 300, needsForegroundVideoRestore: true)
-        let lpVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: lpT, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false)
+        let lpVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: lpT, bindOnInit: false)
         lpVM.activeClient = client; lpVM.activeSession = sOld; lpVM.isResolving = false; lpVM.lastForegroundPlaybackWasPlaying = false
         lpVM.handleScenePhaseChange(.background); lpVM.restoreController.lastBackgroundedAt = Date().addingTimeInterval(-180)
         lpVM.handleScenePhaseChange(.active); await resolveGate.waitUntilStarted(); await resolveGate.finish()

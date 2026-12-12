@@ -169,10 +169,14 @@ struct NerdHUDView: View {
 
     private var upscaleSummary: String {
         let qos = viewModel.qosReporter
+        let effectivePolicy = UpscaleLoadPolicy.resolve(
+            lowResMode: viewModel.comfort.lowResUpscaleMode,
+            upscalesFullHDVideo: viewModel.comfort.upscalesFullHDVideo
+        )
         return Self.upscaleSummary(
             activeUpscale: qos.activeUpscale,
             lowResUpscaleMode: viewModel.comfort.lowResUpscaleMode,
-            upscalesFullHDVideo: viewModel.comfort.upscalesFullHDVideo,
+            upscalesFullHDVideo: effectivePolicy.upscalesFullHDVideo,
             videoFormat: qos.effectiveOutputVideoFormat,
             sourceVideoWidth: qos.sourceVideoWidth,
             sourceVideoHeight: qos.sourceVideoHeight

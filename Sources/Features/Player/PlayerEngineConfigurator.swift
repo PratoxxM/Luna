@@ -249,6 +249,9 @@ enum PlayerEngineConfigurator {
         options.preferHDR10PlusOverForcedDolbyVision = isLockedStua
             || (!isLockedKjellerstua && (resolvedRoom.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue
                 || (!supportsDolbyVision && supportsHDR10)))
+        options.hdr10PlusHandling = (dualLayerOverride == .forceOff && !options.preferHDR10PlusOverForcedDolbyVision)
+            ? .strip
+            : .keep
         options.confirmAtmos = (resolvedRoom.hardwareProfile == HardwareProfilePreset.dvFel714.rawValue)
             ? true
             : cfgConfirmAtmos
@@ -482,7 +485,11 @@ enum PlayerEngineConfigurator {
         options.upscalesLowResolutionVideo = policy.upscalesLowResolutionVideo
         options.upscaleScaler = policy.scaler.aetherScaler
         options.upscalesFullHDVideo = policy.upscalesFullHDVideo
-        options.ewaLanczos = (policy.scaler == .lineArt) ? nil : EWALanczosSettings()
+        let usesRadialLanczos = policy.upscalesFullHDVideo
+            || (policy.upscalesLowResolutionVideo && policy.scaler != .lineArt)
+        options.ewaLanczos = usesRadialLanczos
+            ? EWALanczosSettings(filter: .ewaLanczosSharp, antiringing: 0.5)
+            : nil
     }
 
     nonisolated static func mapSpeakerLayout(_ raw: String?) -> SpatialSpeakerLayout {
@@ -493,50 +500,5 @@ enum PlayerEngineConfigurator {
         case "9.1.6": return .l916
         default: return .l714
         }
-    }
-
-    nonisolated static func isLikelyHeavySoftwareSession(
-        _ session: TvPlaybackSession?,
-        dualLayerOverride: DualLayerOverrideMode = .auto,
-        lowResUpscaleMode: LowResUpscaleMode = .off,
-        upscalesFullHDVideo: Bool = false,
-        supportsHardwareAV1: Bool = DeviceHardwareCapabilities.supportsHardwareAV1
-    ) -> Bool {
-        guard let session else { return false }
-        let candidate = session.selectedCandidate
-        if candidate.requiresSoftwareVideoDecode(supportsHardwareAV1: supportsHardwareAV1) {
-            return true
-        }
-        let forceBaseLayerOnly = (dualLayerOverride == .forceOff)
-            || (session.aetherConfig.dolbyVisionHandling == "baseLayerOnly" && dualLayerOverride != .forceOn)
-        if !forceBaseLayerOnly {
-            let layerUpper = (candidate.dvEnhancementLayer ?? "").trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            if dualLayerOverride == .forceOn && candidate.allowsDualLayerDolbyVisionWhenForced {
-                if candidate.dvProfile == 7
-                    || layerUpper == "FEL"
-                    || (candidate.dvProfile == nil && candidate.canCarryDualLayerDolbyVision) {
-                    return true
-                }
-            } else if session.aetherConfig.preferDualLayerDolbyVision && candidate.canCarryDualLayerDolbyVision {
-                if candidate.dvProfile == 7 || layerUpper == "FEL" {
-                    return true
-                }
-            }
-        }
-        if lowResUpscaleMode != .off && candidate.isLikelySub1080pSDRForUpscale {
-            return true
-        }
-        if (lowResUpscaleMode == .animeLineArt || upscalesFullHDVideo) && candidate.isLikelyFullHDSDRForUpscale {
-            return true
-        }
-        return false
-    }
-
-    nonisolated static func shouldUpgradePlaybackMemoryMode(
-        alreadyHadPreparedSession: Bool,
-        initialHeavyStream: Bool,
-        resolvedHeavyStream: Bool
-    ) -> Bool {
-        !alreadyHadPreparedSession && !initialHeavyStream && resolvedHeavyStream
     }
 }

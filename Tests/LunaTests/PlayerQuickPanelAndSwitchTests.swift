@@ -27,7 +27,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
             self.client = try MockURLProtocol.makeClient(host: host)
             self.vm = PlayerViewModel(
                 engine: engineScope.engine, comfort: comfort, transport: transport,
-                audioActivator: MockNativeAudioActivator { _ in }, preferenceStore: prefStore, bindOnInit: false
+                preferenceStore: prefStore, bindOnInit: false
             )
             self.vm.activeClient = client
         }
@@ -319,10 +319,23 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(attemptCounter.withLock { $0 }, 2)
         XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-2")
         XCTAssertNil(vm.fatalError)
+        XCTAssertNotNil(vm.qosReporter.heartbeatTask)
         XCTAssertGreaterThanOrEqual(transport.events.filter { $0 == "stop(false,false)" }.count, 2)
         vm.sessionController.coldStartTimeoutOverrideNanoseconds = nil
         vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = nil
         transport.onLoadStream = nil
+
+        // 3b. iPhone reload_switched_stream dispatched from inside heartbeatTask must not self-cancel
+        let s3 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-3", headline: "4K DV")
+        let hbCmd = TvPendingCommand(type: "reload_switched_stream", playbackSession: s3)
+        vm.qosReporter.heartbeatTask = Task { @MainActor in
+            await vm.handleHeartbeatPendingCommand(hbCmd, client: client, currentPosition: 260)
+        }
+        await vm.qosReporter.heartbeatTask?.value
+        await vm.sessionController.switchSourceTask?.value
+        XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-3")
+        XCTAssertNil(vm.fatalError)
+        XCTAssertNotNil(vm.qosReporter.heartbeatTask)
 
         // 4. Warm playNextEpisode fallback to slow resolveId releases held picture so curtain shows
         fallbackResolveMode.withLock { $0 = true }

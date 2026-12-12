@@ -298,15 +298,13 @@ public actor ArtworkPipeline {
     }
 
     /// Cancels background artwork prefetches and proactively frees RAM bitmaps under A19 memory pressure
-    /// (`< 900 MiB` `playbackMemoryShedFloorBytes`) so 4K Dolby Vision Profile 7 FEL / AV1 frame pools
+    /// (`< 512 MiB` `playbackMemoryShedFloorBytes`) so 4K Dolby Vision Profile 7 FEL / AV1 frame pools
     /// retain Jetsam headroom, while keeping any active curtain backdrop/logo bitmaps resident
     /// (`0 ms` curtain reveal).
     public nonisolated func enterPlaybackMemoryMode(
-        isHeavySoftwareStream: Bool = false,
         preservedURLs: [URL] = [],
         availableMemoryBytes: UInt64 = DeviceHardwareCapabilities.availableMemoryBytes()
     ) {
-        _ = isHeavySoftwareStream
         isPlaybackActiveFlag.withLock { $0 = true }
         cancelAllPrefetchTasks()
 

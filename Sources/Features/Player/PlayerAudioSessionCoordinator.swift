@@ -6,7 +6,6 @@ import CoreVideo
 import QuartzCore
 import UIKit
 import AetherBridge
-import os
 
 private final class MenuDisplayLinkTarget: NSObject {
     let onTick: (CADisplayLink) -> Void
@@ -17,22 +16,6 @@ private final class MenuDisplayLinkTarget: NSObject {
 
     @objc func handleTick(_ link: CADisplayLink) {
         onTick(link)
-    }
-}
-
-private actor NativeAudioSessionActivator {
-    private let logger = Logger(subsystem: "local.lunacore.luna", category: "AudioSession")
-
-    /// Fallback activation of the shared `AVAudioSession` off-main for bare `AVPlayerLayer` native routes
-    /// when `AetherEngine.nativeAudioSessionActivationEnabled` is off. Otherwise `AetherEngine` (AE#1110)
-    /// owns `.playback` / multichannel configuration and in-queue activation right before `play()`.
-    func ensureActiveOffMain() {
-        guard !Task.isCancelled else { return }
-        do {
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            logger.warning("Failed to activate native AVAudioSession: \(error.localizedDescription, privacy: .public)")
-        }
     }
 }
 
@@ -51,8 +34,8 @@ enum MenuHDRDynamicRange: Equatable, Sendable {
     }
 }
 
-/// Aligns `AVAudioSession` native-layer activation, QMS menu refresh-rate preservation,
-/// wireless route lip-sync compensation, and held HDMI display-criteria resets with `AetherEngine` 7.78.0.
+/// Aligns QMS menu refresh-rate preservation, wireless route lip-sync compensation,
+/// HDMI audio capability probing, and held display-criteria resets with `AetherEngine` 7.82.0.
 @MainActor
 final class PlayerAudioSessionCoordinator {
     static let shared = PlayerAudioSessionCoordinator()
@@ -70,7 +53,6 @@ final class PlayerAudioSessionCoordinator {
         .bluetoothHFP,
     ]
 
-    private let activator = NativeAudioSessionActivator()
     private var activeEngineOwnerToken: UInt64 = 0
     private var isHoldingDisplayCriteriaReset: Bool = false
     private var pendingResetCheck: (@MainActor () -> Bool)?
@@ -94,23 +76,6 @@ final class PlayerAudioSessionCoordinator {
 
     func isCurrentEngineOwner(_ token: UInt64) -> Bool {
         token == 0 || activeEngineOwnerToken == token
-    }
-
-    /// Only native `AVPlayerLayer` routes (`.loopback`, `.remoteBypass`) need fallback host
-    /// activation when `AetherEngine.nativeAudioSessionActivationEnabled` is off. When the engine
-    /// owns native activation (AE#1110), it activates inside `SharedOutputCoordinator` right after
-    /// the display-mode play gate and strictly before `play()` / `AtmosOutputActivator`.
-    nonisolated static func shouldActivateNativeAudioSession(
-        for videoRoute: VideoRoute,
-        engineOwnsNativeActivation: Bool = false
-    ) -> Bool {
-        guard !engineOwnsNativeActivation else { return false }
-        switch videoRoute {
-        case .loopback, .remoteBypass:
-            return true
-        case .software, .audio, .none:
-            return false
-        }
     }
 
     /// Only reset display criteria once the singleton engine is genuinely idle so a held reset
@@ -379,13 +344,6 @@ final class PlayerAudioSessionCoordinator {
 
     var effectiveMenuRefreshRateHz: Float {
         cachedMenuRefreshRateHz ?? Self.fallbackMenuRefreshRateHz
-    }
-
-    func activateNativePlaybackIfNeeded(videoRoute: VideoRoute) async {
-        guard !Task.isCancelled, Self.shouldActivateNativeAudioSession(for: videoRoute) else {
-            return
-        }
-        await activator.ensureActiveOffMain()
     }
 
     nonisolated static func shouldApplyMenuDisplayCriteria(

@@ -13,7 +13,6 @@ final class PlayerViewModel {
     let engine: AetherEngine
     let comfort: ComfortPreferences
     let transport: any PlayerTransportControlling
-    let audioActivator: any NativeAudioActivating
 
     let sessionController: PlayerSessionController
     let trackController: PlayerTrackController
@@ -28,7 +27,6 @@ final class PlayerViewModel {
         engine: AetherEngine,
         comfort: ComfortPreferences,
         transport: (any PlayerTransportControlling)? = nil,
-        audioActivator: any NativeAudioActivating = DefaultNativeAudioActivator(),
         preferenceStore: PlaybackPreferenceStore = PlaybackPreferenceStore(),
         bindOnInit: Bool = true
     ) {
@@ -36,19 +34,18 @@ final class PlayerViewModel {
         self.engine = engine
         self.comfort = comfort
         self.transport = resolvedTransport
-        self.audioActivator = audioActivator
 
         self.sessionController = PlayerSessionController(
-            engine: engine, comfort: comfort, transport: resolvedTransport, audioActivator: audioActivator
+            engine: engine, comfort: comfort, transport: resolvedTransport
         )
         self.trackController = PlayerTrackController(
             engine: engine, comfort: comfort, transport: resolvedTransport, preferenceStore: preferenceStore
         )
         self.scrubController = PlayerScrubController(
-            engine: engine, transport: resolvedTransport, audioActivator: audioActivator
+            engine: engine, transport: resolvedTransport
         )
         self.restoreController = PlayerRestoreController(
-            comfort: comfort, transport: resolvedTransport, audioActivator: audioActivator
+            comfort: comfort, transport: resolvedTransport
         )
         self.qosReporter = PlayerQoSReporter(
             comfort: comfort, transport: resolvedTransport
@@ -195,8 +192,6 @@ final class PlayerViewModel {
     var isRestoringFromBackground: Bool { get { restoreController.isRestoringFromBackground } set { restoreController.isRestoringFromBackground = newValue } }
     var lastForegroundPlaybackWasPlaying: Bool { get { restoreController.lastForegroundPlaybackWasPlaying } set { restoreController.lastForegroundPlaybackWasPlaying = newValue } }
     var userDesiredPlayingDuringRestore: Bool? { get { restoreController.userDesiredPlayingDuringRestore } set { restoreController.userDesiredPlayingDuringRestore = newValue } }
-    var needsNativeAudioActivationAfterPausedRestore: Bool { get { restoreController.needsNativeAudioActivationAfterPausedRestore } set { restoreController.needsNativeAudioActivationAfterPausedRestore = newValue } }
-    var pausedRestoreResumeTask: Task<Void, Never>? { restoreController.pausedRestoreResumeTask }
     var playbackPhase: PlaybackPhase { get { qosReporter.playbackPhase } set { qosReporter.playbackPhase = newValue } }
     var videoFormat: VideoFormat { get { qosReporter.effectiveOutputVideoFormat } set { qosReporter.videoFormat = newValue } }
     var dynamicRangeState: VideoDynamicRangeState { get { qosReporter.dynamicRangeState } set { qosReporter.dynamicRangeState = newValue } }
@@ -230,9 +225,6 @@ final class PlayerViewModel {
     nonisolated static func resolvedPostRestorePlayingIntent(defaultShouldPlay: Bool, userOverride: Bool?) -> Bool {
         PlayerRestoreController.resolvedPostRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay, userOverride: userOverride)
     }
-    nonisolated static func shouldActivateNativeAudioDuringRestore(shouldPlay: Bool, videoRoute: VideoRoute) -> Bool {
-        PlayerRestoreController.shouldActivateNativeAudioDuringRestore(shouldPlay: shouldPlay, videoRoute: videoRoute)
-    }
     nonisolated static func shouldAttemptForegroundVideoRestore(
         needsForegroundVideoRestore: Bool, hasActiveSession: Bool, isResolving: Bool,
         isSwitchingSource: Bool, isRestoringFromBackground: Bool, hasFatalError: Bool, didTeardown: Bool
@@ -241,11 +233,6 @@ final class PlayerViewModel {
             needsForegroundVideoRestore: needsForegroundVideoRestore, hasActiveSession: hasActiveSession,
             isResolving: isResolving, isSwitchingSource: isSwitchingSource,
             isRestoringFromBackground: isRestoringFromBackground, hasFatalError: hasFatalError, didTeardown: didTeardown
-        )
-    }
-    nonisolated static func shouldActivateNativeAudioBeforePlayOnResume(wasPlaying: Bool, needsNativeAudioActivationAfterPausedRestore: Bool) -> Bool {
-        PlayerRestoreController.shouldActivateNativeAudioBeforePlayOnResume(
-            wasPlaying: wasPlaying, needsNativeAudioActivationAfterPausedRestore: needsNativeAudioActivationAfterPausedRestore
         )
     }
 }
@@ -273,22 +260,6 @@ extension PlayerViewModel {
             preferNorwegianAudio: preferNorwegianAudio, binauralAudioActive: binauralAudioActive,
             displayCapabilities: displayCapabilities, deviceCapabilities: deviceCapabilities,
             memoryProfile: memoryProfile, availableMemoryBytes: availableMemoryBytes
-        )
-    }
-
-    nonisolated static func isLikelyHeavySoftwareSession(
-        _ session: TvPlaybackSession?,
-        dualLayerOverride: DualLayerOverrideMode = .auto,
-        lowResUpscaleMode: LowResUpscaleMode = .off,
-        upscalesFullHDVideo: Bool = false,
-        supportsHardwareAV1: Bool = DeviceHardwareCapabilities.supportsHardwareAV1
-    ) -> Bool {
-        PlayerEngineConfigurator.isLikelyHeavySoftwareSession(
-            session,
-            dualLayerOverride: dualLayerOverride,
-            lowResUpscaleMode: lowResUpscaleMode,
-            upscalesFullHDVideo: upscalesFullHDVideo,
-            supportsHardwareAV1: supportsHardwareAV1
         )
     }
 

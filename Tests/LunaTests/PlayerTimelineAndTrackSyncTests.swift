@@ -114,16 +114,13 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
         let log = TestLockedBox<[String]>([])
         let seekGate = TestStepGate()
-        let audioGate = TestStepGate()
         let transport = MockPlayerTransport(state: .paused, playbackPhase: .paused)
         transport.onSeek = { target, _ in await seekGate.wait(label: "seek(\(Int(target)))", log: log) }
         transport.onPlay = { log.withLock { $0.append("play") } }
-        let activator = MockNativeAudioActivator { _ in await audioGate.wait(label: "activate", log: log) }
 
-        let vm = PlayerViewModel(engine: engine, comfort: comfort, transport: transport, audioActivator: activator)
+        let vm = PlayerViewModel(engine: engine, comfort: comfort, transport: transport)
         vm.isResolving = false
         vm.durationSeconds = 3600
-        vm.needsNativeAudioActivationAfterPausedRestore = true
 
         vm.beginTouchScrub()
         vm.stepTouchScrub(by: 42)
@@ -131,17 +128,13 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         await seekGate.waitUntilStarted()
         let task1 = vm.scrubCommitTask
         await seekGate.finish()
-        await audioGate.waitUntilStarted()
-        await audioGate.finish()
         await task1?.value
-        XCTAssertEqual(log.withLock { $0 }, ["seek(42)_start", "seek(42)_end", "activate_start", "activate_end", "play"])
-        XCTAssertFalse(vm.needsNativeAudioActivationAfterPausedRestore)
+        XCTAssertEqual(log.withLock { $0 }, ["seek(42)_start", "seek(42)_end", "play"])
 
         // TogglePlayPause while seek is in flight cancels commit before play
         log.withLock { $0.removeAll() }
-        await seekGate.reset(); await audioGate.reset()
+        await seekGate.reset()
         transport.state = .paused; transport.playbackPhase = .paused; transport.currentTime = 0
-        vm.needsNativeAudioActivationAfterPausedRestore = true
         vm.beginTouchScrub()
         vm.stepTouchScrub(by: 15)
         vm.commitTouchScrub()
@@ -151,7 +144,6 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         await seekGate.finish()
         await task2?.value
         XCTAssertEqual(log.withLock { $0 }, ["seek(15)_start", "seek(15)_end"])
-        XCTAssertTrue(vm.needsNativeAudioActivationAfterPausedRestore)
         vm.teardownAndStop()
 
         // Chapter seek, paused scrub commit via Down, ring-hold fast seek & OSD OLED rest
@@ -254,7 +246,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         let transport = FakePlayerTransport(state: .paused, playbackPhase: .paused, currentTime: 100)
         let vm = PlayerViewModel(
             engine: engineScope.engine, comfort: ComfortPreferences(defaults: scope.defaults),
-            transport: transport, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false
+            transport: transport, bindOnInit: false
         )
         vm.activeClient = try MockURLProtocol.makeClient(host: host)
         vm.activeSession = PlayerTestFixtures.makeMovieSession(
@@ -336,7 +328,6 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true)]
         let vm = PlayerViewModel(
             engine: engineScope.engine, comfort: comfort, transport: transport,
-            audioActivator: MockNativeAudioActivator { _ in },
             preferenceStore: PlaybackPreferenceStore(suiteName: scope.suiteName), bindOnInit: false
         )
         vm.sessionController.start(
@@ -353,13 +344,18 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         // Rapid live toggles coalesce into 1 reload preserving externalSubtitles; HDR10 reload error rolls back dualLayerOverride
         vm.trackController.activeSubtitleTrackIndex = 10
         vm.trackController.setMetalFXModeLive(.off)
-        vm.trackController.setFullHDUpscaleLive(true)
         vm.trackController.setSpeakerLayoutLive(.atmos512)
         try? await Task.sleep(nanoseconds: 240_000_000)
         XCTAssertEqual(transport.reloadCallCount, 1)
-        XCTAssertEqual(transport.lastReloadedOptions?.upscaleScaler, .lanczos)
+        XCTAssertEqual(transport.lastReloadedOptions?.upscalesFullHDVideo, false)
+        XCTAssertNil(transport.lastReloadedOptions?.ewaLanczos)
         XCTAssertEqual(transport.lastReloadedOptions?.objectAudioRendering, .render(.l512))
         XCTAssertEqual(transport.lastReloadedOptions?.externalSubtitles.count, 1)
+
+        // AE#1141: Refused native subtitle selection resyncs activeSubtitleTrackIndex and shows banner
+        vm.trackController.handleNativeSubtitleSelectionState(.refused(ordinal: 0))
+        XCTAssertNil(vm.trackController.activeSubtitleTrackIndex)
+        XCTAssertEqual(vm.qosReporter.transientBannerMessage, "Kunne ikke aktivere valgt undertekstspor.")
 
         comfort.dualLayerOverride = .auto
         vm.videoFormat = .dolbyVision
@@ -377,7 +373,6 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         let serialTransport = AsyncCancellingReloadTransport()
         let serialVM = PlayerViewModel(
             engine: engineScope.engine, comfort: comfort, transport: serialTransport,
-            audioActivator: MockNativeAudioActivator { _ in },
             preferenceStore: PlaybackPreferenceStore(suiteName: scope.suiteName), bindOnInit: false
         )
         serialVM.activeClient = client; serialVM.activeSession = session; serialVM.isResolving = false
@@ -430,7 +425,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         let prefStore = PlaybackPreferenceStore(suiteName: scope.suiteName)
         let vm = PlayerViewModel(
             engine: engineScope.engine, comfort: ComfortPreferences(defaults: scope.defaults), transport: transport,
-            audioActivator: MockNativeAudioActivator { _ in }, preferenceStore: prefStore, bindOnInit: false
+            preferenceStore: prefStore, bindOnInit: false
         )
         vm.activeClient = try MockURLProtocol.makeClient(host: host)
         vm.activeSession = PlayerTestFixtures.makeMovieSession(
@@ -484,7 +479,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
         let vm = PlayerViewModel(
             engine: engineScope.engine, comfort: ComfortPreferences(defaults: scope.defaults),
-            transport: transport, audioActivator: MockNativeAudioActivator { _ in }, bindOnInit: false
+            transport: transport, bindOnInit: false
         )
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-seek-1")
         vm.isResolving = false

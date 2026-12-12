@@ -50,7 +50,6 @@ final class PlayerSessionController {
     @ObservationIgnored let engine: AetherEngine
     @ObservationIgnored let comfort: ComfortPreferences
     @ObservationIgnored let transport: any PlayerTransportControlling
-    @ObservationIgnored let audioActivator: any NativeAudioActivating
     @ObservationIgnored let embeddedFontRegistry = EmbeddedFontRegistry()
 
     @ObservationIgnored var resolveTask: Task<Void, Never>?
@@ -82,6 +81,8 @@ final class PlayerSessionController {
     @ObservationIgnored var failoverPolicy = PlaybackFailoverPolicy()
     @ObservationIgnored var stallWatchdogTask: Task<Void, Never>?
     @ObservationIgnored var failoverTask: Task<Void, Never>?
+    @ObservationIgnored var renewSessionTask: Task<Void, Never>?
+    @ObservationIgnored var phaseHeartbeatTask: Task<Void, Never>?
     @ObservationIgnored var onUnauthorized: (() -> Void)?
     @ObservationIgnored var onServerUnreachable: (@MainActor () async -> LunaCoreClient?)?
     @ObservationIgnored var didRenewExpiredSession: Bool = false
@@ -89,13 +90,11 @@ final class PlayerSessionController {
     init(
         engine: AetherEngine,
         comfort: ComfortPreferences,
-        transport: any PlayerTransportControlling,
-        audioActivator: any NativeAudioActivating
+        transport: any PlayerTransportControlling
     ) {
         self.engine = engine
         self.comfort = comfort
         self.transport = transport
-        self.audioActivator = audioActivator
     }
 
     func bindHost(_ host: PlayerViewModel) { self.host = host }
@@ -260,6 +259,8 @@ final class PlayerSessionController {
 
         resolveTask?.cancel(); resolveTask = nil
         switchSourceTask?.cancel(); switchSourceTask = nil
+        renewSessionTask?.cancel(); renewSessionTask = nil
+        phaseHeartbeatTask?.cancel(); phaseHeartbeatTask = nil
         alternativesLoadTask?.cancel(); alternativesLoadTask = nil
         alternativesLoadingSessionId = nil
         alternativesPrefetchTask?.cancel(); alternativesPrefetchTask = nil
@@ -358,6 +359,10 @@ final class PlayerSessionController {
         }
         switchSourceTask?.cancel()
         switchSourceTask = nil
+        renewSessionTask?.cancel()
+        renewSessionTask = nil
+        phaseHeartbeatTask?.cancel()
+        phaseHeartbeatTask = nil
         activeSwitchGeneration &+= 1
         let switchGeneration = activeSwitchGeneration
         didRenewExpiredSession = false
@@ -485,9 +490,7 @@ final class PlayerSessionController {
             skipDisplaySwitchWaitForContinuousNextEpisode = false
         }
         PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
-        host.restoreController.cancelPendingPausedRestoreResume()
         host.scrubController.cancelAllSeekTasks()
-        host.restoreController.needsNativeAudioActivationAfterPausedRestore = false
         try Task.checkCancellation()
 
         let previousToken = registeredStreamToken
@@ -534,15 +537,6 @@ final class PlayerSessionController {
             )
             try Task.checkCancellation()
             guard !didTeardown, !isDismissing else { throw CancellationError() }
-            if !transport.engineOwnsNativeAudioSessionActivation {
-                if autoplay {
-                    await audioActivator.activateNativePlaybackIfNeeded(videoRoute: transport.videoRoute)
-                    try Task.checkCancellation()
-                } else {
-                    host.restoreController.needsNativeAudioActivationAfterPausedRestore =
-                        PlayerAudioSessionCoordinator.shouldActivateNativeAudioSession(for: transport.videoRoute)
-                }
-            }
         } catch {
             if session.streamToken.count >= 8, session.streamToken != previousToken {
                 EngineLog.unregisterSecret(session.streamToken)
@@ -601,6 +595,8 @@ final class PlayerSessionController {
     func cancelSessionTasks() {
         resolveTask?.cancel(); resolveTask = nil
         switchSourceTask?.cancel(); switchSourceTask = nil
+        renewSessionTask?.cancel(); renewSessionTask = nil
+        phaseHeartbeatTask?.cancel(); phaseHeartbeatTask = nil
         alternativesLoadTask?.cancel(); alternativesLoadTask = nil
         alternativesLoadingSessionId = nil
         alternativesPrefetchTask?.cancel(); alternativesPrefetchTask = nil
@@ -608,6 +604,8 @@ final class PlayerSessionController {
         cancelFirstFrameFallbackWatchdog()
         nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
         failoverTask?.cancel(); failoverTask = nil
+        renewSessionTask?.cancel(); renewSessionTask = nil
+        phaseHeartbeatTask?.cancel(); phaseHeartbeatTask = nil
         stopStallWatchdog()
     }
 }

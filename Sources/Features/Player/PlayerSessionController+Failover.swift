@@ -23,7 +23,7 @@ extension PlayerSessionController {
         if host.qosReporter.playbackPhase == .paused || transport.state == .paused { return true }
         if host.scrubController.isScrubbing || host.scrubController.hasInFlightSeek { return true }
         if isResolving || isSwitchingSource || isReplacingSourceItem || isSpeculativeWarmMountInFlight { return true }
-        if host.restoreController.isRestoringFromBackground || host.restoreController.pausedRestoreResumeTask != nil { return true }
+        if host.restoreController.isRestoringFromBackground { return true }
         if host.trackController.hasInFlightReload { return true }
         return false
     }
@@ -108,16 +108,12 @@ extension PlayerSessionController {
                 fatalError = friendlyMessage
             }
             if let expectedSessionId = activeSession?.sessionId {
-                Task { @MainActor [weak self] in
-                    guard let self,
-                          !self.isDismissing,
-                          !self.didTeardown,
-                          self.activeSession?.sessionId == expectedSessionId else { return }
-                    await self.host?.qosReporter.sendHeartbeatOnce(
-                        overrideState: "stopped",
-                        expectedSessionId: expectedSessionId
-                    )
-                }
+                schedulePhaseHeartbeat(
+                    overrideState: "stopped",
+                    completed: false,
+                    expectedSessionId: expectedSessionId,
+                    requireIdleTransitionState: false
+                )
             }
 
         case .stalled, .rebuffering:
@@ -133,20 +129,12 @@ extension PlayerSessionController {
                   !isDismissing,
                   !didTeardown,
                   let expectedSessionId = activeSession?.sessionId else { return }
-            Task { @MainActor [weak self] in
-                guard let self,
-                      !self.isDismissing,
-                      !self.didTeardown,
-                      !self.isResolving,
-                      !self.isSwitchingSource,
-                      !self.isReplacingSourceItem,
-                      self.activeSession?.sessionId == expectedSessionId else { return }
-                await self.host?.qosReporter.sendHeartbeatOnce(
-                    overrideState: phase == .ended ? "stopped" : "paused",
-                    completed: phase == .ended,
-                    expectedSessionId: expectedSessionId
-                )
-            }
+            schedulePhaseHeartbeat(
+                overrideState: phase == .ended ? "stopped" : "paused",
+                completed: phase == .ended,
+                expectedSessionId: expectedSessionId,
+                requireIdleTransitionState: true
+            )
 
         case .playing:
             failoverPolicy.clearWatchdog()
@@ -158,30 +146,15 @@ extension PlayerSessionController {
                   !isReplacingSourceItem,
                   !isDismissing,
                   !didTeardown else { return }
-            if host.restoreController.needsNativeAudioActivationAfterPausedRestore {
-                host.restoreController.needsNativeAudioActivationAfterPausedRestore = false
-                let videoRoute = transport.videoRoute
-                let activator = audioActivator
-                Task {
-                    await activator.activateNativePlaybackIfNeeded(videoRoute: videoRoute)
-                }
-            }
             if host.qosReporter.lastReportedServerState != nil,
                host.qosReporter.lastReportedServerState != "playing",
                let expectedSessionId = activeSession?.sessionId {
-                Task { @MainActor [weak self] in
-                    guard let self,
-                          !self.isDismissing,
-                          !self.didTeardown,
-                          !self.isResolving,
-                          !self.isSwitchingSource,
-                          !self.isReplacingSourceItem,
-                          self.activeSession?.sessionId == expectedSessionId else { return }
-                    await self.host?.qosReporter.sendHeartbeatOnce(
-                        overrideState: "playing",
-                        expectedSessionId: expectedSessionId
-                    )
-                }
+                schedulePhaseHeartbeat(
+                    overrideState: "playing",
+                    completed: false,
+                    expectedSessionId: expectedSessionId,
+                    requireIdleTransitionState: true
+                )
             }
 
         case .idle, .loading, .seeking:
@@ -435,7 +408,8 @@ extension PlayerSessionController {
                 if await renewExpiredSession(
                     atPositionSeconds: frozenPosition,
                     preferredCandidateId: nil,
-                    autoplay: shouldAutoplay
+                    autoplay: shouldAutoplay,
+                    cancelFailoverTask: false
                 ) {
                     return
                 }
@@ -470,11 +444,58 @@ extension PlayerSessionController {
         await host.qosReporter.sendHeartbeatOnce(overrideState: "stopped")
     }
 
+    private func schedulePhaseHeartbeat(
+        overrideState: String,
+        completed: Bool,
+        expectedSessionId: String,
+        requireIdleTransitionState: Bool
+    ) {
+        phaseHeartbeatTask?.cancel()
+        phaseHeartbeatTask = Task { @MainActor [weak self] in
+            guard let self,
+                  !Task.isCancelled,
+                  !self.isDismissing,
+                  !self.didTeardown,
+                  self.activeSession?.sessionId == expectedSessionId else {
+                return
+            }
+            if requireIdleTransitionState,
+               self.isResolving || self.isSwitchingSource || self.isReplacingSourceItem {
+                return
+            }
+            await self.host?.qosReporter.sendHeartbeatOnce(
+                overrideState: overrideState,
+                completed: completed,
+                expectedSessionId: expectedSessionId
+            )
+        }
+    }
+
+    func triggerExpiredSessionRenewal(
+        atPositionSeconds: Double?,
+        preferredCandidateId: String?,
+        autoplay: Bool
+    ) {
+        guard !isDismissing, !didTeardown, !didRenewExpiredSession, renewSessionTask == nil else {
+            return
+        }
+        renewSessionTask = Task { @MainActor [weak self] in
+            defer { self?.renewSessionTask = nil }
+            guard let self, !Task.isCancelled, !self.isDismissing, !self.didTeardown else { return }
+            _ = await self.renewExpiredSession(
+                atPositionSeconds: atPositionSeconds,
+                preferredCandidateId: preferredCandidateId,
+                autoplay: autoplay
+            )
+        }
+    }
+
     @discardableResult
     func renewExpiredSession(
         atPositionSeconds: Double?,
         preferredCandidateId: String?,
-        autoplay: Bool
+        autoplay: Bool,
+        cancelFailoverTask: Bool = true
     ) async -> Bool {
         guard let host,
               let client = activeClient,
@@ -489,8 +510,18 @@ extension PlayerSessionController {
             return false
         }
         didRenewExpiredSession = true
+        activeSwitchGeneration &+= 1
         resolveTask?.cancel()
         resolveTask = nil
+        switchSourceTask?.cancel()
+        switchSourceTask = nil
+        if cancelFailoverTask {
+            failoverTask?.cancel()
+            failoverTask = nil
+        }
+        isSwitchingSource = false
+        isReplacingSourceItem = false
+        isAutomaticFailoverInProgress = false
         activeResolveId = nil
         host.qosReporter.cancelHeartbeatOnly()
         stopStallWatchdog()

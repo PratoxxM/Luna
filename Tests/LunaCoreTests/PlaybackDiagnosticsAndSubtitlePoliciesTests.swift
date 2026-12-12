@@ -169,9 +169,9 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
                 activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .lanczos),
-                disabledReason: nil, lowResUpscaleMode: .off, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1920, sourceVideoHeight: 1080
+                disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1920, sourceVideoHeight: 1080
             ),
-            "1920×1080 → 3840×2160 (Lanczos)"
+            "1920×1080 → 3840×2160 (EWA Lanczos)"
         )
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(

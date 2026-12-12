@@ -322,7 +322,8 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(SubtitleFontSizePreset.fromScale(1.2).pointSizeValue, 50)
         XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forHardwareProfile: "hdr10-512"), "Auto (5.1.2)")
         XCTAssertEqual(SpeakerLayoutOverrideMode.auto.displayTitle(forHardwareProfile: "dv-fel-714"), "Auto (7.1.4)")
-        XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .off, upscalesFullHDVideo: false), UpscaleLoadPolicy(upscalesLowResolutionVideo: false, scaler: .lanczos, upscalesFullHDVideo: true))
+        XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .off, upscalesFullHDVideo: false), UpscaleLoadPolicy(upscalesLowResolutionVideo: false, scaler: .automatic, upscalesFullHDVideo: false))
+        XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .off, upscalesFullHDVideo: true), UpscaleLoadPolicy(upscalesLowResolutionVideo: false, scaler: .automatic, upscalesFullHDVideo: false))
         XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .auto, upscalesFullHDVideo: false), UpscaleLoadPolicy(upscalesLowResolutionVideo: true, scaler: .automatic, upscalesFullHDVideo: true))
         XCTAssertEqual(UpscaleLoadPolicy.resolve(lowResMode: .animeLineArt, upscalesFullHDVideo: true), UpscaleLoadPolicy(upscalesLowResolutionVideo: true, scaler: .lineArt, upscalesFullHDVideo: false))
 

@@ -307,25 +307,8 @@ extension PlayerTrackController {
             return
         }
         let session = host.sessionController.activeSession
-        let client = host.sessionController.activeClient
-        let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
-            comfort: comfort,
-            audioEnhancement: audioEnhancement,
-            audioDelaySeconds: effectiveAudioDelaySecondsForActiveRoute(),
-            binauralAudioActive: isBinauralAudioRouteActive,
-            session: session
-        )
-        let extSubs: [ExternalSubtitleTrack]? = (session != nil && client != nil)
-            ? PlayerEngineConfigurator.externalSubtitleTracks(for: session!, client: client!)
-            : nil
-
-        engine.maximumSubtitleAdvanceSeconds = 0
-        engine.maximumSubtitleDelaySeconds = 10
         do {
-            try await transport.reloadAtCurrentPosition { options in
-                PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)
-                if let extSubs { options.externalSubtitles = extSubs }
-            }
+            try await reloadEngineWithCurrentComfort(session: session)
             guard !Task.isCancelled,
                   expectedGeneration == nil || hdrBaseLayerSwitchGeneration == expectedGeneration else {
                 return
@@ -361,20 +344,10 @@ extension PlayerTrackController {
             clearPendingTrackIntent()
         }
         let extTracks = PlayerEngineConfigurator.externalSubtitleTracks(for: session, client: client)
-        let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
-            comfort: comfort,
-            audioEnhancement: audioEnhancement,
-            audioDelaySeconds: effectiveAudioDelaySecondsForActiveRoute(),
-            binauralAudioActive: isBinauralAudioRouteActive,
-            session: session
+        try await reloadEngineWithCurrentComfort(
+            session: session,
+            externalSubtitlesOverride: extTracks
         )
-
-        engine.maximumSubtitleAdvanceSeconds = 0
-        engine.maximumSubtitleDelaySeconds = 10
-        try await transport.reloadAtCurrentPosition { options in
-            options.externalSubtitles = extTracks
-            PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)
-        }
         try Task.checkCancellation()
         guard let host,
               !host.sessionController.isDismissing,

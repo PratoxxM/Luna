@@ -524,8 +524,8 @@ public struct UpscaleLoadPolicy: Equatable, Sendable {
         case .off:
             return UpscaleLoadPolicy(
                 upscalesLowResolutionVideo: false,
-                scaler: .lanczos,
-                upscalesFullHDVideo: true
+                scaler: .automatic,
+                upscalesFullHDVideo: false
             )
         case .auto:
             return UpscaleLoadPolicy(

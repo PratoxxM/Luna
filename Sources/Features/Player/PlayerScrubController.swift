@@ -20,7 +20,6 @@ final class PlayerScrubController {
     @ObservationIgnored private weak var host: PlayerViewModel?
     @ObservationIgnored let engine: AetherEngine
     @ObservationIgnored let transport: any PlayerTransportControlling
-    @ObservationIgnored let audioActivator: any NativeAudioActivating
 
     @ObservationIgnored var wasPlayingBeforeScrub: Bool = false
     @ObservationIgnored var pendingScrubPreviewTarget: Double?
@@ -38,12 +37,10 @@ final class PlayerScrubController {
 
     init(
         engine: AetherEngine,
-        transport: any PlayerTransportControlling,
-        audioActivator: any NativeAudioActivating
+        transport: any PlayerTransportControlling
     ) {
         self.engine = engine
         self.transport = transport
-        self.audioActivator = audioActivator
     }
 
     func bindHost(_ host: PlayerViewModel) {
@@ -113,7 +110,6 @@ final class PlayerScrubController {
               host.sessionController.effectiveDurationSeconds > 5 else {
             return
         }
-        host.restoreController.cancelPendingPausedRestoreResume()
         cancelAllSeekTasks()
         if !isScrubbing {
             let origin = max(0, transport.currentTime)
@@ -229,7 +225,6 @@ final class PlayerScrubController {
 
     private func performScrubSeekCommit(target: Double, exact: Bool, shouldPlayAfterSeek: Bool) {
         guard let host else { return }
-        host.restoreController.cancelPendingPausedRestoreResume()
         cancelAllSeekTasks()
         let clampedTarget = Self.clampedSeekTarget(
             target,
@@ -258,16 +253,6 @@ final class PlayerScrubController {
                     self.scrubCommitTask = nil
                 }
                 return
-            }
-            if shouldPlayAfterSeek && host.restoreController.needsNativeAudioActivationAfterPausedRestore {
-                await host.restoreController.activateNativeAudioForPendingResumeIfNeeded()
-                guard self.canFinishScrubCommit(expectedToken: commitToken, expectedSessionId: expectedSessionId) else {
-                    if self.scrubCommitToken == commitToken {
-                        self.scrubCommitTask = nil
-                    }
-                    return
-                }
-                host.restoreController.needsNativeAudioActivationAfterPausedRestore = false
             }
             if self.scrubCommitToken == commitToken {
                 self.scrubCommitTask = nil

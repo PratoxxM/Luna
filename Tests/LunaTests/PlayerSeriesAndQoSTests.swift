@@ -23,7 +23,6 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             self.transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: videoRoute, currentTime: currentTime)
             self.vm = PlayerViewModel(
                 engine: engineScope.engine, comfort: comfort, transport: transport,
-                audioActivator: MockNativeAudioActivator { _ in },
                 preferenceStore: PlaybackPreferenceStore(suiteName: scope.suiteName), bindOnInit: false
             )
         }
@@ -209,7 +208,6 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             let guardVM = PlayerViewModel(
                 engine: engine, comfort: comfort,
                 transport: MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120),
-                audioActivator: MockNativeAudioActivator { _ in },
                 preferenceStore: PlaybackPreferenceStore(suiteName: h.scope.suiteName), bindOnInit: false
             )
             guardVM.activeClient = try MockURLProtocol.makeClient(host: host)

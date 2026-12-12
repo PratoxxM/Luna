@@ -114,6 +114,12 @@ extension PlayerViewModel {
             }
             .store(in: &cancellables)
 
+        engine.$nativeSubtitleSelectionState
+            .sink { [weak self] selectionState in
+                self?.trackController.handleNativeSubtitleSelectionState(selectionState)
+            }
+            .store(in: &cancellables)
+
         engine.$fontAttachments
             .sink { [weak self] attachments in
                 guard let self,

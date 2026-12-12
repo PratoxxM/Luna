@@ -334,19 +334,11 @@ final class PlayerQoSReporter {
                !sc.didRenewExpiredSession {
                 let resumePos = max(0, transport.currentTime)
                 let candidateId = sc.activeSession?.selectedCandidate.candidateId
-                Task { @MainActor [weak sc] in
-                    guard let sc,
-                          !sc.isDismissing,
-                          !sc.isTeardownCompleted,
-                          !sc.didRenewExpiredSession else {
-                        return
-                    }
-                    await sc.renewExpiredSession(
-                        atPositionSeconds: resumePos > 0.5 ? resumePos : nil,
-                        preferredCandidateId: candidateId,
-                        autoplay: true
-                    )
-                }
+                sc.triggerExpiredSessionRenewal(
+                    atPositionSeconds: resumePos > 0.5 ? resumePos : nil,
+                    preferredCandidateId: candidateId,
+                    autoplay: true
+                )
             }
             return false
         } catch {
@@ -440,7 +432,11 @@ final class PlayerQoSReporter {
         case "reload_switched_stream":
             guard let switchedSession = cmd.playbackSession, let client else { return }
             showRemoteCommandToast("Byttet utgave fra iPhone")
-            await host.sessionController.applyServerSwitchedSession(switchedSession, client: client, fallbackPosition: currentPosition)
+            host.sessionController.triggerServerSwitchedSession(
+                switchedSession,
+                client: client,
+                fallbackPosition: currentPosition
+            )
         case "next_episode":
             guard let next = host.sessionController.activeSession?.nextEpisode else { return }
             showRemoteCommandToast("Neste episode fra iPhone")

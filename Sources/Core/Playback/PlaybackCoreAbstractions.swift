@@ -233,7 +233,7 @@ public enum UpscaleSummaryFormatter: Sendable {
             case .lineArt:
                 stageLabel = "Anime4K 2×"
             case .lanczos:
-                stageLabel = "Lanczos"
+                stageLabel = "EWA Lanczos"
             case .automatic:
                 if let ml = up.mlScale, ml.isFinite, ml > 1.01 {
                     let factor: String
