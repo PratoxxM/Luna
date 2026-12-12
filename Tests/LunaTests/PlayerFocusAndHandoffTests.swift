@@ -50,7 +50,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-fq-1", candidateId: "cand-1")
         vm.isResolving = false
         vm.isSwitchingSource = false
-        vm.isReplacingSourceItem = false
+        vm.sessionController.isReplacingSourceItem = false
         vm.playbackPhase = .playing
         transport.state = .playing
         transport.playbackPhase = .playing
@@ -182,7 +182,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-rh-1", candidateId: "cand-1")
         vm.isResolving = false
         vm.isSwitchingSource = false
-        vm.isReplacingSourceItem = false
+        vm.sessionController.isReplacingSourceItem = false
         await vm.remoteCommandHandler.flushBufferedCommandIfReady(client: client)
         XCTAssertNil(vm.remoteCommandHandler.bufferedCommand)
         XCTAssertTrue(transport.events.contains("pause"))
@@ -227,7 +227,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         vm.activeSession = PlayerTestFixtures.makeEpisodeSession(sessionId: "sess-hs-1", itemId: "ep-1", episode: 1)
         vm.isResolving = false
         vm.isSwitchingSource = false
-        vm.isReplacingSourceItem = false
+        vm.sessionController.isReplacingSourceItem = false
         vm.sessionController.hasFirstFrameReadyForDisplay = true
         vm.isAwaitingDisplaySwitch = false
         vm.playbackPhase = .paused
@@ -255,7 +255,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         // 2. Held-still watchdog forces release after timeout even when display switch and first frame haven't cleared
         vm.isAwaitingDisplaySwitch = false
         vm.sessionController.hasFirstFrameReadyForDisplay = false
-        vm.isReplacingSourceItem = true
+        vm.sessionController.isReplacingSourceItem = true
         vm.sessionController.heldStillWatchdogTimeoutNanoseconds = 60_000_000
         let token2 = await vm.sessionController.beginOutgoingPictureHold()
         XCTAssertNotNil(token2)
@@ -266,7 +266,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         XCTAssertFalse(vm.sessionController.isHoldingOutgoingPicture)
         XCTAssertFalse(transport.isHoldingOutgoingPicture)
 
-        vm.isReplacingSourceItem = false
+        vm.sessionController.isReplacingSourceItem = false
         vm.sessionController.hasFirstFrameReadyForDisplay = true
         XCTAssertFalse(vm.isItemTransitionInFlight)
         XCTAssertTrue(osd.shouldEnableCanvasAnchor(viewModel: vm))
