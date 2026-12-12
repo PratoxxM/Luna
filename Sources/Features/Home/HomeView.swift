@@ -23,6 +23,7 @@ struct HomeView: View {
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var entryCardKey: String?
     @State private var entryFocusNonce: Int = 0
+    @State private var entryCardResetTask: Task<Void, Never>?
     @FocusState private var isRetryButtonFocused: Bool
     @Namespace private var homeFocusNamespace
 
@@ -104,7 +105,7 @@ struct HomeView: View {
         let isPreviewMode = PreviewLaunchConfiguration.current != nil
 
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
                 if rows.isEmpty && viewModel.isInitialColdFetch {
                     LunaLoadingRow(message: "Henter innhold…")
                         .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -171,8 +172,7 @@ struct HomeView: View {
         .lunaRootScrollTopBarTracking(tab: .home)
         .onAppear {
             if (allowInitialColdFocus || previewFocusPosterRow), let focusTargetKey {
-                entryCardKey = focusTargetKey
-                entryFocusNonce &+= 1
+                handoffFocusToCard(focusTargetKey)
             }
         }
         .task(id: previewFocusPosterRow ? focusRowId : nil) {
@@ -182,16 +182,14 @@ struct HomeView: View {
                 guard !Task.isCancelled else { return }
                 scrollPosition.scrollTo(id: focusRowId, anchor: .center)
                 if let focusTargetKey {
-                    entryCardKey = focusTargetKey
-                    entryFocusNonce &+= 1
+                    handoffFocusToCard(focusTargetKey)
                 }
             }
         }
         .onChange(of: focusTargetKey) { _, nextKey in
             if previewFocusPosterRow, let nextKey, let focusRowId {
                 scrollPosition.scrollTo(id: focusRowId, anchor: .center)
-                entryCardKey = nextKey
-                entryFocusNonce &+= 1
+                handoffFocusToCard(nextKey)
             }
         }
         .onChange(of: scrollToTopNonce) { _, _ in
@@ -284,6 +282,7 @@ struct HomeView: View {
             )
         }
         .onDisappear {
+            clearEntryCardHandoff()
             viewModel.cancelAllTasks()
             if sourcePickerContext == nil {
                 subpageVisibility.leaveModal(modalToken)
@@ -291,13 +290,30 @@ struct HomeView: View {
         }
     }
 
+    private func handoffFocusToCard(_ targetKey: String, clearAfterNs: UInt64 = 180_000_000) {
+        entryCardResetTask?.cancel()
+        entryCardKey = targetKey
+        entryFocusNonce &+= 1
+        entryCardResetTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: clearAfterNs)
+            guard !Task.isCancelled else { return }
+            entryCardKey = nil
+            entryCardResetTask = nil
+        }
+    }
+
+    private func clearEntryCardHandoff() {
+        entryCardResetTask?.cancel()
+        entryCardResetTask = nil
+        entryCardKey = nil
+    }
+
     private func focusLeftmostHomeTarget(rows: [TvShelfRow]) {
         if let firstRow = rows.first(where: { !$0.items.isEmpty }) {
             let orderedKeys = firstRow.items.map { "\(firstRow.rowId)#\($0.itemId)" }
             scrollPosition.scrollTo(edge: .top)
             if let resolvedKey = mountedTracker.resolveEntryID(orderedIDs: orderedKeys) {
-                entryCardKey = resolvedKey
-                entryFocusNonce &+= 1
+                handoffFocusToCard(resolvedKey)
             }
         } else if viewModel.errorMessage != nil && rows.isEmpty {
             isRetryButtonFocused = true

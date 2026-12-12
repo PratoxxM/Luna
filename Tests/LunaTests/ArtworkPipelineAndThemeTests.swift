@@ -177,6 +177,10 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
                 try? await Task.sleep(nanoseconds: 10_000_000)
             }
             XCTAssertEqual(try Data(contentsOf: diskFileURL), validPNG)
+            let committedTempFiles = (try? FileManager.default.contentsOfDirectory(
+                at: ArtworkPipeline.imageCacheDirectoryURL, includingPropertiesForKeys: nil
+            ))?.filter { $0.pathExtension == "tmp" } ?? []
+            XCTAssertTrue(committedTempFiles.isEmpty)
 
             // 2. Corrupt HTTP 200 payload is never persisted to disk and recovers on retry
             let httpCorruptURL = try XCTUnwrap(URL(string: "http://\(host):8090/api/tv/v2/img/poster/tmdb/corrupt_http.png"))
@@ -222,6 +226,10 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             )
             try? await Task.sleep(nanoseconds: 50_000_000)
             XCTAssertFalse(FileManager.default.fileExists(atPath: truncDiskURL.path))
+            let abortedTempFiles = (try? FileManager.default.contentsOfDirectory(
+                at: ArtworkPipeline.imageCacheDirectoryURL, includingPropertiesForKeys: nil
+            ))?.filter { $0.pathExtension == "tmp" } ?? []
+            XCTAssertTrue(abortedTempFiles.isEmpty)
         }
 
         // 5. DiskMutationCoordinator 2048-key rollover pins active key lease

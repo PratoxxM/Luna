@@ -295,10 +295,10 @@ extension PlayerSessionController {
             forceBaseLayerOnly: forceBaseLayer
         )
         let outgoingFps = host.qosReporter.sourceVideoFrameRate ?? currentSession.tracks?.video?.frameRate
+        phaseHeartbeatTask?.cancel()
+        phaseHeartbeatTask = nil
         releaseOutgoingPictureIfHeld()
         embeddedFontRegistry.clearAndUnregisterAll()
-        transport.stop(resetDisplayCriteria: false, finalTeardown: false)
-        transport.discardSessionCaches(preservePrewarmedSources: true)
         skipDisplaySwitchWaitForContinuousNextEpisode = false
         skipDisplaySwitchWaitForSourceSwitch = false
         isSwitchingSource = true
@@ -310,6 +310,8 @@ extension PlayerSessionController {
         let switchGeneration = activeSwitchGeneration
         startupState.resolveStageLabel = "Bytter til reservekilde…"
         startupState.resolvePercent = 70
+        transport.stop(resetDisplayCriteria: false, finalTeardown: false)
+        transport.discardSessionCaches(preservePrewarmedSources: true)
         await Task.yield()
 
         defer {
@@ -393,6 +395,11 @@ extension PlayerSessionController {
                     if !canRetry || !failoverPolicy.canAttemptAutomaticFailover {
                         break
                     }
+                    isReplacingSourceItem = true
+                    hasFirstFrameReadyForDisplay = false
+                    firstFrameFallbackUnlocked = false
+                    transport.stop(resetDisplayCriteria: false, finalTeardown: false)
+                    transport.discardSessionCaches(preservePrewarmedSources: true)
                 }
             } catch where LunaCoreError.isCancellation(error) {
                 return

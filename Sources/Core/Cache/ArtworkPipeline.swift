@@ -411,14 +411,15 @@ public actor ArtworkPipeline {
     /// on a background worker thread, falling back cleanly to `ImageIO` `CGImage` if
     /// `byPreparingForDisplay()` returns `nil` (grayscale / indexed / special color profiles).
     private nonisolated static func downsampleAndDecode(data: Data, maxPixelSize: Int) async -> CGImage? {
-        guard let decoded = decodeThumbnail(from: data, maxPixelSize: max(128, maxPixelSize), cacheImmediately: true) else {
+        let clampedMax = max(128, maxPixelSize)
+        #if canImport(UIKit)
+        guard let lazyThumbnail = decodeThumbnail(from: data, maxPixelSize: clampedMax, cacheImmediately: false) else {
             return nil
         }
-        #if canImport(UIKit)
-        if let displayReady = await UIImage(cgImage: decoded).byPreparingForDisplay()?.cgImage {
+        if let displayReady = await UIImage(cgImage: lazyThumbnail).byPreparingForDisplay()?.cgImage {
             return displayReady
         }
         #endif
-        return decoded
+        return decodeThumbnail(from: data, maxPixelSize: clampedMax, cacheImmediately: true)
     }
 }

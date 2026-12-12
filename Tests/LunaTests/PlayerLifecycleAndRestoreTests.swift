@@ -390,7 +390,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             return try Self.okResponse(url)
         }
 
-        let promoTransport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 100)
+        let promoTransport = MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 100)
         let promoVM = PlayerViewModel(engine: engine, comfort: comfort, transport: promoTransport, bindOnInit: false)
         let promoClient = try MockURLProtocol.makeClient(host: h.host)
         promoVM.activeClient = promoClient
@@ -441,7 +441,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             sessionId: "sess-r1", startPositionSeconds: 120, tracks: TvSessionTracks(externalSubtitles: [extSub]), objectAudioLayout: "2.0"
         )
         let client = try MockURLProtocol.makeClient(host: h.host)
-        let restoreTransport = MockPlayerTransport(state: .paused, playbackPhase: .paused, videoRoute: .loopback, currentTime: 420, needsForegroundVideoRestore: true)
+        let restoreTransport = MockPlayerTransport(state: .paused, playbackPhase: .paused, currentTime: 420, needsForegroundVideoRestore: true)
         let restoreVM = PlayerViewModel(engine: engine, comfort: comfort, transport: restoreTransport, bindOnInit: false)
         restoreVM.activeSession = restoreSession; restoreVM.activeClient = client; restoreVM.isResolving = false
         restoreVM.lastForegroundPlaybackWasPlaying = true; restoreVM.sessionController.isHoldingOutgoingPicture = true; restoreTransport.isHoldingOutgoingPicture = true
@@ -453,8 +453,12 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertTrue(restoreTransport.events.contains("audioDelay(-50ms)"))
         XCTAssertEqual(restoreTransport.events.last, "audioShaping(0.0)")
 
+        let staleUpscaleTask = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+        restoreVM.trackController.upscaleReloadTask = staleUpscaleTask
         restoreVM.handleScenePhaseChange(.active)
         await restoreVM.restoreController.foregroundRestoreTask?.value
+        XCTAssertTrue(staleUpscaleTask.isCancelled)
+        XCTAssertNil(restoreVM.trackController.upscaleReloadTask)
         XCTAssertEqual(restoreTransport.reloadCallCount, 1)
         XCTAssertEqual(restoreTransport.lastReloadedOptions?.externalSubtitles.count, 1)
         XCTAssertEqual(restoreTransport.lastReloadedOptions?.upscaleScaler, .lineArt)
@@ -506,7 +510,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
         // L-F6: .background during stall watchdog + scrub + foreground restore cancels all & blocks resume
         let restoreGate = TestStepGate(), gateLog = TestLockedBox<[String]>([])
-        let bgTransport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 120, needsForegroundVideoRestore: true)
+        let bgTransport = MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120, needsForegroundVideoRestore: true)
         bgTransport.onReloadAtCurrentPosition = { _ in await restoreGate.wait(label: "restore", log: gateLog) }
         let bgVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: bgTransport, bindOnInit: false)
         bgVM.activeClient = client; bgVM.activeSession = s1; bgVM.isResolving = false
@@ -551,7 +555,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         }
 
         // 1. .error during isResolving (502 on stop()) is ignored; 2. Play/Pause preserved during isFallbackRestoreInFlight
-        let fbT = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .loopback, currentTime: 240, needsForegroundVideoRestore: true)
+        let fbT = MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 240, needsForegroundVideoRestore: true)
         fbT.onReloadAtCurrentPosition = { _ in throw URLError(.cannotConnectToHost) }
         let fbVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: fbT, bindOnInit: false)
         fbVM.activeClient = client; fbVM.activeSession = sOld; fbVM.isResolving = true
@@ -565,7 +569,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
         // 3. Long pause (>= 120s) observes 410 heartbeat and renews via /resolve without reloadAtCurrentPosition
         await resolveGate.reset()
-        let lpT = MockPlayerTransport(state: .paused, playbackPhase: .paused, videoRoute: .loopback, currentTime: 300, needsForegroundVideoRestore: true)
+        let lpT = MockPlayerTransport(state: .paused, playbackPhase: .paused, currentTime: 300, needsForegroundVideoRestore: true)
         let lpVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: lpT, bindOnInit: false)
         lpVM.activeClient = client; lpVM.activeSession = sOld; lpVM.isResolving = false; lpVM.lastForegroundPlaybackWasPlaying = false
         lpVM.handleScenePhaseChange(.background); lpVM.restoreController.lastBackgroundedAt = Date().addingTimeInterval(-180)
@@ -573,5 +577,101 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         await lpVM.restoreController.foregroundRestoreTask?.value
         XCTAssertEqual(lpT.reloadCallCount, 0); XCTAssertEqual(lpVM.activeSession?.sessionId, "sess-renewed"); XCTAssertEqual(lpT.state, .paused)
         lpVM.teardownAndStop()
+    }
+
+    @MainActor
+    func testExpiredSessionRenewalDeduplicationAndPhaseHeartbeats() async throws {
+        let h = try LifecycleHarness(hostPrefix: "renew-hb", scopePrefix: "luna.test.renewhb")
+        defer { h.cleanup() }
+        let client = try MockURLProtocol.makeClient(host: h.host)
+        let s1 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hb-1")
+        let s2 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hb-2")
+        let resolveData = try readyResolveJSON(s2, resolveId: "res-hb-2")
+
+        let resolveGate = TestStepGate(), gateLog = TestLockedBox<[String]>([])
+        let gateResolve = TestLockedBox(true)
+        let hbStatus = TestLockedBox(200), resolveCount = TestLockedBox(0)
+        let hbStates = TestLockedBox<[(state: String, completed: Bool)]>([])
+
+        MockURLProtocol.registerAsync(host: h.host) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path == "/api/tv/v2/playback/resolve" {
+                resolveCount.withLock { $0 += 1 }
+                if gateResolve.withLock({ $0 }) { await resolveGate.wait(label: "resolve", log: gateLog) }
+                return try Self.okResponse(url, resolveData)
+            }
+            if url.path == "/api/tv/v2/playback/heartbeat" {
+                let body = try? JSONSerialization.jsonObject(with: MockURLProtocol.bodyData(for: req)) as? [String: Any]
+                let st = body?["state"] as? String ?? ""
+                let comp = (body?["completed"] as? Bool) ?? false
+                hbStates.withLock { $0.append((st, comp)) }
+                return try Self.okResponse(url, Data(#"{"ok":true}"#.utf8), status: hbStatus.withLock { $0 })
+            }
+            return try Self.okResponse(url)
+        }
+
+        let transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: 120)
+        let vm = PlayerViewModel(engine: h.engine, comfort: h.comfort, transport: transport, bindOnInit: false)
+        vm.activeClient = client; vm.activeSession = s1; vm.isResolving = false
+
+        // 1. triggerExpiredSessionRenewal deduplicates concurrent calls while renewSessionTask is in flight
+        vm.sessionController.triggerExpiredSessionRenewal(atPositionSeconds: 120, preferredCandidateId: nil, autoplay: true)
+        let firstRenewTask = try XCTUnwrap(vm.sessionController.renewSessionTask)
+        vm.sessionController.triggerExpiredSessionRenewal(atPositionSeconds: 120, preferredCandidateId: nil, autoplay: true)
+        await resolveGate.waitUntilStarted()
+        await resolveGate.finish()
+        await firstRenewTask.value
+        XCTAssertEqual(resolveCount.withLock { $0 }, 1)
+        XCTAssertEqual(vm.activeSession?.sessionId, "sess-hb-2")
+        XCTAssertNil(vm.sessionController.renewSessionTask)
+
+        // 2. togglePlayPause() triggers renewal when server session ended
+        gateResolve.withLock { $0 = false }
+        vm.sessionController.didRenewExpiredSession = false
+        vm.qosReporter.didObserveEndedSessionOnServer = true
+        transport.state = .playing; transport.playbackPhase = .playing
+        vm.togglePlayPause()
+        await vm.sessionController.renewSessionTask?.value
+        XCTAssertEqual(resolveCount.withLock { $0 }, 2)
+        XCTAssertEqual(transport.state, .paused)
+
+        // 3. Heartbeat 410 during .playing renews with autoplay: true
+        vm.sessionController.didRenewExpiredSession = false
+        vm.qosReporter.playbackPhase = .playing
+        hbStatus.withLock { $0 = 410 }
+        _ = await vm.qosReporter.sendHeartbeatOnce(overrideState: nil)
+        await vm.sessionController.renewSessionTask?.value
+        XCTAssertTrue(vm.qosReporter.didObserveEndedSessionOnServer)
+        XCTAssertEqual(resolveCount.withLock { $0 }, 3)
+        XCTAssertEqual(transport.state, .playing)
+
+        // 4. schedulePhaseHeartbeat / phaseHeartbeatTask: suppression, paused, rapid cancel -> playing, ended
+        hbStatus.withLock { $0 = 200 }
+        hbStates.withLock { $0.removeAll() }
+        vm.isSwitchingSource = true
+        vm.qosReporter.lastObservedPhase = .playing
+        vm.sessionController.handleObservedPlaybackPhaseChange(.paused, errorInfo: nil)
+        XCTAssertNil(vm.sessionController.phaseHeartbeatTask)
+        vm.isSwitchingSource = false
+
+        vm.qosReporter.lastObservedPhase = .playing
+        vm.sessionController.handleObservedPlaybackPhaseChange(.paused, errorInfo: nil)
+        await vm.sessionController.phaseHeartbeatTask?.value
+        XCTAssertEqual(vm.qosReporter.lastReportedServerState, "paused")
+
+        vm.qosReporter.lastObservedPhase = .playing
+        vm.sessionController.handleObservedPlaybackPhaseChange(.paused, errorInfo: nil)
+        let cancelledHbTask = try XCTUnwrap(vm.sessionController.phaseHeartbeatTask)
+        vm.sessionController.handleObservedPlaybackPhaseChange(.playing, errorInfo: nil)
+        XCTAssertTrue(cancelledHbTask.isCancelled)
+        await vm.sessionController.phaseHeartbeatTask?.value
+        XCTAssertEqual(vm.qosReporter.lastReportedServerState, "playing")
+        XCTAssertEqual(hbStates.withLock { $0.last?.state }, "playing")
+
+        vm.sessionController.handleObservedPlaybackPhaseChange(.ended, errorInfo: nil)
+        await vm.sessionController.phaseHeartbeatTask?.value
+        XCTAssertEqual(hbStates.withLock { $0.last?.state }, "stopped")
+        XCTAssertEqual(hbStates.withLock { $0.last?.completed }, true)
+        vm.teardownAndStop()
     }
 }

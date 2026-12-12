@@ -24,7 +24,6 @@ private final class TrackTestSpyPrewarmer: DetailStreamPrewarming, @unchecked Se
 private final class AsyncCancellingReloadTransport: PlayerTransportControlling {
     var state: PlaybackState = .playing
     var playbackPhase: PlaybackPhase = .playing
-    var videoRoute: VideoRoute = .software
     var currentTime: Double = 42
     var needsForegroundVideoRestore: Bool = false
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = [
@@ -324,7 +323,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertTrue(handoff.preparedStreamSecretRegistered)
 
         let comfort = ComfortPreferences(defaults: scope.defaults)
-        let transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: .software)
+        let transport = MockPlayerTransport(state: .playing, playbackPhase: .playing)
         transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true)]
         let vm = PlayerViewModel(
             engine: engineScope.engine, comfort: comfort, transport: transport,

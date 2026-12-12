@@ -279,7 +279,10 @@ extension PlayerSessionController {
                engine.errorInfo?.kind == .dolbyVisionRequiresHardware,
                request.candidateId == nil, failoverPolicy.canAttemptAutomaticFailover {
                 activeSession = resolvedSession
-                isResolving = false; isReplacingSourceItem = false
+                isResolving = false
+                isSwitchingSource = true
+                isReplacingSourceItem = true
+                isAutomaticFailoverInProgress = true
                 await attemptAutomaticStreamFailover(
                     reason: PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware),
                     fallbackErrorMessage: PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: engine.errorInfo)
@@ -402,6 +405,8 @@ extension PlayerSessionController {
         activeResolveId = nil
         alternativesPrefetchTask?.cancel(); alternativesPrefetchTask = nil
         host.qosReporter.cancelHeartbeatOnly()
+        phaseHeartbeatTask?.cancel()
+        phaseHeartbeatTask = nil
         stopStallWatchdog()
         cancelFirstFrameFallbackWatchdog()
         host.trackController.flushPendingAudioDelayCommitIfNeeded()
@@ -419,10 +424,6 @@ extension PlayerSessionController {
         releaseOutgoingPictureIfHeld()
         embeddedFontRegistry.clearAndUnregisterAll()
 
-        // Explicit teardown before switching avoids competing I/O, sockets & decoder sessions while keeping HDMI mode.
-        transport.stop(resetDisplayCriteria: false, finalTeardown: false)
-        transport.discardSessionCaches(preservePrewarmedSources: true)
-
         skipDisplaySwitchWaitForContinuousNextEpisode = false
         skipDisplaySwitchWaitForSourceSwitch = false
         isSwitchingSource = true
@@ -436,6 +437,10 @@ extension PlayerSessionController {
         if let targetHeadline, !targetHeadline.isEmpty {
             startupState.resolveHeadline = targetHeadline
         }
+
+        // Explicit teardown before switching avoids competing I/O, sockets & decoder sessions while keeping HDMI mode.
+        transport.stop(resetDisplayCriteria: false, finalTeardown: false)
+        transport.discardSessionCaches(preservePrewarmedSources: true)
         return ManualSwitchPreparation(
             intent: capturedIntent,
             generation: activeSwitchGeneration,

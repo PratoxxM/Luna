@@ -17,13 +17,13 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         let client: LunaCoreClient
         let vm: PlayerViewModel
 
-        init(hostPrefix: String, scopePrefix: String, videoRoute: VideoRoute = .software, currentTime: Double = 0) throws {
+        init(hostPrefix: String, scopePrefix: String, currentTime: Double = 0) throws {
             self.host = "\(hostPrefix)-\(UUID().uuidString.lowercased()).local"
             self.scope = try IsolatedDefaultsScope(prefix: scopePrefix)
             self.engineScope = try SharedTestEngineScope()
             self.comfort = ComfortPreferences(defaults: scope.defaults)
             self.prefStore = PlaybackPreferenceStore(suiteName: scope.suiteName)
-            self.transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: videoRoute, currentTime: currentTime)
+            self.transport = FakePlayerTransport(state: .playing, playbackPhase: .playing, currentTime: currentTime)
             self.client = try MockURLProtocol.makeClient(host: host)
             self.vm = PlayerViewModel(
                 engine: engineScope.engine, comfort: comfort, transport: transport,
@@ -286,13 +286,24 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(altFetches.withLock { $0 }, 1)
         XCTAssertEqual(vm.alternativesSessionId, "sess-hold-1")
 
-        // 2. Manual switch runs explicit stop(false,false) + discardSessionCaches before loadStream & skips redundant display wait when mode matches
+        // 2. Manual switch sets guards & cancels phaseHeartbeatTask BEFORE stop(false,false), preserving playing intent
         let stillView = AetherStillView()
         vm.sessionController.attachStillView(stillView)
         XCTAssertTrue(transport.attachedStillView === stillView)
         transport.events.removeAll()
         vm.isAwaitingDisplaySwitch = true
+        vm.lastForegroundPlaybackWasPlaying = true
+        let staleHb = Task<Void, Never> { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+        vm.sessionController.phaseHeartbeatTask = staleHb
+        var stopSawGuards = false, stopSawCancelledHb = false
+        transport.onStop = { _, _ in
+            stopSawGuards = vm.isSwitchingSource && vm.sessionController.isReplacingSourceItem
+            stopSawCancelledHb = staleHb.isCancelled && vm.sessionController.phaseHeartbeatTask == nil
+            vm.sessionController.handleObservedPlaybackPhaseChange(.idle, errorInfo: nil)
+        }
         await vm.switchSource(to: "cand-remux-2")
+        transport.onStop = nil
+        XCTAssertTrue(stopSawGuards && stopSawCancelledHb && vm.lastForegroundPlaybackWasPlaying)
         let stopIdx = try XCTUnwrap(transport.events.firstIndex(of: "stop(false,false)"))
         let discardIdx = try XCTUnwrap(transport.events.firstIndex(of: "discardSessionCaches(true)"))
         let loadIdx = try XCTUnwrap(transport.events.firstIndex(where: { $0.hasPrefix("loadStream(") }))
@@ -603,6 +614,75 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         await subGate.finish()
         let didAlign = await alignOK
         XCTAssertFalse(didAlign); XCTAssertNotEqual(vm.subtitleDelayMs, -300); XCTAssertEqual(transport.reloadCallCount, reloadsBefore)
+        vm.teardownAndStop()
+    }
+
+    @MainActor
+    func testManualSwitchErrorFallbackAndColdStartLoadLoaderFailurePaths() async throws {
+        let h = try QuickPanelHarness(hostPrefix: "sw-err-cs", scopePrefix: "luna.v1.test.swerr", currentTime: 333)
+        defer { h.cleanup() }
+        let transport = h.transport, client = h.client, vm = h.vm
+        MockURLProtocol.register(host: h.host) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path.hasSuffix("/switch") {
+                return try Self.okResponse(url, Data(#"{"error":"switch_failed"}"#.utf8), status: 500)
+            }
+            return try Self.okResponse(url)
+        }
+
+        // 1. handleManualSwitchError remounts fallback session + sets transient banner, then fatalError if fallback fails
+        vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = 0
+        vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-sw-err", candidateId: "cand-1")
+        vm.isResolving = false
+        await vm.switchSource(to: "cand-2")
+        XCTAssertNil(vm.fatalError)
+        XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-1")
+        XCTAssertEqual(try XCTUnwrap(transport.lastLoadedStartPosition), 333, accuracy: 0.01)
+        XCTAssertEqual(vm.qosReporter.transientBannerMessage?.hasPrefix("Utgavebytte feilet:"), true)
+
+        transport.onLoadStream = { _, _, _ in throw URLError(.cannotConnectToHost) }
+        await vm.switchSource(to: "cand-2")
+        XCTAssertEqual(vm.fatalError?.hasPrefix("Utgavebytte feilet:"), true)
+
+        // 2. PlayerColdStartLoader attempt-2 timeout exhaustion & non-retryable 404 fail-fast
+        let startupState = PlayerStartupState()
+        let streamURL = try XCTUnwrap(URL(string: "http://\(h.host):8090/stream.mkv"))
+        let opts = LoadOptions()
+        var attempts = 0
+        transport.onLoadStream = { _, _, _ in
+            attempts += 1
+            try await Task.sleep(nanoseconds: 250_000_000)
+        }
+        do {
+            try await PlayerColdStartLoader.loadWithRecovery(
+                transport: transport, engine: h.engineScope.engine, startupState: startupState,
+                url: streamURL, startPosition: nil, options: opts, isFastLocalTier: true,
+                isClosing: { false }, timeoutOverrideNanoseconds: 20_000_000, retryBackoffOverrideNanoseconds: 0
+            )
+            XCTFail("Expected URLError.timedOut")
+        } catch let urlErr as URLError {
+            XCTAssertEqual(urlErr.code, .timedOut)
+        }
+        XCTAssertEqual(attempts, 2)
+
+        attempts = 0
+        transport.events.removeAll()
+        transport.onLoadStream = { _, _, _ in
+            attempts += 1
+            throw LunaCoreError.serverMessage(404, "not_found")
+        }
+        do {
+            try await PlayerColdStartLoader.loadWithRecovery(
+                transport: transport, engine: h.engineScope.engine, startupState: startupState,
+                url: streamURL, startPosition: nil, options: opts, isFastLocalTier: true,
+                isClosing: { false }, timeoutOverrideNanoseconds: 100_000_000, retryBackoffOverrideNanoseconds: 0
+            )
+            XCTFail("Expected serverMessage 404")
+        } catch let LunaCoreError.serverMessage(code, _) {
+            XCTAssertEqual(code, 404)
+        }
+        XCTAssertEqual(attempts, 1)
+        XCTAssertFalse(transport.events.contains("stop(false,false)"))
         vm.teardownAndStop()
     }
 }

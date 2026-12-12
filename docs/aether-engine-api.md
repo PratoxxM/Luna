@@ -583,10 +583,9 @@ public enum EngineTLS {
 
 - **tvOS Player Transport Seam (`Sources/Features/Player/PlayerTransportProtocol.swift`)**:
   - `@MainActor protocol PlayerTransportControlling: AnyObject` (implemented by `@MainActor final class AetherEngineTransport`):
-    - **Properties (10)**:
+    - **Properties (9)**:
       - `var state: PlaybackState { get }`
       - `var playbackPhase: PlaybackPhase { get }`
-      - `var videoRoute: VideoRoute { get }`
       - `var currentTime: Double { get }`
       - `var needsForegroundVideoRestore: Bool { get }`
       - `var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] { get }`
@@ -613,7 +612,6 @@ public enum EngineTLS {
       - `func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws`
       - `func stop(resetDisplayCriteria: Bool, finalTeardown: Bool)`
       - `func discardSessionCaches(preservePrewarmedSources: Bool)`
-  - `protocol NativeAudioActivating: Sendable`: `activateNativePlaybackIfNeeded(videoRoute:) async`.
 - **Linux-Testable Core Seam (`Sources/Core/Playback/`)**:
   - `PlaybackCurtainWatchdog` (`5.0 s` fallback timeout) and `PlaybackCurtainPresentationPolicy` (`180 ms` `0-RTT` silent black grace) in `PlaybackCoreAbstractions.swift`; `PlaybackFailoverPolicy` (`10 s` stalled / `14 s` rebuffering, max `2` automatic attempts); `PlaybackTrickplayPolicy` (with `BackgroundScrubPreviewPolicy`); `SubtitleOverlayLayout` (with `SubtitleCueIndex`); `PlaybackStopReceipt`, `PlaybackTrackIntent`, `PlayerTimelinePolicy`, and `SeriesFlowPolicy`.
   - `RemoteScrubMath` handles paused-only clickpad pan scrubbing (`20 pt` breakaway, `0 pt` reversal deadzone, `1.35` axis lock, EMA velocity `α = 0.35`, 3-zone duration-adaptive curve, and `>= 280 ms` ring-hold progressive speeds). Note: Siri Remote capacitive circular outer-ring jog events are private to `AVPlayerViewController` (`UISwipeGestureRecognizer` / `AVPlayerBehavior` internals) and have no public UIKit/tvOS API for custom player hosts.

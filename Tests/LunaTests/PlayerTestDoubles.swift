@@ -12,7 +12,6 @@ typealias FakePlayerTransport = MockPlayerTransport
 final class MockPlayerTransport: PlayerTransportControlling {
     var state: PlaybackState
     var playbackPhase: PlaybackPhase
-    var videoRoute: VideoRoute
     var currentTime: Double
     var needsForegroundVideoRestore: Bool
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = []
@@ -51,13 +50,11 @@ final class MockPlayerTransport: PlayerTransportControlling {
     init(
         state: PlaybackState = .idle,
         playbackPhase: PlaybackPhase = .idle,
-        videoRoute: VideoRoute = .loopback,
         currentTime: Double = 0,
         needsForegroundVideoRestore: Bool = false
     ) {
         self.state = state
         self.playbackPhase = playbackPhase
-        self.videoRoute = videoRoute
         self.currentTime = currentTime
         self.needsForegroundVideoRestore = needsForegroundVideoRestore
     }

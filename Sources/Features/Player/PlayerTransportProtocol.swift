@@ -19,7 +19,6 @@ final class PlayerScrubState {
 protocol PlayerTransportControlling: AnyObject {
     var state: PlaybackState { get }
     var playbackPhase: PlaybackPhase { get }
-    var videoRoute: VideoRoute { get }
     var currentTime: Double { get }
     var needsForegroundVideoRestore: Bool { get }
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] { get }
@@ -82,7 +81,6 @@ final class AetherEngineTransport: PlayerTransportControlling {
 
     var state: PlaybackState { engine.state }
     var playbackPhase: PlaybackPhase { engine.playbackPhase }
-    var videoRoute: VideoRoute { engine.videoRoute }
     var currentTime: Double { engine.currentTime }
     var needsForegroundVideoRestore: Bool { engine.needsForegroundVideoRestore }
     var heldPictureFrameWaitSeconds: Double { engine.heldPictureFrameWaitSeconds }

@@ -1,4 +1,7 @@
 import CoreGraphics
+#if canImport(Darwin)
+import Darwin
+#endif
 import Foundation
 import ImageIO
 import Synchronization
@@ -231,20 +234,47 @@ extension ArtworkPipeline {
     ) {
         let diskTouchTracker = self.diskTouchTracker
         Task.detached(priority: .utility) { [self, diskFileURL, data, rawKey, diskTouchTracker, clearEpoch, expectedGeneration, lease] in
-            let didWrite = withExtendedLifetime(lease) {
-                self.diskMutation.withLock { state -> Bool in
-                    guard state.clearEpoch == clearEpoch, state.generation(for: rawKey) == expectedGeneration else {
+            let didWrite = withExtendedLifetime(lease) { () -> Bool in
+                let isStillCurrent = self.diskMutation.withLock { state in
+                    state.clearEpoch == clearEpoch && state.generation(for: rawKey) == expectedGeneration
+                }
+                guard isStillCurrent else { return false }
+
+                self.ensureCacheDirectoryIfNeeded()
+                let tempURL = diskFileURL
+                    .deletingLastPathComponent()
+                    .appendingPathComponent(".\(diskFileURL.lastPathComponent).\(UUID().uuidString).tmp")
+                do {
+                    try data.write(to: tempURL, options: [])
+                } catch {
+                    try? FileManager.default.removeItem(at: tempURL)
+                    return false
+                }
+
+                let committed = self.diskMutation.withLock { state -> Bool in
+                    guard state.clearEpoch == clearEpoch,
+                          state.generation(for: rawKey) == expectedGeneration else {
                         return false
                     }
-                    self.ensureCacheDirectoryIfNeeded()
+                    #if canImport(Darwin)
+                    guard rename(tempURL.path, diskFileURL.path) == 0 else {
+                        return false
+                    }
+                    #else
                     do {
-                        try data.write(to: diskFileURL, options: .atomic)
-                        _ = state.advanceGeneration(for: rawKey)
-                        return true
+                        _ = try FileManager.default.replaceItemAt(diskFileURL, withItemAt: tempURL)
                     } catch {
                         return false
                     }
+                    #endif
+                    _ = state.advanceGeneration(for: rawKey)
+                    return true
                 }
+
+                if !committed {
+                    try? FileManager.default.removeItem(at: tempURL)
+                }
+                return committed
             }
             if didWrite {
                 diskTouchTracker.recordWrite(rawKey, now: Date().timeIntervalSinceReferenceDate)

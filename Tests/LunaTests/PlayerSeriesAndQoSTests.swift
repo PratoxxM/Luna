@@ -16,11 +16,11 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         let vm: PlayerViewModel
         var engine: AetherEngine { engineScope.engine }
 
-        init(prefix: String, currentTime: Double = 0, videoRoute: VideoRoute = .loopback) throws {
+        init(prefix: String, currentTime: Double = 0) throws {
             self.scope = try IsolatedDefaultsScope(prefix: prefix)
             self.engineScope = try SharedTestEngineScope()
             self.comfort = ComfortPreferences(defaults: scope.defaults)
-            self.transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, videoRoute: videoRoute, currentTime: currentTime)
+            self.transport = MockPlayerTransport(state: .playing, playbackPhase: .playing, currentTime: currentTime)
             self.vm = PlayerViewModel(
                 engine: engineScope.engine, comfort: comfort, transport: transport,
                 preferenceStore: PlaybackPreferenceStore(suiteName: scope.suiteName), bindOnInit: false
@@ -232,7 +232,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     @MainActor
     func testQoSStallHeartbeatsMemoryPressureBinauralObservationAndEmbeddedFonts() async throws {
         let host = "qos-stall-\(UUID().uuidString.lowercased()).local"
-        let h = try SeriesVMHarness(prefix: "luna.v1.test.qos", currentTime: 120, videoRoute: .loopback)
+        let h = try SeriesVMHarness(prefix: "luna.v1.test.qos", currentTime: 120)
         defer { h.cleanup(hosts: [host]) }
         let comfort = h.comfort, transport = h.transport, vm = h.vm
 
@@ -319,7 +319,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     @MainActor
     func testNextEpisodeZeroRTTPrewarmHandoffAndDel4RoomQualityFormatting() async throws {
         let host = "next-0rtt-\(UUID().uuidString.lowercased()).local"
-        let h = try SeriesVMHarness(prefix: "luna.v1.test.m2", currentTime: 3000, videoRoute: .loopback)
+        let h = try SeriesVMHarness(prefix: "luna.v1.test.m2", currentTime: 3000)
         defer { h.cleanup(hosts: [host]) }
         let comfort = h.comfort, transport = h.transport, vm = h.vm
 
@@ -573,7 +573,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     func testColdMountDVFailoverStartupServerFailoverAndMidStream410Renewal() async throws {
         let badHost = "unreachable-\(UUID().uuidString.lowercased()).local"
         let goodHost = "failover-ok-\(UUID().uuidString.lowercased()).local"
-        let h = try SeriesVMHarness(prefix: "luna.v1.test.fo410", currentTime: 540, videoRoute: .loopback)
+        let h = try SeriesVMHarness(prefix: "luna.v1.test.fo410", currentTime: 540)
         defer { h.cleanup(hosts: [badHost, goodHost]) }
         let transport = h.transport, vm = h.vm
 
@@ -641,6 +641,29 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(vm.activeSession?.sessionId, "sess-renewed-410")
         XCTAssertNil(vm.fatalError)
         XCTAssertEqual(try XCTUnwrap(transport.lastLoadedStartPosition), 540, accuracy: 0.5)
+
+        // 4. Multi-attempt failover stops & discards caches between attempts and holds guards before initial stop()
+        switchMode.withLock { $0 = "dv_ok" }
+        vm.sessionController.resetFailoverState()
+        vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = 0
+        vm.activeSession = dvSession
+        vm.fatalError = nil
+        var loadAttempts = 0, stopSawGuards = false
+        transport.events.removeAll()
+        transport.onStop = { _, _ in
+            if vm.isSwitchingSource && vm.sessionController.isReplacingSourceItem { stopSawGuards = true }
+        }
+        transport.onLoadStream = { _, _, _ in
+            loadAttempts += 1
+            if loadAttempts <= 2 { throw URLError(.timedOut) }
+        }
+        await vm.sessionController.attemptAutomaticStreamFailover(reason: "playback_error", fallbackErrorMessage: "fail")
+        vm.sessionController.coldStartRetryBackoffOverrideNanoseconds = nil
+        XCTAssertTrue(stopSawGuards)
+        XCTAssertEqual(loadAttempts, 3)
+        XCTAssertEqual(transport.events.filter { $0 == "stop(false,false)" }.count, 3)
+        XCTAssertEqual(transport.events.filter { $0 == "discardSessionCaches(true)" }.count, 2)
+        XCTAssertNil(vm.fatalError)
         vm.teardownAndStop()
     }
 }

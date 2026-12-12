@@ -604,8 +604,6 @@ final class PlayerSessionController {
         cancelFirstFrameFallbackWatchdog()
         nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
         failoverTask?.cancel(); failoverTask = nil
-        renewSessionTask?.cancel(); renewSessionTask = nil
-        phaseHeartbeatTask?.cancel(); phaseHeartbeatTask = nil
         stopStallWatchdog()
     }
 }

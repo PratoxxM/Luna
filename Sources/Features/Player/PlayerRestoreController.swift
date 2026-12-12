@@ -291,6 +291,7 @@ final class PlayerRestoreController {
         backgroundElapsedSeconds: TimeInterval
     ) async {
         guard let host else { return }
+        host.trackController.cancelTasks()
         defer {
             if isRestoringFromBackground {
                 isRestoringFromBackground = false
