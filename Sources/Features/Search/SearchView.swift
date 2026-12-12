@@ -32,7 +32,7 @@ struct SearchView: View {
         isRootTab && isActiveTab && directionIsUp && !hasInternalControlFocus
     }
 
-    nonisolated static func topInsetForSearchContainer(
+    static func topInsetForSearchContainer(
         isRootTab: Bool,
         isSearchTopBarRevealed: Bool
     ) -> CGFloat {

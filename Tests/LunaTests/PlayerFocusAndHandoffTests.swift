@@ -276,9 +276,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
 
     @MainActor
     func testSprint3CompositorScrubViewIdentitySafeDetachAndBubbleState() async throws {
-        let engineScope = try SharedTestEngineScope()
-        defer { engineScope.stop() }
-        let h = PlayerTestFixtures.makePlayerHarness(engine: engineScope.engine)
+        let h = try PlayerVMTestHarness(hostPrefix: "comp-scrub", scopePrefix: "luna.v1.test.cs", currentTime: 120)
         defer { h.cleanup() }
 
         let oldView = AetherScrubPreviewView()
