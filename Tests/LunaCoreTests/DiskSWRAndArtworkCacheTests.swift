@@ -564,7 +564,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertFalse(LunaCoreError.isCancellation(LunaCoreError.unauthorized))
     }
 
-    func testMemoryTierScalingBackdropTargetAndScopedDiskSWRClear() throws {
+    func testMemoryTierScalingBackdropTargetAndScopedDiskSWRClear() async throws {
         let gib: UInt64 = 1_073_741_824
         let tier8 = DeviceMemoryProfile(physicalMemoryBytes: 8 * gib, activeProcessorCount: 6)
         let tier4 = DeviceMemoryProfile(physicalMemoryBytes: 4 * gib, activeProcessorCount: 6)
@@ -592,17 +592,20 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
             "/t/p/w1280/dune.jpg"
         )
 
-        let scopedHost = "swr-prefix-\(UUID().uuidString.lowercased()).local"
-        DiskSWRStore.clearMemory()
-        defer { DiskSWRStore.clearMemory() }
-        let homePayload = TvHomeResponse(ok: true, roomName: "Stua", hardwareProfile: "hdr10-512", rows: [])
-        let catPayload = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: 1, limit: 48, hasMore: false, items: [])
-        DiskSWRStore.saveHomeInBackground(rawPayloadData: Data(), etag: "\"h\"", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: homePayload)
-        DiskSWRStore.saveCatalogInBackground(rawPayloadData: Data(), etag: "\"c\"", kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: catPayload)
-        XCTAssertNotNil(DiskSWRStore.memorySnapshot(serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
-        XCTAssertNotNil(DiskSWRStore.catalogMemorySnapshot(kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
-        DiskSWRStore.clearMemory(matchingPrefix: "catalog-")
-        XCTAssertNil(DiskSWRStore.catalogMemorySnapshot(kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
-        XCTAssertNotNil(DiskSWRStore.memorySnapshot(serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
+        try await DiskSWRTestGate.shared.withLock {
+            await DiskSWRStore.clearAllAsync()
+            let scopedHost = "swr-prefix-\(UUID().uuidString.lowercased()).local"
+            let homePayload = TvHomeResponse(ok: true, roomName: "Stua", hardwareProfile: "hdr10-512", rows: [])
+            let catPayload = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: 1, limit: 48, hasMore: false, items: [])
+            DiskSWRStore.saveHomeInBackground(rawPayloadData: Data(), etag: "\"h\"", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: homePayload)
+            DiskSWRStore.saveCatalogInBackground(rawPayloadData: Data(), etag: "\"c\"", kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: catPayload)
+            XCTAssertNotNil(DiskSWRStore.memorySnapshot(serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
+            XCTAssertNotNil(DiskSWRStore.catalogMemorySnapshot(kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
+            DiskSWRStore.clearMemory(matchingPrefix: "catalog-")
+            XCTAssertNil(DiskSWRStore.catalogMemorySnapshot(kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
+            XCTAssertNotNil(DiskSWRStore.memorySnapshot(serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
+            await DiskSWRStore.drainPendingWrites()
+            await DiskSWRStore.clearAllAsync()
+        }
     }
 }
