@@ -206,7 +206,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(vm.qosReporter.currentStallCount, 2)
 
         await vm.qosReporter.sendHeartbeatOnce(overrideState: "playing")
-        let hbRequests = MockURLProtocol.requests(forHost: host).filter { $0.url?.path == "/api/tv/v2/playback/heartbeat" }
+        let hbRequests = MockURLProtocol.requests(forHost: h.host).filter { $0.url?.path == "/api/tv/v2/playback/heartbeat" }
         let lastHBBody = try XCTUnwrap(hbRequests.last.map { String(decoding: MockURLProtocol.bodyData(for: $0), as: UTF8.self) })
         XCTAssertTrue(lastHBBody.contains("\"stallCount\":2"))
 
