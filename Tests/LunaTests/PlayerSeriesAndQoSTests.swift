@@ -394,10 +394,10 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         )
         vm.activeSession = dvFelSession
         comfort.roomProfileLock = .kjellerstua
-        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K Dolby Vision P7 FEL · 7.1.4 Atmos")
+        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K DV P7 FEL · 7.1.4 Atmos")
 
         comfort.speakerLayoutOverride = .stereo
-        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K Dolby Vision P7 FEL · Stereo 2.0")
+        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K DV P7 FEL · Stereo 2.0")
 
         // 5b. $dynamicRangeState & $dolbyVisionFoldState separate source DV P7 FEL from actual HDMI P8.1 / HDR10 output
         comfort.speakerLayoutOverride = .auto
@@ -409,7 +409,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(VideoDynamicRangeFormatter.sourceProfileBadge(for: vm.qosReporter.dynamicRangeSnapshot), "DV P7 FEL")
         XCTAssertEqual(VideoDynamicRangeFormatter.outputRangeBadge(for: vm.qosReporter.dynamicRangeSnapshot, includeFoldDetail: true, includeConfirmationHint: false), "DV P8.1 (FEL-fold)")
         XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → DV P8.1 (FEL-fold)")
-        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K Dolby Vision P7 FEL → DV P8.1 · 7.1.4 Atmos")
+        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K DV P7 FEL → DV P8.1 · 7.1.4 Atmos")
         vm.qosReporter.dynamicRangeState = .confirmed(.hdr10)
         vm.qosReporter.dolbyVisionConversion = nil
         XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → HDR10")
