@@ -206,37 +206,83 @@ public extension TvCandidateInfo {
         return LunaCopy.tierBenefitLabel(tier: normTier.isEmpty ? normSource : normTier)
     }
 
+    var compactSourceStorageLabel: String {
+        switch sourceBadgeLabel {
+        case "Strømmes ved start":
+            return "Strømmes"
+        case "Arkiv-strøm (HTTPS)":
+            return "Arkiv-strøm"
+        default:
+            return sourceBadgeLabel
+        }
+    }
+
+    var resolvedResolutionLabel: String? {
+        let normRes = (resolution ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normRes == "2160p" || normRes == "4k" || normRes == "uhd" || normRes == "4k uhd" {
+            return "4K"
+        }
+        if !normRes.isEmpty && normRes != "unknown" {
+            return normRes
+        }
+        let combined = "\(displayHeadline) \(releaseTitle)".lowercased()
+        if combined.contains("2160") || combined.contains("4k") || combined.contains("uhd") {
+            return "4K"
+        }
+        if combined.contains("1080") { return "1080p" }
+        if combined.contains("720") { return "720p" }
+        return nil
+    }
+
+    var resolvedSourceType: String? {
+        for raw in [sourceQuality, releaseTitle, displayHeadline].compactMap({ $0 }) {
+            let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !lower.isEmpty, lower != "unknown" else { continue }
+            if lower.contains("remux") { return "Remux" }
+            if lower.contains("web-dl") || lower.contains("webdl") { return "WEB-DL" }
+            if lower.contains("webrip") || lower.contains("web-rip") { return "WEBRip" }
+            if lower.contains("bluray") || lower.contains("blu-ray") || lower.contains("bdrip") { return "BluRay" }
+            if lower.contains("hdtv") { return "HDTV" }
+        }
+        if let sq = sourceQuality?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !sq.isEmpty, sq.caseInsensitiveCompare("unknown") != .orderedSame {
+            let resolutionOnly: Set<String> = ["4k", "4k uhd", "uhd", "2160p", "1080p", "720p", "sd"]
+            if !resolutionOnly.contains(sq.lowercased()) {
+                return sq
+            }
+        }
+        return nil
+    }
+
+    var resolvedDynamicRangeLabel: String? {
+        if let dv = dvProfile {
+            if dv == 7,
+               let layer = dvEnhancementLayer?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !layer.isEmpty {
+                return "DV P7 \(layer.uppercased())"
+            }
+            return dv == 7 ? "DV P7" : "DV P\(dv)"
+        }
+        guard let range = videoRangeType?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !range.isEmpty,
+              range.caseInsensitiveCompare("SDR") != .orderedSame else {
+            return nil
+        }
+        let lower = range.lowercased()
+        if lower.contains("dolby") || lower == "dv" { return "Dolby Vision" }
+        if lower.contains("hdr10+") || lower.contains("hdr10plus") { return "HDR10+" }
+        if lower.contains("hdr10") { return "HDR10" }
+        if lower.contains("hlg") { return "HLG" }
+        return range
+    }
+
     var humanVideoSummary: String {
         var parts: [String] = []
-        let normRes = (resolution ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if normRes == "2160p" || normRes == "4k" || normRes == "uhd" {
-            parts.append("4K")
-        } else if !normRes.isEmpty && normRes != "unknown" {
-            parts.append(normRes)
+        if let res = resolvedResolutionLabel {
+            parts.append(res)
         }
-        if let dv = dvProfile {
-            if dv == 7, let layer = dvEnhancementLayer, !layer.isEmpty {
-                parts.append("Dolby Vision P7 \(layer.uppercased())")
-            } else {
-                parts.append("Dolby Vision")
-            }
-        } else if let range = videoRangeType?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !range.isEmpty,
-                  range.caseInsensitiveCompare("SDR") != .orderedSame {
-            let cleanRange = range
-                .replacingOccurrences(of: "DolbyVision", with: "Dolby Vision")
-                .replacingOccurrences(of: "HDR10Plus", with: "HDR10+")
-            parts.append(cleanRange)
-        }
-        if parts.isEmpty {
-            let headlineLower = displayHeadline.lowercased()
-            if headlineLower.contains("4k") || headlineLower.contains("2160") {
-                parts.append("4K")
-            } else if headlineLower.contains("1080") {
-                parts.append("1080p")
-            } else if headlineLower.contains("720") {
-                parts.append("720p")
-            }
+        if let range = resolvedDynamicRangeLabel {
+            parts.append(range)
         }
         return parts.joined(separator: " ")
     }
@@ -269,72 +315,61 @@ public extension TvCandidateInfo {
     }
 
     var humanQualitySummary: String {
-        let components = [humanVideoSummary, humanAudioSummary].compactMap { val -> String? in
+        formattedSourceHeadline
+    }
+
+    /// Unified source headline used by both Detail `Velg utgave` and In-Player `Velg utgave`:
+    /// `<Resolution> <SourceType> · <HDR/DV> · <Audio>` (never duplicates `4K` + `4K UHD`).
+    var formattedSourceHeadline: String {
+        let headParts = [resolvedResolutionLabel, resolvedSourceType].compactMap { val -> String? in
             guard let v = val?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
             return v
         }
-        if !components.isEmpty {
-            return components.joined(separator: " ")
+        var parts: [String] = []
+        if !headParts.isEmpty {
+            parts.append(headParts.joined(separator: " "))
+        }
+        if let range = resolvedDynamicRangeLabel, !range.isEmpty {
+            parts.append(range)
+        }
+        if let audio = humanAudioSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !audio.isEmpty {
+            parts.append(audio)
+        }
+        if !parts.isEmpty {
+            return parts.joined(separator: "\u{00A0}· ")
         }
         return isNorwegian == true ? "Norsk utgave" : "Standard utgave"
     }
 
     func quickRowTitle(isRecommended: Bool) -> String {
-        let quality = humanQualitySummary
-        guard isRecommended else { return quality }
-        return quality.isEmpty ? "Anbefalt" : "Anbefalt · \(quality)"
+        formattedSourceHeadline
+    }
+
+    var inPlayerQuickRowTitle: String {
+        formattedSourceHeadline
+    }
+
+    private var uppercasedVideoCodec: String? {
+        guard let vc = videoCodec?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !vc.isEmpty,
+              vc.caseInsensitiveCompare("unknown") != .orderedSame else {
+            return nil
+        }
+        return vc.uppercased()
     }
 
     func quickRowMetadata(activeLabel: String?) -> String {
-        var parts: [String] = [sourceBadgeLabel]
-        if let vc = videoCodec?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !vc.isEmpty, vc.caseInsensitiveCompare("unknown") != .orderedSame {
-            parts.append(vc.uppercased())
-        }
-        if let sq = sourceQuality?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !sq.isEmpty, sq.caseInsensitiveCompare("unknown") != .orderedSame {
-            parts.append(sq)
-        }
+        var parts: [String] = []
         if let size = formattedSize, !size.isEmpty { parts.append(size) }
+        if let group = trimmedReleaseGroup { parts.append(group) }
+        if let codec = uppercasedVideoCodec { parts.append(codec) }
+        parts.append(compactSourceStorageLabel)
         if let activeLabel, !activeLabel.isEmpty { parts.append(activeLabel) }
-        return parts.joined(separator: " · ")
-    }
-
-    /// Concise single-line quality headline tailored for the `Velg utgave` in-player quick panel
-    /// so video/HDR/audio format details never clip inside the floating popover width.
-    var inPlayerQuickRowTitle: String {
-        let compactVideo = humanVideoSummary
-            .replacingOccurrences(of: "Dolby Vision P7 ", with: "DV P7 ")
-        let components = [compactVideo, humanAudioSummary].compactMap { val -> String? in
-            guard let v = val?.trimmingCharacters(in: .whitespacesAndNewlines), !v.isEmpty else { return nil }
-            return v
-        }
-        if !components.isEmpty {
-            return components.joined(separator: " · ")
-        }
-        return isNorwegian == true ? "Norsk utgave" : "Standard utgave"
+        return parts.joined(separator: "\u{00A0}· ")
     }
 
     func inPlayerQuickRowSubtitle(isRecommended: Bool, activeLabel: String?) -> String {
-        var parts: [String] = []
-        if isNorwegian == true {
-            parts.append("Norsk")
-        }
-        if isRecommended && (activeLabel == nil || activeLabel?.isEmpty == true) {
-            parts.append("Anbefalt")
-        }
-        parts.append(sourceBadgeLabel)
-        if let vc = videoCodec?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !vc.isEmpty, vc.caseInsensitiveCompare("unknown") != .orderedSame {
-            parts.append(vc.uppercased())
-        }
-        if let size = formattedSize, !size.isEmpty {
-            parts.append(size)
-        }
-        if let activeLabel, !activeLabel.isEmpty {
-            parts.append(activeLabel)
-        }
-        return parts.joined(separator: " · ")
+        richRowSubtitle(isRecommended: isRecommended, activeLabel: activeLabel, compactForQuickPanel: true)
     }
 
     var trimmedReleaseGroup: String? {
@@ -346,9 +381,21 @@ public extension TvCandidateInfo {
         return raw
     }
 
+    private static let redundantSourceFormatTokens: Set<String> = [
+        "4k", "4k uhd", "uhd", "2160p", "1080p", "720p",
+        "remux", "web-dl", "webdl", "webrip", "web-rip", "bluray", "blu-ray", "hdtv",
+        "dolby vision", "dv", "dv p7", "dv p7 fel", "dv p7 mel", "dv p8", "dv p5",
+        "hdr", "hdr10", "hdr10+", "hdr10plus", "hlg", "sdr",
+        "atmos", "truehd", "truehd atmos", "ddp atmos", "dolby atmos",
+        "dts-hd", "dts-hd ma", "dts:x", "dtsx", "eac3", "ddp", "dd+", "ac3",
+        "hevc", "h.265", "h265", "x265", "avc", "h.264", "h264", "x264", "av1", "vp9",
+        "på nvme", "i arkiv", "i arkivet", "strømmes", "strømmes ved start",
+        "lokalt", "ssd", "nvme", "arkiv", "arkiv-strøm", "arkiv-strøm (https)"
+    ]
+
     func deduplicatedExplanationChips(
         excluding existingLowercasedTokens: Set<String> = [],
-        maxCount: Int = 3
+        maxCount: Int = 2
     ) -> [String] {
         guard maxCount > 0, let rawChips = explanationChips, !rawChips.isEmpty else {
             return []
@@ -359,7 +406,7 @@ public extension TvCandidateInfo {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
             let lower = trimmed.lowercased()
-            if lower == sourceBadgeLabel.lowercased() {
+            if Self.redundantSourceFormatTokens.contains(lower) || lower == sourceBadgeLabel.lowercased() || lower == compactSourceStorageLabel.lowercased() {
                 continue
             }
             if existingLowercasedTokens.contains(where: { $0.contains(lower) || lower.contains($0) }) {
@@ -379,39 +426,35 @@ public extension TvCandidateInfo {
         activeLabel: String?,
         compactForQuickPanel: Bool
     ) -> String {
-        let baseSubtitle: String
-        if compactForQuickPanel {
-            baseSubtitle = inPlayerQuickRowSubtitle(
-                isRecommended: isRecommended,
-                activeLabel: activeLabel
-            )
-        } else {
-            let meta = quickRowMetadata(activeLabel: activeLabel)
-            baseSubtitle = (isNorwegian == true) ? "Norsk · \(meta)" : meta
+        var parts: [String] = []
+        if let size = formattedSize, !size.isEmpty {
+            parts.append(size)
         }
-
-        var parts: [String] = [baseSubtitle]
-        let lowerBase = baseSubtitle.lowercased()
-
-        if let group = trimmedReleaseGroup, !lowerBase.contains(group.lowercased()) {
+        if let group = trimmedReleaseGroup {
             parts.append(group)
+        }
+        if let codec = uppercasedVideoCodec {
+            parts.append(codec)
+        }
+        parts.append(compactSourceStorageLabel)
+        if isNorwegian == true {
+            parts.append("Norsk")
         }
 
         var existingTokens = Set(
-            parts.joined(separator: " · ")
-                .components(separatedBy: " · ")
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { !$0.isEmpty }
         )
         let titleSources = [
-            compactForQuickPanel ? inPlayerQuickRowTitle : quickRowTitle(isRecommended: isRecommended),
-            inPlayerQuickRowTitle,
+            formattedSourceHeadline,
             humanVideoSummary,
             humanAudioSummary ?? "",
-            humanQualitySummary,
+            resolvedResolutionLabel ?? "",
+            resolvedSourceType ?? "",
+            resolvedDynamicRangeLabel ?? "",
         ]
         for source in titleSources {
-            for segment in source.components(separatedBy: " · ") {
+            for segment in source.replacingOccurrences(of: "\u{00A0}", with: " ").components(separatedBy: " · ") {
                 let normalized = segment.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 if !normalized.isEmpty {
                     existingTokens.insert(normalized)
@@ -420,10 +463,16 @@ public extension TvCandidateInfo {
         }
         let chips = deduplicatedExplanationChips(
             excluding: existingTokens,
-            maxCount: compactForQuickPanel ? 2 : 3
+            maxCount: compactForQuickPanel ? 1 : 2
         )
         parts.append(contentsOf: chips)
-        return parts.joined(separator: " · ")
+
+        if let activeLabel, !activeLabel.isEmpty {
+            parts.append(activeLabel)
+        } else if isRecommended {
+            parts.append("Anbefalt")
+        }
+        return parts.joined(separator: "\u{00A0}· ")
     }
 }
 

@@ -276,6 +276,16 @@ struct LunaIconButton: View {
         self.action = action
     }
 
+    nonisolated static func resolveIconForeground(
+        isFocused: Bool,
+        isSelected: Bool
+    ) -> Color {
+        if isFocused {
+            return LunaTokens.Text.onAccent
+        }
+        return isSelected ? LunaTheme.amber : LunaTheme.moonlight
+    }
+
     nonisolated static func resolveBorderColor(
         isFocused: Bool,
         isSelected: Bool
@@ -283,7 +293,7 @@ struct LunaIconButton: View {
         if isFocused {
             return .clear
         }
-        return isSelected ? LunaTheme.warmBorderStrong : .clear
+        return isSelected ? LunaTheme.amber.opacity(0.68) : .clear
     }
 
     var body: some View {
@@ -315,9 +325,10 @@ private struct LunaIconButtonLabel: View {
         Image(systemName: systemImage)
             .font(LunaTheme.Font.tabIcon)
             .foregroundStyle(
-                effectiveFocused
-                    ? LunaTokens.Text.onAccent
-                    : (isSelected ? LunaTheme.linen : LunaTheme.moonlight)
+                LunaIconButton.resolveIconForeground(
+                    isFocused: effectiveFocused,
+                    isSelected: isSelected
+                )
             )
             .transaction { $0.animation = nil }
             .frame(width: LunaTokens.Layout.iconButton, height: LunaTokens.Layout.iconButton)
@@ -325,8 +336,12 @@ private struct LunaIconButtonLabel: View {
                 ZStack {
                     if effectiveFocused {
                         Circle().fill(LunaTheme.playFocusGradient)
+                    } else if isSelected {
+                        Circle()
+                            .fill(LunaTheme.surfaceRaised)
+                            .overlay(Circle().fill(LunaTheme.amber.opacity(0.20)))
                     } else {
-                        Circle().fill(isSelected ? LunaTheme.surfaceSelected : LunaTheme.surfaceRaised)
+                        Circle().fill(LunaTheme.surfaceRaised)
                     }
                 }
                 .transaction { $0.animation = nil }
@@ -338,7 +353,7 @@ private struct LunaIconButtonLabel: View {
                             isFocused: effectiveFocused,
                             isSelected: isSelected
                         ),
-                        lineWidth: LunaTokens.Layout.hairlineWidth
+                        lineWidth: (!effectiveFocused && isSelected) ? 1.5 : LunaTokens.Layout.hairlineWidth
                     )
                     .transaction { $0.animation = nil }
             )

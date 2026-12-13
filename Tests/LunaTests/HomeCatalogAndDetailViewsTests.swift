@@ -162,21 +162,26 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
 
     @MainActor
     func testDetailHeroMoreOverviewSeasonsAndSourcePickerSheetPolicies() {
-        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "movie"), 760)
-        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "series"), 500)
+        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "movie"), 680)
+        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "series"), 440)
 
         let richSeries = TvItemDetail(
             itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
-            title: "Skille", originalTitle: "Severance", year: 2022, genres: ["Sci-Fi", "Drama"],
+            title: "Skille", originalTitle: "Severance", year: 2022, genres: ["Sci-Fi & Fantasy", "Drama"],
             imdbRating: 8.7, imdbVotes: 340_000,
             badges: ["På NVMe", " 4K HDR10+ ", "4k hdr10+", "TrueHD Atmos", "DV"],
             inWatchlist: true, watched: false,
+            availability: TvAvailabilityInfo(state: "instant", tier: "nvme"),
             nextEpisode: TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s2:e4", season: 2, episode: 4, title: "Woe's Hollow", runtimeSeconds: 3180)
         )
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: richSeries), ["4K HDR10+", "TrueHD Atmos", "DV"])
         XCTAssertEqual(DetailHeroHeaderView.distinctOriginalTitle(for: richSeries), "Severance")
-        XCTAssertEqual(DetailHeroHeaderView.detailRatingsLine(for: richSeries), "IMDb 340k stemmer")
-        XCTAssertEqual(DetailHeroHeaderView.nextEpisodeCue(for: richSeries), "Neste episode: S2 · E4 · Woe's Hollow · 53 min")
+        XCTAssertEqual(DetailHeroHeaderView.detailMetadataLine(for: richSeries), "2022\u{00A0}· Sci-Fi og fantasy, Drama\u{00A0}· ★ 8,7")
+        XCTAssertEqual(DetailHeroHeaderView.storageLabel(for: richSeries.availability), "På NVMe")
+        XCTAssertEqual(DetailHeroHeaderView.storageLabel(for: TvAvailabilityInfo(state: "remote", tier: "vfs")), "Strømmes")
+        XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), .clear)
+        XCTAssertNotEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: true), .clear)
+        XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: true, isSelected: true), LunaTokens.Text.onAccent)
 
         // 4 atomic AV badges + long Norwegian ÆØÅ title / overview / runtime resilience
         let kjellerstuaBadgesSeries = TvItemDetail(
@@ -200,14 +205,10 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             inWatchlist: false, watched: false
         )
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: stuaBadgesSeries), ["4K", "HDR10+", "Atmos", "5.1.2"])
-        XCTAssertEqual(
-            DetailHeroHeaderView.nextEpisodeCue(for: kjellerstuaBadgesSeries),
-            "Neste episode: S4 · E9 · Gjensynet ved den frosne bryggen i Øygarden · 57 min"
-        )
         let longHero = DetailHeroHeaderView(
             item: kjellerstuaBadgesSeries,
             client: nil,
-            primaryPlayTitle: "Fortsett S4 · E9",
+            primaryPlayTitle: "Fortsett S4E9",
             focusNamespace: Namespace().wrappedValue,
             onPlay: {},
             onToggleWatchlist: {}
@@ -230,13 +231,20 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
 
         // DetailMoreSheetView & DetailOverviewSheetView
         let localMovie = makeDetail(mediaType: "movie", monitored: false, availability: TvAvailabilityInfo(state: "instant", tier: "nvme"))
+        let unmonitoredVfsMovie = makeDetail(mediaType: "movie", monitored: false, availability: TvAvailabilityInfo(state: "remote", tier: "vfs"))
         let remoteMovie = makeDetail(mediaType: "movie", monitored: true, availability: TvAvailabilityInfo(state: "remote", tier: "vfs"))
         let unmonitoredSeries = makeDetail(mediaType: "series", monitored: false)
         XCTAssertFalse(DetailMoreSheetView.shouldShowMonitorButton(item: localMovie))
         XCTAssertTrue(DetailMoreSheetView.shouldShowMonitorButton(item: remoteMovie))
         XCTAssertTrue(DetailMoreSheetView.shouldShowDeleteButton(item: localMovie, hasLocalEpisodes: false))
+        XCTAssertFalse(DetailMoreSheetView.shouldShowDeleteButton(item: unmonitoredVfsMovie, hasLocalEpisodes: false))
+        XCTAssertTrue(DetailMoreSheetView.shouldShowDeleteButton(item: remoteMovie, hasLocalEpisodes: false))
         XCTAssertFalse(DetailMoreSheetView.shouldShowDeleteButton(item: unmonitoredSeries, hasLocalEpisodes: false))
         XCTAssertTrue(DetailMoreSheetView.shouldShowDeleteButton(item: unmonitoredSeries, hasLocalEpisodes: true))
+        XCTAssertEqual(DetailMoreSheetView.monitorTitle(item: unmonitoredVfsMovie), "Hent")
+        XCTAssertEqual(DetailMoreSheetView.monitorTitle(item: remoteMovie), "Avbryt henting")
+        XCTAssertEqual(DetailMoreSheetView.deleteTitle(mediaType: "movie"), "Slett fra bibliotek…")
+        XCTAssertEqual(DetailMoreSheetView.deleteTitle(mediaType: "series"), "Slett fra bibliotek…")
 
         let sentenceA = String(repeating: "a", count: 160)
         let sentenceB = String(repeating: "b", count: 160)

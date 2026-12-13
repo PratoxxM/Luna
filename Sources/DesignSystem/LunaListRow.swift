@@ -1,5 +1,24 @@
 import SwiftUI
 
+struct LunaCounterCapsule: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(LunaTheme.Font.badge.monospacedDigit())
+            .foregroundStyle(LunaTheme.moonlight)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(LunaTheme.surfaceRaised))
+            .overlay(
+                Capsule()
+                    .strokeBorder(LunaTheme.warmBorder, lineWidth: LunaTokens.Layout.hairlineWidth)
+            )
+    }
+}
+
 /// Canonical sentence-case section header with optional muted trailing metadata or action.
 struct LunaSectionHeader<Trailing: View>: View {
     let title: String
@@ -26,10 +45,7 @@ struct LunaSectionHeader<Trailing: View>: View {
             Spacer(minLength: 16)
 
             if let metaText, !metaText.isEmpty {
-                Text(metaText)
-                    .font(LunaTheme.Font.caption.monospacedDigit())
-                    .foregroundStyle(LunaTheme.muted)
-                    .lineLimit(1)
+                LunaCounterCapsule(text: metaText)
             }
 
             trailing()

@@ -171,13 +171,14 @@ extension MediaDetailViewModel {
 
     func requestDeleteEpisode(_ ep: TvEpisodeCard) {
         guard let detail else { return }
+        let compactCode = LunaCopy.formatCompactEpisodeCode(season: ep.seasonNumber, episode: ep.episodeNumber) ?? ep.seasonEpisodeCode
         pendingDeleteTarget = TvDeleteRequestTarget(
             kind: "series",
             itemId: ep.itemId,
             tmdbId: detail.ids.tmdb,
             tvdbId: detail.ids.tvdb,
             title: detail.title,
-            subtitle: "\(ep.seasonEpisodeCode) · \(ep.nonGenericTitle ?? ep.title)",
+            subtitle: "\(compactCode)\u{00A0}· \(ep.nonGenericTitle ?? ep.title)",
             scope: .episode,
             season: ep.seasonNumber,
             episode: ep.episodeNumber
@@ -228,19 +229,7 @@ extension MediaDetailViewModel {
             let remText = totalMins >= 60 && totalMins % 60 > 0
                 ? "\(totalMins / 60) t \(totalMins % 60) min igjen"
                 : (totalMins >= 60 ? "\(totalMins / 60) t igjen" : "\(totalMins) min igjen")
-            return "\(base) · \(remText)"
-        }
-
-        if item.mediaType == "series" {
-            let targetSeason = item.nextUp?.season ?? selectedSeasonNumber
-            let targetEpisode = item.nextUp?.episode ?? 1
-            if let ep = episodes.first(where: { $0.seasonNumber == targetSeason && $0.episodeNumber == targetEpisode }),
-               let epRuntime = ep.formattedRuntime, !epRuntime.isEmpty {
-                return "\(base) · \(epRuntime)"
-            }
-        }
-        if let runtime = item.formattedRuntime, !runtime.isEmpty {
-            return "\(base) · \(runtime)"
+            return "\(base)\u{00A0}· \(remText)"
         }
         return base
     }
@@ -255,15 +244,17 @@ extension MediaDetailViewModel {
         let inProgress = (item.progress?.positionSeconds ?? 0) > 30 && (item.progress?.percent ?? 0) < 90
         if item.mediaType == "series" {
             if let next = item.nextUp {
+                let code = "S\(next.season)E\(next.episode)"
                 if inProgress,
                    item.progress?.season == next.season,
                    item.progress?.episode == next.episode {
-                    return "Fortsett S\(next.season) E\(next.episode)"
+                    return "Fortsett \(code)"
                 }
-                return "Spill S\(next.season) E\(next.episode)"
+                return "Spill \(code)"
             }
             let fallbackSeason = fallbackTargetSeason(for: item)
-            return item.watched ? "Spill på nytt S\(fallbackSeason) E1" : "Spill S\(fallbackSeason) E1"
+            let fallbackCode = "S\(fallbackSeason)E1"
+            return item.watched ? "Spill på nytt \(fallbackCode)" : "Spill \(fallbackCode)"
         }
         if inProgress {
             return "Fortsett"

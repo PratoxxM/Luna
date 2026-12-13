@@ -52,7 +52,6 @@ struct DetailMoreSheetView: View {
 
     nonisolated static func shouldShowDeleteButton(item: TvItemDetail, hasLocalEpisodes: Bool) -> Bool {
         item.availability?.isPhysicalLocal == true
-            || item.availability?.isLocalVfs == true
             || hasLocalEpisodes
             || item.isMonitoredFlag
     }
@@ -61,7 +60,7 @@ struct DetailMoreSheetView: View {
         if item.mediaType == "series" {
             return item.isMonitoredFlag ? "Slutt å følge serien" : "Følg serien"
         }
-        return item.isMonitoredFlag ? "Avbryt klargjøring" : "Gjør klar på forhånd"
+        return item.isMonitoredFlag ? "Avbryt henting" : "Hent"
     }
 
     nonisolated static func monitorIcon(item: TvItemDetail) -> String {
@@ -72,7 +71,7 @@ struct DetailMoreSheetView: View {
     }
 
     nonisolated static func deleteTitle(mediaType: String) -> String {
-        mediaType == "series" ? "Slett fra samlingen" : "Slett filmen fra samlingen"
+        "Slett fra bibliotek…"
     }
 
     nonisolated static func deleteSeasonTitle(seasonNumber: Int) -> String {

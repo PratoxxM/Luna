@@ -11,6 +11,8 @@ struct DetailHeroHeaderView: View {
 
     let onPlay: () -> Void
     let onToggleWatchlist: () -> Void
+    var onToggleMonitor: () -> Void = {}
+    var onToggleWatched: () -> Void = {}
     var onPickSource: () -> Void = {}
     var onOpenMore: () -> Void = {}
 
@@ -21,7 +23,7 @@ struct DetailHeroHeaderView: View {
     }
 
     nonisolated static func heroMinHeight(for mediaType: String) -> CGFloat {
-        mediaType == "movie" ? 760 : 500
+        mediaType == "movie" ? 680 : 440
     }
 
     var body: some View {
@@ -29,12 +31,12 @@ struct DetailHeroHeaderView: View {
         let fallbackPosterURL = landscapeURL == nil ? client?.resolveArtworkURL(item.posterUrl, target: .poster2x) : nil
         let isMovie = (item.mediaType == "movie")
         let formatBadges = Array(displayedBadges.prefix(4))
+        let storageText = Self.storageLabel(for: item.availability)
+        let formatParts = ([storageText].compactMap { $0 } + formatBadges)
         let originalTitleLine = Self.distinctOriginalTitle(for: item)
-        let ratingsLine = Self.detailRatingsLine(for: item)
         let taglineText = item.tagline?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let nextEpCue = Self.nextEpisodeCue(for: item)
 
-        VStack(alignment: .leading, spacing: isMovie ? 18 : 12) {
+        VStack(alignment: .leading, spacing: isMovie ? 16 : 12) {
             // Editorial New York serif hero title
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title)
@@ -54,26 +56,20 @@ struct DetailHeroHeaderView: View {
                 }
             }
 
-            // Single calm metadata line + discrete inline watched status
-            HStack(spacing: 8) {
-                if !detailMetadataLine.isEmpty {
-                    Text(detailMetadataLine)
-                        .font(LunaTheme.Font.subtitle)
-                        .foregroundStyle(LunaTheme.moonlight)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
+            // Single calm metadata line with amber star + discrete inline watched status
+            HStack(spacing: 0) {
+                heroMetadataView
 
                 if item.watched {
                     if !detailMetadataLine.isEmpty {
-                        Text("·")
+                        Text("\u{00A0}· ")
                             .font(LunaTheme.Font.subtitle)
                             .foregroundStyle(LunaTheme.muted)
                     }
                     HStack(spacing: 5) {
                         Image(systemName: "checkmark")
                             .font(LunaTheme.Font.caption)
-                            .foregroundStyle(LunaTheme.emerald)
+                            .foregroundStyle(LunaTheme.linen)
                         Text("Sett")
                             .font(LunaTheme.Font.subtitle)
                             .foregroundStyle(LunaTheme.moonlight)
@@ -84,22 +80,13 @@ struct DetailHeroHeaderView: View {
             }
             .frame(maxWidth: 920, alignment: .leading)
 
-            if let ratingsLine {
-                Text(ratingsLine)
-                    .font(LunaTheme.Font.caption.monospacedDigit())
-                    .foregroundStyle(LunaTheme.muted)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 920, alignment: .leading)
-            }
-
-            // Single calm format summary line with subtle storage tier dot (only NVMe / archive)
-            if !formatBadges.isEmpty {
+            // Explicit storage tier + format summary line
+            if !formatParts.isEmpty {
                 HStack(spacing: 10) {
-                    if let avail = item.availability {
+                    if let avail = item.availability, avail.isPhysicalLocal {
                         LunaTierDotView(availability: avail)
                     }
-                    Text(formatBadges.joined(separator: " · "))
+                    Text(formatParts.joined(separator: "\u{00A0}· "))
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.muted)
                         .lineLimit(1)
@@ -118,9 +105,9 @@ struct DetailHeroHeaderView: View {
                     .frame(maxWidth: 920, alignment: .leading)
             }
 
-            // Overview preview (full overview is available under ⋯)
+            // Word-boundary overview preview (full overview is available under ⋯)
             if let overview = item.preferredOverview {
-                Text(overview)
+                Text(TvItemDetail.cleanSynopsisPreview(overview, maxCharacters: isMovie ? 195 : 130))
                     .font(LunaTheme.Font.body)
                     .foregroundStyle(LunaTheme.moonlight)
                     .lineSpacing(4)
@@ -129,16 +116,7 @@ struct DetailHeroHeaderView: View {
                     .frame(maxWidth: 920, alignment: .leading)
             }
 
-            if let nextEpCue {
-                Text(nextEpCue)
-                    .font(LunaTheme.Font.caption.monospacedDigit())
-                    .foregroundStyle(LunaTheme.moonlight)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 920, alignment: .leading)
-            }
-
-            // Action row: Play (primary) + Utgave + Huskeliste + ⋯
+            // Action row: Play (primary) + Utgave + compact icon controls (Følg, Huskeliste, Sett, ⋯)
             HStack(spacing: 14) {
                 LunaPillButton(
                     primaryPlayTitle,
@@ -160,19 +138,38 @@ struct DetailHeroHeaderView: View {
                     onPickSource()
                 }
 
-                LunaPillButton(
-                    "Huskeliste",
+                if !isMovie {
+                    LunaIconButton(
+                        systemImage: item.isMonitoredFlag ? "bell.fill" : "bell",
+                        isSelected: item.isMonitoredFlag,
+                        accessibilityLabel: item.isMonitoredFlag ? "Følger serien" : "Følg serien"
+                    ) {
+                        onHeroInteracted?()
+                        onToggleMonitor()
+                    }
+                }
+
+                LunaIconButton(
                     systemImage: item.inWatchlist ? "bookmark.fill" : "bookmark",
                     isSelected: item.inWatchlist,
-                    prominence: .glassPill
+                    accessibilityLabel: item.inWatchlist ? "Fjern fra huskeliste" : "Legg til i huskeliste"
                 ) {
                     onHeroInteracted?()
                     onToggleWatchlist()
                 }
 
                 LunaIconButton(
+                    systemImage: "checkmark",
+                    isSelected: item.watched,
+                    accessibilityLabel: watchedButtonAccessibilityLabel
+                ) {
+                    onHeroInteracted?()
+                    onToggleWatched()
+                }
+
+                LunaIconButton(
                     systemImage: "ellipsis",
-                    accessibilityLabel: "Mer"
+                    accessibilityLabel: "Flere valg"
                 ) {
                     onHeroInteracted?()
                     onOpenMore()
@@ -184,15 +181,15 @@ struct DetailHeroHeaderView: View {
                     onHeroInteracted?()
                 }
             }
-            .padding(.top, isMovie ? 12 : 6)
+            .padding(.top, isMovie ? 10 : 6)
             .focusSection()
             .onPlayPauseCommand {
                 onHeroInteracted?()
                 onPlay()
             }
         }
-        .padding(.top, isMovie ? 136 : 64)
-        .padding(.bottom, isMovie ? 30 : 18)
+        .padding(.top, isMovie ? 104 : 56)
+        .padding(.bottom, isMovie ? 24 : 16)
         .padding(.horizontal, horizontalGutter)
         .frame(maxWidth: .infinity, minHeight: heroMinHeight, alignment: .bottomLeading)
         .background {
@@ -260,6 +257,53 @@ struct DetailHeroHeaderView: View {
         }
     }
 
+    private var watchedButtonAccessibilityLabel: String {
+        if item.watched {
+            return "Marker som usett"
+        }
+        if item.mediaType == "series", let next = item.nextUp {
+            return "Marker S\(next.season)E\(next.episode) som sett"
+        }
+        return "Marker som sett"
+    }
+
+    @ViewBuilder
+    private var heroMetadataView: some View {
+        let baseParts = Self.detailLeadingMetadataParts(for: item)
+        let trailingParts = Self.detailTrailingMetadataParts(for: item)
+        let hasBase = !baseParts.isEmpty
+        let hasRating = item.displayRating != nil
+        let hasTrailing = !trailingParts.isEmpty
+
+        HStack(spacing: 0) {
+            if hasBase {
+                Text(baseParts.joined(separator: "\u{00A0}· "))
+                    .foregroundStyle(LunaTheme.moonlight)
+            }
+            if let disp = item.displayRating {
+                if hasBase {
+                    Text("\u{00A0}· ")
+                        .foregroundStyle(LunaTheme.moonlight)
+                }
+                Text("★")
+                    .foregroundStyle(LunaTheme.amber)
+                Text(" \(LunaCopy.formatDecimal(disp.value, decimals: 1))")
+                    .foregroundStyle(LunaTheme.moonlight)
+            }
+            if hasTrailing {
+                if hasBase || hasRating {
+                    Text("\u{00A0}· ")
+                        .foregroundStyle(LunaTheme.moonlight)
+                }
+                Text(trailingParts.joined(separator: "\u{00A0}· "))
+                    .foregroundStyle(LunaTheme.moonlight)
+            }
+        }
+        .font(LunaTheme.Font.subtitle.monospacedDigit())
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+
     private var detailMetadataLine: String {
         Self.detailMetadataLine(for: item)
     }
@@ -268,13 +312,16 @@ struct DetailHeroHeaderView: View {
         Self.displayedBadges(for: item)
     }
 
-    nonisolated static func detailMetadataLine(for item: TvItemDetail) -> String {
+    nonisolated static func detailLeadingMetadataParts(for item: TvItemDetail) -> [String] {
         var parts: [String] = []
         if let year = item.year {
             parts.append(String(year))
         }
         if let genres = item.genres, !genres.isEmpty {
-            parts.append(genres.prefix(2).joined(separator: ", "))
+            let localized = LunaCopy.localizedGenres(genres)
+            if !localized.isEmpty {
+                parts.append(localized.prefix(2).joined(separator: ", "))
+            }
         }
         if let seasons = item.seasons, !seasons.isEmpty {
             let regularCount = seasons.filter { $0.seasonNumber > 0 }.count
@@ -282,13 +329,32 @@ struct DetailHeroHeaderView: View {
         } else if let runtime = item.formattedRuntime, !runtime.isEmpty {
             parts.append(runtime)
         }
+        return parts
+    }
+
+    nonisolated static func detailTrailingMetadataParts(for item: TvItemDetail) -> [String] {
+        if let upcomingBadge = item.nextAirDateBadge, !upcomingBadge.isEmpty {
+            return ["Ny episode \(LunaCopy.formatShortNorwegianDate(upcomingBadge))"]
+        }
+        return []
+    }
+
+    nonisolated static func detailMetadataLine(for item: TvItemDetail) -> String {
+        var parts = detailLeadingMetadataParts(for: item)
         if let disp = item.displayRating {
             parts.append(LunaCopy.formatRating(disp.value, prefix: "★"))
         }
-        if let upcomingBadge = item.nextAirDateBadge, !upcomingBadge.isEmpty {
-            parts.append("Ny episode \(upcomingBadge)")
-        }
-        return parts.joined(separator: " · ")
+        parts.append(contentsOf: detailTrailingMetadataParts(for: item))
+        return parts.joined(separator: "\u{00A0}· ")
+    }
+
+    nonisolated static func storageLabel(for availability: TvAvailabilityInfo?) -> String? {
+        guard let availability else { return nil }
+        if availability.state == "upcoming" { return "Kommer" }
+        if availability.isLocalSplit { return LunaCopy.storageCompactSplitLabel }
+        if availability.isLocalNvme { return "På NVMe" }
+        if availability.isLocalArchive { return "I Arkiv" }
+        return "Strømmes"
     }
 
     nonisolated static func distinctOriginalTitle(for item: TvItemDetail) -> String? {
@@ -298,37 +364,6 @@ struct DetailHeroHeaderView: View {
             return nil
         }
         return raw
-    }
-
-    nonisolated static func detailRatingsLine(for item: TvItemDetail) -> String? {
-        guard let votes = item.imdbVotes, votes > 0 else { return nil }
-        if votes >= 1_000_000 {
-            return "IMDb \(LunaCopy.formatDecimal(Double(votes) / 1_000_000.0, decimals: 1))M stemmer"
-        } else if votes >= 1_000 {
-            return "IMDb \(votes / 1_000)k stemmer"
-        } else {
-            return "IMDb \(votes) stemmer"
-        }
-    }
-
-    nonisolated static func nextEpisodeCue(for item: TvItemDetail) -> String? {
-        guard item.mediaType == "series", let nextEp = item.nextEpisode else { return nil }
-        let code = "S\(nextEp.season) · E\(nextEp.episode)"
-        let nonGeneric = EpisodeTitleFormatter.nonGenericEpisodeTitle(
-            nextEp.title,
-            seriesTitle: item.title,
-            season: nextEp.season,
-            episode: nextEp.episode
-        )
-        var parts: [String] = ["Neste episode: \(code)"]
-        if let nonGeneric, !nonGeneric.isEmpty {
-            parts.append(nonGeneric)
-        }
-        if let secs = nextEp.runtimeSeconds, secs.isFinite, secs >= 60,
-           let mins = Int(exactly: (secs / 60.0).rounded()) {
-            parts.append("\(mins) min")
-        }
-        return parts.joined(separator: " · ")
     }
 
     nonisolated static func displayedBadges(for item: TvItemDetail) -> [String] {

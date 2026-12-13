@@ -258,6 +258,38 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         return nil
     }
 
+    public nonisolated static func cleanSynopsisPreview(_ raw: String, maxCharacters: Int) -> String {
+        let normalized = raw
+            .split(whereSeparator: { $0.isWhitespace || $0.isNewline })
+            .map(String.init)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard !normalized.isEmpty, maxCharacters > 0 else { return "" }
+        if normalized.count <= maxCharacters {
+            return normalized
+        }
+
+        var cutIndex = normalized.index(normalized.startIndex, offsetBy: maxCharacters)
+        if cutIndex < normalized.endIndex {
+            let beforeCut = normalized[normalized.index(before: cutIndex)]
+            let atCut = normalized[cutIndex]
+            if !beforeCut.isWhitespace && !atCut.isWhitespace,
+               let lastSpace = normalized[..<cutIndex].lastIndex(where: \.isWhitespace) {
+                let keptCount = normalized.distance(from: normalized.startIndex, to: lastSpace)
+                if keptCount >= (maxCharacters * 6) / 10 {
+                    cutIndex = lastSpace
+                }
+            }
+        }
+
+        let trailingPunctuation: Set<Character> = [".", ",", ";", ":", "!", "?", "-", "–", "—", "…"]
+        var preview = String(normalized[..<cutIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
+        while let last = preview.last, (last.isWhitespace || trailingPunctuation.contains(last)) {
+            preview.removeLast()
+        }
+        return preview.isEmpty ? normalized : "\(preview)…"
+    }
+
     public var formattedRuntime: String? {
         guard let runtimeSeconds, runtimeSeconds.isFinite, runtimeSeconds >= 60,
               let totalMins = Int(exactly: (runtimeSeconds / 60.0).rounded()) else { return nil }

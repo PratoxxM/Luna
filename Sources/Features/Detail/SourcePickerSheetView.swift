@@ -10,8 +10,16 @@ struct SourcePickerSheetView: View {
     @State private var viewModel = SourcePickerViewModel()
     @State private var reloadAttempt: Int = 0
     @State private var focusNonce: Int = 0
+    @State private var scrollViewportHeight: CGFloat = 0
+    @State private var scrollContentHeight: CGFloat = 0
     @FocusState private var focusedCandidateID: String?
     @Namespace private var sourcePickerFocusNamespace
+
+    private static let scrollFadeHeight: CGFloat = 36
+
+    private var isScrollable: Bool {
+        scrollViewportHeight > 10 && scrollContentHeight > scrollViewportHeight + 2
+    }
 
     nonisolated static func preferredDefaultCandidateID(
         candidates: [TvCandidateInfo],
@@ -73,7 +81,7 @@ struct SourcePickerSheetView: View {
                                 candidate: candidate,
                                 isRecommended: index == 0,
                                 isSelected: isCurrent,
-                                activeStatusLabel: "Forhåndsvalgt",
+                                activeStatusLabel: "Valgt",
                                 isFocused: focusedCandidateID == candidate.id
                             ) {
                                 viewModel.selectCandidate(
@@ -90,8 +98,28 @@ struct SourcePickerSheetView: View {
                             }
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.top, 8)
+                    .padding(.bottom, isScrollable ? 56 : 16)
+                    .onGeometryChange(for: CGFloat.self) { geo in
+                        geo.size.height
+                    } action: { newHeight in
+                        if newHeight > 10, abs(scrollContentHeight - newHeight) > 1 {
+                            scrollContentHeight = newHeight
+                        }
+                    }
                 }
+                .onGeometryChange(for: CGFloat.self) { geo in
+                    geo.size.height
+                } action: { newHeight in
+                    if newHeight > 10, abs(scrollViewportHeight - newHeight) > 1 {
+                        scrollViewportHeight = newHeight
+                    }
+                }
+                .optionalSourceScrollMask(
+                    enabled: isScrollable,
+                    topHeight: Self.scrollFadeHeight,
+                    bottomHeight: Self.scrollFadeHeight
+                )
                 .defaultFocus($focusedCandidateID, defaultID, priority: .userInitiated)
                 .focusScope(sourcePickerFocusNamespace)
                 .lunaEntryFocusTarget(
@@ -143,5 +171,38 @@ struct SourcePickerSheetView: View {
                 onCancel()
             }
         )
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func optionalSourceScrollMask(
+        enabled: Bool,
+        topHeight: CGFloat,
+        bottomHeight: CGFloat
+    ) -> some View {
+        if enabled {
+            self.mask {
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [.clear, LunaTheme.pureBlack],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: topHeight)
+
+                    LunaTheme.pureBlack
+
+                    LinearGradient(
+                        colors: [LunaTheme.pureBlack, .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: bottomHeight)
+                }
+            }
+        } else {
+            self
+        }
     }
 }

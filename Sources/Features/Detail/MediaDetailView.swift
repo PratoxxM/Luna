@@ -136,6 +136,12 @@ struct MediaDetailView: View {
                             onToggleWatchlist: {
                                 Task { await viewModel.toggleWatchlist() }
                             },
+                            onToggleMonitor: {
+                                Task { await viewModel.toggleMonitor() }
+                            },
+                            onToggleWatched: {
+                                Task { await viewModel.handleHeroWatchedTap() }
+                            },
                             onPickSource: {
                                 viewModel.openPrimarySourcePicker()
                             },
@@ -467,7 +473,7 @@ struct MediaDetailView: View {
             return "Marker som usett"
         }
         if detail.mediaType == "series", let next = detail.nextUp {
-            return "Marker S\(next.season) E\(next.episode) som sett"
+            return "Marker S\(next.season)E\(next.episode) som sett"
         }
         return "Marker som sett"
     }

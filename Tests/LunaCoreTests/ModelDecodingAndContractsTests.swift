@@ -135,6 +135,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
     // MARK: - Detail, Cast, Ratings, Heartbeat, Library & Delete Models
 
+    @MainActor
     func testDecodeItemDetailHeartbeatLibraryAlternativesAndDeleteModels() throws {
         let detailJSON = #"""
         {
@@ -269,6 +270,28 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(TvDeleteRequestTarget(kind: "series", itemId: "e1", tmdbId: 1399, title: "GoT", scope: .episode, season: 1, episode: 2).dialogHeading, "Slett episode")
         XCTAssertEqual(TvDeleteRequestTarget(kind: "series", itemId: "s1", tmdbId: 1399, title: "GoT", scope: .season, season: 3).dialogHeading, "Slett sesong 3")
         XCTAssertEqual(TvDeleteRequestTarget(kind: "series", itemId: "s1", tmdbId: 1399, title: "GoT", scope: .series).dialogHeading, "Slett hele serien")
+
+        // Clean word-boundary synopsis truncation without double punctuation
+        let dottedSynopsis = "Paul forener krefter med Chani og fremenerne på Arrakis..."
+        XCTAssertEqual(TvItemDetail.cleanSynopsisPreview(dottedSynopsis, maxCharacters: 42), "Paul forener krefter med Chani og…")
+        let commaSynopsis = "Første linje, videre forklaring som fortsetter langt utover grensen."
+        XCTAssertEqual(TvItemDetail.cleanSynopsisPreview(commaSynopsis, maxCharacters: 14), "Første linje…")
+
+        // VFS-only episodes are not counted as local physical files
+        let detailVM = MediaDetailViewModel(mediaType: "series", itemId: "series:tmdb:95396", initialTitle: "Severance")
+        detailVM.episodes = [
+            TvEpisodeCard(itemId: "ep:s1:e1", seasonNumber: 1, episodeNumber: 1, title: "E1", runtimeSeconds: 3000, watched: false, availability: TvAvailabilityInfo(state: "on_demand", tier: "vfs"))
+        ]
+        XCTAssertFalse(detailVM.hasLocalEpisodes)
+        let unstartedMovie = TvItemDetail(itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club", runtimeSeconds: 8340, inWatchlist: false, watched: false)
+        XCTAssertEqual(detailVM.heroPrimaryPlayTitle(unstartedMovie), "Spill av")
+        let nextEpSeries = TvItemDetail(
+            itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
+            title: "Severance", inWatchlist: false, watched: false,
+            progress: TvWatchProgress(positionSeconds: 60, durationSeconds: 3480, percent: 2, season: 2, episode: 2, watched: false),
+            nextUp: TvNextUpPointer(season: 2, episode: 2)
+        )
+        XCTAssertEqual(detailVM.heroPrimaryPlayTitle(nextEpSeries), "Fortsett S2E2\u{00A0}· 57 min igjen")
     }
 
     // MARK: - Playback Session, Candidate Badges, Hardware Routing & Extreme Numeric Bounds
@@ -298,28 +321,32 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(session.tracks?.video?.hdr10Plus, true)
         XCTAssertEqual(session.tracks?.audio?.first?.spatialFormat, "DolbyAtmos")
         XCTAssertEqual(session.tracks?.embeddedSubtitles?.first?.streamIndex, 2)
-        XCTAssertEqual(session.selectedCandidate.quickRowTitle(isRecommended: true), "Anbefalt · 4K Dolby Vision P7 FEL TrueHD Atmos")
-        XCTAssertEqual(session.selectedCandidate.quickRowMetadata(activeLabel: nil), "På NVMe · HEVC · 50,0 GB")
-        XCTAssertEqual(session.selectedCandidate.deduplicatedExplanationChips(excluding: ["på nvme"], maxCount: 2), ["Dolby Vision"])
-        XCTAssertTrue(session.selectedCandidate.richRowSubtitle(isRecommended: true, activeLabel: "Spilles nå", compactForQuickPanel: false).contains("FraMeSToR"))
+        XCTAssertEqual(session.selectedCandidate.quickRowTitle(isRecommended: true), "4K Remux\u{00A0}· DV P7 FEL\u{00A0}· TrueHD Atmos")
+        XCTAssertEqual(session.selectedCandidate.quickRowMetadata(activeLabel: nil), "50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe")
+        XCTAssertTrue(session.selectedCandidate.deduplicatedExplanationChips(excluding: ["på nvme"], maxCount: 2).isEmpty)
+        XCTAssertEqual(session.selectedCandidate.richRowSubtitle(isRecommended: true, activeLabel: "Spilles nå", compactForQuickPanel: false), "50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe\u{00A0}· Spilles nå")
 
-        // L5: richRowSubtitle deduplicates title format tokens ("DV" / "Dolby Vision" / "TrueHD Atmos") while keeping unique chips
+        // L5: richRowSubtitle deduplicates 4K UHD & title format tokens while keeping size/group first and unique chips
         let l5Candidate = TvCandidateInfo(
             candidateId: "cand-l5", displayHeadline: "4K DV P7 FEL TrueHD Atmos", releaseTitle: "Eksempelfilm.2024.2160p.UHD.BluRay.REMUX",
             source: "nvme", tier: "nvme", resolution: "2160p", videoRangeType: "DolbyVision", dvProfile: 7, dvEnhancementLayer: "fel",
             audioCodec: "TrueHD Atmos", sizeBytes: 53_687_091_200, tvScore: 1000, isActive: true,
-            explanationChips: ["På NVMe", "DV P7 FEL", "Dolby Vision", "TrueHD Atmos", "Norsk tekst"],
-            releaseGroup: "FraMeSToR", isNorwegian: false, videoCodec: "hevc"
+            explanationChips: ["På NVMe", "4K UHD", "DV P7 FEL", "Dolby Vision", "TrueHD Atmos", "Norsk tekst"],
+            releaseGroup: "FraMeSToR", isNorwegian: false, videoCodec: "hevc", sourceQuality: "4K UHD"
         )
         let detailSubtitle = l5Candidate.richRowSubtitle(isRecommended: true, activeLabel: "Spilles nå", compactForQuickPanel: false)
-        XCTAssertTrue(detailSubtitle.contains("FraMeSToR"))
+        XCTAssertTrue(detailSubtitle.hasPrefix("50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe"))
         XCTAssertTrue(detailSubtitle.contains("Norsk tekst"))
+        XCTAssertFalse(detailSubtitle.contains("4K UHD"))
         XCTAssertFalse(detailSubtitle.contains("Dolby Vision"))
         XCTAssertFalse(detailSubtitle.contains("TrueHD Atmos"))
         XCTAssertFalse(detailSubtitle.contains("DV P7 FEL"))
 
         let quickPanelSubtitle = l5Candidate.richRowSubtitle(isRecommended: false, activeLabel: nil, compactForQuickPanel: true)
+        XCTAssertEqual(l5Candidate.inPlayerQuickRowTitle, "4K Remux\u{00A0}· DV P7 FEL\u{00A0}· TrueHD Atmos")
+        XCTAssertTrue(quickPanelSubtitle.hasPrefix("50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe"))
         XCTAssertTrue(quickPanelSubtitle.contains("Norsk tekst"))
+        XCTAssertFalse(quickPanelSubtitle.contains("4K UHD"))
         XCTAssertFalse(quickPanelSubtitle.contains("Dolby Vision"))
         XCTAssertFalse(quickPanelSubtitle.contains("TrueHD Atmos"))
         XCTAssertFalse(quickPanelSubtitle.contains("DV P7 FEL"))
@@ -339,6 +366,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         """#
         let cands = try decode([TvCandidateInfo].self, tiersJSON)
         XCTAssertEqual(cands[0].sourceBadgeLabel, "Strømmes ved start")
+        XCTAssertEqual(cands[0].compactSourceStorageLabel, "Strømmes")
         XCTAssertEqual(cands[1].sourceBadgeLabel, "Strømmes ved start")
         XCTAssertEqual(cands[2].sourceBadgeLabel, "Arkiv-strøm (HTTPS)")
         XCTAssertEqual(cands[3].channels, "2.0")
@@ -349,7 +377,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertTrue(cands[3].requiresSoftwareVideoDecode(supportsHardwareAV1: false))
         XCTAssertEqual(cands[4].channels, "5.1")
         XCTAssertEqual(cands[4].tvScore, 980)
-        XCTAssertEqual(cands[4].quickRowTitle(isRecommended: true), "Anbefalt · 4K HDR10+ Dolby Digital+ 5.1")
+        XCTAssertEqual(cands[4].quickRowTitle(isRecommended: true), "4K\u{00A0}· HDR10+\u{00A0}· Dolby Digital+ 5.1")
         XCTAssertTrue(cands[4].requiresSoftwareVideoDecode(supportsHardwareAV1: true))
 
         // Strict 4.0.0 decoding rejects missing required fields and legacy flex types

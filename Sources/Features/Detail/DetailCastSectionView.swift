@@ -41,6 +41,7 @@ struct DetailCastSectionView: View {
                 }
                 .contentMargins(.zero, for: .scrollContent)
                 .scrollClipDisabled()
+                .lunaTrailingEdgeFade(width: 96, verticalBleed: 64, leadingBleed: 48)
                 .focusScope(castFocusNamespace)
                 .focusSection()
             }

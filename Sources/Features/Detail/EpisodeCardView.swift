@@ -123,8 +123,7 @@ struct EpisodeCardView: View {
                     Button(action: onPickSource) {
                         Label("Velg utgave…", systemImage: "arrow.triangle.2.circlepath")
                     }
-                    if let onRequestDelete,
-                       episode.availability?.isPhysicalLocal == true || episode.availability?.isLocalVfs == true {
+                    if let onRequestDelete, episode.availability?.isPhysicalLocal == true {
                         Button(role: .destructive, action: onRequestDelete) {
                             Label("Slett episode…", systemImage: "trash")
                         }

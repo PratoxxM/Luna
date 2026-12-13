@@ -243,7 +243,7 @@ struct StandardPosterContextMenuItems: View {
 
         if let onRequestDelete {
             Button(role: .destructive, action: onRequestDelete) {
-                Label("Slett fra samlingen…", systemImage: "trash")
+                Label("Slett fra bibliotek…", systemImage: "trash")
             }
         }
     }

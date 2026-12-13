@@ -121,9 +121,7 @@ struct DetailSeasonsSectionView: View {
                     Spacer(minLength: 12)
 
                     if !episodes.isEmpty {
-                        Text(LunaCopy.episodesCount(episodes.count))
-                            .font(LunaTheme.Font.caption)
-                            .foregroundStyle(LunaTheme.muted)
+                        LunaCounterCapsule(text: LunaCopy.episodesCount(episodes.count))
                     }
                 }
                 .padding(.horizontal, detailGutter)
@@ -148,9 +146,7 @@ struct DetailSeasonsSectionView: View {
 
                     let displayedEpisodeCount = selectedSeasonSummary?.episodeCount ?? episodes.count
                     if displayedEpisodeCount > 0 {
-                        Text(LunaCopy.episodesCount(displayedEpisodeCount))
-                            .font(LunaTheme.Font.caption)
-                            .foregroundStyle(LunaTheme.muted)
+                        LunaCounterCapsule(text: LunaCopy.episodesCount(displayedEpisodeCount))
                     }
 
                     Spacer(minLength: 0)
@@ -198,6 +194,7 @@ struct DetailSeasonsSectionView: View {
                 .scrollPosition($episodeScrollPosition)
                 .contentMargins(.zero, for: .scrollContent)
                 .scrollClipDisabled()
+                .lunaTrailingEdgeFade(width: 96, verticalBleed: 64, leadingBleed: 48)
                 .focusScope(episodesFocusNamespace)
                 .focusSection()
                 .onAppear {

@@ -131,9 +131,7 @@ final class MediaDetailViewModel {
     }
 
     var hasLocalEpisodes: Bool {
-        episodes.contains {
-            $0.availability?.isPhysicalLocal == true || $0.availability?.isLocalVfs == true
-        }
+        episodes.contains { $0.availability?.isPhysicalLocal == true }
     }
 
     var currentScopeKey: String {
