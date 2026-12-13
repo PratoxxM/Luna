@@ -583,5 +583,21 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
 
         XCTAssertLessThanOrEqual(LowResUpscaleMode.auto.shortDescription.count, 48)
         XCTAssertFalse(LowResUpscaleMode.auto.shortDescription.hasSuffix("."))
+
+        XCTAssertEqual(
+            PlayerDrawerSubtitleOption(id: 20, languageCode: nil, rawTitle: "Norsk (Bokmål)", isForced: true).humanLanguageTitle,
+            "Norsk (Bokmål)\u{00A0}· tvunget"
+        )
+        XCTAssertEqual(
+            PlayerDrawerSubtitleOption(id: 21, languageCode: nil, rawTitle: "Engelsk (SDH)", isForced: true).humanLanguageTitle,
+            "Engelsk (SDH)\u{00A0}· tvunget"
+        )
+        XCTAssertEqual(
+            PlayerDrawerSubtitleOption(id: 22, languageCode: nil, rawTitle: "Norsk (tvunget)", isForced: true).humanLanguageTitle,
+            "Norsk (tvunget)"
+        )
+        let sdhTrack = PlayerDrawerSubtitleOption(id: 23, languageCode: "eng", isHearingImpaired: true)
+        XCTAssertEqual(sdhTrack.humanLanguageTitle, "Engelsk")
+        XCTAssertEqual(sdhTrack.optionalSpecialSubtitle, "Hørselshemmede (SDH)")
     }
 }

@@ -55,6 +55,12 @@ public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
             return trimmed.isEmpty ? "Undertekst \(id + 1)" : trimmed
         }()
         if isForced {
+            if lang.localizedCaseInsensitiveContains("tvunget") {
+                return lang
+            }
+            if lang.contains("(") {
+                return "\(lang)\u{00A0}· tvunget"
+            }
             return "\(lang) (tvunget)"
         }
         return lang
