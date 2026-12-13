@@ -137,18 +137,27 @@ private enum UIKitNavigationBackdropApplier {
         if searchBar.backgroundColor != .clear {
             searchBar.backgroundColor = .clear
         }
-        let searchField = searchBar.searchTextField
-        if searchField.overrideUserInterfaceStyle != .dark {
-            searchField.overrideUserInterfaceStyle = .dark
-        }
-        if searchField.keyboardAppearance != .dark {
-            searchField.keyboardAppearance = .dark
-        }
-        if searchField.backgroundColor != LunaTheme.searchFieldUIColor {
-            searchField.backgroundColor = LunaTheme.searchFieldUIColor
-        }
-        if searchField.textColor != LunaTheme.linenUIColor {
-            searchField.textColor = LunaTheme.linenUIColor
+        applySearchTextFieldAppearance(in: searchBar, depth: 0)
+    }
+
+    private static func applySearchTextFieldAppearance(in view: UIView, depth: Int) {
+        guard depth < 6 else { return }
+        for subview in view.subviews {
+            if let textField = subview as? UITextField {
+                if textField.overrideUserInterfaceStyle != .dark {
+                    textField.overrideUserInterfaceStyle = .dark
+                }
+                if textField.keyboardAppearance != .dark {
+                    textField.keyboardAppearance = .dark
+                }
+                if textField.backgroundColor != LunaTheme.searchFieldUIColor {
+                    textField.backgroundColor = LunaTheme.searchFieldUIColor
+                }
+                if textField.textColor != LunaTheme.linenUIColor {
+                    textField.textColor = LunaTheme.linenUIColor
+                }
+            }
+            applySearchTextFieldAppearance(in: subview, depth: depth + 1)
         }
     }
 
