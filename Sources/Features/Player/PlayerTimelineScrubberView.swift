@@ -34,7 +34,6 @@ struct TimelineScrubberLeafView: View {
             }
             return currentTime
         }()
-        let isScrubbing = viewModel.isScrubbing
         let barHeight: CGFloat = isScrubbing ? 9 : 7
         let effectiveBuffered = viewModel.previewPlayheadOverrideSeconds.map { $0 + 480 } ?? bufferedTime
         let progressRatio = min(1.0, max(0.0, displayTime / effectiveDuration))
