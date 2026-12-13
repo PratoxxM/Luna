@@ -139,6 +139,7 @@ let package = Package(
                 "Features/Home/HomeViewModel.swift",
                 "Features/Library/LibraryFilterSection.swift",
                 "Features/Library/LibraryViewModel.swift",
+                "Features/Library/LibraryViewModel+Operations.swift",
                 "Features/Onboarding/PairingViewModel.swift",
                 "Features/Search/SearchViewModel.swift",
             ]

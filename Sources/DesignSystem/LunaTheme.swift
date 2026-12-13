@@ -55,6 +55,14 @@ enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
         case .neutral: return (LunaTokens.Room.cinemaAmbientOpacity + LunaTokens.Room.livingAmbientOpacity) * 0.5
         }
     }
+
+    var tintColor: Color {
+        switch self {
+        case .cinema: return LunaTokens.Room.cinemaTint
+        case .living: return LunaTokens.Room.livingTint
+        case .neutral: return LunaTokens.Surface.lv1
+        }
+    }
 }
 
 private struct LunaRoomAtmosphereKey: EnvironmentKey {

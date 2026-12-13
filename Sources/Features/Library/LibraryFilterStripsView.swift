@@ -33,53 +33,28 @@ struct LibraryFilterStripsView: View {
                     onScrollToTop()
                 },
                 onMoveDown: {
-                    if viewModel.supportsTierAndSortFilters || viewModel.supportsWatchlistFilters {
-                        tierSortFocusNonce &+= 1
-                    } else if Date() >= suppressDownMoveUntil {
-                        onFocusGridContent()
-                    }
+                    tierSortFocusNonce &+= 1
                 }
             )
 
-            if viewModel.supportsTierAndSortFilters {
-                LibraryTierAndSortStripView(
-                    viewModel: viewModel,
-                    focusRequestNonce: tierSortFocusNonce,
-                    sortRestoreFocusNonce: sortRestoreFocusNonce,
-                    isEntryActive: isEntryActive,
-                    onFocusPresenceChanged: onFocusPresenceChanged,
-                    onHorizontalFocusShift: {
-                        extendDownMoveGuard(seconds: 0.14)
-                    },
-                    onMoveUp: {
-                        sectionFilterFocusNonce &+= 1
-                    },
-                    onOpenSortSheet: onOpenSortSheet,
-                    onMoveDown: {
-                        guard Date() >= suppressDownMoveUntil else { return }
-                        onFocusGridContent()
-                    }
-                )
-            } else if viewModel.supportsWatchlistFilters {
-                LibraryWatchlistFilterStripView(
-                    viewModel: viewModel,
-                    focusRequestNonce: tierSortFocusNonce,
-                    sortRestoreFocusNonce: sortRestoreFocusNonce,
-                    isEntryActive: isEntryActive,
-                    onFocusPresenceChanged: onFocusPresenceChanged,
-                    onHorizontalFocusShift: {
-                        extendDownMoveGuard(seconds: 0.14)
-                    },
-                    onMoveUp: {
-                        sectionFilterFocusNonce &+= 1
-                    },
-                    onOpenSortSheet: onOpenSortSheet,
-                    onMoveDown: {
-                        guard Date() >= suppressDownMoveUntil else { return }
-                        onFocusGridContent()
-                    }
-                )
-            }
+            LibrarySecondaryFilterStripView(
+                viewModel: viewModel,
+                focusRequestNonce: tierSortFocusNonce,
+                sortRestoreFocusNonce: sortRestoreFocusNonce,
+                isEntryActive: isEntryActive,
+                onFocusPresenceChanged: onFocusPresenceChanged,
+                onHorizontalFocusShift: {
+                    extendDownMoveGuard(seconds: 0.14)
+                },
+                onMoveUp: {
+                    sectionFilterFocusNonce &+= 1
+                },
+                onOpenSortSheet: onOpenSortSheet,
+                onMoveDown: {
+                    guard Date() >= suppressDownMoveUntil else { return }
+                    onFocusGridContent()
+                }
+            )
         }
     }
 
@@ -107,26 +82,13 @@ private struct LibraryFilterStripView: View {
     let onScrollToTop: @MainActor () -> Void
     let onMoveDown: @MainActor () -> Void
 
-    @State private var lastFocusedSection: LibraryFilterSection = .movies
+    @State private var lastFocusedSection: LibraryFilterSection = .all
     @FocusState private var focusedFilterPill: LibraryFilterSection?
     @Namespace private var filterFocusNamespace
 
-    private static let localStorageSections: [LibraryFilterSection] = [.movies, .series]
-    private static let collectionSections: [LibraryFilterSection] = [.watchlist, .lists]
-
     var body: some View {
-        HStack(spacing: 14) {
-            ForEach(Self.localStorageSections) { section in
-                sectionPill(for: section)
-            }
-
-            Rectangle()
-                .fill(LunaTheme.warmBorderStrong)
-                .frame(width: 1, height: 22)
-                .padding(.horizontal, 4)
-                .allowsHitTesting(false)
-
-            ForEach(Self.collectionSections) { section in
+        HStack(spacing: 12) {
+            ForEach(LibraryFilterSection.allCases) { section in
                 sectionPill(for: section)
             }
 
@@ -197,7 +159,7 @@ private struct LibraryFilterStripView: View {
     }
 }
 
-private struct LibraryTierAndSortStripView: View {
+private struct LibrarySecondaryFilterStripView: View {
     @Bindable var viewModel: LibraryViewModel
     let focusRequestNonce: Int
     var sortRestoreFocusNonce: Int = 0
@@ -208,53 +170,96 @@ private struct LibraryTierAndSortStripView: View {
     let onOpenSortSheet: @MainActor () -> Void
     let onMoveDown: @MainActor () -> Void
 
-    @State private var lastFocusedControl: String = "tier-all"
+    @State private var lastFocusedControl: String = "media-all"
     @FocusState private var focusedControl: String?
-    @Namespace private var tierSortFocusNamespace
+    @Namespace private var secondaryFocusNamespace
+
+    private var availableControlIDs: [String] {
+        var ids = LibraryMediaTypeFilter.allCases.map { "media-\($0.rawValue)" }
+        if viewModel.supportsTierFilters {
+            ids.append(contentsOf: LibraryTierFilter.allCases.map { "tier-\($0.rawValue)" })
+        } else if viewModel.supportsWatchlistFilters {
+            ids.append("watchlist-hide-watched")
+        }
+        ids.append("sort-trigger")
+        return ids
+    }
+
+    private var resolvedDefaultControlID: String {
+        availableControlIDs.contains(lastFocusedControl) ? lastFocusedControl : "media-all"
+    }
 
     var body: some View {
         HStack(spacing: 10) {
-            ForEach(LibraryTierFilter.allCases) { tier in
-                let controlID = "tier-\(tier.rawValue)"
-                let isSelected = viewModel.selectedTier == tier
-                let badge = viewModel.count(for: tier).map(String.init)
+            ForEach(LibraryMediaTypeFilter.allCases) { mediaType in
+                let controlID = "media-\(mediaType.rawValue)"
                 LunaPillButton(
-                    tier.label,
-                    badgeText: badge,
-                    isSelected: isSelected,
+                    mediaType.label,
+                    isSelected: viewModel.selectedMediaType == mediaType,
                     prominence: .glassPill,
                     size: .compact
                 ) {
-                    guard viewModel.selectedTier != tier else { return }
-                    viewModel.selectedTier = tier
+                    guard viewModel.selectedMediaType != mediaType else { return }
+                    viewModel.selectedMediaType = mediaType
                 }
                 .focused($focusedControl, equals: controlID)
-                .prefersDefaultFocus(lastFocusedControl == controlID, in: tierSortFocusNamespace)
+                .prefersDefaultFocus(resolvedDefaultControlID == controlID, in: secondaryFocusNamespace)
             }
 
-            Rectangle()
-                .fill(LunaTheme.warmBorderStrong)
-                .frame(width: 1, height: 22)
-                .padding(.horizontal, 4)
-                .allowsHitTesting(false)
+            if viewModel.supportsTierFilters {
+                stripDivider
+
+                ForEach(LibraryTierFilter.allCases) { tier in
+                    let controlID = "tier-\(tier.rawValue)"
+                    let badge = viewModel.count(for: tier).map(String.init)
+                    LunaPillButton(
+                        tier.label,
+                        badgeText: badge,
+                        isSelected: viewModel.selectedTier == tier,
+                        prominence: .glassPill,
+                        size: .compact
+                    ) {
+                        guard viewModel.selectedTier != tier else { return }
+                        viewModel.selectedTier = tier
+                    }
+                    .focused($focusedControl, equals: controlID)
+                    .prefersDefaultFocus(resolvedDefaultControlID == controlID, in: secondaryFocusNamespace)
+                }
+            } else if viewModel.supportsWatchlistFilters {
+                stripDivider
+
+                LunaPillButton(
+                    LunaCopy.libraryHideWatchedLabel,
+                    systemImage: viewModel.hideWatchedInWatchlist ? "eye.slash.fill" : "eye",
+                    isSelected: viewModel.hideWatchedInWatchlist,
+                    prominence: .glassPill,
+                    size: .compact
+                ) {
+                    viewModel.hideWatchedInWatchlist.toggle()
+                }
+                .focused($focusedControl, equals: "watchlist-hide-watched")
+                .prefersDefaultFocus(resolvedDefaultControlID == "watchlist-hide-watched", in: secondaryFocusNamespace)
+            }
+
+            stripDivider
 
             LunaPillButton(
-                viewModel.selectedSort.label,
+                viewModel.activeSortOption.label,
                 systemImage: "arrow.up.arrow.down",
-                isSelected: viewModel.selectedSort != .recent,
+                isSelected: viewModel.activeSortOption != .recent,
                 prominence: .glassPill,
                 size: .compact
             ) {
                 onOpenSortSheet()
             }
             .focused($focusedControl, equals: "sort-trigger")
-            .prefersDefaultFocus(lastFocusedControl == "sort-trigger", in: tierSortFocusNamespace)
+            .prefersDefaultFocus(resolvedDefaultControlID == "sort-trigger", in: secondaryFocusNamespace)
 
             Spacer(minLength: 0)
         }
         .padding(.horizontal, LunaTheme.horizontalGutter)
         .padding(.vertical, 4)
-        .focusScope(tierSortFocusNamespace)
+        .focusScope(secondaryFocusNamespace)
         .focusSection()
         .onChange(of: focusedControl) { oldValue, newValue in
             if let newValue {
@@ -269,7 +274,7 @@ private struct LibraryTierAndSortStripView: View {
             nonce: focusRequestNonce,
             isActive: isEntryActive,
             focus: $focusedControl,
-            target: { lastFocusedControl },
+            target: { resolvedDefaultControlID },
             onTrigger: {}
         )
         .lunaEntryFocusTarget(
@@ -288,91 +293,12 @@ private struct LibraryTierAndSortStripView: View {
             }
         }
     }
-}
 
-private struct LibraryWatchlistFilterStripView: View {
-    @Bindable var viewModel: LibraryViewModel
-    let focusRequestNonce: Int
-    var sortRestoreFocusNonce: Int = 0
-    let isEntryActive: Bool
-    var onFocusPresenceChanged: @MainActor (Bool) -> Void = { _ in }
-    var onHorizontalFocusShift: @MainActor () -> Void = {}
-    var onMoveUp: @MainActor () -> Void = {}
-    let onOpenSortSheet: @MainActor () -> Void
-    let onMoveDown: @MainActor () -> Void
-
-    @State private var lastFocusedControl: String = "watchlist-hide-watched"
-    @FocusState private var focusedControl: String?
-    @Namespace private var watchlistFocusNamespace
-
-    var body: some View {
-        HStack(spacing: 10) {
-            LunaPillButton(
-                LunaCopy.libraryHideWatchedLabel,
-                systemImage: viewModel.hideWatchedInWatchlist ? "eye.slash.fill" : "eye",
-                isSelected: viewModel.hideWatchedInWatchlist,
-                prominence: .glassPill,
-                size: .compact
-            ) {
-                viewModel.hideWatchedInWatchlist.toggle()
-            }
-            .focused($focusedControl, equals: "watchlist-hide-watched")
-            .prefersDefaultFocus(lastFocusedControl == "watchlist-hide-watched", in: watchlistFocusNamespace)
-
-            Rectangle()
-                .fill(LunaTheme.warmBorderStrong)
-                .frame(width: 1, height: 22)
-                .padding(.horizontal, 4)
-                .allowsHitTesting(false)
-
-            LunaPillButton(
-                viewModel.watchlistSort.label,
-                systemImage: "arrow.up.arrow.down",
-                isSelected: viewModel.watchlistSort != .recent,
-                prominence: .glassPill,
-                size: .compact
-            ) {
-                onOpenSortSheet()
-            }
-            .focused($focusedControl, equals: "watchlist-sort-trigger")
-            .prefersDefaultFocus(lastFocusedControl == "watchlist-sort-trigger", in: watchlistFocusNamespace)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, LunaTheme.horizontalGutter)
-        .padding(.vertical, 4)
-        .focusScope(watchlistFocusNamespace)
-        .focusSection()
-        .onChange(of: focusedControl) { oldValue, newValue in
-            if let newValue {
-                lastFocusedControl = newValue
-                if let oldValue, oldValue != newValue {
-                    onHorizontalFocusShift()
-                }
-            }
-            onFocusPresenceChanged(newValue != nil)
-        }
-        .lunaEntryFocusTarget(
-            nonce: focusRequestNonce,
-            isActive: isEntryActive,
-            focus: $focusedControl,
-            target: { lastFocusedControl },
-            onTrigger: {}
-        )
-        .lunaEntryFocusTarget(
-            nonce: sortRestoreFocusNonce,
-            isActive: isEntryActive,
-            triggerOnInitialNonZeroNonce: false,
-            focus: $focusedControl,
-            target: { "watchlist-sort-trigger" },
-            onTrigger: nil
-        )
-        .onMoveCommand { direction in
-            if direction == .down {
-                onMoveDown()
-            } else if direction == .up {
-                onMoveUp()
-            }
-        }
+    private var stripDivider: some View {
+        Rectangle()
+            .fill(LunaTheme.warmBorderStrong)
+            .frame(width: 1, height: 22)
+            .padding(.horizontal, 4)
+            .allowsHitTesting(false)
     }
 }

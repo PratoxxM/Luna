@@ -26,16 +26,21 @@ struct LunaArtBadge: View {
     }
 
     static func watchedCheckmark() -> LunaArtBadge {
-        LunaArtBadge(systemImage: "checkmark", iconColor: LunaTheme.emerald)
+        LunaArtBadge(systemImage: "checkmark", iconColor: LunaTheme.linen)
     }
 
     var body: some View {
         if label == nil, let systemImage {
             Image(systemName: systemImage)
-                .font(LunaTheme.Font.badge)
+                .font(LunaTheme.Font.badge.weight(.semibold))
                 .foregroundStyle(iconColor)
-                .frame(width: 30, height: 30)
+                .frame(width: 32, height: 32)
                 .background(LunaTokens.Surface.badgeScrim, in: Circle())
+                .overlay(
+                    Circle()
+                        .strokeBorder(LunaTokens.Edge.badgeOutline, lineWidth: 1.0)
+                )
+                .shadow(color: LunaTheme.pureBlack.opacity(0.45), radius: 4, x: 0, y: 1)
         } else if let label {
             HStack(spacing: 7) {
                 if let dotColor {
@@ -51,7 +56,119 @@ struct LunaArtBadge: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(LunaTokens.Surface.badgeScrim, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(LunaTokens.Edge.badgeOutline, lineWidth: 1.0)
+            )
+            .shadow(color: LunaTheme.pureBlack.opacity(0.45), radius: 4, x: 0, y: 1)
         }
+    }
+}
+
+/// Top-right circular storage indicator with dark scrim + `1 pt` outline ring:
+/// green dot ONLY for `NVMe`, muted warm taupe dot for `Arkiv`.
+struct LunaStorageCornerBadge: View {
+    let availability: TvAvailabilityInfo
+
+    var body: some View {
+        let style = LunaTierDotView.resolveIndicatorStyle(for: availability)
+        if style != .none {
+            Group {
+                switch style {
+                case .nvme:
+                    Circle()
+                        .fill(LunaTheme.tierNvme)
+                        .frame(width: 10, height: 10)
+                case .archive:
+                    Circle()
+                        .fill(LunaTheme.tierArchive.opacity(0.88))
+                        .frame(width: 10, height: 10)
+                case .split:
+                    Circle()
+                        .fill(LunaTheme.tierNvme)
+                        .overlay(
+                            Circle()
+                                .strokeBorder(LunaTheme.tierArchive, lineWidth: 1.5)
+                        )
+                        .frame(width: 10, height: 10)
+                case .none:
+                    EmptyView()
+                }
+            }
+            .frame(width: 32, height: 32)
+            .background(LunaTokens.Surface.badgeScrim, in: Circle())
+            .overlay(
+                Circle()
+                    .strokeBorder(LunaTokens.Edge.badgeOutline, lineWidth: 1.0)
+            )
+            .shadow(color: LunaTheme.pureBlack.opacity(0.45), radius: 4, x: 0, y: 1)
+            .accessibilityLabel(availability.resolvedBenefitLabel)
+        }
+    }
+}
+
+/// Calm metadata row rendering warm amber/gold `★` alongside `.monospacedDigit()` year & score.
+struct LunaCardMetaTextView: View {
+    let year: Int?
+    let rating: Double?
+    let fallbackTypeLabel: String?
+    let textColor: Color
+    let font: SwiftUI.Font
+
+    init(
+        year: Int?,
+        rating: Double?,
+        fallbackTypeLabel: String? = nil,
+        isFocused: Bool,
+        font: SwiftUI.Font = LunaTheme.Font.caption
+    ) {
+        self.year = year
+        self.rating = rating
+        self.fallbackTypeLabel = fallbackTypeLabel
+        self.textColor = LunaTheme.cardSubtitleColor(isFocused: isFocused)
+        self.font = font
+    }
+
+    init(
+        year: Int?,
+        rating: Double?,
+        fallbackTypeLabel: String? = nil,
+        textColor: Color,
+        font: SwiftUI.Font = LunaTheme.Font.subtitle
+    ) {
+        self.year = year
+        self.rating = rating
+        self.fallbackTypeLabel = fallbackTypeLabel
+        self.textColor = textColor
+        self.font = font
+    }
+
+    var body: some View {
+        let hasYear = year != nil
+        let hasRating = (rating ?? 0) > 0
+        HStack(spacing: 0) {
+            if let year {
+                Text(String(year))
+                    .foregroundStyle(textColor)
+            }
+            if hasYear && hasRating {
+                Text("\u{00A0}· ")
+                    .foregroundStyle(textColor)
+            }
+            if let rating, rating > 0 {
+                Text("★")
+                    .foregroundStyle(LunaTheme.amber)
+                Text(" \(LunaCopy.formatDecimal(rating, decimals: 1))")
+                    .foregroundStyle(textColor)
+            }
+            if !hasYear && !hasRating, let fallbackTypeLabel, !fallbackTypeLabel.isEmpty {
+                Text(fallbackTypeLabel)
+                    .foregroundStyle(textColor)
+            }
+        }
+        .font(font.monospacedDigit())
+        .lineLimit(1)
+        .truncationMode(.tail)
     }
 }
 

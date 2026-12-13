@@ -35,50 +35,77 @@ public enum LibraryBrowseMemoryCache {
     )
 }
 
-public enum LibraryFilterSection: String, CaseIterable, Identifiable, Sendable {
-    case movies
+public enum LibraryMediaTypeFilter: String, CaseIterable, Identifiable, Codable, Sendable {
+    case all
+    case movie
     case series
-    case watchlist
-    case lists
 
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
-        case .movies: return "Filmer"
+        case .all: return "Alle"
+        case .movie: return "Filmer"
         case .series: return "Serier"
-        case .watchlist: return "Huskeliste"
-        case .lists: return LunaCopy.libraryListsSectionTitle
         }
     }
 
-    public func pillBadgeText(counts: TvLibraryCounts?) -> String? {
-        countValue(from: counts).map(String.init)
+    public var apiMediaType: String { rawValue }
+}
+
+public enum LibraryFilterSection: String, CaseIterable, Identifiable, Sendable {
+    case all
+    case monitored
+    case watchlist
+    case watched
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .all: return "Alle"
+        case .monitored: return "Følger"
+        case .watchlist: return "Huskeliste"
+        case .watched: return "Sett"
+        }
+    }
+
+    public func pillBadgeText(counts: TvLibraryCounts?, mediaType: LibraryMediaTypeFilter = .all) -> String? {
+        countValue(from: counts, mediaType: mediaType).map(String.init)
     }
 
     public var apiSection: String {
         switch self {
-        case .movies, .series: return "local"
+        case .all: return "local"
+        case .monitored: return "monitored"
         case .watchlist: return "watchlist"
-        case .lists: return "lists"
+        case .watched: return "watched"
         }
     }
 
-    public var apiMediaType: String {
-        switch self {
-        case .movies: return "movie"
-        case .series: return "series"
-        case .watchlist, .lists: return "all"
-        }
-    }
-
-    public func countValue(from counts: TvLibraryCounts?) -> Int? {
+    public func countValue(from counts: TvLibraryCounts?, mediaType: LibraryMediaTypeFilter = .all) -> Int? {
         guard let counts else { return nil }
         switch self {
-        case .movies: return counts.localMovies ?? 0
-        case .series: return counts.localSeries ?? 0
-        case .watchlist: return counts.watchlist
-        case .lists: return counts.resolvedCustomListsCount
+        case .all:
+            switch mediaType {
+            case .all: return counts.localTotal
+            case .movie: return counts.localMovies ?? counts.localTotal
+            case .series: return counts.localSeries ?? counts.localTotal
+            }
+        case .monitored:
+            switch mediaType {
+            case .all: return counts.monitored
+            case .movie: return counts.monitoredMovies ?? counts.monitored
+            case .series: return counts.monitoredSeries ?? counts.monitored
+            }
+        case .watchlist:
+            return counts.watchlist
+        case .watched:
+            switch mediaType {
+            case .all: return counts.watched
+            case .movie: return counts.watchedMovies ?? counts.watched
+            case .series: return counts.watchedSeries ?? counts.watched
+            }
         }
     }
 
@@ -90,41 +117,44 @@ public enum LibraryFilterSection: String, CaseIterable, Identifiable, Sendable {
         guard !didApplyInitialFallback, let counts else {
             return (current, didApplyInitialFallback)
         }
-        if current == .movies, (counts.localMovies ?? 0) == 0, (counts.localSeries ?? 0) > 0 {
-            return (.series, true)
+        if current == .all, counts.localTotal == 0 {
+            if (counts.monitored ?? 0) > 0 {
+                return (.monitored, true)
+            }
+            if counts.watchlist > 0 {
+                return (.watchlist, true)
+            }
         }
         return (current, true)
     }
 
     public var emptyHeadline: String {
         switch self {
-        case .movies: return "Ingen lokale filmer"
-        case .series: return "Ingen lokale serier"
+        case .all: return "Biblioteket er tomt"
+        case .monitored: return "Ingen serier følges"
         case .watchlist: return "Huskelisten venter"
-        case .lists: return LunaCopy.emptyCustomListsHeadline
+        case .watched: return "Ingen sette titler ennå"
         }
     }
 
     public var emptyActionTitle: String? {
         switch self {
-        case .series: return "Utforsk serier"
-        case .movies, .watchlist: return "Utforsk filmer"
-        case .lists: return nil
+        case .all, .watchlist, .watched: return "Utforsk filmer"
+        case .monitored: return "Utforsk serier"
         }
     }
 
     public var emptyActionSymbol: String {
         switch self {
-        case .series: return "tv"
-        case .lists: return "list.bullet"
-        case .movies, .watchlist: return "film"
+        case .monitored: return "tv"
+        case .all, .watchlist, .watched: return "film"
         }
     }
 
     public var emptyTargetTab: MainNavigationTab {
         switch self {
-        case .series: return .series
-        case .movies, .watchlist, .lists: return .movies
+        case .monitored: return .series
+        case .all, .watchlist, .watched: return .movies
         }
     }
 }
@@ -166,10 +196,29 @@ public enum LibraryTierFilter: String, CaseIterable, Identifiable, Codable, Send
         }
     }
 
-    public func countValue(from counts: TvLibraryCounts?, for section: LibraryFilterSection) -> Int? {
-        guard let counts else { return nil }
-        switch section {
-        case .movies:
+    public func countValue(
+        from counts: TvLibraryCounts?,
+        for section: LibraryFilterSection,
+        mediaType: LibraryMediaTypeFilter = .all
+    ) -> Int? {
+        guard let counts, section == .all else { return nil }
+        switch mediaType {
+        case .all:
+            switch self {
+            case .all:
+                return counts.localTotal
+            case .nvme:
+                if let moviesNvme = counts.localMoviesNvme, let seriesNvme = counts.localSeriesNvme {
+                    return moviesNvme + seriesNvme
+                }
+                return counts.nvme
+            case .archive:
+                if let moviesArchive = counts.localMoviesArchive, let seriesArchive = counts.localSeriesArchive {
+                    return moviesArchive + seriesArchive
+                }
+                return counts.archive
+            }
+        case .movie:
             switch self {
             case .all: return counts.localMovies ?? counts.localTotal
             case .nvme: return counts.localMoviesNvme ?? counts.nvme
@@ -181,8 +230,6 @@ public enum LibraryTierFilter: String, CaseIterable, Identifiable, Codable, Send
             case .nvme: return counts.localSeriesNvme ?? counts.nvme
             case .archive: return counts.localSeriesArchive ?? counts.archive
             }
-        case .watchlist, .lists:
-            return nil
         }
     }
 }

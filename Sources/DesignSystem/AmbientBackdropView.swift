@@ -28,27 +28,27 @@ struct AmbientBackdropView: View {
             LunaTheme.canvas
 
             if !isPaused {
-                // Subtle warm espresso depth at the top matching M0 canvas-glow
+                // Warm espresso depth at the top matching LunaCore Lampelys surface warmth
                 LinearGradient(
                     stops: [
-                        .init(color: LunaTheme.surface.opacity(0.76), location: 0.0),
-                        .init(color: LunaTheme.surface.opacity(0.24), location: 0.34),
-                        .init(color: .clear, location: 0.68),
+                        .init(color: room.tintColor.opacity(0.52), location: 0.0),
+                        .init(color: room.tintColor.opacity(0.20), location: 0.34),
+                        .init(color: .clear, location: 0.72),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
-                // Soft fixed candlelight glow (~5.5–6 % amber) without washed-out gray/slate cast
+                // Soft warm candlelight glow without washed-out gray/slate cast
                 RadialGradient(
                     colors: [
-                        LunaTheme.amber.opacity(room.ambientOpacity),
-                        LunaTheme.amberDeep.opacity(room.ambientOpacity * 0.38),
+                        LunaTheme.amber.opacity(room.ambientOpacity * 1.45),
+                        LunaTheme.amberDeep.opacity(room.ambientOpacity * 0.55),
                         .clear,
                     ],
-                    center: UnitPoint(x: 0.50, y: -0.06),
-                    startRadius: 20,
-                    endRadius: 860
+                    center: UnitPoint(x: 0.50, y: -0.05),
+                    startRadius: 24,
+                    endRadius: 980
                 )
             }
         }
@@ -69,6 +69,11 @@ private enum UIKitNavigationBackdropApplier {
         while let ancestor = cursor {
             if ancestor.viewIfLoaded?.backgroundColor != color {
                 ancestor.viewIfLoaded?.backgroundColor = color
+            }
+            if let searchContainer = ancestor as? UISearchContainerViewController {
+                if searchContainer.searchController.viewIfLoaded?.backgroundColor != color {
+                    searchContainer.searchController.viewIfLoaded?.backgroundColor = color
+                }
             }
             if let nav = ancestor as? UINavigationController {
                 applyNavigationController(nav, color: color)
@@ -96,6 +101,11 @@ private enum UIKitNavigationBackdropApplier {
         for childVC in nav.viewControllers {
             if childVC.viewIfLoaded?.backgroundColor != color {
                 childVC.viewIfLoaded?.backgroundColor = color
+            }
+            if let searchContainer = childVC as? UISearchContainerViewController {
+                if searchContainer.searchController.viewIfLoaded?.backgroundColor != color {
+                    searchContainer.searchController.viewIfLoaded?.backgroundColor = color
+                }
             }
         }
         if let navView = nav.viewIfLoaded {

@@ -102,9 +102,11 @@ private struct BackdropCardFocusContentView: View {
 
                 LinearGradient(
                     stops: [
-                        .init(color: .clear, location: 0.34),
-                        .init(color: LunaTheme.canvas.opacity(0.68), location: 0.72),
-                        .init(color: LunaTheme.canvas.opacity(0.92), location: 1.0),
+                        .init(color: .clear, location: 0.24),
+                        .init(color: LunaTheme.pureBlack.opacity(0.38), location: 0.50),
+                        .init(color: LunaTheme.pureBlack.opacity(0.78), location: 0.70),
+                        .init(color: LunaTheme.pureBlack.opacity(0.92), location: 0.86),
+                        .init(color: LunaTheme.pureBlack.opacity(0.97), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -122,6 +124,12 @@ private struct BackdropCardFocusContentView: View {
                         }
 
                         Spacer(minLength: 4)
+
+                        if variant != .upcomingEpisode && (showStorageBadge || variant == .continueWatching),
+                           let avail = card.availability,
+                           avail.isPhysicalLocal {
+                            LunaStorageCornerBadge(availability: avail)
+                        }
                     }
                     .padding(14)
 
@@ -135,19 +143,24 @@ private struct BackdropCardFocusContentView: View {
                                     .foregroundStyle(LunaTheme.linen)
                                     .lineLimit(1)
                                     .truncationMode(.tail)
+                                    .shadow(color: LunaTheme.pureBlack.opacity(0.55), radius: 4, x: 0, y: 1)
 
-                                HStack(spacing: 6) {
-                                    if isFocused && variant != .upcomingEpisode && (showStorageBadge || variant == .continueWatching),
-                                       let avail = card.availability,
-                                       avail.isPhysicalLocal {
-                                        LunaTierDotView(availability: avail)
-                                    }
-
+                                if variant == .standard {
+                                    LunaCardMetaTextView(
+                                        year: card.year,
+                                        rating: card.imdbRating,
+                                        fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",
+                                        textColor: LunaTheme.moonlight,
+                                        font: LunaTheme.Font.subtitle
+                                    )
+                                    .shadow(color: LunaTheme.pureBlack.opacity(0.55), radius: 4, x: 0, y: 1)
+                                } else {
                                     Text(subtitleLine)
-                                        .font(LunaTheme.Font.subtitle)
+                                        .font(LunaTheme.Font.subtitle.monospacedDigit())
                                         .foregroundStyle(LunaTheme.moonlight)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
+                                        .shadow(color: LunaTheme.pureBlack.opacity(0.55), radius: 4, x: 0, y: 1)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

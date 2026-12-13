@@ -106,27 +106,39 @@ final class PreviewMockURLProtocol: URLProtocol {
         if path == "/api/tv/v2/library" {
             let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
             let q = { (name: String) in comps?.queryItems?.first(where: { $0.name == name })?.value }
-            let section = q("section") ?? "local"
-            let mediaType = q("mediaType") ?? "movie"
+            let section = (q("section") ?? "local").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let mediaType = q("mediaType") ?? "all"
             let tier = (q("tier") ?? "all").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             let sort = (q("sort") ?? "recent").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            var response = PreviewMockFixtures.libraryResponse(mediaType: mediaType)
-            var filtered = response.localItems
-            if tier == "nvme" || tier == "ssd" {
-                filtered = filtered.filter { $0.availability?.isLocalNvme == true || $0.availability?.isLocalSplit == true }
-            } else if tier == "archive" || tier == "hdd" {
-                filtered = filtered.filter { $0.availability?.isLocalArchive == true || $0.availability?.isLocalSplit == true }
+            let sortCards: ([TvMediaCard]) -> [TvMediaCard] = { cards in
+                var sorted = cards
+                if sort == "rating" {
+                    sorted.sort { ($0.imdbRating ?? 0) > ($1.imdbRating ?? 0) }
+                } else if sort == "title" {
+                    sorted.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+                }
+                return sorted
             }
-            if sort == "rating" {
-                filtered.sort { ($0.imdbRating ?? 0) > ($1.imdbRating ?? 0) }
-            } else if sort == "title" {
-                filtered.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+            var response = PreviewMockFixtures.libraryResponse(section: section, mediaType: mediaType)
+            var filteredLocal = response.localItems
+            if section == "local" {
+                if tier == "nvme" || tier == "ssd" {
+                    filteredLocal = filteredLocal.filter { $0.availability?.isLocalNvme == true || $0.availability?.isLocalSplit == true }
+                } else if tier == "archive" || tier == "hdd" {
+                    filteredLocal = filteredLocal.filter { $0.availability?.isLocalArchive == true || $0.availability?.isLocalSplit == true }
+                }
+                filteredLocal = sortCards(filteredLocal)
             }
+            let sortedMonitored = response.monitoredItems.map(sortCards)
+            let sortedWatched = response.watchedItems.map(sortCards)
             response = TvLibraryResponse(
                 ok: response.ok, section: section,
                 activeFilters: TvLibraryActiveFilters(tier: tier, mediaType: mediaType, sort: sort),
                 counts: response.counts, watchlist: response.watchlist,
-                localItems: filtered, localHasMore: false, customLists: response.customLists
+                localItems: filteredLocal, localHasMore: false,
+                monitoredItems: sortedMonitored, monitoredHasMore: false,
+                watchedItems: sortedWatched, watchedHasMore: false,
+                customLists: response.customLists
             )
             return (try? LunaCoreClient.encodeJSON(response)) ?? Data("{}".utf8)
         }

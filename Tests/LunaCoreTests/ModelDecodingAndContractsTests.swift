@@ -62,11 +62,11 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         let nvmeAvail = TvAvailabilityInfo(state: "instant", tier: "nvme")
         XCTAssertTrue(nvmeAvail.isPhysicalLocal)
         XCTAssertFalse(nvmeAvail.isLocalSplit)
-        XCTAssertEqual(nvmeAvail.compactStorageLabel, "SSD")
+        XCTAssertEqual(nvmeAvail.compactStorageLabel, "NVMe")
         XCTAssertEqual(nvmeAvail.householdBadgeLabel, "På NVMe")
 
         let ssdAvail = TvAvailabilityInfo(state: "instant", tier: "ssd")
-        XCTAssertEqual(ssdAvail.compactStorageLabel, "SSD")
+        XCTAssertEqual(ssdAvail.compactStorageLabel, "NVMe")
         XCTAssertTrue(ssdAvail.isPhysicalLocal)
 
         let archiveAvail = TvAvailabilityInfo(state: "instant", tier: "archive")
@@ -79,8 +79,8 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             let splitAvail = TvAvailabilityInfo(state: "instant", tier: splitTier)
             XCTAssertTrue(splitAvail.isLocalSplit)
             XCTAssertTrue(splitAvail.isPhysicalLocal)
-            XCTAssertEqual(splitAvail.compactStorageLabel, "SSD/Arkiv")
-            XCTAssertEqual(splitAvail.householdBadgeLabel, "SSD/Arkiv")
+            XCTAssertEqual(splitAvail.compactStorageLabel, "NVMe/Arkiv")
+            XCTAssertEqual(splitAvail.householdBadgeLabel, "NVMe/Arkiv")
             XCTAssertEqual(LunaCopy.tierBenefitLabel(tier: splitTier), "Starter umiddelbart")
         }
         let upcomingSplit = TvAvailabilityInfo(state: "upcoming", tier: "ssd_archive")
@@ -96,20 +96,20 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             episodeCode: "S05E13", episodeTitle: "Episode 13", nextUp: TvNextUpPointer(season: 5, episode: 13)
         )
         XCTAssertNil(genericContinue.nonGenericEpisodeTitle)
-        XCTAssertEqual(genericContinue.cleanContinueSubtitle, "Neste · S5 · E13")
+        XCTAssertEqual(genericContinue.cleanContinueSubtitle, "Neste S5E13")
 
         let namedContinue = TvMediaCard(
             itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen",
             episodeCode: "S05E13", episodeTitle: "Finaleuke", nextUp: TvNextUpPointer(season: 5, episode: 13)
         )
-        XCTAssertEqual(namedContinue.cleanContinueSubtitle, "Neste · S5 · E13 · Finaleuke")
+        XCTAssertEqual(namedContinue.cleanContinueSubtitle, "Neste S5E13\u{00A0}· Finaleuke")
 
         let inProgressSeries = TvMediaCard(
             itemId: "series:tmdb:104", mediaType: "series", ids: TvMediaIds(tmdb: 104), title: "Luksusfellen",
             episodeCode: "S28E05", episodeTitle: "Episode 5", nextUp: TvNextUpPointer(season: 28, episode: 5),
             progress: TvWatchProgress(positionSeconds: 900, durationSeconds: 2700, percent: 33.3, season: 28, episode: 5, watched: false)
         )
-        XCTAssertEqual(inProgressSeries.cleanContinueSubtitle, "S28 · E5 · 30 min igjen")
+        XCTAssertEqual(inProgressSeries.cleanContinueSubtitle, "S28E5\u{00A0}· 30 min igjen")
 
         let upcomingGeneric = TvMediaCard(
             itemId: "series:tmdb:105", mediaType: "series", ids: TvMediaIds(tmdb: 105), title: "Dexter: Resurrection",
@@ -117,7 +117,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         )
         XCTAssertEqual(upcomingGeneric.upcomingPillText, "På søndag")
         XCTAssertFalse(upcomingGeneric.isUrgentUpcoming)
-        XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "Sesong 2 · Episode 3")
+        XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "Neste S2E3")
 
         let upcomingUrgent = TvMediaCard(
             itemId: "series:tmdb:106", mediaType: "series", ids: TvMediaIds(tmdb: 106), title: "Dexter: Resurrection",
@@ -125,12 +125,12 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         )
         XCTAssertEqual(upcomingUrgent.upcomingPillText, "I morgen")
         XCTAssertTrue(upcomingUrgent.isUrgentUpcoming)
-        XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2 · E6 · Finaleuke")
+        XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2E6\u{00A0}· Finaleuke")
 
         let specialUpcoming = TvMediaCard(
             itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Show", nextUp: TvNextUpPointer(season: 0, episode: 2)
         )
-        XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "Spesialer · Episode 2")
+        XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "Neste S0E2")
     }
 
     // MARK: - Detail, Cast, Ratings, Heartbeat, Library & Delete Models
@@ -218,14 +218,25 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertNil(legacyCountsNoVfs.localSeriesNvme)
         XCTAssertNil(legacyCountsNoVfs.localSeriesArchive)
 
-        let fullCountsJSON = #"{"watchlist":3,"localTotal":15,"localMovies":9,"localSeries":6,"nvme":10,"archive":5,"vfs":0,"customLists":2,"customListsCount":2,"localMoviesNvme":6,"localMoviesArchive":3,"localSeriesNvme":4,"localSeriesArchive":2}"#
+        let fullCountsJSON = #"{"watchlist":3,"localTotal":15,"localMovies":9,"localSeries":6,"nvme":10,"archive":5,"vfs":0,"customLists":2,"customListsCount":2,"localMoviesNvme":6,"localMoviesArchive":3,"localSeriesNvme":4,"localSeriesArchive":2,"monitored":8,"monitoredMovies":2,"monitoredSeries":6,"watched":19,"watchedMovies":11,"watchedSeries":8}"#
         let fullCounts = try decode(TvLibraryCounts.self, fullCountsJSON)
         XCTAssertEqual(fullCounts.localMoviesNvme, 6)
         XCTAssertEqual(fullCounts.localMoviesArchive, 3)
         XCTAssertEqual(fullCounts.localSeriesNvme, 4)
         XCTAssertEqual(fullCounts.localSeriesArchive, 2)
+        XCTAssertEqual(fullCounts.monitored, 8)
+        XCTAssertEqual(fullCounts.monitoredSeries, 6)
+        XCTAssertEqual(fullCounts.watched, 19)
+        XCTAssertEqual(fullCounts.watchedMovies, 11)
         let roundTrippedCounts = try JSONDecoder().decode(TvLibraryCounts.self, from: JSONEncoder().encode(fullCounts))
         XCTAssertEqual(roundTrippedCounts, fullCounts)
+
+        let monitoredLibJSON = #"{"ok":true,"section":"monitored","counts":{"watchlist":1,"localTotal":0,"nvme":0,"archive":0,"vfs":0,"monitored":1,"watched":1},"watchlist":[],"localItems":[],"monitoredItems":[{"itemId":"series:tmdb:10","mediaType":"series","ids":{"tmdb":10},"title":"Andor","isMonitored":true}],"monitoredHasMore":true,"watchedItems":[],"watchedHasMore":false}"#
+        let monitoredLib = try decode(TvLibraryResponse.self, monitoredLibJSON)
+        XCTAssertEqual(monitoredLib.section, "monitored")
+        XCTAssertEqual(monitoredLib.monitoredItems?.map(\.title), ["Andor"])
+        XCTAssertEqual(monitoredLib.monitoredHasMore, true)
+        XCTAssertEqual(monitoredLib.watchedHasMore, false)
 
         let altNullSession = try decode(TvAlternativesResponse.self, #"{"ok":true,"sessionId":null,"roomName":"Stua","hardwareProfile":"hdr10-512","activeCandidateId":"cand-1","alternatives":[]}"#)
         XCTAssertEqual(altNullSession.sessionId, "")
@@ -376,6 +387,16 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(LunaCopy.seasonsCount(3), "3 sesonger")
         XCTAssertEqual(LunaCopy.formatListEpisodeCode("S28E06"), "S28 · E6")
         XCTAssertEqual(LunaCopy.formatListEpisodeCode(season: 0, episode: 2), "S0 · E2")
+        XCTAssertEqual(LunaCopy.formatCompactEpisodeCode("S28E06"), "S28E6")
+        XCTAssertEqual(LunaCopy.formatCompactEpisodeCode(season: 0, episode: 2), "S0E2")
+        XCTAssertEqual(LunaCopy.formatShortNorwegianDate("14. des. · S04E12"), "14. des.")
+        XCTAssertEqual(LunaCopy.formatShortNorwegianDate("20. desember"), "20. des.")
+        XCTAssertEqual(LunaCopy.formatShortNorwegianDate("I dag"), "I dag")
+        XCTAssertEqual(LunaCopy.localizedGenreLabel("Thriller & Spenning"), "Thriller og spenning")
+        XCTAssertEqual(LunaCopy.localizedGenreLabel("Sci-Fi & Fantasy"), "Sci-Fi og fantasy")
+        XCTAssertEqual(LunaCopy.localizedGenreLabel("Krim & Mysterier"), "Krim og mysterier")
+        XCTAssertEqual(LunaCopy.localizedGenreLabel("Crime"), "Krim")
+        XCTAssertEqual(LunaCopy.localizedGenres(["Crime", "Drama", "Sci-Fi & Fantasy"]), ["Krim", "Drama", "Sci-Fi og fantasy"])
         XCTAssertEqual(LunaCopy.formatDecimal(7.9), "7,9")
         XCTAssertEqual(LunaCopy.formatRating(8.4), "★ 8,4")
         XCTAssertEqual(LunaCopy.formatGigabytes(64.25, decimals: 1), "64,2 GB")

@@ -69,24 +69,32 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
     let cornerRadius: CGFloat
     let accentColor: Color
     let customAccent: Bool
+    let glowStrengthMultiplier: Double
+    let glowBlurOverride: CGFloat?
 
     init(
         kind: LunaFocusKind,
         isFocused: Bool,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
-        accentColor: Color = LunaTheme.amber
+        accentColor: Color = LunaTheme.amber,
+        glowStrengthMultiplier: Double = 1.0,
+        glowBlurOverride: CGFloat? = nil
     ) {
         self.kind = kind
         self.isFocused = isFocused
         self.cornerRadius = cornerRadius
         self.accentColor = accentColor
         self.customAccent = accentColor != LunaTheme.amber
+        self.glowStrengthMultiplier = glowStrengthMultiplier
+        self.glowBlurOverride = glowBlurOverride
     }
 
     func body(content: Content) -> some View {
         let isDestructive = customAccent && accentColor == LunaTheme.coral
         let resolvedGlow = customAccent ? accentColor : roomAtmosphere.lampColor
-        let resolvedStrength = customAccent ? LunaTokens.Glow.lampStrength : roomAtmosphere.lampStrength
+        let baseStrength = customAccent ? LunaTokens.Glow.lampStrength : roomAtmosphere.lampStrength
+        let resolvedStrength = baseStrength * glowStrengthMultiplier
+        let resolvedGlowBlur = glowBlurOverride ?? LunaFocusStyle.glowBlur
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let borderBase = customAccent ? accentColor : LunaTheme.focusGoldBorder
         let activeBorderColor = LunaFocusStyle.borderColor(
@@ -144,6 +152,7 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
                     glowBackdrop(
                         color: resolvedGlow,
                         strength: resolvedStrength,
+                        blurRadius: resolvedGlowBlur,
                         cornerRadius: cornerRadius,
                         isFocused: isFocused
                     )
@@ -157,6 +166,7 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
     private func glowBackdrop(
         color: Color,
         strength: Double,
+        blurRadius: CGFloat,
         cornerRadius: CGFloat,
         isFocused: Bool
     ) -> some View {
@@ -166,7 +176,7 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
                     .fill(LunaTheme.surface)
                     .shadow(
                         color: color.opacity(strength),
-                        radius: LunaFocusStyle.glowBlur,
+                        radius: blurRadius,
                         x: 0,
                         y: LunaFocusStyle.glowOffsetY
                     )
@@ -176,7 +186,7 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
                     .fill(LunaTheme.surface)
                     .shadow(
                         color: color.opacity(strength),
-                        radius: LunaFocusStyle.glowBlur,
+                        radius: blurRadius,
                         x: 0,
                         y: LunaFocusStyle.glowOffsetY
                     )
@@ -352,16 +362,51 @@ extension View {
         _ kind: LunaFocusKind,
         isFocused: Bool,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
-        accentColor: Color = LunaTheme.amber
+        accentColor: Color = LunaTheme.amber,
+        glowStrengthMultiplier: Double = 1.0,
+        glowBlurOverride: CGFloat? = nil
     ) -> some View {
         modifier(
             LunaFocusSurfaceModifier(
                 kind: kind,
                 isFocused: isFocused,
                 cornerRadius: cornerRadius,
-                accentColor: accentColor
+                accentColor: accentColor,
+                glowStrengthMultiplier: glowStrengthMultiplier,
+                glowBlurOverride: glowBlurOverride
             )
         )
+    }
+
+    /// Soft trailing-edge fade with negative outer bleed so focus zoom and warm under-glow
+    /// along the top, bottom, and leading edges are never clipped by the mask.
+    func lunaTrailingEdgeFade(
+        width: CGFloat = 96,
+        verticalBleed: CGFloat = 64,
+        leadingBleed: CGFloat = 48
+    ) -> some View {
+        self
+            .padding(.top, verticalBleed)
+            .padding(.bottom, verticalBleed)
+            .padding(.leading, leadingBleed)
+            .mask {
+                HStack(spacing: 0) {
+                    LunaTheme.pureBlack
+                    LinearGradient(
+                        stops: [
+                            .init(color: LunaTheme.pureBlack, location: 0.0),
+                            .init(color: LunaTheme.pureBlack.opacity(0.65), location: 0.40),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(width: width)
+                }
+            }
+            .padding(.top, -verticalBleed)
+            .padding(.bottom, -verticalBleed)
+            .padding(.leading, -leadingBleed)
     }
 
     func lunaCardFocusFrame(

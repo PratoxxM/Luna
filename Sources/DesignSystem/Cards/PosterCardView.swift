@@ -120,6 +120,11 @@ private struct PosterCardFocusContentView: View {
                                 LunaArtBadge.watchedCheckmark()
                             }
                             Spacer(minLength: 4)
+                            if showStorageBadge,
+                               let avail = card.availability,
+                               avail.isPhysicalLocal {
+                                LunaStorageCornerBadge(availability: avail)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(14)
@@ -156,41 +161,16 @@ private struct PosterCardFocusContentView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                HStack(spacing: 6) {
-                    if showCaption && showStorageBadge,
-                       let avail = card.availability,
-                       avail.isPhysicalLocal {
-                        LunaTierDotView(availability: avail)
-                            .opacity(isFocused ? 1.0 : 0.88)
-                    }
-
-                    Text(subtitleText)
-                        .font(LunaTheme.Font.caption)
-                        .foregroundStyle(LunaTheme.cardSubtitleColor(isFocused: isFocused))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
+                LunaCardMetaTextView(
+                    year: card.year,
+                    rating: card.imdbRating,
+                    fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",
+                    isFocused: isFocused
+                )
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(minWidth: width, idealWidth: width, maxWidth: width, minHeight: captionHeight, maxHeight: captionHeight, alignment: .topLeading)
             .lunaFocusCaptionReveal(isVisible: showCaption, isFocused: isFocused, animate: !showRestingTitle)
         }
-    }
-
-    private var subtitleText: String {
-        let meta = card.compactMetaLine
-        let base: String = {
-            if !meta.isEmpty {
-                return meta
-            }
-            if let year = card.year {
-                return String(year)
-            }
-            return ""
-        }()
-        if showStorageLabel, let storageLabel = card.availability?.compactStorageLabel {
-            return base.isEmpty ? storageLabel : "\(storageLabel) · \(base)"
-        }
-        return base
     }
 }

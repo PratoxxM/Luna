@@ -13,6 +13,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
     func testTopBarScrollCollapseMenuWakeupBounceGraceAndUpNavigationReveal() {
         XCTAssertEqual(MainNavigationTab.primaryTabs, [.home, .movies, .series, .library])
         XCTAssertEqual(MainNavigationTab.utilityTabs, [.search, .settings])
+        XCTAssertEqual(MainNavigationTab.settings.systemImage, "gearshape")
         XCTAssertEqual(LunaTopBarView.focusDebounceNanoseconds, 180_000_000)
         XCTAssertEqual(LunaTopBarView.contentTopPadding, 162)
         XCTAssertEqual(ScrollTopZone.collapseThreshold, 88)

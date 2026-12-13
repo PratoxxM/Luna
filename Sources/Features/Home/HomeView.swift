@@ -231,6 +231,7 @@ struct HomeView: View {
             .environment(sessionStore)
             .environment(sessionStore.comfort)
             .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
         }
         .task(id: "\(viewModel.scopeKey(for: sessionStore))#active:\(isActiveTab)") {
             await viewModel.handleActivation(session: sessionStore, isActiveTab: isActiveTab)

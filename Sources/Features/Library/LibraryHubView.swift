@@ -25,7 +25,6 @@ struct LibraryHubView: View {
     @State private var scrollPosition = ScrollPosition(idType: String.self)
 
     @State private var selectedCard: TvMediaCard?
-    @State private var selectedCustomList: TvLibraryCustomList?
     @State private var pendingDeleteTarget: TvDeleteRequestTarget?
     @State private var modalToken = UUID()
     @State private var mountedTracker = MountedEntryCardTracker()
@@ -37,7 +36,6 @@ struct LibraryHubView: View {
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
 
-    @FocusState private var focusedCustomListID: String?
     @FocusState private var fallbackFocus: LibraryFallbackFocus?
     @Namespace private var libraryGridNamespace
 
@@ -92,9 +90,6 @@ struct LibraryHubView: View {
                             viewModel.scheduleReloadLibrary(forceNetwork: true, session: sessionStore)
                         }
                         .focused($fallbackFocus, equals: .retry)
-                    } else if viewModel.activeSection == .lists {
-                        customListsSection()
-                            .focusSection()
                     } else {
                         sectionGrid(client: client)
                             .focusSection()
@@ -120,17 +115,6 @@ struct LibraryHubView: View {
         .navigationDestination(item: $selectedCard) { card in
             MediaDetailView(mediaType: card.mediaType, itemId: card.itemId, initialTitle: card.title)
         }
-        .navigationDestination(item: $selectedCustomList) { list in
-            CustomRowBrowseView(
-                title: list.name,
-                pathOrRowId: list.browsePath,
-                isOngoingList: CustomRowContextPolicy.isOngoingList(
-                    explicitFlag: false,
-                    rowId: list.id,
-                    sourceKind: list.sourceType
-                )
-            )
-        }
         .fullScreenCover(isPresented: $showSortSheet, onDismiss: {
             sortRestoreFocusNonce &+= 1
         }) {
@@ -147,6 +131,7 @@ struct LibraryHubView: View {
                 }
             )
             .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
         }
         .onChange(of: showSortSheet) { _, isPresented in
             if isPresented {
@@ -172,6 +157,7 @@ struct LibraryHubView: View {
             )
             .environment(sessionStore)
             .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
         }
         .onChange(of: pendingDeleteTarget != nil) { _, isShowingModal in
             if isShowingModal {
@@ -181,6 +167,10 @@ struct LibraryHubView: View {
             }
         }
         .onChange(of: viewModel.activeSection) { _, _ in
+            clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
+        }
+        .onChange(of: viewModel.selectedMediaType) { _, _ in
             clearEntryCardHandoff()
             scrollPosition.scrollTo(edge: .top)
         }
@@ -211,11 +201,11 @@ struct LibraryHubView: View {
         .onChange(of: sessionStore.libraryRefreshNonce) { _, newNonce in
             viewModel.handleHomeRefreshNonceChange(
                 newNonce,
-                isActiveTab: isActiveTab && selectedCard == nil && selectedCustomList == nil,
+                isActiveTab: isActiveTab && selectedCard == nil,
                 session: sessionStore
             )
         }
-        .onChange(of: selectedCard == nil && selectedCustomList == nil) { wasVisibleOnTop, isVisibleOnTop in
+        .onChange(of: selectedCard == nil) { wasVisibleOnTop, isVisibleOnTop in
             if !wasVisibleOnTop && isVisibleOnTop {
                 viewModel.handleHomeRefreshNonceChange(
                     sessionStore.libraryRefreshNonce,
@@ -228,7 +218,6 @@ struct LibraryHubView: View {
             showSortSheet = false
             pendingDeleteTarget = nil
             selectedCard = nil
-            selectedCustomList = nil
         }
         .onChange(of: viewModel.activeSection) { oldSection, _ in
             ArtworkPipeline.shared.cancelPrefetch(scope: "library:\(oldSection.rawValue)")
@@ -282,15 +271,6 @@ struct LibraryHubView: View {
     }
 
     private func focusFirstLibraryContentItem() {
-        if viewModel.activeSection == .lists {
-            if let firstList = viewModel.customLists.first {
-                scrollPosition.scrollTo(id: firstList.id, anchor: .top)
-                focusedCustomListID = firstList.id
-            } else if viewModel.errorMessage != nil && viewModel.libraryPayload == nil {
-                fallbackFocus = .retry
-            }
-            return
-        }
         let activeItems = viewModel.activeMediaCards
         if !activeItems.isEmpty {
             if !mountedTracker.hasAnyMounted, let firstID = activeItems.first?.id {
@@ -303,44 +283,6 @@ struct LibraryHubView: View {
             fallbackFocus = .retry
         } else if onSelectTab != nil, viewModel.activeSection.emptyActionTitle != nil {
             fallbackFocus = .empty
-        }
-    }
-
-    @ViewBuilder
-    private func customListsSection() -> some View {
-        let lists = viewModel.customLists
-        if lists.isEmpty {
-            emptyStateCard
-        } else {
-            LunaListGroup {
-                ForEach(Array(lists.enumerated()), id: \.element.id) { idx, list in
-                    LunaListRow(
-                        title: list.name,
-                        subtitle: customListSubtitle(for: list),
-                        trailingText: LunaCopy.plural(list.itemCount, "tittel", "titler"),
-                        showsChevron: true,
-                        externalIsFocused: focusedCustomListID == list.id
-                    ) {
-                        selectedCustomList = list
-                    }
-                    .id(list.id)
-                    .focused($focusedCustomListID, equals: list.id)
-
-                    if idx < lists.count - 1 {
-                        LunaListDivider()
-                    }
-                }
-            }
-            .scrollTargetLayout()
-            .padding(.bottom, 32)
-        }
-    }
-
-    private func customListSubtitle(for list: TvLibraryCustomList) -> String? {
-        switch list.mediaType?.lowercased() {
-        case "movie": return "Filmer"
-        case "series", "tv": return "Serier"
-        default: return nil
         }
     }
 
@@ -401,7 +343,7 @@ struct LibraryHubView: View {
                                     restoreNeighborFocusIfNeeded(removedID: card.id, focusedID: focusedBefore, beforeIDs: beforeIDs)
                                 }
                             },
-                            onRequestDelete: viewModel.activeSection != .watchlist ? {
+                            onRequestDelete: (viewModel.activeSection != .watchlist && (viewModel.activeSection == .all || viewModel.activeSection == .monitored || card.availability?.isPhysicalLocal == true || card.isMonitoredFlag)) ? {
                                 pendingDeleteTarget = TvDeleteRequestTarget(
                                     kind: card.mediaType,
                                     itemId: card.itemId,
@@ -421,7 +363,7 @@ struct LibraryHubView: View {
                             scope: "library:\(viewModel.activeSection.rawValue)",
                             client: client
                         )
-                        if (viewModel.activeSection == .movies || viewModel.activeSection == .series),
+                        if viewModel.supportsServerPaginatedSection,
                            idx >= prefetchThreshold,
                            viewModel.localHasMore,
                            !viewModel.isLoadingMoreLocal {
@@ -434,7 +376,7 @@ struct LibraryHubView: View {
             .padding(.top, 8)
             .focusScope(libraryGridNamespace)
 
-            if (viewModel.activeSection == .movies || viewModel.activeSection == .series) && viewModel.isLoadingMoreLocal {
+            if viewModel.supportsServerPaginatedSection && viewModel.isLoadingMoreLocal {
                 HStack {
                     Spacer()
                     ProgressView()

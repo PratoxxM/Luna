@@ -87,6 +87,12 @@ public struct TvLibraryCounts: Codable, Equatable, Sendable {
     public let localMoviesArchive: Int?
     public let localSeriesNvme: Int?
     public let localSeriesArchive: Int?
+    public var monitored: Int?
+    public let monitoredMovies: Int?
+    public let monitoredSeries: Int?
+    public var watched: Int?
+    public let watchedMovies: Int?
+    public let watchedSeries: Int?
 
     public var resolvedCustomListsCount: Int {
         customListsCount ?? customLists
@@ -96,18 +102,23 @@ public struct TvLibraryCounts: Codable, Equatable, Sendable {
         watchlist: Int, localTotal: Int, localMovies: Int? = nil, localSeries: Int? = nil,
         nvme: Int, archive: Int, vfs: Int, customLists: Int = 0, customListsCount: Int? = nil,
         localMoviesNvme: Int? = nil, localMoviesArchive: Int? = nil,
-        localSeriesNvme: Int? = nil, localSeriesArchive: Int? = nil
+        localSeriesNvme: Int? = nil, localSeriesArchive: Int? = nil,
+        monitored: Int? = nil, monitoredMovies: Int? = nil, monitoredSeries: Int? = nil,
+        watched: Int? = nil, watchedMovies: Int? = nil, watchedSeries: Int? = nil
     ) {
         self.watchlist = watchlist; self.localTotal = localTotal; self.localMovies = localMovies
         self.localSeries = localSeries; self.nvme = nvme; self.archive = archive; self.vfs = vfs
         self.customLists = customLists; self.customListsCount = customListsCount
         self.localMoviesNvme = localMoviesNvme; self.localMoviesArchive = localMoviesArchive
         self.localSeriesNvme = localSeriesNvme; self.localSeriesArchive = localSeriesArchive
+        self.monitored = monitored; self.monitoredMovies = monitoredMovies; self.monitoredSeries = monitoredSeries
+        self.watched = watched; self.watchedMovies = watchedMovies; self.watchedSeries = watchedSeries
     }
 
     enum CodingKeys: String, CodingKey {
         case watchlist, localTotal, localMovies, localSeries, nvme, archive, vfs, customLists, customListsCount
         case localMoviesNvme, localMoviesArchive, localSeriesNvme, localSeriesArchive
+        case monitored, monitoredMovies, monitoredSeries, watched, watchedMovies, watchedSeries
     }
 
     public init(from decoder: Decoder) throws {
@@ -127,6 +138,12 @@ public struct TvLibraryCounts: Codable, Equatable, Sendable {
         self.localMoviesArchive = try c.decodeIfPresent(Int.self, forKey: .localMoviesArchive)
         self.localSeriesNvme = try c.decodeIfPresent(Int.self, forKey: .localSeriesNvme)
         self.localSeriesArchive = try c.decodeIfPresent(Int.self, forKey: .localSeriesArchive)
+        self.monitored = try c.decodeIfPresent(Int.self, forKey: .monitored)
+        self.monitoredMovies = try c.decodeIfPresent(Int.self, forKey: .monitoredMovies)
+        self.monitoredSeries = try c.decodeIfPresent(Int.self, forKey: .monitoredSeries)
+        self.watched = try c.decodeIfPresent(Int.self, forKey: .watched)
+        self.watchedMovies = try c.decodeIfPresent(Int.self, forKey: .watchedMovies)
+        self.watchedSeries = try c.decodeIfPresent(Int.self, forKey: .watchedSeries)
     }
 }
 
@@ -150,6 +167,10 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
     public var watchlist: [TvMediaCard]
     public var localItems: [TvMediaCard]
     public let localHasMore: Bool?
+    public var monitoredItems: [TvMediaCard]?
+    public let monitoredHasMore: Bool?
+    public var watchedItems: [TvMediaCard]?
+    public let watchedHasMore: Bool?
     public let customLists: [TvLibraryCustomList]?
 
     public var resolvedCustomLists: [TvLibraryCustomList] {
@@ -159,15 +180,22 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
     public init(
         ok: Bool, section: String, activeFilters: TvLibraryActiveFilters? = nil,
         counts: TvLibraryCounts, watchlist: [TvMediaCard],
-        localItems: [TvMediaCard], localHasMore: Bool? = nil, customLists: [TvLibraryCustomList]? = nil
+        localItems: [TvMediaCard], localHasMore: Bool? = nil,
+        monitoredItems: [TvMediaCard]? = nil, monitoredHasMore: Bool? = nil,
+        watchedItems: [TvMediaCard]? = nil, watchedHasMore: Bool? = nil,
+        customLists: [TvLibraryCustomList]? = nil
     ) {
         self.ok = ok; self.section = section; self.activeFilters = activeFilters
         self.counts = counts; self.watchlist = watchlist
-        self.localItems = localItems; self.localHasMore = localHasMore; self.customLists = customLists
+        self.localItems = localItems; self.localHasMore = localHasMore
+        self.monitoredItems = monitoredItems; self.monitoredHasMore = monitoredHasMore
+        self.watchedItems = watchedItems; self.watchedHasMore = watchedHasMore
+        self.customLists = customLists
     }
 
     enum CodingKeys: String, CodingKey {
-        case ok, section, activeFilters, counts, watchlist, localItems, localHasMore, customLists
+        case ok, section, activeFilters, counts, watchlist, localItems, localHasMore
+        case monitoredItems, monitoredHasMore, watchedItems, watchedHasMore, customLists
     }
 
     public init(from decoder: Decoder) throws {
@@ -179,6 +207,10 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
         self.watchlist = try c.decode([TvMediaCard].self, forKey: .watchlist)
         self.localItems = try c.decode([TvMediaCard].self, forKey: .localItems)
         self.localHasMore = try c.decodeIfPresent(Bool.self, forKey: .localHasMore)
+        self.monitoredItems = try c.decodeIfPresent([TvMediaCard].self, forKey: .monitoredItems)
+        self.monitoredHasMore = try c.decodeIfPresent(Bool.self, forKey: .monitoredHasMore)
+        self.watchedItems = try c.decodeIfPresent([TvMediaCard].self, forKey: .watchedItems)
+        self.watchedHasMore = try c.decodeIfPresent(Bool.self, forKey: .watchedHasMore)
         self.customLists = (try? c.decodeIfPresent([TvLibraryCustomList].self, forKey: .customLists)) ?? []
     }
 }

@@ -107,6 +107,8 @@ struct LunaSheetContainer<Content: View>: View {
 }
 
 private struct LunaCinemaGlassSurfaceModifier: ViewModifier {
+    @Environment(\.lunaRoomAtmosphere) private var room
+
     let fill: Color
     let cornerRadius: CGFloat
     let topEdgeColor: Color
@@ -118,7 +120,20 @@ private struct LunaCinemaGlassSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let base = clippedContent(content.background(shape.fill(fill)), shape: shape)
+        let resolvedFill = (fill == LunaTheme.cinemaGlass)
+            ? LunaTokens.Surface.sheet.opacity(0.96)
+            : fill
+        let warmGlassBackground = ZStack {
+            shape.fill(resolvedFill)
+            shape.fill(
+                LinearGradient(
+                    colors: [room.tintColor.opacity(0.28), .clear],
+                    startPoint: .top,
+                    endPoint: .center
+                )
+            )
+        }
+        let base = clippedContent(content.background(warmGlassBackground), shape: shape)
             .lunaTopLightEdge(
                 cornerRadius: cornerRadius,
                 topColor: topEdgeColor,

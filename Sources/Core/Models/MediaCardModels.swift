@@ -149,6 +149,7 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
     public var nextUp: TvNextUpPointer?
     public let availability: TvAvailabilityInfo?
     public var progress: TvWatchProgress?
+    public var isMonitored: Bool?
 
     public var id: String { itemId }
 
@@ -162,7 +163,8 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
         airDateBadge: String? = nil, origin: String? = nil, originLabel: String? = nil,
         preparedSessionId: String? = nil, directPlayTarget: TvDirectPlayTarget? = nil,
         nextUp: TvNextUpPointer? = nil, availability: TvAvailabilityInfo? = nil,
-        progress: TvWatchProgress? = nil
+        progress: TvWatchProgress? = nil,
+        isMonitored: Bool? = nil
     ) {
         self.itemId = itemId; self.mediaType = mediaType; self.ids = ids; self.title = title
         self.year = year; self.posterUrl = posterUrl; self.backdropUrl = backdropUrl
@@ -173,6 +175,7 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
         self.airDateBadge = airDateBadge; self.origin = origin; self.originLabel = originLabel
         self.preparedSessionId = preparedSessionId; self.directPlayTarget = directPlayTarget
         self.nextUp = nextUp; self.availability = availability; self.progress = progress
+        self.isMonitored = isMonitored
     }
 
     public var preferredLandscapePath: String? {
@@ -215,6 +218,10 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
 
     public var isCardWatched: Bool {
         progress?.watched == true
+    }
+
+    public var isMonitoredFlag: Bool {
+        isMonitored == true
     }
 
     public func targetsSeriesEpisodeForWatchedMutation(watched: Bool) -> Bool {

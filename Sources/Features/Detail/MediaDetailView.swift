@@ -256,6 +256,7 @@ struct MediaDetailView: View {
             )
             .environment(sessionStore)
             .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
         }
         .fullScreenCover(item: $viewModel.sourcePickerContext) { ctx in
             SourcePickerSheetView(
@@ -274,6 +275,7 @@ struct MediaDetailView: View {
             .environment(sessionStore)
             .environment(sessionStore.comfort)
             .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
         }
         .fullScreenCover(isPresented: $viewModel.showMoreSheet, onDismiss: {
             let action = pendingMoreAction
@@ -340,6 +342,7 @@ struct MediaDetailView: View {
                     }
                 )
                 .preferredColorScheme(.dark)
+                .presentationBackground(.clear)
             }
         }
         .fullScreenCover(isPresented: $viewModel.showFullOverviewSheet) {
@@ -352,6 +355,7 @@ struct MediaDetailView: View {
                     }
                 )
                 .preferredColorScheme(.dark)
+                .presentationBackground(.clear)
             }
         }
         .confirmationDialog(

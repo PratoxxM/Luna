@@ -284,7 +284,11 @@ struct TopBarTabPillButton: View {
             .transaction { $0.animation = nil }
             .background(
                 Capsule()
-                    .fill(LunaTheme.playFocusGradient)
+                    .fill(
+                        isIconOnly
+                            ? AnyShapeStyle(LunaTheme.amber)
+                            : AnyShapeStyle(LunaTheme.playFocusGradient)
+                    )
                     .opacity(isFocused ? 1 : 0)
                     .transaction { $0.animation = nil }
             )
@@ -298,7 +302,13 @@ struct TopBarTabPillButton: View {
                         .transaction { $0.animation = nil }
                 }
             }
-            .lunaFocusSurface(.control, isFocused: isFocused, cornerRadius: LunaTokens.Radius.pill)
+            .lunaFocusSurface(
+                .control,
+                isFocused: isFocused,
+                cornerRadius: LunaTokens.Radius.pill,
+                glowStrengthMultiplier: isIconOnly ? 0.35 : 1.0,
+                glowBlurOverride: isIconOnly ? 12 : nil
+            )
         }
         .lunaChromelessButton(Capsule())
         .accessibilityLabel(tab.title)

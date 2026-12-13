@@ -178,6 +178,7 @@ struct ShelfRowView: View {
             }
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
+            .lunaTrailingEdgeFade(width: 96, verticalBleed: 64, leadingBleed: 48)
             .focusSection()
             .onDisappear {
                 ArtworkPipeline.shared.cancelPrefetch(scope: "home:\(row.id)")

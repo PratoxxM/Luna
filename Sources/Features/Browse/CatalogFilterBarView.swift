@@ -3,10 +3,10 @@ import SwiftUI
 /// Focus-isolated catalog filter & genre bar (`F-10`):
 /// - Fixed left zone keeps sort trigger (`arrow.up.arrow.down`), `Lokalt`, and `Skjul sette`
 ///   permanently visible at `x = 90`.
-/// - Right zone scrolls genre pills horizontally behind a `56 pt` trailing edge fade overlay
+/// - Right zone scrolls genre pills horizontally behind `lunaTrailingEdgeFade`
 ///   so genre chips never clip harshly against the screen edge.
 struct CatalogFilterBarView: View {
-    nonisolated static let trailingMaskFadeWidth: CGFloat = 56
+    nonisolated static let trailingMaskFadeWidth: CGFloat = 96
 
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
@@ -105,8 +105,9 @@ struct CatalogFilterBarView: View {
                         ForEach(availableGenres) { chip in
                             let active = selectedGenreSlug == chip.slug
                             let chipFocusID = "genre-\(chip.slug)"
+                            let localizedLabel = LunaCopy.localizedGenreLabel(chip.label)
                             LunaPillButton(
-                                chip.label,
+                                localizedLabel,
                                 isSelected: active,
                                 prominence: .glassPill,
                                 size: .compact
@@ -116,7 +117,7 @@ struct CatalogFilterBarView: View {
                                     selectedGenreLabel = nil
                                 } else {
                                     selectedGenreSlug = chip.slug
-                                    selectedGenreLabel = chip.label
+                                    selectedGenreLabel = localizedLabel
                                 }
                             }
                             .focused($focusedFilterId, equals: chipFocusID)
@@ -130,15 +131,11 @@ struct CatalogFilterBarView: View {
                 .scrollClipDisabled()
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentMargins(.zero, for: .scrollContent)
-                .overlay(alignment: .trailing) {
-                    LinearGradient(
-                        colors: [.clear, LunaTheme.canvas.opacity(0.88), LunaTheme.canvas],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: Self.trailingMaskFadeWidth)
-                    .allowsHitTesting(false)
-                }
+                .lunaTrailingEdgeFade(
+                    width: Self.trailingMaskFadeWidth,
+                    verticalBleed: 36,
+                    leadingBleed: 24
+                )
             } else {
                 Spacer(minLength: 0)
             }
@@ -212,6 +209,7 @@ struct CatalogFilterBarView: View {
                 }
             )
             .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
         }
         .onChange(of: showSortSheet) { _, isPresented in
             if isPresented {

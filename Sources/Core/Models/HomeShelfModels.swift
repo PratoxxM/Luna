@@ -5,18 +5,24 @@ public extension TvMediaCard {
         if let badge = airDateBadge?.trimmingCharacters(in: .whitespacesAndNewlines),
            !badge.isEmpty {
             if let range = badge.range(of: " · ") {
-                let datePart = badge[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+                let datePart = String(badge[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
                 if !datePart.isEmpty {
-                    return datePart
+                    return LunaCopy.formatShortNorwegianDate(datePart)
                 }
             }
-            return badge
+            return LunaCopy.formatShortNorwegianDate(badge)
         }
         if let daysUntil {
             if daysUntil <= 0 { return "I dag" }
             if daysUntil == 1 { return "I morgen" }
         }
-        return airDate ?? "Kommer"
+        if let airDate {
+            let normalized = LunaCopy.formatShortNorwegianDate(airDate)
+            if !normalized.isEmpty {
+                return normalized
+            }
+        }
+        return "Kommer"
     }
 
     var isUrgentUpcoming: Bool {
@@ -49,13 +55,13 @@ public extension TvMediaCard {
     }
 
     var cleanContinueSubtitle: String {
-        let code = LunaCopy.formatListEpisodeCode(episodeCode)
-            ?? nextUp.flatMap { LunaCopy.formatListEpisodeCode(season: $0.season, episode: $0.episode) }
+        let code = LunaCopy.formatCompactEpisodeCode(episodeCode)
+            ?? nextUp.flatMap { LunaCopy.formatCompactEpisodeCode(season: $0.season, episode: $0.episode) }
         let isResume = (progress?.percent ?? 0) > 1.0 || directPlayTarget?.mode == "resume"
 
         if mediaType == "movie" {
             if let rem = remainingMinutesLabel {
-                return year.map { "\($0) · \(rem)" } ?? rem
+                return year.map { "\($0)\u{00A0}· \(rem)" } ?? rem
             }
             if let contextSubtitle, !contextSubtitle.isEmpty {
                 return contextSubtitle
@@ -77,33 +83,33 @@ public extension TvMediaCard {
                 parts.append(rem)
             }
             if !parts.isEmpty {
-                return parts.joined(separator: " · ")
+                return parts.joined(separator: "\u{00A0}· ")
             }
         } else if let code {
             if let epName = nonGenericEpisodeTitle {
-                return "Neste · \(code) · \(epName)"
+                return "Neste \(code)\u{00A0}· \(epName)"
             }
-            return "Neste · \(code)"
+            return "Neste \(code)"
         }
 
         return formattedSubtitle
     }
 
     var cleanUpcomingSubtitle: String {
-        let code = LunaCopy.formatListEpisodeCode(episodeCode)
-            ?? nextUp.flatMap { LunaCopy.formatListEpisodeCode(season: $0.season, episode: $0.episode) }
+        let code = LunaCopy.formatCompactEpisodeCode(episodeCode)
+            ?? nextUp.flatMap { LunaCopy.formatCompactEpisodeCode(season: $0.season, episode: $0.episode) }
         if let epName = nonGenericEpisodeTitle {
-            return code.map { "\($0) · \(epName)" } ?? epName
+            return code.map { "\($0)\u{00A0}· \(epName)" } ?? epName
+        }
+        if let code {
+            return "Neste \(code)"
         }
         if let nextUp, nextUp.season >= 0, nextUp.episode > 0 {
             return nextUp.season == 0
-                ? "Spesialer · Episode \(nextUp.episode)"
-                : "Sesong \(nextUp.season) · Episode \(nextUp.episode)"
+                ? "Spesialer\u{00A0}· Episode \(nextUp.episode)"
+                : "Neste S\(nextUp.season)E\(nextUp.episode)"
         }
-        if let code {
-            return code
-        }
-        return airDate.map { "Sendes \($0)" } ?? "Kommende episode"
+        return airDate.map { "Sendes \(LunaCopy.formatShortNorwegianDate($0))" } ?? "Kommende episode"
     }
 }
 

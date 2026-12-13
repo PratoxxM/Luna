@@ -101,7 +101,6 @@ public enum LunaCopy: Sendable {
         )
     }
 
-    public static let libraryListsSectionTitle = "Lister"
     public static var libraryHideWatchedLabel: String {
         localized("library_hide_watched", keyPrefix: "library_hide_watched", fallback: "Skjul sette")
     }
@@ -125,13 +124,12 @@ public enum LunaCopy: Sendable {
             fallback: "Marker sesong \(season) som usett"
         )
     }
-    public static let emptyCustomListsHeadline = "Ingen egne lister ennå"
     public static let libraryTierAllLabel = "Alle"
-    public static let libraryTierNvmeLabel = "Rask (SSD)"
-    public static let libraryTierArchiveLabel = "Arkiv (HDD)"
-    public static let storageCompactNvmeLabel = "SSD"
+    public static let libraryTierNvmeLabel = "NVMe"
+    public static let libraryTierArchiveLabel = "Arkiv"
+    public static let storageCompactNvmeLabel = "NVMe"
     public static let storageCompactArchiveLabel = "Arkiv"
-    public static let storageCompactSplitLabel = "SSD/Arkiv"
+    public static let storageCompactSplitLabel = "NVMe/Arkiv"
     public static let searchPlaceholder = "Film, serie eller person"
     public static let searchClearActionTitle = "Tøm søk"
     public static let searchPeopleSectionTitle = "Personer"
@@ -328,6 +326,162 @@ public enum LunaCopy: Sendable {
             return "S\(parsed.season) · E\(parsed.episode)"
         }
         return trimmed
+    }
+
+    public nonisolated static func formatCompactEpisodeCode(season: Int?, episode: Int?) -> String? {
+        guard let season, let episode, season >= 0, episode > 0 else { return nil }
+        return "S\(season)E\(episode)"
+    }
+
+    public nonisolated static func formatCompactEpisodeCode(_ rawCode: String?) -> String? {
+        guard let rawCode else { return nil }
+        let trimmed = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if let parsed = EpisodeTitleFormatter.parseEpisodeCode(trimmed) {
+            return "S\(parsed.season)E\(parsed.episode)"
+        }
+        return trimmed
+    }
+
+    private static let norwegianShortMonths: [String] = [
+        "jan.", "feb.", "mar.", "apr.", "mai", "jun.",
+        "jul.", "aug.", "sep.", "okt.", "nov.", "des."
+    ]
+
+    private static let norwegianMonthToShort: [String: String] = [
+        "jan": "jan.", "januar": "jan.", "feb": "feb.", "februar": "feb.",
+        "mar": "mar.", "mars": "mar.", "apr": "apr.", "april": "apr.",
+        "mai": "mai", "jun": "jun.", "juni": "jun.", "jul": "jul.", "juli": "jul.",
+        "aug": "aug.", "august": "aug.", "sep": "sep.", "sept": "sep.", "september": "sep.",
+        "okt": "okt.", "oktober": "okt.", "nov": "nov.", "november": "nov.",
+        "des": "des.", "desember": "des."
+    ]
+
+    public nonisolated static func formatShortNorwegianDate(_ raw: String) -> String {
+        let basePart = raw.components(separatedBy: " · ").first?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !basePart.isEmpty else { return "" }
+
+        // ISO date: YYYY-MM-DD
+        let isoParts = basePart.split(separator: "-")
+        if isoParts.count == 3,
+           isoParts[0].count == 4,
+           let month = Int(isoParts[1]),
+           let day = Int(isoParts[2].prefix(2)),
+           (1...12).contains(month),
+           (1...31).contains(day) {
+            return "\(day). \(norwegianShortMonths[month - 1])"
+        }
+
+        // Norwegian day + month like "14. des", "14 des.", "20. desember"
+        let tokens = basePart.split(whereSeparator: { $0.isWhitespace })
+        if tokens.count == 2 {
+            let dayToken = tokens[0].trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            if let day = Int(dayToken), (1...31).contains(day) {
+                let rawMonth = tokens[1].lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                if let normalizedMonth = norwegianMonthToShort[rawMonth] {
+                    return "\(day). \(normalizedMonth)"
+                }
+            }
+        }
+        return basePart
+    }
+
+    private static let norwegianGenreTranslations: [String: String] = [
+        "action": "Action",
+        "adventure": "Eventyr",
+        "animation": "Animasjon",
+        "comedy": "Komedie",
+        "crime": "Krim",
+        "documentary": "Dokumentar",
+        "drama": "Drama",
+        "family": "Familie",
+        "kids": "Barn og familie",
+        "fantasy": "Fantasy",
+        "history": "Historie",
+        "horror": "Skrekk",
+        "music": "Musikk",
+        "mystery": "Mystikk",
+        "news": "Nyheter",
+        "reality": "Reality",
+        "romance": "Romantikk",
+        "science fiction": "Sci-Fi",
+        "sci-fi": "Sci-Fi",
+        "soap": "Såpe",
+        "talk": "Underholdning",
+        "talk show": "Underholdning",
+        "game show": "Underholdning",
+        "thriller": "Spenning",
+        "tv movie": "TV-film",
+        "war": "Krig",
+        "western": "Western",
+        "action & adventure": "Action og eventyr",
+        "action & eventyr": "Action og eventyr",
+        "action og eventyr": "Action og eventyr",
+        "sci-fi & fantasy": "Sci-Fi og fantasy",
+        "science fiction & fantasy": "Sci-Fi og fantasy",
+        "sci-fi og fantasy": "Sci-Fi og fantasy",
+        "crime & thriller": "Krim og spenning",
+        "krim & spenning": "Krim og spenning",
+        "krim og spenning": "Krim og spenning",
+        "crime & mystery": "Krim og mysterier",
+        "krim & mysterier": "Krim og mysterier",
+        "krim og mysterier": "Krim og mysterier",
+        "thriller & spenning": "Thriller og spenning",
+        "thriller og spenning": "Thriller og spenning",
+        "thriller & mysterium": "Thriller og spenning",
+        "war & politics": "Krig og politikk",
+        "war & politikk": "Krig og politikk",
+        "krig og politikk": "Krig og politikk",
+        "history & war": "Historie og krig",
+        "historie & krig": "Historie og krig",
+        "historie og krig": "Historie og krig",
+        "family & animation": "Familie og animasjon",
+        "familie & animasjon": "Familie og animasjon",
+        "familie og animasjon": "Familie og animasjon",
+        "reality & lifestyle": "Reality og livsstil",
+        "reality & livsstil": "Reality og livsstil",
+        "reality og livsstil": "Reality og livsstil",
+        "kids & family": "Barn og familie",
+        "barn & familie": "Barn og familie",
+        "barn og familie": "Barn og familie",
+        "home & garden": "Oppussing og hjem",
+        "home and garden": "Oppussing og hjem",
+        "oppussing og hjem": "Oppussing og hjem",
+    ]
+
+    public nonisolated static func localizedGenreLabel(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        let key = trimmed.lowercased()
+        if let mapped = norwegianGenreTranslations[key] {
+            return mapped
+        }
+        if let range = trimmed.range(of: " & ") {
+            let lhs = trimmed[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
+            let rhs = trimmed[range.upperBound...].trimmingCharacters(in: .whitespaces)
+            let normalizedRhs: String = {
+                guard let first = rhs.first else { return "" }
+                if rhs == rhs.uppercased() && rhs.count <= 3 {
+                    return rhs
+                }
+                return first.lowercased() + rhs.dropFirst()
+            }()
+            return "\(lhs) og \(normalizedRhs)"
+        }
+        return trimmed
+    }
+
+    public nonisolated static func localizedGenres(_ rawGenres: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for raw in rawGenres {
+            let label = localizedGenreLabel(raw)
+            let dedupKey = label.lowercased()
+            guard !label.isEmpty, seen.insert(dedupKey).inserted else { continue }
+            result.append(label)
+        }
+        return result
     }
 
     public nonisolated static func tierBenefitLabel(tier: String?, state: String? = nil) -> String {

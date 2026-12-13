@@ -233,6 +233,7 @@ struct DetailSeasonsSectionView: View {
                 }
             )
             .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
         }
         .onChange(of: selectedSeasonNumber) { _, _ in
             episodeScrollPosition = ScrollPosition(idType: String.self)
