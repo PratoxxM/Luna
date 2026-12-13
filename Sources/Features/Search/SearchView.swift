@@ -455,7 +455,7 @@ struct SearchView: View {
                             card: card,
                             onPlay: {
                                 viewModel.commitRecentSearch(term: card.title, session: sessionStore)
-                                MediaCardMutator.launchPlayback(for: card, session: sessionStore)
+                                MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
                             },
                             onOpenDetails: {
                                 viewModel.commitRecentSearch(term: card.title, session: sessionStore)
