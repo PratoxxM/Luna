@@ -91,6 +91,7 @@ struct SearchView: View {
             resultsScrollBody(trimmedQuery: trimmedQuery)
                 .searchable(text: $viewModel.query, prompt: LunaCopy.searchPlaceholder)
                 .autocorrectionDisabled()
+                .preferredColorScheme(.dark)
                 .onSubmit(of: .search) {
                     viewModel.commitRecentSearch(session: sessionStore)
                     viewModel.triggerRetry()

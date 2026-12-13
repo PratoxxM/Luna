@@ -227,7 +227,7 @@ extension PreviewMockFixtures {
                 languageCode: "nob",
                 rawTitle: "Norsk",
                 codec: "eac3",
-                channelLayout: "5.1",
+                channelLayout: "5.1(side)",
                 channels: 6,
                 isAtmos: false
             ),
@@ -236,9 +236,13 @@ extension PreviewMockFixtures {
 
     static var previewSubtitleOptions: [PlayerDrawerSubtitleOption] {
         [
-            PlayerDrawerSubtitleOption(id: 10, languageCode: "nob", rawTitle: "Norsk"),
-            PlayerDrawerSubtitleOption(id: 11, languageCode: "eng", rawTitle: "Engelsk", isHearingImpaired: true),
-            PlayerDrawerSubtitleOption(id: 12, languageCode: "swe", rawTitle: "Svensk"),
+            PlayerDrawerSubtitleOption(id: 20, languageCode: "lav", rawTitle: "Latvisk", codec: "subrip"),
+            PlayerDrawerSubtitleOption(id: 21, languageCode: "lit", rawTitle: "Litauisk", codec: "subrip"),
+            PlayerDrawerSubtitleOption(id: 10, languageCode: "nob", rawTitle: "Norsk", codec: "subrip"),
+            PlayerDrawerSubtitleOption(id: 13, languageCode: "nob", rawTitle: "Norsk (OpenSubtitles)", codec: "subrip", isExternal: true),
+            PlayerDrawerSubtitleOption(id: 11, languageCode: "eng", rawTitle: "Engelsk", codec: "hdmv_pgs_subtitle", isOCRConverted: true),
+            PlayerDrawerSubtitleOption(id: 14, languageCode: "eng", rawTitle: "English SDH", codec: "subrip", isHearingImpaired: true),
+            PlayerDrawerSubtitleOption(id: 12, languageCode: "swe", rawTitle: "Svensk", codec: "subrip"),
         ]
     }
 

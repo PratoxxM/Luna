@@ -21,8 +21,8 @@ struct PlayerQuickPanelView: View {
     @Namespace var panelFocusNamespace
 
     private static let topScrollFadeHeight: CGFloat = 20
-    private static let bottomScrollFadeHeight: CGFloat = 44
-    nonisolated static let maxScrollAreaHeight: CGFloat = 512
+    private static let bottomScrollFadeHeight: CGFloat = 36
+    nonisolated static let maxScrollAreaHeight: CGFloat = 560
 
     private var maxScrollContentHeight: CGFloat {
         Self.maxScrollAreaHeight
@@ -155,8 +155,8 @@ struct PlayerQuickPanelView: View {
             VStack(alignment: .leading, spacing: 4) {
                 panelListContent
             }
-            .padding(.top, isScrollable ? 16 : 6)
-            .padding(.bottom, isScrollable ? 24 : 6)
+            .padding(.top, isScrollable ? 20 : 6)
+            .padding(.bottom, isScrollable ? 56 : 16)
             .padding(.horizontal, 6)
             .onGeometryChange(for: CGFloat.self) { geo in
                 geo.size.height

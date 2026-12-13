@@ -60,8 +60,24 @@ struct PlayerBottomBarView: View {
         let isScrubbing = viewModel.isScrubbing
         let hideHeaderForOverlay = isScrubbing || activeQuickPanel != nil
 
-        VStack(spacing: 0) {
-            Spacer()
+        ZStack(alignment: .bottom) {
+            LinearGradient(
+                stops: [
+                    .init(color: LunaTheme.pureBlack.opacity(0.00), location: 0.00),
+                    .init(color: LunaTheme.pureBlack.opacity(0.03), location: 0.16),
+                    .init(color: LunaTheme.pureBlack.opacity(0.12), location: 0.34),
+                    .init(color: LunaTheme.pureBlack.opacity(0.30), location: 0.52),
+                    .init(color: LunaTheme.pureBlack.opacity(0.56), location: 0.70),
+                    .init(color: LunaTheme.pureBlack.opacity(0.80), location: 0.86),
+                    .init(color: LunaTheme.pureBlack.opacity(0.94), location: 1.00),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: 480)
+            .ignoresSafeArea(edges: [.bottom, .horizontal])
+            .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .lastTextBaseline, spacing: 24) {
@@ -135,22 +151,8 @@ struct PlayerBottomBarView: View {
             .padding(.horizontal, LunaTheme.horizontalGutter)
             .padding(.top, 96)
             .padding(.bottom, 60)
-            .background {
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: LunaTheme.canvas.opacity(0.52), location: 0.24),
-                        .init(color: LunaTheme.canvas.opacity(0.84), location: 0.60),
-                        .init(color: LunaTheme.pureBlack.opacity(0.94), location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(minHeight: 360)
-                .ignoresSafeArea(edges: [.bottom, .horizontal])
-                .allowsHitTesting(false)
-            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .onAppear {
             if isQuickActionsModeActive && focusRequestNonce > 0 && activeQuickPanel == nil {
                 activeFocusNonce = focusRequestNonce
@@ -237,7 +239,7 @@ struct PlayerBottomBarView: View {
                 LunaPillButton(
                     "Neste episode",
                     systemImage: "forward.end.fill",
-                    badgeText: "S\(next.season) · E\(next.episode)",
+                    badgeText: "S\(next.season)E\(next.episode)",
                     prominence: .glassPill,
                     size: .compact
                 ) {

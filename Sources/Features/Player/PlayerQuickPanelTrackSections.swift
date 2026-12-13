@@ -36,6 +36,45 @@ extension PlayerQuickPanelView {
     var subtitlesList: some View {
         let track = viewModel.trackController
         let hasActiveSubtitle = (track.activeSubtitleTrackIndex != nil)
+        let partition = PlayerDrawerSubtitleOption.partitionedForQuickPanel(track.drawerSubtitleOptions)
+
+        VStack(alignment: .leading, spacing: 4) {
+            LunaListRow(
+                title: "Av",
+                isSelected: track.activeSubtitleTrackIndex == nil,
+                dimUnfocusedTitle: true,
+                externalIsFocused: focusedItemID == "sub-off"
+            ) {
+                track.clearSubtitleManually()
+                onClose(false)
+            }
+            .id("sub-off")
+            .focused($focusedItemID, equals: "sub-off")
+            .prefersDefaultFocus(preferredActiveItemID == "sub-off", in: panelFocusNamespace)
+
+            ForEach(partition.pinned) { sub in
+                subtitleTrackRow(sub, activeTrackIndex: track.activeSubtitleTrackIndex, onSelect: track.selectSubtitleManually)
+            }
+
+            if !partition.others.isEmpty {
+                LunaListDivider()
+                    .padding(.vertical, 4)
+
+                ForEach(partition.others) { sub in
+                    subtitleTrackRow(sub, activeTrackIndex: track.activeSubtitleTrackIndex, onSelect: track.selectSubtitleManually)
+                }
+            }
+        }
+        .quickPanelRowTabSwitch(
+            enabled: canSwitchTabs,
+            focusedItemID: focusedItemID,
+            onSwitchTab: onSwitchTab
+        )
+
+        LunaListDivider()
+            .padding(.vertical, 4)
+
+        LunaQuickPanelSectionHeader(title: "Justeringer")
 
         if let lockReason = track.kveldslysLockReason {
             HStack(spacing: 12) {
@@ -63,6 +102,7 @@ extension PlayerQuickPanelView {
                         LunaPillButton(
                             preset.compactPillLabel,
                             isSelected: comfort.hdrSubtitlePreset == preset,
+                            emphasizedSelection: true,
                             prominence: .glassPill,
                             size: .compact
                         ) {
@@ -129,47 +169,30 @@ extension PlayerQuickPanelView {
             focusedItemID: focusedItemID,
             onSwitchTab: onSwitchTab
         )
+    }
 
-        LunaListDivider()
-            .padding(.vertical, 4)
-
-        VStack(alignment: .leading, spacing: 4) {
-            LunaListRow(
-                title: "Av",
-                isSelected: track.activeSubtitleTrackIndex == nil,
-                dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "sub-off"
-            ) {
-                track.clearSubtitleManually()
-                onClose(false)
-            }
-            .id("sub-off")
-            .focused($focusedItemID, equals: "sub-off")
-            .prefersDefaultFocus(preferredActiveItemID == "sub-off", in: panelFocusNamespace)
-
-            ForEach(track.drawerSubtitleOptions) { sub in
-                let rowID = "sub-\(sub.id)"
-                let selected = track.activeSubtitleTrackIndex == sub.id
-                LunaListRow(
-                    title: sub.humanLanguageTitle,
-                    subtitle: sub.humanSubtitleDescription,
-                    isSelected: selected,
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == rowID
-                ) {
-                    track.selectSubtitleManually(sub.id)
-                    onClose(false)
-                }
-                .id(rowID)
-                .focused($focusedItemID, equals: rowID)
-                .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
-            }
+    @ViewBuilder
+    private func subtitleTrackRow(
+        _ sub: PlayerDrawerSubtitleOption,
+        activeTrackIndex: Int?,
+        onSelect: @escaping (Int) -> Void
+    ) -> some View {
+        let rowID = "sub-\(sub.id)"
+        let selected = activeTrackIndex == sub.id
+        LunaListRow(
+            title: sub.humanLanguageTitle,
+            subtitle: sub.optionalSpecialSubtitle,
+            trailingText: sub.compactSourceBadge,
+            isSelected: selected,
+            dimUnfocusedTitle: true,
+            externalIsFocused: focusedItemID == rowID
+        ) {
+            onSelect(sub.id)
+            onClose(false)
         }
-        .quickPanelRowTabSwitch(
-            enabled: canSwitchTabs,
-            focusedItemID: focusedItemID,
-            onSwitchTab: onSwitchTab
-        )
+        .id(rowID)
+        .focused($focusedItemID, equals: rowID)
+        .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
     }
 
     // MARK: - Lyd
@@ -177,7 +200,12 @@ extension PlayerQuickPanelView {
     @ViewBuilder
     var audioList: some View {
         let track = viewModel.trackController
+        let hasAudioTrackSection = !track.drawerAudioOptions.isEmpty || track.hasNorwegianAudioTrack || track.preferNorwegianAudio
         VStack(alignment: .leading, spacing: 4) {
+            if hasAudioTrackSection {
+                LunaQuickPanelSectionHeader(title: "Lydspor")
+            }
+
             ForEach(track.drawerAudioOptions) { audio in
                 let rowID = "aud-\(audio.id)"
                 let selected = track.activeAudioTrackIndex == audio.id
@@ -202,8 +230,7 @@ extension PlayerQuickPanelView {
                     subtitle: track.preferNorwegianAudio
                         ? LunaCopy.norwegianAudioActiveSubtitle
                         : LunaCopy.norwegianAudioInactiveSubtitle,
-                    trailingText: track.preferNorwegianAudio ? "På" : "Av",
-                    trailingTextProminent: track.preferNorwegianAudio,
+                    trailingToggleState: track.preferNorwegianAudio,
                     dimUnfocusedTitle: true,
                     externalIsFocused: focusedItemID == "aud-norwegian-toggle"
                 ) {
@@ -213,10 +240,12 @@ extension PlayerQuickPanelView {
                 .focused($focusedItemID, equals: "aud-norwegian-toggle")
             }
 
-            if !track.drawerAudioOptions.isEmpty || track.hasNorwegianAudioTrack || track.preferNorwegianAudio {
+            if hasAudioTrackSection {
                 LunaListDivider()
                     .padding(.vertical, 4)
             }
+
+            LunaQuickPanelSectionHeader(title: "Lydmodus")
 
             ForEach(AudioEnhancementMode.allCases) { mode in
                 let rowID = "aud-mode-\(mode.rawValue)"
@@ -258,9 +287,12 @@ extension PlayerQuickPanelView {
 
             HStack(spacing: 8) {
                 ForEach(SpeakerLayoutOverrideMode.quickPanelCases) { mode in
+                    let isSelected = (comfort.speakerLayoutOverride == mode)
                     LunaPillButton(
                         mode.quickPillTitle,
-                        isSelected: comfort.speakerLayoutOverride == mode,
+                        systemImage: isSelected ? "checkmark" : nil,
+                        isSelected: isSelected,
+                        emphasizedSelection: true,
                         prominence: .glassPill,
                         size: .compact
                     ) {

@@ -197,6 +197,62 @@ struct LunaControlRow<Controls: View>: View {
     }
 }
 
+struct LunaToggleStatusPill: View {
+    let isOn: Bool
+    let isFocused: Bool
+
+    var body: some View {
+        Text(isOn ? "På" : "Av")
+            .font(LunaTheme.Font.badge.weight(.semibold))
+            .foregroundStyle(foregroundColor)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 14)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(backgroundColor))
+            .overlay(
+                Capsule()
+                    .strokeBorder(borderColor, lineWidth: isOn ? 1.5 : LunaTokens.Layout.hairlineWidth)
+            )
+    }
+
+    private var foregroundColor: Color {
+        if isOn {
+            return isFocused ? LunaTheme.linen : LunaTheme.amber
+        }
+        return isFocused ? LunaTheme.moonlight : LunaTheme.muted
+    }
+
+    private var backgroundColor: Color {
+        if isOn {
+            return LunaTheme.amber.opacity(isFocused ? 0.28 : 0.18)
+        }
+        return isFocused ? LunaTheme.surfaceElevated : LunaTheme.surfaceRaised
+    }
+
+    private var borderColor: Color {
+        if isOn {
+            return LunaTheme.amber.opacity(isFocused ? 0.85 : 0.65)
+        }
+        return LunaTheme.warmBorder
+    }
+}
+
+struct LunaQuickPanelSectionHeader: View {
+    let title: String
+
+    var body: some View {
+        Text(title.uppercased(with: Locale(identifier: "nb_NO")))
+            .font(LunaTheme.Font.badge.weight(.semibold))
+            .tracking(1.2)
+            .foregroundStyle(LunaTheme.muted)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+    }
+}
+
 /// Canonical interactive row (`minH 72`, `1.0x` scale, `surfaceSelected` + `3 pt` leading amber bar on focus).
 struct LunaListRow: View {
     let title: String
@@ -204,6 +260,7 @@ struct LunaListRow: View {
     let leadingSystemImage: String?
     let trailingText: String?
     let trailingTextProminent: Bool
+    let trailingToggleState: Bool?
     let isSelected: Bool
     let showsChevron: Bool
     let isDestructive: Bool
@@ -219,6 +276,7 @@ struct LunaListRow: View {
         leadingSystemImage: String? = nil,
         trailingText: String? = nil,
         trailingTextProminent: Bool = false,
+        trailingToggleState: Bool? = nil,
         isSelected: Bool = false,
         showsChevron: Bool = false,
         isDestructive: Bool = false,
@@ -231,6 +289,7 @@ struct LunaListRow: View {
         self.leadingSystemImage = leadingSystemImage
         self.trailingText = trailingText
         self.trailingTextProminent = trailingTextProminent
+        self.trailingToggleState = trailingToggleState
         self.isSelected = isSelected
         self.showsChevron = showsChevron
         self.isDestructive = isDestructive
@@ -279,6 +338,7 @@ struct LunaListRow: View {
                 leadingSystemImage: leadingSystemImage,
                 trailingText: trailingText,
                 trailingTextProminent: trailingTextProminent,
+                trailingToggleState: trailingToggleState,
                 isSelected: isSelected,
                 showsChevron: showsChevron,
                 isDestructive: isDestructive,
@@ -300,6 +360,7 @@ private struct LunaListRowLabel: View {
     let leadingSystemImage: String?
     let trailingText: String?
     let trailingTextProminent: Bool
+    let trailingToggleState: Bool?
     let isSelected: Bool
     let showsChevron: Bool
     let isDestructive: Bool
@@ -342,21 +403,31 @@ private struct LunaListRowLabel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let trailingText, !trailingText.isEmpty {
-                Text(trailingText)
-                    .font(
-                        trailingTextProminent
-                            ? LunaTheme.Font.caption.bold()
-                            : LunaTheme.Font.subtitle.monospacedDigit()
-                    )
-                    .foregroundStyle(trailingColor)
-                    .lineLimit(1)
-                    .fixedSize()
-            } else if isSelected {
-                Image(systemName: "checkmark")
-                    .font(LunaTheme.Font.listRowIcon)
-                    .foregroundStyle(LunaTheme.amber)
-                    .fixedSize()
+            if let trailingToggleState {
+                LunaToggleStatusPill(isOn: trailingToggleState, isFocused: effectiveFocused)
+            } else {
+                let hasTrailingText = (trailingText?.isEmpty == false)
+                if hasTrailingText || isSelected {
+                    HStack(spacing: 10) {
+                        if let trailingText, !trailingText.isEmpty {
+                            Text(trailingText)
+                                .font(
+                                    trailingTextProminent
+                                        ? LunaTheme.Font.caption.bold()
+                                        : LunaTheme.Font.subtitle.monospacedDigit()
+                                )
+                                .foregroundStyle(trailingColor)
+                                .lineLimit(1)
+                                .fixedSize()
+                        }
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .font(LunaTheme.Font.listRowIcon)
+                                .foregroundStyle(LunaTheme.amber)
+                                .fixedSize()
+                        }
+                    }
+                }
             }
 
             if showsChevron && !isSelected {

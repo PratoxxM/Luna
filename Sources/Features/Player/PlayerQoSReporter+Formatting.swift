@@ -250,25 +250,26 @@ extension PlayerQoSReporter {
         if speakerLayoutOverride == .stereo || configuredLayout == "2.0" {
             return "Stereo 2.0"
         }
+        let formattedLayout = PlayerDrawerAudioOption.formatChannelLayout(channelLayout)
         let shapingOverridesObjectAudio = (audioEnhancement != .reference && hasObjectAudioActivity != true)
         if let codec {
             if isAtmos == true && !shapingOverridesObjectAudio { return "\(configuredLayout) Atmos" }
             if isDTSX == true && !shapingOverridesObjectAudio { return "\(configuredLayout) DTS:X" }
             if shapingOverridesObjectAudio && (isAtmos == true || isDTSX == true) {
-                return "LPCM \(channelLayout ?? "")".trimmingCharacters(in: .whitespaces)
+                return "LPCM \(formattedLayout ?? "")".trimmingCharacters(in: .whitespaces)
             }
             let codecUpper = codec.uppercased()
             if codecUpper.contains("TRUEHD") {
-                return "TrueHD \(channelLayout ?? "7.1")"
+                return "TrueHD \(formattedLayout ?? "7.1")"
             }
             if codecUpper.contains("DTS") || codecUpper.contains("DCA") {
-                return "\(profile ?? "DTS-HD") \(channelLayout ?? "")"
+                return "\(profile ?? "DTS-HD") \(formattedLayout ?? "")"
                     .trimmingCharacters(in: .whitespaces)
             }
             if audioDelivery == .bridged {
-                return "LPCM \(channelLayout ?? "")".trimmingCharacters(in: .whitespaces)
+                return "LPCM \(formattedLayout ?? "")".trimmingCharacters(in: .whitespaces)
             }
-            return "\(codecUpper) \(channelLayout ?? "")".trimmingCharacters(in: .whitespaces)
+            return "\(codecUpper) \(formattedLayout ?? "")".trimmingCharacters(in: .whitespaces)
         }
         return configuredLayout
     }

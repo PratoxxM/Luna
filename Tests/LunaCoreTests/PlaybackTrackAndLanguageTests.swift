@@ -539,4 +539,49 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
             ResolvedRoomProfile(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", speakerLayout: "7.1.4")
         )
     }
+
+    func testQuickPanelSubtitlePartitioningSourceBadgesAudioSpacingAndMetalFXCopy() {
+        let options: [PlayerDrawerSubtitleOption] = [
+            PlayerDrawerSubtitleOption(id: 1, languageCode: "lit", rawTitle: "Litauisk", codec: "subrip"),
+            PlayerDrawerSubtitleOption(id: 2, languageCode: "eng", rawTitle: "English SDH", codec: "subrip", isHearingImpaired: true),
+            PlayerDrawerSubtitleOption(id: 3, languageCode: "lav", rawTitle: "Latvisk", codec: "subrip"),
+            PlayerDrawerSubtitleOption(id: 4, languageCode: "nob", rawTitle: "Norsk (tvunget)", codec: "subrip", isForced: true),
+            PlayerDrawerSubtitleOption(id: 5, languageCode: "eng", rawTitle: "English PGS", codec: "hdmv_pgs_subtitle", isOCRConverted: true),
+            PlayerDrawerSubtitleOption(id: 6, languageCode: "nob", rawTitle: "Norsk", codec: "subrip", isExternal: true),
+            PlayerDrawerSubtitleOption(id: 7, languageCode: "swe", rawTitle: "Svensk", codec: "ass"),
+            PlayerDrawerSubtitleOption(id: 8, languageCode: "nob", rawTitle: "Norsk", codec: "subrip"),
+            PlayerDrawerSubtitleOption(id: 9, languageCode: "dan", rawTitle: "Dansk", codec: "subrip"),
+        ]
+
+        let partitioned = PlayerDrawerSubtitleOption.partitionedForQuickPanel(options)
+        XCTAssertEqual(partitioned.pinned.map(\.id), [6, 8, 4, 5, 2])
+        XCTAssertEqual(partitioned.others.map(\.humanLanguageTitle), ["Dansk", "Latvisk", "Litauisk", "Svensk"])
+
+        XCTAssertEqual(options.first(where: { $0.id == 8 })?.compactSourceBadge, "Innebygd")
+        XCTAssertEqual(options.first(where: { $0.id == 6 })?.compactSourceBadge, "SRT")
+        XCTAssertEqual(options.first(where: { $0.id == 5 })?.compactSourceBadge, "OCR")
+        XCTAssertEqual(
+            PlayerDrawerSubtitleOption(id: 10, languageCode: "eng", codec: "hdmv_pgs_subtitle", isOCRConverted: false).compactSourceBadge,
+            "PGS"
+        )
+        XCTAssertEqual(
+            PlayerDrawerSubtitleOption(id: 11, languageCode: "jpn", rawTitle: "Anime.ass", codec: "ass", isExternal: true).compactSourceBadge,
+            "ASS"
+        )
+
+        XCTAssertNil(options.first(where: { $0.id == 8 })?.optionalSpecialSubtitle)
+        XCTAssertNil(options.first(where: { $0.id == 6 })?.optionalSpecialSubtitle)
+        XCTAssertEqual(options.first(where: { $0.id == 4 })?.optionalSpecialSubtitle, "Kun tvungne deler")
+        XCTAssertEqual(options.first(where: { $0.id == 2 })?.optionalSpecialSubtitle, "Hørselshemmede (SDH)")
+
+        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("5.1(side)"), "5.1 (side)")
+        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("7.1(wide)"), "7.1 (wide)")
+        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("5.1 (side)"), "5.1 (side)")
+        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("7.1.4"), "7.1.4")
+        let sideTrack = PlayerDrawerAudioOption(id: 1, languageCode: "nob", codec: "eac3", channelLayout: "5.1(side)", channels: 6)
+        XCTAssertEqual(sideTrack.humanFormatSubtitle, "Dolby Digital+ 5.1 (side)")
+
+        XCTAssertLessThanOrEqual(LowResUpscaleMode.auto.shortDescription.count, 48)
+        XCTAssertFalse(LowResUpscaleMode.auto.shortDescription.hasSuffix("."))
+    }
 }

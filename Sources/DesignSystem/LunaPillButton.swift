@@ -49,6 +49,7 @@ struct LunaPillButton: View {
     let badgeText: String?
     let showsTrailingDot: Bool
     let isSelected: Bool
+    let emphasizedSelection: Bool
     let prominence: LunaButtonProminence
     let accent: LunaButtonAccent
     let size: LunaButtonSize
@@ -63,6 +64,7 @@ struct LunaPillButton: View {
         badgeText: String? = nil,
         showsTrailingDot: Bool = false,
         isSelected: Bool = false,
+        emphasizedSelection: Bool = false,
         prominence: LunaButtonProminence = .glassPill,
         accent: LunaButtonAccent = .amber,
         size: LunaButtonSize = .regular,
@@ -74,6 +76,7 @@ struct LunaPillButton: View {
         self.badgeText = badgeText
         self.showsTrailingDot = showsTrailingDot
         self.isSelected = isSelected
+        self.emphasizedSelection = emphasizedSelection
         self.prominence = prominence
         self.accent = accent
         self.size = size
@@ -179,6 +182,7 @@ struct LunaPillButton: View {
                 badgeText: badgeText,
                 showsTrailingDot: showsTrailingDot,
                 isSelected: isSelected,
+                emphasizedSelection: emphasizedSelection,
                 prominence: prominence,
                 accent: accent,
                 size: size,
@@ -199,6 +203,7 @@ private struct LunaPillLabel: View {
     let badgeText: String?
     let showsTrailingDot: Bool
     let isSelected: Bool
+    let emphasizedSelection: Bool
     let prominence: LunaButtonProminence
     let accent: LunaButtonAccent
     let size: LunaButtonSize
@@ -262,7 +267,7 @@ private struct LunaPillLabel: View {
             Group {
                 if !isDestructiveFocus {
                     Capsule()
-                        .strokeBorder(borderColor, lineWidth: LunaTokens.Layout.hairlineWidth)
+                        .strokeBorder(effectiveBorderColor, lineWidth: borderWidth)
                         .transaction { $0.animation = nil }
                 }
             }
@@ -327,6 +332,9 @@ private struct LunaPillLabel: View {
         case .primary:
             return LunaTheme.surfaceElevated
         case .glassPill:
+            if emphasizedSelection && isSelected {
+                return LunaTheme.amber.opacity(0.20)
+            }
             return isSelected ? LunaTheme.surfaceSelected : LunaTheme.surfaceRaised
         case .subtleChip:
             return isSelected ? LunaTheme.surfaceSelected : Color.clear
@@ -359,6 +367,20 @@ private struct LunaPillLabel: View {
             prominence: prominence,
             accent: accent
         )
+    }
+
+    private var effectiveBorderColor: Color {
+        if emphasizedSelection && isSelected && !effectiveFocused && prominence == .glassPill && accent != .coral {
+            return LunaTheme.amber.opacity(0.72)
+        }
+        return borderColor
+    }
+
+    private var borderWidth: CGFloat {
+        if emphasizedSelection && isSelected && !effectiveFocused && prominence == .glassPill && accent != .coral {
+            return 1.5
+        }
+        return LunaTokens.Layout.hairlineWidth
     }
 
     private var badgeBackground: Color {

@@ -237,9 +237,25 @@ private struct SettingsCategoryRowButton: View {
             .padding(.vertical, 16)
             .background(
                 RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-                    .fill(isFocused ? LunaTheme.surfaceSelected : Color.clear)
+                    .fill(isFocused ? LunaTheme.surfaceSelected : (isSelected ? LunaTheme.surfaceRaised : Color.clear))
                     .transaction { $0.animation = nil }
             )
+            .overlay(alignment: .leading) {
+                if isSelected && !isFocused {
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
+                            .strokeBorder(
+                                LunaTokens.Accent.border.opacity(0.6),
+                                lineWidth: LunaTokens.Layout.hairlineWidth
+                            )
+                        Capsule()
+                            .fill(LunaTheme.amber)
+                            .frame(width: 3, height: 28)
+                            .padding(.leading, 4)
+                    }
+                    .transaction { $0.animation = nil }
+                }
+            }
             .lunaFocusSurface(.listRow, isFocused: isFocused, cornerRadius: LunaTokens.Radius.card)
         }
         .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous))
@@ -277,8 +293,7 @@ struct SettingsToggleRowButton: View {
         LunaListRow(
             title: title,
             subtitle: subtitle,
-            trailingText: isOn ? "På" : "Av",
-            trailingTextProminent: isOn
+            trailingToggleState: isOn
         ) {
             isOn.toggle()
         }

@@ -99,6 +99,7 @@ let package = Package(
                 "Core/Models/MediaCardModels.swift",
                 "Core/Models/PlaybackActionModels.swift",
                 "Core/Models/PlaybackDrawerModels.swift",
+                "Core/Models/PlaybackDrawerModels+Subtitles.swift",
                 "Core/Models/PlaybackModels.swift",
                 "Core/Models/TvDeletionModels.swift",
                 "Core/Networking/DeviceEventSocket.swift",

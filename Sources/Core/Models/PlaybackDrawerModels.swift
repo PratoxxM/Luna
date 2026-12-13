@@ -523,10 +523,27 @@ public struct PlayerDrawerAudioOption: Identifiable, Equatable, Sendable {
         return "Spor \(id + 1)"
     }
 
+    public static func formatChannelLayout(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var formatted = ""
+        formatted.reserveCapacity(trimmed.count + 2)
+        var previousWasWhitespace = true
+        for ch in trimmed {
+            if ch == "(", !previousWasWhitespace {
+                formatted.append(" ")
+            }
+            formatted.append(ch)
+            previousWasWhitespace = ch.isWhitespace
+        }
+        return formatted
+    }
+
     public var humanFormatSubtitle: String {
         let lowerCodec = codec.lowercased()
         let lowerProfile = (profile ?? "").lowercased()
-        let layout = (channelLayout ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let layout = Self.formatChannelLayout(channelLayout) ?? ""
         let formatName: String
         if isAtmos && (lowerCodec.contains("truehd") || lowerProfile.contains("truehd")) {
             formatName = "TrueHD Atmos"
@@ -560,54 +577,5 @@ public struct PlayerDrawerAudioOption: Identifiable, Equatable, Sendable {
             segments.append("Kommentarspor")
         }
         return segments.joined(separator: " ")
-    }
-}
-
-public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
-    public let id: Int
-    public let languageCode: String?
-    public let rawTitle: String
-    public let isForced: Bool
-    public let isHearingImpaired: Bool
-    public let isExternal: Bool
-
-    public init(
-        id: Int,
-        languageCode: String? = nil,
-        rawTitle: String = "",
-        isForced: Bool = false,
-        isHearingImpaired: Bool = false,
-        isExternal: Bool = false
-    ) {
-        self.id = id
-        self.languageCode = languageCode
-        self.rawTitle = rawTitle
-        self.isForced = isForced
-        self.isHearingImpaired = isHearingImpaired
-        self.isExternal = isExternal
-    }
-
-    public var humanLanguageTitle: String {
-        let lang = LunaCopy.localizedLanguageName(languageCode) ?? {
-            let trimmed = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "Undertekst \(id + 1)" : trimmed
-        }()
-        if isForced {
-            return "\(lang) (tvunget)"
-        }
-        return lang
-    }
-
-    public var humanSubtitleDescription: String {
-        if isForced {
-            return "Kun ved fremmedspråk"
-        }
-        if isHearingImpaired {
-            return "Tilrettelagt med lydtekst"
-        }
-        if isExternal {
-            return "Fra egen tekstfil"
-        }
-        return "Innebygd i utgaven"
     }
 }

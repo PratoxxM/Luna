@@ -9,6 +9,22 @@ extension LunaTheme {
         blue: 8.0 / 255.0,
         alpha: 1.0
     )
+
+    /// Elevated warm espresso `#181512` for UIKit search input surfaces.
+    nonisolated static let searchFieldUIColor = UIColor(
+        red: 24.0 / 255.0,
+        green: 21.0 / 255.0,
+        blue: 18.0 / 255.0,
+        alpha: 1.0
+    )
+
+    /// Warm linen `#F5F0E8` for UIKit search input text.
+    nonisolated static let linenUIColor = UIColor(
+        red: 245.0 / 255.0,
+        green: 240.0 / 255.0,
+        blue: 232.0 / 255.0,
+        alpha: 1.0
+    )
 }
 
 /// Static, calm LunaCore menu canvas: near-black warm charcoal (`#0A0908`) with a subtle
@@ -71,9 +87,7 @@ private enum UIKitNavigationBackdropApplier {
                 ancestor.viewIfLoaded?.backgroundColor = color
             }
             if let searchContainer = ancestor as? UISearchContainerViewController {
-                if searchContainer.searchController.viewIfLoaded?.backgroundColor != color {
-                    searchContainer.searchController.viewIfLoaded?.backgroundColor = color
-                }
+                applySearchContainerAppearance(searchContainer, color: color)
             }
             if let nav = ancestor as? UINavigationController {
                 applyNavigationController(nav, color: color)
@@ -89,8 +103,52 @@ private enum UIKitNavigationBackdropApplier {
         if let tab = controller.tabBarController {
             applyTabBarController(tab, color: color)
         }
-        if let window = controller.viewIfLoaded?.window, window.backgroundColor != color {
-            window.backgroundColor = color
+        if let window = controller.viewIfLoaded?.window {
+            if window.backgroundColor != color {
+                window.backgroundColor = color
+            }
+            if window.overrideUserInterfaceStyle != .dark {
+                window.overrideUserInterfaceStyle = .dark
+            }
+        }
+    }
+
+    static func applySearchContainerAppearance(_ searchContainer: UISearchContainerViewController, color: UIColor) {
+        if searchContainer.overrideUserInterfaceStyle != .dark {
+            searchContainer.overrideUserInterfaceStyle = .dark
+        }
+        if searchContainer.viewIfLoaded?.backgroundColor != color {
+            searchContainer.viewIfLoaded?.backgroundColor = color
+        }
+        let searchController = searchContainer.searchController
+        if searchController.overrideUserInterfaceStyle != .dark {
+            searchController.overrideUserInterfaceStyle = .dark
+        }
+        if searchController.viewIfLoaded?.backgroundColor != color {
+            searchController.viewIfLoaded?.backgroundColor = color
+        }
+        let searchBar = searchController.searchBar
+        if searchBar.overrideUserInterfaceStyle != .dark {
+            searchBar.overrideUserInterfaceStyle = .dark
+        }
+        if searchBar.keyboardAppearance != .dark {
+            searchBar.keyboardAppearance = .dark
+        }
+        if searchBar.backgroundColor != .clear {
+            searchBar.backgroundColor = .clear
+        }
+        let searchField = searchBar.searchTextField
+        if searchField.overrideUserInterfaceStyle != .dark {
+            searchField.overrideUserInterfaceStyle = .dark
+        }
+        if searchField.keyboardAppearance != .dark {
+            searchField.keyboardAppearance = .dark
+        }
+        if searchField.backgroundColor != LunaTheme.searchFieldUIColor {
+            searchField.backgroundColor = LunaTheme.searchFieldUIColor
+        }
+        if searchField.textColor != LunaTheme.linenUIColor {
+            searchField.textColor = LunaTheme.linenUIColor
         }
     }
 
@@ -103,8 +161,11 @@ private enum UIKitNavigationBackdropApplier {
                 childVC.viewIfLoaded?.backgroundColor = color
             }
             if let searchContainer = childVC as? UISearchContainerViewController {
-                if searchContainer.searchController.viewIfLoaded?.backgroundColor != color {
-                    searchContainer.searchController.viewIfLoaded?.backgroundColor = color
+                applySearchContainerAppearance(searchContainer, color: color)
+            }
+            for nestedVC in childVC.children {
+                if let nestedSearch = nestedVC as? UISearchContainerViewController {
+                    applySearchContainerAppearance(nestedSearch, color: color)
                 }
             }
         }

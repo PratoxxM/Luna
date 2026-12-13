@@ -89,10 +89,12 @@ extension PlayerQuickPanelView {
     var pictureList: some View {
         let qos = viewModel.qosReporter
         VStack(alignment: .leading, spacing: 4) {
+            LunaQuickPanelSectionHeader(title: "MetalFX")
+
             ForEach(LowResUpscaleMode.allCases) { mode in
                 let rowID = "pic-metalfx-\(mode.rawValue)"
                 LunaListRow(
-                    title: "MetalFX: \(mode.displayTitle)",
+                    title: mode.displayTitle,
                     subtitle: mode.shortDescription,
                     isSelected: comfort.lowResUpscaleMode == mode,
                     dimUnfocusedTitle: true,
@@ -110,8 +112,7 @@ extension PlayerQuickPanelView {
 
             LunaListRow(
                 title: LunaCopy.playerDiagnosticsHUDTitle,
-                trailingText: comfort.showNerdHUD ? "På" : "Av",
-                trailingTextProminent: comfort.showNerdHUD,
+                trailingToggleState: comfort.showNerdHUD,
                 dimUnfocusedTitle: true,
                 externalIsFocused: focusedItemID == "pic-hud"
             ) {
@@ -146,9 +147,11 @@ extension PlayerQuickPanelView {
         Text(qos.videoFormatSummaryLine)
             .font(LunaTheme.Font.caption)
             .foregroundStyle(LunaTheme.muted)
-            .lineLimit(1)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12)
-            .padding(.top, 2)
+            .padding(.top, 6)
+            .padding(.bottom, 6)
     }
 
     // MARK: - Kapitler

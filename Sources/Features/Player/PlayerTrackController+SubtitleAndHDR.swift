@@ -555,10 +555,17 @@ extension PlayerTrackController {
 
     var drawerSubtitleOptions: [PlayerDrawerSubtitleOption] {
         if !previewSubtitleOptions.isEmpty { return previewSubtitleOptions }
+        let useBitmapOCR = comfort.recognizesBitmapSubtitleText
         return subtitleTracks.map {
             PlayerDrawerSubtitleOption(
-                id: $0.id, languageCode: $0.language, rawTitle: $0.name,
-                isForced: $0.isForced, isHearingImpaired: $0.isHearingImpaired, isExternal: $0.isExternal
+                id: $0.id,
+                languageCode: $0.language,
+                rawTitle: $0.name,
+                codec: $0.codec,
+                isForced: $0.isForced,
+                isHearingImpaired: $0.isHearingImpaired,
+                isExternal: $0.isExternal,
+                isOCRConverted: useBitmapOCR && PlayerDrawerSubtitleOption.isBitmapCodec($0.codec)
             )
         }
     }
