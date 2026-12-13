@@ -9,6 +9,7 @@ struct PosterCardView: View {
     let width: CGFloat
     let showStorageBadge: Bool
     let showStorageLabel: Bool
+    let showTechnicalMeta: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
     var onFocusChanged: ((Bool) -> Void)? = nil
@@ -28,6 +29,7 @@ struct PosterCardView: View {
         width: CGFloat = LunaTokens.Layout.posterW,
         showStorageBadge: Bool = false,
         showStorageLabel: Bool = false,
+        showTechnicalMeta: Bool = false,
         showRestingTitle: Bool = false,
         focusRequestNonce: Int = 0,
         onFocusChanged: ((Bool) -> Void)? = nil,
@@ -39,6 +41,7 @@ struct PosterCardView: View {
         self.width = width
         self.showStorageBadge = showStorageBadge
         self.showStorageLabel = showStorageLabel
+        self.showTechnicalMeta = showTechnicalMeta
         self.showRestingTitle = showRestingTitle
         self.focusRequestNonce = focusRequestNonce
         self.onFocusChanged = onFocusChanged
@@ -64,7 +67,7 @@ struct PosterCardView: View {
             width: width,
             height: height,
             showStorageBadge: showStorageBadge,
-            showStorageLabel: showStorageLabel,
+            showTechnicalMeta: showTechnicalMeta,
             showRestingTitle: showRestingTitle,
             focusRequestNonce: focusRequestNonce,
             onFocusChanged: onFocusChanged,
@@ -81,7 +84,7 @@ private struct PosterCardFocusContentView: View {
     let width: CGFloat
     let height: CGFloat
     let showStorageBadge: Bool
-    let showStorageLabel: Bool
+    let showTechnicalMeta: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
     let onFocusChanged: ((Bool) -> Void)?
@@ -124,6 +127,8 @@ private struct PosterCardFocusContentView: View {
                                let avail = card.availability,
                                avail.isPhysicalLocal {
                                 LunaStorageCornerBadge(availability: avail)
+                            } else if card.hasNewEpisode == true {
+                                LunaNewEpisodeCornerBadge()
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -162,6 +167,7 @@ private struct PosterCardFocusContentView: View {
                     .truncationMode(.tail)
 
                 LunaCardMetaTextView(
+                    leadingMetaPrefix: showTechnicalMeta ? card.libraryTechnicalMetaLine : nil,
                     year: card.year,
                     rating: card.imdbRating,
                     fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",

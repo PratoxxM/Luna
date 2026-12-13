@@ -34,6 +34,7 @@ let package = Package(
                 "DesignSystem/CachedArtworkView.swift",
                 "DesignSystem/Cards",
                 "DesignSystem/LunaBadges.swift",
+                "DesignSystem/LunaControls.swift",
                 "DesignSystem/LunaCrescentMarkView.swift",
                 "DesignSystem/LunaFocusStyle.swift",
                 "DesignSystem/LunaInlineStateViews.swift",

@@ -138,6 +138,8 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
     public let imdbVotes: Int?
     public let cast: [String]?
     public let castMembers: [TvCastMember]?
+    public let directors: [String]?
+    public let creators: [String]?
     public let posterUrl: String?
     public let backdropUrl: String?
     public let cardBackdropUrl: String?
@@ -178,6 +180,8 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         imdbVotes: Int? = nil,
         cast: [String]? = nil,
         castMembers: [TvCastMember]? = nil,
+        directors: [String]? = nil,
+        creators: [String]? = nil,
         posterUrl: String? = nil,
         backdropUrl: String? = nil,
         cardBackdropUrl: String? = nil,
@@ -217,6 +221,8 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         self.imdbVotes = imdbVotes
         self.cast = cast
         self.castMembers = castMembers
+        self.directors = directors
+        self.creators = creators
         self.posterUrl = posterUrl
         self.backdropUrl = backdropUrl
         self.cardBackdropUrl = cardBackdropUrl
@@ -288,6 +294,33 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
             preview.removeLast()
         }
         return preview.isEmpty ? normalized : "\(preview)…"
+    }
+
+    public var compactCreditsLine: String? {
+        let cleanPeople: ([String]?, Int) -> [String] = { raw, maxCount in
+            guard let raw else { return [] }
+            return raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .prefix(maxCount)
+                .map { $0 }
+        }
+        var segments: [String] = []
+        if mediaType == "series" {
+            let lead = cleanPeople(creators, 2)
+            if !lead.isEmpty {
+                segments.append("Skapt av: \(lead.joined(separator: ", "))")
+            }
+        } else {
+            let lead = cleanPeople(directors, 2)
+            if !lead.isEmpty {
+                segments.append("Regi: \(lead.joined(separator: ", "))")
+            }
+        }
+        let topCast = cleanPeople(castMembers?.map(\.name), 4)
+        if !topCast.isEmpty {
+            segments.append("Med: \(topCast.joined(separator: ", "))")
+        }
+        return segments.isEmpty ? nil : segments.joined(separator: "\u{00A0}· ")
     }
 
     public var formattedRuntime: String? {

@@ -253,9 +253,9 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         let resolved = try XCTUnwrap(color, file: file, line: line).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         XCTAssertTrue(resolved.getRed(&r, green: &g, blue: &b, alpha: &a), file: file, line: line)
-        XCTAssertEqual(Double(r), 10.0 / 255.0, accuracy: 0.01, file: file, line: line)
-        XCTAssertEqual(Double(g), 9.0 / 255.0, accuracy: 0.01, file: file, line: line)
-        XCTAssertEqual(Double(b), 8.0 / 255.0, accuracy: 0.01, file: file, line: line)
+        XCTAssertEqual(Double(r), 14.0 / 255.0, accuracy: 0.01, file: file, line: line)
+        XCTAssertEqual(Double(g), 14.0 / 255.0, accuracy: 0.01, file: file, line: line)
+        XCTAssertEqual(Double(b), 13.0 / 255.0, accuracy: 0.01, file: file, line: line)
         XCTAssertEqual(Double(a), 1.0, accuracy: 0.01, file: file, line: line)
     }
 

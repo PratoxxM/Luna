@@ -9,10 +9,12 @@ enum LunaFocusKind: Sendable {
 enum LunaFocusStyle {
     static let springResponse: Double = LunaTokens.Motion.focusSpringResponse
     static let springDamping: Double = LunaTokens.Motion.focusSpringDamping
-    static let borderWidth: CGFloat = LunaTokens.Layout.focusBorderWidth
-    static let borderOpacity: Double = Double(LunaTokens.Layout.focusBorderOpacity)
-    static let glowBlur: CGFloat = LunaTokens.Layout.focusGlowBlur
-    static let glowOffsetY: CGFloat = LunaTokens.Layout.focusGlowOffsetY
+    static let borderWidth: CGFloat = 2.5
+    static let borderOpacity: Double = 1.0
+    static let glowBlur: CGFloat = 0
+    static let glowOffsetY: CGFloat = 0
+    static let cardScale: CGFloat = 1.03
+    static let controlScale: CGFloat = 1.02
     static let fadeSeconds: Double = LunaTokens.Motion.focusFadeSeconds
     static let listMarkerWidth: CGFloat = 3.0
 
@@ -42,9 +44,9 @@ enum LunaFocusStyle {
         guard isFocused else { return 1.0 }
         switch kind {
         case .card:
-            return LunaTokens.Layout.focusScaleCard
+            return cardScale
         case .control:
-            return LunaTokens.Layout.focusScaleControl
+            return controlScale
         case .listRow:
             return LunaTokens.Layout.focusScaleRow
         }
@@ -62,7 +64,6 @@ enum LunaFocusStyle {
 @MainActor
 private struct LunaFocusSurfaceModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.lunaRoomAtmosphere) private var roomAtmosphere
 
     let kind: LunaFocusKind
     let isFocused: Bool
@@ -91,30 +92,14 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let isDestructive = customAccent && accentColor == LunaTheme.coral
-        let resolvedGlow = customAccent ? accentColor : roomAtmosphere.lampColor
-        let baseStrength = customAccent ? LunaTokens.Glow.lampStrength : roomAtmosphere.lampStrength
-        let resolvedStrength = baseStrength * glowStrengthMultiplier
-        let resolvedGlowBlur = glowBlurOverride ?? LunaFocusStyle.glowBlur
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let borderBase = customAccent ? accentColor : LunaTheme.focusGoldBorder
+        let borderBase = customAccent ? accentColor : LunaTheme.amber
         let activeBorderColor = LunaFocusStyle.borderColor(
             isFocused: isFocused,
             accentColor: borderBase
         )
-        let markerColor = customAccent ? accentColor : LunaTheme.amber
-
-        let showsGlow: Bool = {
-            switch kind {
-            case .listRow:
-                return false
-            case .control:
-                return !isDestructive
-            case .card:
-                return true
-            }
-        }()
-
         let scale = reduceMotion ? 1.0 : LunaFocusStyle.scaleEffect(for: kind, isFocused: isFocused)
+        let markerColor = customAccent ? accentColor : LunaTheme.amber
 
         content
             .overlay(
@@ -147,57 +132,13 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
                 .allowsHitTesting(false)
                 .transaction { $0.animation = nil }
             )
-            .background {
-                if showsGlow {
-                    glowBackdrop(
-                        color: resolvedGlow,
-                        strength: resolvedStrength,
-                        blurRadius: resolvedGlowBlur,
-                        cornerRadius: cornerRadius,
-                        isFocused: isFocused
-                    )
-                }
-            }
             .scaleEffect(scale)
             .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
-    }
-
-    @ViewBuilder
-    private func glowBackdrop(
-        color: Color,
-        strength: Double,
-        blurRadius: CGFloat,
-        cornerRadius: CGFloat,
-        isFocused: Bool
-    ) -> some View {
-        if isFocused {
-            if cornerRadius >= LunaTokens.Radius.pill {
-                Capsule()
-                    .fill(LunaTheme.surface)
-                    .shadow(
-                        color: color.opacity(strength),
-                        radius: blurRadius,
-                        x: 0,
-                        y: LunaFocusStyle.glowOffsetY
-                    )
-                    .allowsHitTesting(false)
-            } else {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(LunaTheme.surface)
-                    .shadow(
-                        color: color.opacity(strength),
-                        radius: blurRadius,
-                        x: 0,
-                        y: LunaFocusStyle.glowOffsetY
-                    )
-                    .allowsHitTesting(false)
-            }
-        }
     }
 }
 
 /// Inner focus frame applied to card labels: zero resting border on posters/backdrops,
-/// crisp `2.0 pt` 85% gold frame on focus, and unified `1.05x` card scale.
+/// razor-sharp `2.5 pt` warm amber frame on focus, and unified `1.03x` card scale.
 @MainActor
 private struct LunaCardFocusFrameModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -215,7 +156,7 @@ private struct LunaCardFocusFrameModifier: ViewModifier {
                 Group {
                     if isFocused {
                         shape.strokeBorder(
-                            LunaTheme.focusGoldBorder.opacity(LunaFocusStyle.borderOpacity),
+                            LunaTheme.amber.opacity(LunaFocusStyle.borderOpacity),
                             lineWidth: LunaFocusStyle.borderWidth
                         )
                     }
@@ -228,34 +169,14 @@ private struct LunaCardFocusFrameModifier: ViewModifier {
     }
 }
 
-/// Outer warm lamp glow placed outside card clipping masks so tvOS never clips the under-glow.
+/// Halo-free card lamp modifier retained for source compatibility without outer blur shadows.
 @MainActor
 private struct LunaCardLampGlowModifier: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.lunaRoomAtmosphere) private var roomAtmosphere
-
     let isFocused: Bool
     let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
-        let scale = reduceMotion ? 1.0 : LunaFocusStyle.scaleEffect(for: .card, isFocused: isFocused)
-
         content
-            .background {
-                if isFocused {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .fill(LunaTheme.surface)
-                        .shadow(
-                            color: roomAtmosphere.lampColor.opacity(roomAtmosphere.lampStrength),
-                            radius: LunaFocusStyle.glowBlur,
-                            x: 0,
-                            y: LunaFocusStyle.glowOffsetY
-                        )
-                        .scaleEffect(scale)
-                        .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
-                        .allowsHitTesting(false)
-                }
-            }
     }
 }
 

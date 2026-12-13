@@ -85,7 +85,6 @@ struct LunaTextField: View {
 private struct LunaTextFieldLabel<HiddenField: View>: View {
     @Environment(\.isFocused) private var isFocused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.lunaRoomAtmosphere) private var roomAtmosphere
 
     let placeholder: String
     let text: String
@@ -99,7 +98,6 @@ private struct LunaTextFieldLabel<HiddenField: View>: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-        let scale = (reduceMotion || !effectiveFocused) ? 1.0 : LunaTokens.Layout.focusScaleRow
 
         HStack(spacing: 14) {
             if let leadingSystemImage {
@@ -132,13 +130,6 @@ private struct LunaTextFieldLabel<HiddenField: View>: View {
             )
             .transaction { $0.animation = nil }
         }
-        .shadow(
-            color: effectiveFocused ? roomAtmosphere.lampColor.opacity(roomAtmosphere.lampStrength * 0.72) : .clear,
-            radius: effectiveFocused ? LunaFocusStyle.glowBlur : 0,
-            x: 0,
-            y: effectiveFocused ? LunaFocusStyle.glowOffsetY : 0
-        )
-        .scaleEffect(scale)
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: effectiveFocused)
     }
 }

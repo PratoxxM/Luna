@@ -54,10 +54,43 @@ public extension TvMediaCard {
         return nil
     }
 
+    var spacedEpisodeCode: String? {
+        if let episodeCode,
+           let formatted = LunaCopy.formatListEpisodeCode(episodeCode) {
+            return formatted
+        }
+        if let nextUp,
+           let formatted = LunaCopy.formatListEpisodeCode(season: nextUp.season, episode: nextUp.episode) {
+            return formatted
+        }
+        if let prog = progress,
+           let formatted = LunaCopy.formatListEpisodeCode(season: prog.season, episode: prog.episode) {
+            return formatted
+        }
+        return nil
+    }
+
+    private var isResumeContinue: Bool {
+        (progress?.percent ?? 0) > 1.0 || directPlayTarget?.mode == "resume"
+    }
+
+    var continueTopBadge: (label: String, showsAmberDot: Bool)? {
+        if origin == "phone" {
+            let trimmed = (originLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return (trimmed.isEmpty ? "Fra iPhone" : trimmed, true)
+        }
+        if origin == "tonight" {
+            let trimmed = (originLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return (trimmed.isEmpty ? "I kveld" : trimmed, true)
+        }
+        if mediaType == "series" && !isResumeContinue && spacedEpisodeCode != nil {
+            return ("Neste episode", false)
+        }
+        return nil
+    }
+
     var cleanContinueSubtitle: String {
-        let code = LunaCopy.formatCompactEpisodeCode(episodeCode)
-            ?? nextUp.flatMap { LunaCopy.formatCompactEpisodeCode(season: $0.season, episode: $0.episode) }
-        let isResume = (progress?.percent ?? 0) > 1.0 || directPlayTarget?.mode == "resume"
+        let code = spacedEpisodeCode
 
         if mediaType == "movie" {
             if let rem = remainingMinutesLabel {
@@ -69,45 +102,45 @@ public extension TvMediaCard {
             return formattedSubtitle
         }
 
-        if isResume {
+        if let rem = remainingMinutesLabel {
+            if let code {
+                return "\(code)\u{00A0}· \(rem)"
+            }
+            return rem
+        }
+
+        if isResumeContinue {
             var parts: [String] = []
             if let code {
-                parts.append(remainingMinutesLabel == nil ? "Fortsett \(code)" : code)
-            } else if remainingMinutesLabel == nil {
-                parts.append("Fortsett")
+                parts.append(code)
             }
             if let epName = nonGenericEpisodeTitle {
                 parts.append(epName)
+            } else {
+                parts.append("Fortsett")
             }
-            if let rem = remainingMinutesLabel {
-                parts.append(rem)
-            }
-            if !parts.isEmpty {
-                return parts.joined(separator: "\u{00A0}· ")
-            }
-        } else if let code {
-            if let epName = nonGenericEpisodeTitle {
-                return "Neste \(code)\u{00A0}· \(epName)"
-            }
-            return "Neste \(code)"
+            return parts.joined(separator: "\u{00A0}· ")
+        }
+
+        if let code {
+            return "\(code)\u{00A0}· Neste episode"
         }
 
         return formattedSubtitle
     }
 
     var cleanUpcomingSubtitle: String {
-        let code = LunaCopy.formatCompactEpisodeCode(episodeCode)
-            ?? nextUp.flatMap { LunaCopy.formatCompactEpisodeCode(season: $0.season, episode: $0.episode) }
+        let code = spacedEpisodeCode
         if let epName = nonGenericEpisodeTitle {
             return code.map { "\($0)\u{00A0}· \(epName)" } ?? epName
         }
         if let code {
-            return "Neste \(code)"
+            return "\(code)\u{00A0}· Neste episode"
         }
         if let nextUp, nextUp.season >= 0, nextUp.episode > 0 {
             return nextUp.season == 0
                 ? "Spesialer\u{00A0}· Episode \(nextUp.episode)"
-                : "Neste S\(nextUp.season)E\(nextUp.episode)"
+                : "S\(nextUp.season) · E\(nextUp.episode)\u{00A0}· Neste episode"
         }
         return airDate.map { "Sendes \(LunaCopy.formatShortNorwegianDate($0))" } ?? "Kommende episode"
     }

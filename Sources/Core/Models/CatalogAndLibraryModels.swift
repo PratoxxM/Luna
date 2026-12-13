@@ -159,10 +159,43 @@ public struct TvLibraryActiveFilters: Codable, Equatable, Sendable {
     }
 }
 
+public struct TvStorageTierUsage: Codable, Equatable, Sendable {
+    public let usedBytes: Int64
+    public let totalBytes: Int64
+    public let freeBytes: Int64
+    public let usedPct: Double
+    public let source: String?
+
+    public init(
+        usedBytes: Int64,
+        totalBytes: Int64,
+        freeBytes: Int64 = 0,
+        usedPct: Double = 0,
+        source: String? = nil
+    ) {
+        self.usedBytes = usedBytes
+        self.totalBytes = totalBytes
+        self.freeBytes = freeBytes
+        self.usedPct = usedPct
+        self.source = source
+    }
+}
+
+public struct TvLibraryStorageSummary: Codable, Equatable, Sendable {
+    public let nvme: TvStorageTierUsage?
+    public let archive: TvStorageTierUsage?
+
+    public init(nvme: TvStorageTierUsage? = nil, archive: TvStorageTierUsage? = nil) {
+        self.nvme = nvme
+        self.archive = archive
+    }
+}
+
 public struct TvLibraryResponse: Codable, Equatable, Sendable {
     public let ok: Bool
     public let section: String
     public let activeFilters: TvLibraryActiveFilters?
+    public let storage: TvLibraryStorageSummary?
     public var counts: TvLibraryCounts
     public var watchlist: [TvMediaCard]
     public var localItems: [TvMediaCard]
@@ -179,13 +212,14 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
 
     public init(
         ok: Bool, section: String, activeFilters: TvLibraryActiveFilters? = nil,
+        storage: TvLibraryStorageSummary? = nil,
         counts: TvLibraryCounts, watchlist: [TvMediaCard],
         localItems: [TvMediaCard], localHasMore: Bool? = nil,
         monitoredItems: [TvMediaCard]? = nil, monitoredHasMore: Bool? = nil,
         watchedItems: [TvMediaCard]? = nil, watchedHasMore: Bool? = nil,
         customLists: [TvLibraryCustomList]? = nil
     ) {
-        self.ok = ok; self.section = section; self.activeFilters = activeFilters
+        self.ok = ok; self.section = section; self.activeFilters = activeFilters; self.storage = storage
         self.counts = counts; self.watchlist = watchlist
         self.localItems = localItems; self.localHasMore = localHasMore
         self.monitoredItems = monitoredItems; self.monitoredHasMore = monitoredHasMore
@@ -194,7 +228,7 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case ok, section, activeFilters, counts, watchlist, localItems, localHasMore
+        case ok, section, activeFilters, storage, counts, watchlist, localItems, localHasMore
         case monitoredItems, monitoredHasMore, watchedItems, watchedHasMore, customLists
     }
 
@@ -203,6 +237,7 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
         self.ok = try c.decode(Bool.self, forKey: .ok)
         self.section = try c.decode(String.self, forKey: .section)
         self.activeFilters = try c.decodeIfPresent(TvLibraryActiveFilters.self, forKey: .activeFilters)
+        self.storage = try c.decodeIfPresent(TvLibraryStorageSummary.self, forKey: .storage)
         self.counts = try c.decode(TvLibraryCounts.self, forKey: .counts)
         self.watchlist = try c.decode([TvMediaCard].self, forKey: .watchlist)
         self.localItems = try c.decode([TvMediaCard].self, forKey: .localItems)

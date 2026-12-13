@@ -90,10 +90,12 @@ struct LunaSheetContainer<Content: View>: View {
             }
             .frame(maxWidth: width.maxWidth, maxHeight: maxHeight, alignment: .topLeading)
             .lunaCinemaGlassSurface(
-                fill: LunaTokens.Surface.sheet,
-                shadowColor: LunaTheme.pureBlack.opacity(0.62),
-                shadowRadius: 28,
-                shadowY: 14,
+                fill: LunaTheme.cinemaGlass,
+                topEdgeColor: LunaTheme.warmBorderStrong,
+                sideEdgeColor: LunaTheme.warmBorder,
+                shadowColor: LunaTheme.pureBlack.opacity(0.55),
+                shadowRadius: 24,
+                shadowY: 12,
                 clipsContent: true
             )
             .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -120,20 +122,22 @@ private struct LunaCinemaGlassSurfaceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let resolvedFill = (fill == LunaTheme.cinemaGlass)
-            ? LunaTokens.Surface.sheet.opacity(0.96)
-            : fill
         let warmGlassBackground = ZStack {
-            shape.fill(resolvedFill)
+            shape.fill(fill)
             shape.fill(
                 LinearGradient(
-                    colors: [room.tintColor.opacity(0.28), .clear],
+                    colors: [room.tintColor.opacity(0.14), .clear],
                     startPoint: .top,
                     endPoint: .center
                 )
             )
         }
         let base = clippedContent(content.background(warmGlassBackground), shape: shape)
+            .overlay(
+                shape
+                    .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
+                    .allowsHitTesting(false)
+            )
             .lunaTopLightEdge(
                 cornerRadius: cornerRadius,
                 topColor: topEdgeColor,

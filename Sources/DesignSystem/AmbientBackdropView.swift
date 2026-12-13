@@ -2,19 +2,19 @@ import SwiftUI
 import UIKit
 
 extension LunaTheme {
-    /// Exact `#0A0908` UIKit color matching `LunaTheme.canvas` for `UINavigationController` / `UIHostingController`.
+    /// Exact `#0E0E0D` UIKit color matching `LunaTheme.canvas` for `UINavigationController` / `UIHostingController`.
     nonisolated static let canvasUIColor = UIColor(
-        red: 10.0 / 255.0,
-        green: 9.0 / 255.0,
-        blue: 8.0 / 255.0,
+        red: 14.0 / 255.0,
+        green: 14.0 / 255.0,
+        blue: 13.0 / 255.0,
         alpha: 1.0
     )
 
-    /// Elevated warm espresso `#181512` for UIKit search input surfaces.
+    /// Elevated obsidian charcoal `#1A1A19` for UIKit search input surfaces.
     nonisolated static let searchFieldUIColor = UIColor(
-        red: 24.0 / 255.0,
-        green: 21.0 / 255.0,
-        blue: 18.0 / 255.0,
+        red: 26.0 / 255.0,
+        green: 26.0 / 255.0,
+        blue: 25.0 / 255.0,
         alpha: 1.0
     )
 
@@ -44,27 +44,27 @@ struct AmbientBackdropView: View {
             LunaTheme.canvas
 
             if !isPaused {
-                // Warm espresso depth at the top matching LunaCore Lampelys surface warmth
+                // Subtle obsidian depth at the top with zero brown washout
                 LinearGradient(
                     stops: [
-                        .init(color: room.tintColor.opacity(0.52), location: 0.0),
-                        .init(color: room.tintColor.opacity(0.20), location: 0.34),
-                        .init(color: .clear, location: 0.72),
+                        .init(color: room.tintColor.opacity(0.28), location: 0.0),
+                        .init(color: room.tintColor.opacity(0.10), location: 0.30),
+                        .init(color: .clear, location: 0.68),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
-                // Soft warm candlelight glow without washed-out gray/slate cast
+                // Restrained overhead warm shimmer without outer washout
                 RadialGradient(
                     colors: [
-                        LunaTheme.amber.opacity(room.ambientOpacity * 1.45),
-                        LunaTheme.amberDeep.opacity(room.ambientOpacity * 0.55),
+                        LunaTheme.amber.opacity(room.ambientOpacity * 0.85),
+                        LunaTheme.amberDeep.opacity(room.ambientOpacity * 0.30),
                         .clear,
                     ],
                     center: UnitPoint(x: 0.50, y: -0.05),
                     startRadius: 24,
-                    endRadius: 980
+                    endRadius: 960
                 )
             }
         }

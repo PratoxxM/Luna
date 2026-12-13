@@ -202,39 +202,7 @@ struct LunaToggleStatusPill: View {
     let isFocused: Bool
 
     var body: some View {
-        Text(isOn ? "På" : "Av")
-            .font(LunaTheme.Font.badge.weight(.semibold))
-            .foregroundStyle(foregroundColor)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 14)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(backgroundColor))
-            .overlay(
-                Capsule()
-                    .strokeBorder(borderColor, lineWidth: isOn ? 1.5 : LunaTokens.Layout.hairlineWidth)
-            )
-    }
-
-    private var foregroundColor: Color {
-        if isOn {
-            return isFocused ? LunaTheme.linen : LunaTheme.amber
-        }
-        return isFocused ? LunaTheme.moonlight : LunaTheme.muted
-    }
-
-    private var backgroundColor: Color {
-        if isOn {
-            return LunaTheme.amber.opacity(isFocused ? 0.28 : 0.18)
-        }
-        return isFocused ? LunaTheme.surfaceElevated : LunaTheme.surfaceRaised
-    }
-
-    private var borderColor: Color {
-        if isOn {
-            return LunaTheme.amber.opacity(isFocused ? 0.85 : 0.65)
-        }
-        return LunaTheme.warmBorder
+        LunaToggleSwitch(isOn: isOn, isFocused: isFocused)
     }
 }
 
@@ -447,19 +415,38 @@ private struct LunaListRowLabel: View {
         .frame(minHeight: LunaTokens.Layout.listRowMinH)
         .background(
             RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-                .fill(
-                    effectiveFocused
-                        ? (isDestructive ? LunaTokens.Status.dangerBg : LunaTheme.surfaceSelected)
-                        : Color.clear
-                )
+                .fill(rowBackgroundColor)
                 .transaction { $0.animation = nil }
         )
-        .lunaFocusSurface(
-            .listRow,
-            isFocused: effectiveFocused,
-            cornerRadius: LunaTokens.Radius.card,
-            accentColor: isDestructive ? LunaTheme.coral : LunaTheme.amber
-        )
+        .overlay(alignment: .leading) {
+            if isSelected {
+                Capsule()
+                    .fill(isDestructive ? LunaTheme.coral : LunaTheme.amber)
+                    .frame(width: 3)
+                    .padding(.vertical, 10)
+                    .padding(.leading, 6)
+                    .allowsHitTesting(false)
+                    .transaction { $0.animation = nil }
+            }
+        }
+        .overlay {
+            if effectiveFocused {
+                RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
+                    .strokeBorder(
+                        isDestructive ? LunaTheme.coral : LunaTheme.amber,
+                        lineWidth: LunaFocusStyle.borderWidth
+                    )
+                    .allowsHitTesting(false)
+                    .transaction { $0.animation = nil }
+            }
+        }
+    }
+
+    private var rowBackgroundColor: Color {
+        if effectiveFocused {
+            return isDestructive ? LunaTokens.Status.dangerBg : LunaTheme.surfaceSelected
+        }
+        return isSelected ? LunaTheme.surfaceElevated : Color.clear
     }
 
     private var titleColor: Color {

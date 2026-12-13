@@ -102,11 +102,10 @@ private struct BackdropCardFocusContentView: View {
 
                 LinearGradient(
                     stops: [
-                        .init(color: .clear, location: 0.24),
-                        .init(color: LunaTheme.pureBlack.opacity(0.38), location: 0.50),
-                        .init(color: LunaTheme.pureBlack.opacity(0.78), location: 0.70),
-                        .init(color: LunaTheme.pureBlack.opacity(0.92), location: 0.86),
-                        .init(color: LunaTheme.pureBlack.opacity(0.97), location: 1.0),
+                        .init(color: .clear, location: 0.20),
+                        .init(color: LunaTheme.pureBlack.opacity(0.42), location: 0.48),
+                        .init(color: LunaTheme.pureBlack.opacity(0.82), location: 0.72),
+                        .init(color: LunaTheme.pureBlack.opacity(0.95), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
@@ -114,10 +113,11 @@ private struct BackdropCardFocusContentView: View {
 
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
-                        if let badgeText = originBadgeText {
+                        if variant == .continueWatching,
+                           let badge = card.continueTopBadge {
                             LunaArtBadge(
-                                label: badgeText,
-                                dotColor: card.origin == "phone" ? LunaTheme.amber : LunaTheme.moonlight
+                                label: badge.label,
+                                dotColor: badge.showsAmberDot ? LunaTheme.amber : nil
                             )
                         } else if variant == .upcomingEpisode {
                             LunaArtBadge(label: card.upcomingPillText)
@@ -203,18 +203,6 @@ private struct BackdropCardFocusContentView: View {
                 onPlayShortcut?()
             }
         }
-    }
-
-    private var originBadgeText: String? {
-        if card.origin == "phone" {
-            let trimmed = (card.originLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "Fra iPhone" : trimmed
-        }
-        if card.origin == "tonight" {
-            let trimmed = (card.originLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "I kveld" : trimmed
-        }
-        return nil
     }
 
     private var subtitleLine: String {

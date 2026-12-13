@@ -42,6 +42,7 @@ struct LunaArtBadge: View {
                 )
                 .shadow(color: LunaTheme.pureBlack.opacity(0.45), radius: 4, x: 0, y: 1)
         } else if let label {
+            let badgeShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
             HStack(spacing: 7) {
                 if let dotColor {
                     Circle()
@@ -54,61 +55,61 @@ struct LunaArtBadge: View {
                     .lineLimit(1)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(LunaTokens.Surface.badgeScrim, in: Capsule())
+            .padding(.vertical, 5)
+            .background(LunaTheme.badgeDarkGlass, in: badgeShape)
             .overlay(
-                Capsule()
-                    .strokeBorder(LunaTokens.Edge.badgeOutline, lineWidth: 1.0)
+                badgeShape
+                    .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
             )
-            .shadow(color: LunaTheme.pureBlack.opacity(0.45), radius: 4, x: 0, y: 1)
+            .shadow(color: LunaTheme.pureBlack.opacity(0.40), radius: 3, x: 0, y: 1)
         }
     }
 }
 
-/// Top-right circular storage indicator with dark scrim + `1 pt` outline ring:
-/// green dot ONLY for `NVMe`, muted warm taupe dot for `Arkiv`.
+/// Top-right compact dark glass storage pill (`[NVMe]` or `[Arkiv]`) that never clashes
+/// with the warm amber focus border around selected cards.
 struct LunaStorageCornerBadge: View {
     let availability: TvAvailabilityInfo
 
     var body: some View {
         let style = LunaTierDotView.resolveIndicatorStyle(for: availability)
         if style != .none {
-            Group {
-                switch style {
-                case .nvme:
-                    Circle()
-                        .fill(LunaTheme.tierNvme)
-                        .frame(width: 10, height: 10)
-                case .archive:
-                    Circle()
-                        .fill(LunaTheme.tierArchive.opacity(0.88))
-                        .frame(width: 10, height: 10)
-                case .split:
-                    Circle()
-                        .fill(LunaTheme.tierNvme)
-                        .overlay(
-                            Circle()
-                                .strokeBorder(LunaTheme.tierArchive, lineWidth: 1.5)
-                        )
-                        .frame(width: 10, height: 10)
-                case .none:
-                    EmptyView()
-                }
-            }
-            .frame(width: 32, height: 32)
-            .background(LunaTokens.Surface.badgeScrim, in: Circle())
-            .overlay(
-                Circle()
-                    .strokeBorder(LunaTokens.Edge.badgeOutline, lineWidth: 1.0)
-            )
-            .shadow(color: LunaTheme.pureBlack.opacity(0.45), radius: 4, x: 0, y: 1)
-            .accessibilityLabel(availability.resolvedBenefitLabel)
+            let label = style == .archive ? LunaCopy.storageCompactArchiveLabel : LunaCopy.storageCompactNvmeLabel
+            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+
+            Text(label)
+                .font(LunaTheme.Font.badge.weight(.semibold))
+                .foregroundStyle(LunaTheme.linen)
+                .lineLimit(1)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(LunaTheme.badgeDarkGlass, in: shape)
+                .overlay(
+                    shape
+                        .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
+                )
+                .accessibilityLabel(availability.resolvedBenefitLabel)
         }
     }
 }
 
-/// Calm metadata row rendering warm amber/gold `★` alongside `.monospacedDigit()` year & score.
+/// Top-right warm amber pill (`[Ny ep.]`) shown on series with a newly aired episode.
+struct LunaNewEpisodeCornerBadge: View {
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        Text("Ny ep.")
+            .font(LunaTheme.Font.badge.weight(.semibold))
+            .foregroundStyle(LunaTokens.Text.onAccent)
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(LunaTheme.amber, in: shape)
+    }
+}
+
+/// Calm metadata row rendering warm amber/gold `★` alongside `.monospacedDigit()` year/tech prefix & score.
 struct LunaCardMetaTextView: View {
+    let leadingMetaPrefix: String?
     let year: Int?
     let rating: Double?
     let fallbackTypeLabel: String?
@@ -116,12 +117,14 @@ struct LunaCardMetaTextView: View {
     let font: SwiftUI.Font
 
     init(
+        leadingMetaPrefix: String? = nil,
         year: Int?,
         rating: Double?,
         fallbackTypeLabel: String? = nil,
         isFocused: Bool,
         font: SwiftUI.Font = LunaTheme.Font.caption
     ) {
+        self.leadingMetaPrefix = leadingMetaPrefix
         self.year = year
         self.rating = rating
         self.fallbackTypeLabel = fallbackTypeLabel
@@ -130,12 +133,14 @@ struct LunaCardMetaTextView: View {
     }
 
     init(
+        leadingMetaPrefix: String? = nil,
         year: Int?,
         rating: Double?,
         fallbackTypeLabel: String? = nil,
         textColor: Color,
         font: SwiftUI.Font = LunaTheme.Font.subtitle
     ) {
+        self.leadingMetaPrefix = leadingMetaPrefix
         self.year = year
         self.rating = rating
         self.fallbackTypeLabel = fallbackTypeLabel
@@ -144,14 +149,21 @@ struct LunaCardMetaTextView: View {
     }
 
     var body: some View {
-        let hasYear = year != nil
+        let prefixText: String? = {
+            if let cleaned = leadingMetaPrefix?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !cleaned.isEmpty {
+                return cleaned
+            }
+            return year.map(String.init)
+        }()
+        let hasPrefix = prefixText != nil
         let hasRating = (rating ?? 0) > 0
         HStack(spacing: 0) {
-            if let year {
-                Text(String(year))
+            if let prefixText {
+                Text(prefixText)
                     .foregroundStyle(textColor)
             }
-            if hasYear && hasRating {
+            if hasPrefix && hasRating {
                 Text("\u{00A0}· ")
                     .foregroundStyle(textColor)
             }
@@ -161,7 +173,7 @@ struct LunaCardMetaTextView: View {
                 Text(" \(LunaCopy.formatDecimal(rating, decimals: 1))")
                     .foregroundStyle(textColor)
             }
-            if !hasYear && !hasRating, let fallbackTypeLabel, !fallbackTypeLabel.isEmpty {
+            if !hasPrefix && !hasRating, let fallbackTypeLabel, !fallbackTypeLabel.isEmpty {
                 Text(fallbackTypeLabel)
                     .foregroundStyle(textColor)
             }

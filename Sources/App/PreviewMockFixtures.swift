@@ -96,7 +96,9 @@ enum PreviewMockFixtures {
             mode: "resume"
         ),
         availability: TvAvailabilityInfo(state: "instant", tier: "nvme", benefitLabel: "Starter umiddelbart"),
-        progress: TvWatchProgress(positionSeconds: 5640, durationSeconds: 9960, percent: 56.6, watched: false)
+        progress: TvWatchProgress(positionSeconds: 5640, durationSeconds: 9960, percent: 56.6, watched: false),
+        fileSizeBytes: 54_000_000_000,
+        formatLabel: "4K HDR10+"
     )
 
     private static let severanceCard = TvMediaCard(
@@ -161,7 +163,10 @@ enum PreviewMockFixtures {
         badges: [String],
         tier: String,
         watched: Bool? = nil,
-        monitored: Bool? = nil
+        monitored: Bool? = nil,
+        fileSizeBytes: Int64? = nil,
+        formatLabel: String? = nil,
+        hasNewEpisode: Bool? = nil
     ) -> TvMediaCard {
         TvMediaCard(
             itemId: itemId,
@@ -176,17 +181,20 @@ enum PreviewMockFixtures {
             badges: badges,
             availability: TvAvailabilityInfo(state: "instant", tier: tier),
             progress: watched == true ? TvWatchProgress(percent: 100, watched: true) : nil,
-            isMonitored: monitored
+            isMonitored: monitored,
+            fileSizeBytes: fileSizeBytes,
+            formatLabel: formatLabel,
+            hasNewEpisode: hasNewEpisode
         )
     }
 
     static let catalogMovies: [TvMediaCard] = [
         dunePartTwoCard,
-        quickCard("movie:tmdb:426063", mediaType: "movie", tmdb: 426063, imdb: "tt5040012", title: "Nosferatu", year: 2024, art: "aubergine", color: "#22182b", rating: 7.7, badges: ["4K", "HDR10+"], tier: "nvme"),
-        quickCard("movie:tmdb:335984", mediaType: "movie", tmdb: 335984, imdb: "tt1856101", title: "Blade Runner 2049", year: 2017, art: "teal", color: "#152726", rating: 8.0, badges: ["4K", "Atmos"], tier: "archive", watched: true),
-        quickCard("movie:tmdb:872585", mediaType: "movie", tmdb: 872585, imdb: "tt15398776", title: "Oppenheimer", year: 2023, art: "ochre", color: "#2a1c10", rating: 8.3, badges: ["4K", "HDR10"], tier: "nvme", watched: true),
-        quickCard("movie:tmdb:539972", mediaType: "movie", tmdb: 539972, imdb: "tt1160419", title: "Verdens verste menneske", year: 2021, art: "crimson", color: "#2a1216", rating: 7.8, badges: ["4K", "Norsk"], tier: "archive"),
-        quickCard("movie:tmdb:157336", mediaType: "movie", tmdb: 157336, imdb: "tt0816692", title: "Interstellar", year: 2014, art: "navy", color: "#141d2e", rating: 8.7, badges: ["4K", "HDR10"], tier: "nvme"),
+        quickCard("movie:tmdb:426063", mediaType: "movie", tmdb: 426063, imdb: "tt5040012", title: "Nosferatu", year: 2024, art: "aubergine", color: "#22182b", rating: 7.7, badges: ["4K", "HDR10+"], tier: "nvme", fileSizeBytes: 44_000_000_000, formatLabel: "4K DV"),
+        quickCard("movie:tmdb:335984", mediaType: "movie", tmdb: 335984, imdb: "tt1856101", title: "Blade Runner 2049", year: 2017, art: "teal", color: "#152726", rating: 8.0, badges: ["4K", "Atmos"], tier: "archive", watched: true, fileSizeBytes: 61_000_000_000, formatLabel: "4K DV"),
+        quickCard("movie:tmdb:872585", mediaType: "movie", tmdb: 872585, imdb: "tt15398776", title: "Oppenheimer", year: 2023, art: "ochre", color: "#2a1c10", rating: 8.3, badges: ["4K", "HDR10"], tier: "nvme", watched: true, fileSizeBytes: 52_000_000_000, formatLabel: "4K HDR"),
+        quickCard("movie:tmdb:539972", mediaType: "movie", tmdb: 539972, imdb: "tt1160419", title: "Verdens verste menneske", year: 2021, art: "crimson", color: "#2a1216", rating: 7.8, badges: ["4K", "Norsk"], tier: "archive", fileSizeBytes: 38_000_000_000, formatLabel: "4K HDR"),
+        quickCard("movie:tmdb:157336", mediaType: "movie", tmdb: 157336, imdb: "tt0816692", title: "Interstellar", year: 2014, art: "navy", color: "#141d2e", rating: 8.7, badges: ["4K", "HDR10"], tier: "nvme", fileSizeBytes: 50_000_000_000, formatLabel: "4K DV"),
         quickCard("movie:tmdb:27205", mediaType: "movie", tmdb: 27205, title: "Kon-Tiki", year: 2012, art: "sand", color: "#2d1d12", rating: 7.2, badges: ["4K", "Norsk"], tier: "archive"),
         quickCard("movie:tmdb:301337", mediaType: "movie", tmdb: 301337, title: "Bølgen", year: 2015, art: "teal", color: "#152726", rating: 6.7, badges: ["4K", "Atmos"], tier: "nvme"),
         quickCard("movie:tmdb:414906", mediaType: "movie", tmdb: 414906, title: "The Batman", year: 2022, art: "aubergine", color: "#22182b", rating: 7.8, badges: ["4K", "Dolby Vision"], tier: "archive"),
@@ -200,14 +208,14 @@ enum PreviewMockFixtures {
         lykkelandCard,
         severanceCard,
         luksusfellenCard,
-        quickCard("series:tmdb:83867", mediaType: "series", tmdb: 83867, imdb: "tt9253284", title: "Andor", year: 2022, art: "teal", color: "#152726", rating: 8.4, badges: ["4K", "Dolby Vision"], tier: "nvme", monitored: true),
-        quickCard("series:tmdb:126308", mediaType: "series", tmdb: 126308, title: "Shōgun", year: 2024, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Atmos"], tier: "nvme", monitored: true),
+        quickCard("series:tmdb:83867", mediaType: "series", tmdb: 83867, imdb: "tt9253284", title: "Andor", year: 2022, art: "teal", color: "#152726", rating: 8.4, badges: ["4K", "Dolby Vision"], tier: "nvme", monitored: true, fileSizeBytes: 88_000_000_000, formatLabel: "4K DV"),
+        quickCard("series:tmdb:126308", mediaType: "series", tmdb: 126308, title: "Shōgun", year: 2024, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Atmos"], tier: "usenet", monitored: true, hasNewEpisode: true),
         quickCard("series:tmdb:136315", mediaType: "series", tmdb: 136315, title: "The Bear", year: 2022, art: "ochre", color: "#2d1d12", rating: 8.5, badges: ["4K", "HDR10+"], tier: "archive", watched: true),
         quickCard("series:tmdb:214592", mediaType: "series", tmdb: 214592, title: "Makta", year: 2023, art: "sand", color: "#2d1d12", rating: 8.3, badges: ["4K", "Norsk"], tier: "nvme"),
         quickCard("series:tmdb:124834", mediaType: "series", tmdb: 124834, title: "Pørni", year: 2021, art: "crimson", color: "#2a1216", rating: 8.1, badges: ["4K", "Norsk"], tier: "nvme"),
         quickCard("series:tmdb:76331", mediaType: "series", tmdb: 76331, title: "Succession", year: 2018, art: "navy", color: "#141d2e", rating: 8.8, badges: ["4K", "Dolby Vision", "Atmos"], tier: "nvme", monitored: true),
         quickCard("series:tmdb:87108", mediaType: "series", tmdb: 87108, title: "Chernobyl", year: 2019, art: "aubergine", color: "#22182b", rating: 9.3, badges: ["4K", "HDR10", "Atmos"], tier: "archive", watched: true),
-        quickCard("series:tmdb:90228", mediaType: "series", tmdb: 90228, title: "Dune: Prophecy", year: 2024, art: "aubergine", color: "#22182b", rating: 7.4, badges: ["4K", "Dolby Vision"], tier: "usenet", monitored: true),
+        quickCard("series:tmdb:90228", mediaType: "series", tmdb: 90228, title: "Dune: Prophecy", year: 2024, art: "aubergine", color: "#22182b", rating: 7.4, badges: ["4K", "Dolby Vision"], tier: "usenet", monitored: true, hasNewEpisode: true),
         quickCard("series:tmdb:64230", mediaType: "series", tmdb: 64230, title: "Skam", year: 2015, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Norsk"], tier: "archive"),
     ]
 
@@ -497,7 +505,7 @@ enum PreviewMockFixtures {
                     listMode: "smart",
                     hasMore: false,
                     nextPath: nil,
-                    items: [lykkelandCard, dunePartTwoCard, severanceCard]
+                    items: [severanceCard, dunePartTwoCard, luksusfellenCard, lykkelandCard]
                 ),
                 TvShelfRow(
                     rowId: "upcoming-episodes",
@@ -581,6 +589,10 @@ enum PreviewMockFixtures {
         return TvLibraryResponse(
             ok: true,
             section: section,
+            storage: TvLibraryStorageSummary(
+                nvme: TvStorageTierUsage(usedBytes: 1_400_000_000_000, totalBytes: 2_000_000_000_000, freeBytes: 600_000_000_000, usedPct: 70.0),
+                archive: TvStorageTierUsage(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000, freeBytes: 7_200_000_000_000, usedPct: 64.0, source: "nvme-cache")
+            ),
             counts: TvLibraryCounts(
                 watchlist: 2,
                 localTotal: libraryLocalCards.count,

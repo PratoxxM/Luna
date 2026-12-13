@@ -58,9 +58,9 @@ enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
 
     var tintColor: Color {
         switch self {
-        case .cinema: return LunaTokens.Room.cinemaTint
-        case .living: return LunaTokens.Room.livingTint
-        case .neutral: return LunaTokens.Surface.lv1
+        case .cinema: return Color(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 22.0 / 255.0)
+        case .living: return Color(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 21.0 / 255.0)
+        case .neutral: return LunaTheme.surface
         }
     }
 }
@@ -77,20 +77,26 @@ extension EnvironmentValues {
 }
 
 enum LunaTheme {
-    /// Near-black warm charcoal menu base (`#0A0908`) — protects LG OLED black floor with zero cold blue cast.
-    static let canvas = LunaTokens.Surface.canvas
+    /// Deep neutral-warm obsidian canvas (`#0E0E0D`) — zero slate-blue cast and zero brown fog.
+    static let canvas = Color(red: 14.0 / 255.0, green: 14.0 / 255.0, blue: 13.0 / 255.0)
     /// Pure black (`#000000`) reserved for OLED video surface & startup curtain.
     static let pureBlack = LunaTokens.Surface.pureBlack
-    /// Calm matte espresso surface (`#14110F`) for cards, panels, and shelves.
-    static let surface = LunaTokens.Surface.lv1
-    /// Elevated matte espresso (`#1E1916`) for resting secondary buttons & grouped Settings rows.
-    static let surfaceRaised = LunaTokens.Surface.lv2
-    /// Warm roasted espresso (`#2A231E`) for active/selected secondary controls without competing with «Spill av».
-    static let surfaceSelected = LunaTokens.Surface.selected
-    /// Elevated roasted espresso (`#241E1A`) for focused secondary controls, wide settings, drawer, and source-picker rows.
-    static let surfaceElevated = LunaTokens.Surface.lv3
-    /// Dark HDR/Dolby Vision-safe warm cinema glass (`#120F0D` @ 92%) — avoids cold tvOS system blur 203-nit washout.
-    static let cinemaGlass = LunaTokens.Surface.glass
+    /// Charcoal obsidian surface (`#1A1A19`) for cards, panels, and grouped blocks.
+    static let surface = Color(red: 26.0 / 255.0, green: 26.0 / 255.0, blue: 25.0 / 255.0)
+    /// Elevated charcoal (`#222221`) for resting secondary buttons & grouped Settings rows.
+    static let surfaceRaised = Color(red: 34.0 / 255.0, green: 34.0 / 255.0, blue: 33.0 / 255.0)
+    /// Highlighted charcoal (`#302F2D`) for focused/selected list rows & controls.
+    static let surfaceSelected = Color(red: 48.0 / 255.0, green: 47.0 / 255.0, blue: 45.0 / 255.0)
+    /// Elevated neutral-warm charcoal (`#2A2928`) for active controls, wide settings, drawer, and source-picker rows.
+    static let surfaceElevated = Color(red: 42.0 / 255.0, green: 41.0 / 255.0, blue: 40.0 / 255.0)
+    /// HDR/Dolby Vision-safe deep charcoal glass (`#181817` @ 95%) — avoids cold tvOS system blur 203-nit washout.
+    static let cinemaGlass = Color(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 23.0 / 255.0).opacity(0.95)
+    /// Framed dark charcoal pill surface (`#1E1E1D` @ 92%) for resting secondary action pills & HUD buttons.
+    static let pillSurface = Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 29.0 / 255.0).opacity(0.92)
+    /// Dark artwork scrim glass (`#121211` @ 88%) for poster corner pills & metadata badges.
+    static let badgeDarkGlass = Color(red: 18.0 / 255.0, green: 18.0 / 255.0, blue: 17.0 / 255.0).opacity(0.88)
+    /// Crisp outer ring highlight reserved for focused always-amber `.primary` CTA & active segmented tabs.
+    static let focusOuterContour = LunaTokens.Text.primary.opacity(0.92)
 
     /// Warm linen (`#F5F0E8`) for crisp, non-glaring primary titles & headings.
     static let linen = LunaTokens.Text.primary

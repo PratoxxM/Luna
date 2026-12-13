@@ -150,6 +150,9 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
     public let availability: TvAvailabilityInfo?
     public var progress: TvWatchProgress?
     public var isMonitored: Bool?
+    public let fileSizeBytes: Int64?
+    public let formatLabel: String?
+    public let hasNewEpisode: Bool?
 
     public var id: String { itemId }
 
@@ -164,7 +167,10 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
         preparedSessionId: String? = nil, directPlayTarget: TvDirectPlayTarget? = nil,
         nextUp: TvNextUpPointer? = nil, availability: TvAvailabilityInfo? = nil,
         progress: TvWatchProgress? = nil,
-        isMonitored: Bool? = nil
+        isMonitored: Bool? = nil,
+        fileSizeBytes: Int64? = nil,
+        formatLabel: String? = nil,
+        hasNewEpisode: Bool? = nil
     ) {
         self.itemId = itemId; self.mediaType = mediaType; self.ids = ids; self.title = title
         self.year = year; self.posterUrl = posterUrl; self.backdropUrl = backdropUrl
@@ -176,6 +182,9 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
         self.preparedSessionId = preparedSessionId; self.directPlayTarget = directPlayTarget
         self.nextUp = nextUp; self.availability = availability; self.progress = progress
         self.isMonitored = isMonitored
+        self.fileSizeBytes = fileSizeBytes
+        self.formatLabel = formatLabel
+        self.hasNewEpisode = hasNewEpisode
     }
 
     public var preferredLandscapePath: String? {
@@ -214,6 +223,33 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
             parts.append(mediaType == "series" ? "Serie" : "Film")
         }
         return parts.joined(separator: " · ")
+    }
+
+    public var formattedFileSize: String? {
+        guard let fileSizeBytes, fileSizeBytes > 0 else { return nil }
+        let gb = Double(fileSizeBytes) / 1_000_000_000.0
+        if gb >= 1000.0 {
+            return "\(LunaCopy.formatDecimal(gb / 1000.0, decimals: 1)) TB"
+        }
+        if gb >= 10.0 {
+            return "\(Int(gb.rounded())) GB"
+        }
+        if gb >= 1.0 {
+            return LunaCopy.formatGigabytes(gb, decimals: 1)
+        }
+        let mb = Double(fileSizeBytes) / 1_000_000.0
+        return "\(max(1, Int(mb.rounded()))) MB"
+    }
+
+    public var libraryTechnicalMetaLine: String? {
+        var parts: [String] = []
+        if let format = formatLabel?.trimmingCharacters(in: .whitespacesAndNewlines), !format.isEmpty {
+            parts.append(format)
+        }
+        if let size = formattedFileSize {
+            parts.append(size)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\u{00A0}· ")
     }
 
     public var isCardWatched: Bool {

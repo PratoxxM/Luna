@@ -96,20 +96,31 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             episodeCode: "S05E13", episodeTitle: "Episode 13", nextUp: TvNextUpPointer(season: 5, episode: 13)
         )
         XCTAssertNil(genericContinue.nonGenericEpisodeTitle)
-        XCTAssertEqual(genericContinue.cleanContinueSubtitle, "Neste S5E13")
+        XCTAssertEqual(genericContinue.cleanContinueSubtitle, "S5 · E13\u{00A0}· Neste episode")
+        XCTAssertEqual(genericContinue.continueTopBadge?.label, "Neste episode")
+        XCTAssertEqual(genericContinue.continueTopBadge?.showsAmberDot, false)
+
+        let tonightContinue = TvMediaCard(
+            itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen",
+            episodeCode: "S05E13", episodeTitle: "Finaleuke", origin: "tonight", originLabel: "I kveld",
+            nextUp: TvNextUpPointer(season: 5, episode: 13),
+            progress: TvWatchProgress(positionSeconds: 600, durationSeconds: 2700, percent: 22.0, season: 5, episode: 13, watched: false)
+        )
+        XCTAssertEqual(tonightContinue.continueTopBadge?.label, "I kveld")
+        XCTAssertEqual(tonightContinue.continueTopBadge?.showsAmberDot, true)
 
         let namedContinue = TvMediaCard(
             itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen",
             episodeCode: "S05E13", episodeTitle: "Finaleuke", nextUp: TvNextUpPointer(season: 5, episode: 13)
         )
-        XCTAssertEqual(namedContinue.cleanContinueSubtitle, "Neste S5E13\u{00A0}· Finaleuke")
+        XCTAssertEqual(namedContinue.cleanContinueSubtitle, "S5 · E13\u{00A0}· Neste episode")
 
         let inProgressSeries = TvMediaCard(
             itemId: "series:tmdb:104", mediaType: "series", ids: TvMediaIds(tmdb: 104), title: "Luksusfellen",
             episodeCode: "S28E05", episodeTitle: "Episode 5", nextUp: TvNextUpPointer(season: 28, episode: 5),
             progress: TvWatchProgress(positionSeconds: 900, durationSeconds: 2700, percent: 33.3, season: 28, episode: 5, watched: false)
         )
-        XCTAssertEqual(inProgressSeries.cleanContinueSubtitle, "S28E5\u{00A0}· 30 min igjen")
+        XCTAssertEqual(inProgressSeries.cleanContinueSubtitle, "S28 · E5\u{00A0}· 30 min igjen")
 
         let upcomingGeneric = TvMediaCard(
             itemId: "series:tmdb:105", mediaType: "series", ids: TvMediaIds(tmdb: 105), title: "Dexter: Resurrection",
@@ -117,7 +128,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         )
         XCTAssertEqual(upcomingGeneric.upcomingPillText, "På søndag")
         XCTAssertFalse(upcomingGeneric.isUrgentUpcoming)
-        XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "Neste S2E3")
+        XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "S2 · E3\u{00A0}· Neste episode")
 
         let upcomingUrgent = TvMediaCard(
             itemId: "series:tmdb:106", mediaType: "series", ids: TvMediaIds(tmdb: 106), title: "Dexter: Resurrection",
@@ -125,12 +136,12 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         )
         XCTAssertEqual(upcomingUrgent.upcomingPillText, "I morgen")
         XCTAssertTrue(upcomingUrgent.isUrgentUpcoming)
-        XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2E6\u{00A0}· Finaleuke")
+        XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2 · E6\u{00A0}· Finaleuke")
 
         let specialUpcoming = TvMediaCard(
             itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Show", nextUp: TvNextUpPointer(season: 0, episode: 2)
         )
-        XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "Neste S0E2")
+        XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "S0 · E2\u{00A0}· Neste episode")
     }
 
     // MARK: - Detail, Cast, Ratings, Heartbeat, Library & Delete Models
@@ -148,12 +159,21 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             { "personId": 101, "name": "Adam Scott", "character": "Mark Scout", "profileUrl": "/img/adam.jpg" },
             { "name": "Britt Lower", "character": "Helly Riggs", "profileUrl": null }
           ],
+          "creators": ["Dan Erickson"],
           "inWatchlist": true, "watched": false, "monitored": true, "monitorMode": "all",
           "nextUp": { "season": 1, "episode": 1 },
           "nextEpisode": { "itemId": "episode:tmdb:95396:s1:e2", "season": 1, "episode": 2, "title": "Half Loop", "runtimeSeconds": 3300 }
         }
         """#
         let detail = try decode(TvItemDetail.self, detailJSON)
+        XCTAssertEqual(detail.creators, ["Dan Erickson"])
+        XCTAssertEqual(detail.compactCreditsLine, "Skapt av: Dan Erickson\u{00A0}· Med: Adam Scott, Britt Lower")
+        let movieCredits = TvItemDetail(
+            itemId: "movie:tmdb:693134", mediaType: "movie", ids: TvMediaIds(tmdb: 693134), title: "Dune: Part Two",
+            castMembers: [TvCastMember(name: "Timothée Chalamet"), TvCastMember(name: "Zendaya")],
+            directors: ["Denis Villeneuve"], inWatchlist: false, watched: false
+        )
+        XCTAssertEqual(movieCredits.compactCreditsLine, "Regi: Denis Villeneuve\u{00A0}· Med: Timothée Chalamet, Zendaya")
         XCTAssertEqual(detail.preferredOverview, "Norsk beskrivelse først")
         XCTAssertTrue(detail.inWatchlist)
         XCTAssertTrue(detail.isMonitoredFlag)
@@ -199,8 +219,14 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(nextCmd.type, "next_episode")
         XCTAssertEqual(subsCmd.language, "no")
 
-        let libJSON = #"{"ok":true,"section":"lists","counts":{"watchlist":2,"localTotal":396,"localMovies":312,"localSeries":84,"nvme":350,"archive":46,"vfs":0,"customListsCount":1},"watchlist":[],"localItems":[],"customLists":[{"id":"custom:nordic","name":"Nordisk","itemCount":5,"browsePath":"/api/tv/v2/rows/custom:nordic"}]}"#
+        let libJSON = #"{"ok":true,"section":"lists","storage":{"nvme":{"usedBytes":1400000000000,"totalBytes":2000000000000,"freeBytes":600000000000,"usedPct":70.0},"archive":{"usedBytes":12800000000000,"totalBytes":20000000000000,"freeBytes":7200000000000,"usedPct":64.0,"source":"nvme-cache"}},"counts":{"watchlist":2,"localTotal":396,"localMovies":312,"localSeries":84,"nvme":350,"archive":46,"vfs":0,"customListsCount":1},"watchlist":[],"localItems":[{"itemId":"movie:tmdb:426063","mediaType":"movie","ids":{"tmdb":426063},"title":"Nosferatu","year":2024,"fileSizeBytes":44000000000,"formatLabel":"4K DV","hasNewEpisode":true}],"customLists":[{"id":"custom:nordic","name":"Nordisk","itemCount":5,"browsePath":"/api/tv/v2/rows/custom:nordic"}]}"#
         let lib = try decode(TvLibraryResponse.self, libJSON)
+        XCTAssertEqual(lib.storage?.nvme?.totalBytes, 2_000_000_000_000)
+        XCTAssertEqual(lib.storage?.archive?.source, "nvme-cache")
+        XCTAssertEqual(lib.localItems.first?.formatLabel, "4K DV")
+        XCTAssertEqual(lib.localItems.first?.fileSizeBytes, 44_000_000_000)
+        XCTAssertEqual(lib.localItems.first?.hasNewEpisode, true)
+        XCTAssertEqual(lib.localItems.first?.libraryTechnicalMetaLine, "4K DV\u{00A0}· 44 GB")
         XCTAssertEqual(lib.counts.localMovies, 312)
         XCTAssertEqual(lib.counts.localSeries, 84)
         XCTAssertEqual(lib.counts.resolvedCustomListsCount, 1)
