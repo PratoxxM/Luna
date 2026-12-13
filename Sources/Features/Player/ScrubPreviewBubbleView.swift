@@ -11,7 +11,6 @@ import AetherBridge
 struct ScrubPreviewBubbleView: View {
     let targetSeconds: Double
     let originSeconds: Double
-    let chapterTitle: String?
     let previewImage: CGImage?
     let drawsInCompositorView: Bool
     var supportsCompositorView: Bool? = nil
@@ -64,14 +63,6 @@ struct ScrubPreviewBubbleView: View {
                         .foregroundStyle(LunaTheme.amber)
                         .lineLimit(1)
                 }
-            }
-
-            if let chapterTitle, !chapterTitle.isEmpty {
-                Text(chapterTitle)
-                    .font(LunaTheme.Font.badge)
-                    .foregroundStyle(LunaTheme.moonlight.opacity(0.82))
-                    .lineLimit(1)
-                    .frame(maxWidth: preferredWidth - 20)
             }
         }
         .padding(.horizontal, 12)

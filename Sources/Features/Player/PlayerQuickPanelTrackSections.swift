@@ -3,8 +3,9 @@ import AetherBridge
 
 extension View {
     /// Intercepts Siri Remote Left/Right on full-width rows to switch directly between adjacent
-    /// quick-panel tabs (`Tekst ↔ Lyd ↔ Utgave ↔ Bilde ↔ Kapitler`), while never intercepting
-    /// horizontal navigation inside inline pill strips (`Kveldslys`, `Tekstsynk`, `Høyttaleroppsett`, `Lydsynk`).
+    /// quick-panel tabs (`Tekst ↔ Lyd ↔ Utgave ↔ Bilde`), while never intercepting
+    /// horizontal navigation inside inline pill stripes (`Kveldslys`, `Tekstsynk`, `Lydmodus`,
+    /// `Høyttaleroppsett`, `Lydsynk`, `Spiller-diagnostikk`).
     @ViewBuilder
     func quickPanelRowTabSwitch(
         enabled: Bool,
@@ -36,7 +37,10 @@ extension PlayerQuickPanelView {
     var subtitlesList: some View {
         let track = viewModel.trackController
         let hasActiveSubtitle = (track.activeSubtitleTrackIndex != nil)
-        let partition = PlayerDrawerSubtitleOption.partitionedForQuickPanel(track.drawerSubtitleOptions)
+        let visibleSubtitles = PlayerDrawerSubtitleOption.filteredForQuickPanel(
+            track.drawerSubtitleOptions,
+            activeTrackID: track.activeSubtitleTrackIndex
+        )
 
         VStack(alignment: .leading, spacing: 4) {
             LunaListRow(
@@ -52,17 +56,12 @@ extension PlayerQuickPanelView {
             .focused($focusedItemID, equals: "sub-off")
             .prefersDefaultFocus(preferredActiveItemID == "sub-off", in: panelFocusNamespace)
 
-            ForEach(partition.pinned) { sub in
-                subtitleTrackRow(sub, activeTrackIndex: track.activeSubtitleTrackIndex, onSelect: track.selectSubtitleManually)
-            }
-
-            if !partition.others.isEmpty {
-                LunaListDivider()
-                    .padding(.vertical, 4)
-
-                ForEach(partition.others) { sub in
-                    subtitleTrackRow(sub, activeTrackIndex: track.activeSubtitleTrackIndex, onSelect: track.selectSubtitleManually)
-                }
+            ForEach(visibleSubtitles) { sub in
+                subtitleTrackRow(
+                    sub,
+                    activeTrackIndex: track.activeSubtitleTrackIndex,
+                    onSelect: track.selectSubtitleManually
+                )
             }
         }
         .quickPanelRowTabSwitch(
@@ -89,13 +88,15 @@ extension PlayerQuickPanelView {
                     .lineLimit(1)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 4)
+            .padding(.vertical, 6)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
                 Text("Kveldslys · \(comfort.hdrSubtitlePreset.shortTitle)")
-                    .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.muted)
+                    .font(LunaTheme.Font.subtitle)
+                    .foregroundStyle(LunaTheme.linen)
                     .lineLimit(1)
+
+                Spacer(minLength: 12)
 
                 HStack(spacing: 8) {
                     ForEach(HDRSubtitlePreset.allCases) { preset in
@@ -111,6 +112,7 @@ extension PlayerQuickPanelView {
                         .focused($focusedItemID, equals: "sub-kveldslys-\(preset.rawValue)")
                     }
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 4)
@@ -180,8 +182,8 @@ extension PlayerQuickPanelView {
         let rowID = "sub-\(sub.id)"
         let selected = activeTrackIndex == sub.id
         LunaListRow(
-            title: sub.humanLanguageTitle,
-            subtitle: sub.optionalSpecialSubtitle,
+            title: sub.quickPanelSingleLineTitle,
+            subtitle: nil,
             trailingText: sub.compactSourceBadge,
             isSelected: selected,
             dimUnfocusedTitle: true,
@@ -201,6 +203,7 @@ extension PlayerQuickPanelView {
     var audioList: some View {
         let track = viewModel.trackController
         let hasAudioTrackSection = !track.drawerAudioOptions.isEmpty || track.hasNorwegianAudioTrack || track.preferNorwegianAudio
+
         VStack(alignment: .leading, spacing: 4) {
             if hasAudioTrackSection {
                 LunaQuickPanelSectionHeader(title: "Lydspor")
@@ -210,8 +213,8 @@ extension PlayerQuickPanelView {
                 let rowID = "aud-\(audio.id)"
                 let selected = track.activeAudioTrackIndex == audio.id
                 LunaListRow(
-                    title: audio.humanLanguageTitle,
-                    subtitle: audio.humanFormatSubtitle,
+                    title: audio.quickPanelSingleLineTitle,
+                    subtitle: nil,
                     isSelected: selected,
                     dimUnfocusedTitle: true,
                     externalIsFocused: focusedItemID == rowID
@@ -239,29 +242,6 @@ extension PlayerQuickPanelView {
                 .id("aud-norwegian-toggle")
                 .focused($focusedItemID, equals: "aud-norwegian-toggle")
             }
-
-            if hasAudioTrackSection {
-                LunaListDivider()
-                    .padding(.vertical, 4)
-            }
-
-            LunaQuickPanelSectionHeader(title: "Lydmodus")
-
-            ForEach(AudioEnhancementMode.allCases) { mode in
-                let rowID = "aud-mode-\(mode.rawValue)"
-                LunaListRow(
-                    title: mode.displayTitle,
-                    subtitle: mode.subtitle,
-                    isSelected: track.audioEnhancement == mode,
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == rowID
-                ) {
-                    track.setAudioEnhancement(mode)
-                }
-                .id(rowID)
-                .focused($focusedItemID, equals: rowID)
-                .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
-            }
         }
         .quickPanelRowTabSwitch(
             enabled: canSwitchTabs,
@@ -269,28 +249,66 @@ extension PlayerQuickPanelView {
             onSwitchTab: onSwitchTab
         )
 
-        LunaListDivider()
-            .padding(.vertical, 4)
+        if hasAudioTrackSection {
+            LunaListDivider()
+                .padding(.vertical, 6)
+        }
 
-        VStack(alignment: .leading, spacing: 8) {
-            Text(track.speakerLayoutHeaderSummary)
-                .font(LunaTheme.Font.caption)
-                .foregroundStyle(LunaTheme.muted)
+        LunaQuickPanelSectionHeader(title: "Tilpasning")
+
+        HStack(alignment: .center, spacing: 16) {
+            Text("Lydmodus")
+                .font(LunaTheme.Font.subtitle)
+                .foregroundStyle(LunaTheme.linen)
                 .lineLimit(1)
 
-            if let binauralNotice = track.binauralAudioStatusNotice {
-                Text(binauralNotice)
-                    .font(LunaTheme.Font.badge)
-                    .foregroundStyle(LunaTheme.muted)
-                    .lineLimit(1)
+            Spacer(minLength: 12)
+
+            HStack(spacing: 8) {
+                ForEach(AudioEnhancementMode.allCases) { mode in
+                    let rowID = "aud-mode-\(mode.rawValue)"
+                    LunaPillButton(
+                        mode.displayTitle,
+                        isSelected: track.audioEnhancement == mode,
+                        emphasizedSelection: true,
+                        prominence: .glassPill,
+                        size: .compact
+                    ) {
+                        track.setAudioEnhancement(mode)
+                    }
+                    .id(rowID)
+                    .focused($focusedItemID, equals: rowID)
+                    .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
+                }
             }
+            .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .focusSection()
+
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Høyttaleroppsett")
+                    .font(LunaTheme.Font.subtitle)
+                    .foregroundStyle(LunaTheme.linen)
+                    .lineLimit(1)
+
+                if let binauralNotice = track.binauralAudioStatusNotice {
+                    Text(binauralNotice)
+                        .font(LunaTheme.Font.badge)
+                        .foregroundStyle(LunaTheme.muted)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 12)
 
             HStack(spacing: 8) {
                 ForEach(SpeakerLayoutOverrideMode.quickPanelCases) { mode in
                     let isSelected = (comfort.speakerLayoutOverride == mode)
                     LunaPillButton(
                         mode.quickPillTitle,
-                        systemImage: isSelected ? "checkmark" : nil,
                         isSelected: isSelected,
                         emphasizedSelection: true,
                         prominence: .glassPill,
@@ -301,6 +319,7 @@ extension PlayerQuickPanelView {
                     .focused($focusedItemID, equals: "aud-layout-\(mode.rawValue)")
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
@@ -343,8 +362,8 @@ extension PlayerQuickPanelView {
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headerTitle)
-                    .font(LunaTheme.Font.caption.monospacedDigit())
-                    .foregroundStyle(isNonZero ? LunaTheme.moonlight : LunaTheme.muted)
+                    .font(LunaTheme.Font.subtitle.monospacedDigit())
+                    .foregroundStyle(LunaTheme.linen)
                     .lineLimit(1)
 
                 if let subtitleNotice, !subtitleNotice.isEmpty {
@@ -396,6 +415,6 @@ extension PlayerQuickPanelView {
             .opacity(isEnabled ? 1.0 : 0.45)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 6)
+        .padding(.vertical, 4)
     }
 }

@@ -181,10 +181,7 @@ extension PlayerContainerView {
                 triggerFrame: osd.quickActionFrames[activeQuickPanel],
                 canSwitchTabs: osd.suspendedFatalErrorForPanel == nil,
                 onSwitchTab: { direction in
-                    osd.switchQuickPanelTab(
-                        direction: direction,
-                        hasChapters: !viewModel.chapters.isEmpty
-                    )
+                    osd.switchQuickPanelTab(direction: direction)
                 },
                 onClose: { returnFocusToPill in
                     osd.closeQuickPanel(viewModel: viewModel, returnFocusToPill: returnFocusToPill)

@@ -88,7 +88,6 @@ struct MainNavigationShell: View {
                 case .playerSource: return .source
                 case .playerAudio: return .audio
                 case .playerPicture: return .picture
-                case .playerChapters: return .chapters
                 case .playerSubtitles: return .subtitles
                 case .playerError: return nil
                 default: return nil

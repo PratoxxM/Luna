@@ -91,18 +91,16 @@ public enum PlayerQuickPanelTab: String, CaseIterable, Identifiable, Sendable {
     case audio
     case source
     case picture
-    case chapters
 
     public var id: String { rawValue }
 
-    /// Compact pill label displayed in `PlayerBottomBarView` (`Tekst · Lyd · Utgave · Bilde · Kapitler`).
+    /// Compact pill label displayed in `PlayerBottomBarView` (`Tekst · Lyd · Utgave · Bilde`).
     public var title: String {
         switch self {
         case .subtitles: return "Tekst"
         case .audio: return "Lyd"
         case .source: return "Utgave"
         case .picture: return "Bilde"
-        case .chapters: return "Kapitler"
         }
     }
 
@@ -111,7 +109,7 @@ public enum PlayerQuickPanelTab: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .source:
             return "Velg utgave"
-        case .subtitles, .audio, .picture, .chapters:
+        case .subtitles, .audio, .picture:
             return title
         }
     }
@@ -122,19 +120,17 @@ public enum PlayerQuickPanelTab: String, CaseIterable, Identifiable, Sendable {
         case .audio: return "waveform"
         case .source: return "film.stack"
         case .picture: return "sparkles.tv"
-        case .chapters: return "list.bullet"
         }
     }
 
-    public static func visibleTabs(hasChapters: Bool) -> [PlayerQuickPanelTab] {
-        allCases.filter { hasChapters || $0 != .chapters }
+    public static var visibleTabs: [PlayerQuickPanelTab] {
+        allCases
     }
 
     public func adjacentTab(
-        direction: QuickPanelHorizontalDirection,
-        hasChapters: Bool
+        direction: QuickPanelHorizontalDirection
     ) -> PlayerQuickPanelTab? {
-        let tabs = Self.visibleTabs(hasChapters: hasChapters)
+        let tabs = Self.visibleTabs
         guard let currentIndex = tabs.firstIndex(of: self) else { return nil }
         switch direction {
         case .left:
@@ -146,15 +142,17 @@ public enum PlayerQuickPanelTab: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// True when focus rests inside an inline horizontal pill strip (`Kveldslys`, `Tekstsynk`,
-    /// `Høyttaleroppsett`, `Lydsynk`), where Left/Right navigates horizontally between pills
-    /// rather than switching quick-panel tabs.
+    /// True when focus rests inside an inline horizontal pill/segmented strip (`Kveldslys`,
+    /// `Tekstsynk`, `Lydmodus`, `Høyttaleroppsett`, `Lydsynk`, `Spiller-diagnostikk`),
+    /// where Left/Right navigates horizontally within the strip rather than switching tabs.
     public static func isHorizontalPillFocusID(_ focusID: String?) -> Bool {
         guard let focusID else { return false }
         return focusID.hasPrefix("sub-kveldslys-") ||
             focusID.hasPrefix("sub-sync-") ||
+            focusID.hasPrefix("aud-mode-") ||
             focusID.hasPrefix("aud-layout-") ||
-            focusID.hasPrefix("aud-sync-")
+            focusID.hasPrefix("aud-sync-") ||
+            focusID.hasPrefix("pic-hud-")
     }
 
     public var fallbackTriggerMinX: Double {
@@ -163,7 +161,6 @@ public enum PlayerQuickPanelTab: String, CaseIterable, Identifiable, Sendable {
         case .audio: return 242
         case .source: return 384
         case .picture: return 548
-        case .chapters: return 694
         }
     }
 }
@@ -577,5 +574,10 @@ public struct PlayerDrawerAudioOption: Identifiable, Equatable, Sendable {
             segments.append("Kommentarspor")
         }
         return segments.joined(separator: " ")
+    }
+
+    public var quickPanelSingleLineTitle: String {
+        let format = humanFormatSubtitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return format.isEmpty ? humanLanguageTitle : "\(humanLanguageTitle)\u{00A0}· \(format)"
     }
 }

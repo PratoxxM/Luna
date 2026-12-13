@@ -89,7 +89,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertEqual(seeks.withLock { $0 }.last?.1, false)
 
         let compositor = ScrubPreviewBubbleView(
-            targetSeconds: 10_110, originSeconds: 5_590, chapterTitle: "Kapittel 4",
+            targetSeconds: 10_110, originSeconds: 5_590,
             previewImage: nil, drawsInCompositorView: true, onMountCompositorView: { _ in }
         )
         XCTAssertTrue(compositor.hasVisualFrame)

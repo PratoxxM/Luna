@@ -297,10 +297,10 @@ final class PlayerOSDCoordinator {
         }
     }
 
-    func switchQuickPanelTab(direction: QuickPanelHorizontalDirection, hasChapters: Bool) {
+    func switchQuickPanelTab(direction: QuickPanelHorizontalDirection) {
         guard suspendedFatalErrorForPanel == nil,
               let current = activeQuickPanel,
-              let next = current.adjacentTab(direction: direction, hasChapters: hasChapters) else {
+              let next = current.adjacentTab(direction: direction) else {
             return
         }
         lastSelectedQuickTab = next

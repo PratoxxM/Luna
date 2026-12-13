@@ -89,12 +89,12 @@ extension PlayerQuickPanelView {
     var pictureList: some View {
         let qos = viewModel.qosReporter
         VStack(alignment: .leading, spacing: 4) {
-            LunaQuickPanelSectionHeader(title: "MetalFX")
+            LunaQuickPanelSectionHeader(title: "MetalFX oppskalering")
 
             ForEach(LowResUpscaleMode.allCases) { mode in
                 let rowID = "pic-metalfx-\(mode.rawValue)"
                 LunaListRow(
-                    title: mode.displayTitle,
+                    title: "MetalFX: \(mode.displayTitle)",
                     subtitle: mode.shortDescription,
                     isSelected: comfort.lowResUpscaleMode == mode,
                     dimUnfocusedTitle: true,
@@ -106,22 +106,50 @@ extension PlayerQuickPanelView {
                 .focused($focusedItemID, equals: rowID)
                 .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
             }
+        }
+        .quickPanelRowTabSwitch(
+            enabled: canSwitchTabs,
+            focusedItemID: focusedItemID,
+            onSwitchTab: onSwitchTab
+        )
 
-            LunaListDivider()
-                .padding(.vertical, 4)
+        LunaListDivider()
+            .padding(.vertical, 6)
 
-            LunaListRow(
-                title: LunaCopy.playerDiagnosticsHUDTitle,
-                trailingToggleState: comfort.showNerdHUD,
-                dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "pic-hud"
-            ) {
-                comfort.showNerdHUD.toggle()
+        LunaQuickPanelSectionHeader(title: "Diagnostikk")
+
+        HStack(alignment: .center, spacing: 20) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(LunaCopy.playerDiagnosticsHUDTitle)
+                    .font(LunaTheme.Font.cardTitle)
+                    .foregroundStyle(LunaTheme.linen)
+                    .lineLimit(1)
+
+                Text("Viser teknisk strøm- og dekodingsinfo på skjermen")
+                    .font(LunaTheme.Font.subtitle)
+                    .foregroundStyle(LunaTheme.muted)
+                    .lineLimit(1)
             }
-            .id("pic-hud")
-            .focused($focusedItemID, equals: "pic-hud")
 
-            if qos.canSwitchToHDR10BaseLayer {
+            Spacer(minLength: 16)
+
+            LunaSegmentedControl(
+                options: [
+                    LunaSegmentedOption(false, title: "Av"),
+                    LunaSegmentedOption(true, title: "På"),
+                ],
+                selection: comfort.showNerdHUD,
+                compact: true
+            ) { enabled in
+                comfort.showNerdHUD = enabled
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .focusSection()
+
+        if qos.canSwitchToHDR10BaseLayer {
+            VStack(alignment: .leading, spacing: 4) {
                 LunaListRow(
                     title: LunaCopy.switchToHDR10BaseLayerTitle,
                     subtitle: qos.suggestsHDR10BaseLayer
@@ -137,79 +165,31 @@ extension PlayerQuickPanelView {
                 .id("pic-hdr10-baselayer")
                 .focused($focusedItemID, equals: "pic-hdr10-baselayer")
             }
+            .quickPanelRowTabSwitch(
+                enabled: canSwitchTabs,
+                focusedItemID: focusedItemID,
+                onSwitchTab: onSwitchTab
+            )
         }
-        .quickPanelRowTabSwitch(
-            enabled: canSwitchTabs,
-            focusedItemID: focusedItemID,
-            onSwitchTab: onSwitchTab
-        )
 
         Text(qos.videoFormatSummaryLine)
-            .font(LunaTheme.Font.caption)
-            .foregroundStyle(LunaTheme.muted)
+            .font(LunaTheme.Font.badge.monospacedDigit())
+            .foregroundStyle(LunaTheme.moonlight)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(
+                RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
+                    .fill(LunaTheme.canvas.opacity(0.78))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
+                    .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
+            )
             .padding(.horizontal, 12)
-            .padding(.top, 6)
-            .padding(.bottom, 6)
-    }
-
-    // MARK: - Kapitler
-
-    @ViewBuilder
-    var chaptersList: some View {
-        let activeChapterID = viewModel.trackController.activeChapter(at: effectiveChapterSnapshotSeconds)?.id
-        VStack(alignment: .leading, spacing: 4) {
-            if viewModel.chapters.isEmpty {
-                LunaListRow(
-                    title: "Lukk",
-                    leadingSystemImage: "xmark",
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == "ch-empty"
-                ) {
-                    onClose(false)
-                }
-                .id("ch-empty")
-                .focused($focusedItemID, equals: "ch-empty")
-                .prefersDefaultFocus(preferredActiveItemID == "ch-empty", in: panelFocusNamespace)
-            } else {
-                ForEach(viewModel.chapters) { ch in
-                let rowID = "ch-\(ch.id)"
-                let isCurrent = ch.id == activeChapterID
-                LunaListRow(
-                    title: ch.title,
-                    subtitle: chapterSubtitle(ch, isActive: isCurrent),
-                    trailingText: TimelineScrubberLeafView.formatSeconds(ch.startSeconds),
-                    isSelected: isCurrent,
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == rowID
-                ) {
-                    viewModel.seekToChapter(ch)
-                    onClose(false)
-                }
-                .id(rowID)
-                    .focused($focusedItemID, equals: rowID)
-                    .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
-                }
-            }
-        }
-        .quickPanelRowTabSwitch(
-            enabled: canSwitchTabs,
-            focusedItemID: focusedItemID,
-            onSwitchTab: onSwitchTab
-        )
-    }
-
-    private func chapterSubtitle(_ chapter: PlaybackChapter, isActive: Bool) -> String? {
-        if isActive { return "Spilles nå" }
-        guard let badge = chapter.kind.badgeLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !badge.isEmpty else {
-            return nil
-        }
-        let cleanTitle = chapter.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if badge.compare(cleanTitle, options: .caseInsensitive) == .orderedSame {
-            return nil
-        }
-        return badge
+            .padding(.top, 8)
+            .padding(.bottom, 4)
     }
 }

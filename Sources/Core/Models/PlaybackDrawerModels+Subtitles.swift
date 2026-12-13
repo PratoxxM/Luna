@@ -171,4 +171,29 @@ public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
             others: othersIndexed.map(\.option)
         )
     }
+
+    public var quickPanelSingleLineTitle: String {
+        let base = humanLanguageTitle
+        if isHearingImpaired && !base.localizedCaseInsensitiveContains("sdh") {
+            return "\(base) (SDH)"
+        }
+        return base
+    }
+
+    public static func filteredForQuickPanel(
+        _ options: [PlayerDrawerSubtitleOption],
+        activeTrackID: Int?
+    ) -> [PlayerDrawerSubtitleOption] {
+        let partition = partitionedForQuickPanel(options)
+        if partition.pinned.isEmpty {
+            return partition.others
+        }
+        var visible = partition.pinned
+        if let activeTrackID,
+           !visible.contains(where: { $0.id == activeTrackID }),
+           let activeOther = partition.others.first(where: { $0.id == activeTrackID }) {
+            visible.append(activeOther)
+        }
+        return visible
+    }
 }

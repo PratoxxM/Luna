@@ -27,6 +27,118 @@ extension PlayerQoSReporter {
         )
     }
 
+    var hudFormatBadges: [String] {
+        guard let session = host?.sessionController.activeSession else {
+            return []
+        }
+        let tracks = host?.trackController.audioTracks ?? []
+        let activeIdx = host?.trackController.activeAudioTrackIndex
+        let activeTrack = tracks.first(where: { $0.id == activeIdx })
+        let previewTrack = activeTrack == nil
+            ? host?.trackController.previewAudioOptions.first(where: { $0.id == activeIdx })
+            : nil
+        let hasActiveTrackOrStereo = (activeTrack != nil || comfort.speakerLayoutOverride == .stereo)
+        return Self.makeHUDFormatBadges(
+            candidate: session.selectedCandidate,
+            sourceVideoHeight: sourceVideoHeight,
+            videoRoute: videoRoute,
+            effectiveDynamicRange: effectiveOutputVideoFormat,
+            activeMetalFXBadge: activeMetalFXBadge,
+            speakerLayoutOverride: comfort.speakerLayoutOverride,
+            effectiveSpeakerLayout: effectiveSpeakerLayoutLabel,
+            activeAudioTrackIsAtmos: activeTrack?.isAtmos ?? previewTrack?.isAtmos,
+            activeAudioTrackIsDTSX: activeTrack?.isDTSX ?? previewTrack?.isDTSX,
+            activeAudioTrackCodec: activeTrack?.codec ?? previewTrack?.codec,
+            activePreviewAudioFormatSubtitle: previewTrack?.humanFormatSubtitle,
+            resolvedAudioBadge: hasActiveTrackOrStereo ? audioFormatBadge : nil
+        )
+    }
+
+    nonisolated static func makeHUDFormatBadges(
+        candidate: TvCandidateInfo,
+        sourceVideoHeight: Int32,
+        videoRoute: VideoRoute,
+        effectiveDynamicRange: VideoFormat,
+        activeMetalFXBadge: String?,
+        speakerLayoutOverride: SpeakerLayoutOverrideMode,
+        effectiveSpeakerLayout: String,
+        activeAudioTrackIsAtmos: Bool?,
+        activeAudioTrackIsDTSX: Bool?,
+        activeAudioTrackCodec: String?,
+        activePreviewAudioFormatSubtitle: String? = nil,
+        resolvedAudioBadge: String?
+    ) -> [String] {
+        var badges: [String] = []
+
+        if let activeMetalFXBadge, !activeMetalFXBadge.isEmpty {
+            badges.append(activeMetalFXBadge)
+        } else {
+            let resolutionPart: String? = {
+                if sourceVideoHeight >= 1800 { return "4K" }
+                if sourceVideoHeight > 0 { return "\(sourceVideoHeight)p" }
+                return candidate.resolvedResolutionLabel
+            }()
+            let rangePart: String? = {
+                if videoRoute != .none {
+                    switch effectiveDynamicRange {
+                    case .dolbyVision: return "DV"
+                    case .hdr10Plus: return "HDR10+"
+                    case .hdr10: return "HDR10"
+                    case .hlg: return "HLG"
+                    case .sdr: return nil
+                    }
+                }
+                if candidate.dvProfile != nil {
+                    return "DV"
+                }
+                guard let label = candidate.resolvedDynamicRangeLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !label.isEmpty else {
+                    return nil
+                }
+                let lower = label.lowercased()
+                if lower.contains("dolby") || lower.hasPrefix("dv") {
+                    return "DV"
+                }
+                return label
+            }()
+            let videoBadge = [resolutionPart, rangePart]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+            if !videoBadge.isEmpty {
+                badges.append(videoBadge)
+            }
+        }
+
+        let cleanLayout = effectiveSpeakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let audioBadge: String? = {
+            if speakerLayoutOverride == .stereo || cleanLayout == "2.0" || cleanLayout == "Stereo 2.0" {
+                return "Stereo 2.0"
+            }
+            if activeAudioTrackIsAtmos == true {
+                let codecProbe = (activeAudioTrackCodec ?? candidate.audioCodec ?? "").lowercased()
+                return codecProbe.contains("truehd") ? "TrueHD Atmos" : "Dolby Atmos"
+            }
+            if activeAudioTrackIsDTSX == true {
+                return "DTS:X"
+            }
+            if let previewSubtitle = activePreviewAudioFormatSubtitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !previewSubtitle.isEmpty {
+                return previewSubtitle
+            }
+            if let resolvedAudioBadge,
+               !resolvedAudioBadge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return resolvedAudioBadge
+            }
+            return candidate.humanAudioSummary?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }()
+
+        if let audioBadge, !audioBadge.isEmpty {
+            badges.append(audioBadge)
+        }
+        return badges
+    }
+
     private nonisolated static func qualitySummaryBadge(
         candidate: TvCandidateInfo,
         fallbackVideoBadge: String?,

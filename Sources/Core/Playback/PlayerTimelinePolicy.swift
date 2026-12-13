@@ -33,7 +33,7 @@ public enum PlayerTimelinePolicy: Sendable {
         return clampedBucket(seconds / 2.0)
     }
 
-    /// `10.0 s` buckets (`0.1 Hz` max) for the wall-clock finish-time label (`Slutter kl. HH:mm`).
+    /// `10.0 s` buckets (`0.1 Hz` max) for the wall-clock finish-time label (`Slutter HH:mm`).
     public static func finishTimeBucket(_ seconds: Double) -> Int {
         guard seconds.isFinite, seconds >= 0 else { return -1 }
         return clampedBucket(seconds / 10.0)
@@ -46,7 +46,7 @@ public enum PlayerTimelinePolicy: Sendable {
         return min(nonNegative, max(0, durationSeconds - 0.5))
     }
 
-    /// Formats the wall-clock completion label as `Slutter kl. HH:mm` (explicit 24-hour colon
+    /// Formats the wall-clock completion label as `Slutter HH:mm` (explicit 24-hour colon
     /// format independent of host locale) whenever `durationSeconds > 30`.
     public static func formatFinishTimeText(
         currentSeconds: Double,
@@ -65,7 +65,7 @@ public enum PlayerTimelinePolicy: Sendable {
         }
         let hh = hour < 10 ? "0\(hour)" : "\(hour)"
         let mm = minute < 10 ? "0\(minute)" : "\(minute)"
-        return "Slutter kl. \(hh):\(mm)"
+        return "Slutter \(hh):\(mm)"
     }
 
     /// Evaluates the 6-step `Menu` / `onExitCommand` state machine in strict priority order:

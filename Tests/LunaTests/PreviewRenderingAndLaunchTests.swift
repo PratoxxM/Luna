@@ -123,6 +123,7 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
         let searchSeededConfig = PreviewLaunchConfiguration(screen: .search)
         XCTAssertTrue(MainNavigationShell.shouldSeedDuneSearchQuery(for: searchSeededConfig))
 
+        XCTAssertNil(PreviewScreenTarget.parse("player-chapters"))
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: .settings), .audioAndVideo)
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: .settingsSubtitles), .subtitles)
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: PreviewScreenTarget.parse("settings-advanced")), .advanced)
@@ -141,6 +142,11 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
             .detailDelete,
             .playerCurtain,
             .playerNerdHud,
+            .playerOsd,
+            .playerSubtitles,
+            .playerAudio,
+            .playerSource,
+            .playerPicture,
         ] {
             let shell = MainNavigationShell(
                 engine: engine,

@@ -272,9 +272,11 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
             XCTAssertTrue(dv.r >= dv.g && dv.g >= dv.b && dv.b > 0)
         }
         XCTAssertEqual(PlayerQuickPanelTab.source.panelHeaderTitle, "Velg utgave")
-        XCTAssertEqual(PlayerQuickPanelTab.visibleTabs(hasChapters: false), [.subtitles, .audio, .source, .picture])
-        XCTAssertNil(PlayerQuickPanelTab.picture.adjacentTab(direction: .right, hasChapters: false))
+        XCTAssertEqual(PlayerQuickPanelTab.visibleTabs, [.subtitles, .audio, .source, .picture])
+        XCTAssertNil(PlayerQuickPanelTab.picture.adjacentTab(direction: .right))
         XCTAssertTrue(PlayerQuickPanelTab.isHorizontalPillFocusID("sub-kveldslys-warm_75"))
+        XCTAssertTrue(PlayerQuickPanelTab.isHorizontalPillFocusID("aud-mode-reference"))
+        XCTAssertTrue(PlayerQuickPanelTab.isHorizontalPillFocusID("pic-hud-true"))
         XCTAssertFalse(PlayerQuickPanelTab.isHorizontalPillFocusID("sub-off"))
 
         // SubtitleCueIndex overlapping ASS sign + unsorted + invalid spans + forward/backward jumps
@@ -580,6 +582,14 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("7.1.4"), "7.1.4")
         let sideTrack = PlayerDrawerAudioOption(id: 1, languageCode: "nob", codec: "eac3", channelLayout: "5.1(side)", channels: 6)
         XCTAssertEqual(sideTrack.humanFormatSubtitle, "Dolby Digital+ 5.1 (side)")
+        XCTAssertEqual(sideTrack.quickPanelSingleLineTitle, "Norsk\u{00A0}· Dolby Digital+ 5.1 (side)")
+
+        XCTAssertEqual(PlayerDrawerSubtitleOption.filteredForQuickPanel(options, activeTrackID: nil).map(\.id), [6, 8, 4, 5, 2])
+        XCTAssertEqual(PlayerDrawerSubtitleOption.filteredForQuickPanel(options, activeTrackID: 7).map(\.id), [6, 8, 4, 5, 2, 7])
+        XCTAssertEqual(
+            PlayerDrawerSubtitleOption.filteredForQuickPanel([options[6], options[8]], activeTrackID: nil).map(\.humanLanguageTitle),
+            ["Dansk", "Svensk"]
+        )
 
         XCTAssertLessThanOrEqual(LowResUpscaleMode.auto.shortDescription.count, 48)
         XCTAssertFalse(LowResUpscaleMode.auto.shortDescription.hasSuffix("."))
@@ -598,6 +608,7 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         )
         let sdhTrack = PlayerDrawerSubtitleOption(id: 23, languageCode: "eng", isHearingImpaired: true)
         XCTAssertEqual(sdhTrack.humanLanguageTitle, "Engelsk")
+        XCTAssertEqual(sdhTrack.quickPanelSingleLineTitle, "Engelsk (SDH)")
         XCTAssertEqual(sdhTrack.optionalSpecialSubtitle, "Hørselshemmede (SDH)")
     }
 }

@@ -18,8 +18,8 @@ struct QuickActionAnchorFramesKey: PreferenceKey {
     }
 }
 
-/// Evening-cinema transport OSD with bottom quick-action strip (`Tekst · Lyd · Utgave · Bilde · Kapitler`).
-/// Leaf timeline & chapter/clock observers remain isolated so 10 Hz engine ticks and 60 Hz scrub updates
+/// Evening-cinema transport OSD with bottom quick-action strip (`Tekst · Lyd · Utgave · Bilde`).
+/// Leaf timeline & clock observers remain isolated so 10 Hz engine ticks and 60 Hz scrub updates
 /// never re-render `PlayerBottomBarView` or `PlayerContainerView`.
 struct PlayerBottomBarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -56,65 +56,58 @@ struct PlayerBottomBarView: View {
     var body: some View {
         let duration = viewModel.effectiveDurationSeconds
         let titles = titleDisplay
-        let isMovie = (titles.seriesLine == nil)
         let isScrubbing = viewModel.isScrubbing
-        let hideHeaderForOverlay = isScrubbing || activeQuickPanel != nil
+        let hideHeaderForOverlay = isScrubbing
+        let formatBadges = viewModel.qosReporter.hudFormatBadges
 
         ZStack(alignment: .bottom) {
             LinearGradient(
                 stops: [
                     .init(color: LunaTheme.pureBlack.opacity(0.00), location: 0.00),
-                    .init(color: LunaTheme.pureBlack.opacity(0.03), location: 0.16),
-                    .init(color: LunaTheme.pureBlack.opacity(0.12), location: 0.34),
-                    .init(color: LunaTheme.pureBlack.opacity(0.30), location: 0.52),
-                    .init(color: LunaTheme.pureBlack.opacity(0.56), location: 0.70),
-                    .init(color: LunaTheme.pureBlack.opacity(0.80), location: 0.86),
-                    .init(color: LunaTheme.pureBlack.opacity(0.94), location: 1.00),
+                    .init(color: LunaTheme.pureBlack.opacity(0.04), location: 0.14),
+                    .init(color: LunaTheme.pureBlack.opacity(0.18), location: 0.30),
+                    .init(color: LunaTheme.pureBlack.opacity(0.48), location: 0.44),
+                    .init(color: LunaTheme.pureBlack.opacity(0.82), location: 0.56),
+                    .init(color: LunaTheme.pureBlack.opacity(0.88), location: 0.68),
+                    .init(color: LunaTheme.pureBlack.opacity(0.94), location: 0.82),
+                    .init(color: LunaTheme.pureBlack.opacity(0.98), location: 1.00),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .frame(maxWidth: .infinity)
-            .frame(height: 480)
+            .frame(height: 560)
             .ignoresSafeArea(edges: [.bottom, .horizontal])
             .allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .lastTextBaseline, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 4) {
                         if let seriesLine = titles.seriesLine {
-                            HStack(spacing: 8) {
-                                Text(seriesLine)
-                                    .font(LunaTheme.Font.subtitle)
-                                    .foregroundStyle(LunaTheme.moonlight)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-
-                                if !viewModel.chapters.isEmpty && !isScrubbing {
-                                    ActiveChapterLabelLeafView(
-                                        viewModel: viewModel,
-                                        engine: viewModel.engine,
-                                        chapters: viewModel.chapters,
-                                        prefix: "· ",
-                                        suppressMatchingTitle: titles.titleLine
-                                    )
-                                }
-                            }
+                            Text(seriesLine)
+                                .font(LunaTheme.Font.caption)
+                                .foregroundStyle(LunaTheme.moonlight)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
                         }
 
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            if isPaused && !isScrubbing {
-                                Image(systemName: "pause.fill")
-                                    .font(LunaTheme.Font.subtitle)
-                                    .foregroundStyle(LunaTheme.pauseWarmLine)
-                                    .fixedSize()
-                            }
-
+                        HStack(alignment: .center, spacing: 12) {
                             Text(titles.titleLine)
-                                .font(LunaTheme.Font.sectionTitle)
+                                .font(LunaTheme.Font.titleSerif)
                                 .foregroundStyle(LunaTheme.linen)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
+
+                            ForEach(formatBadges, id: \.self) { badge in
+                                LunaOutlineBadge(
+                                    text: badge,
+                                    textColor: LunaTheme.moonlight,
+                                    borderColor: LunaTheme.warmBorderStrong,
+                                    fillColor: LunaTheme.badgeDarkGlass
+                                )
+                                .fixedSize(horizontal: true, vertical: false)
+                                .layoutPriority(1)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -124,8 +117,7 @@ struct PlayerBottomBarView: View {
                         viewModel: viewModel,
                         scrubState: viewModel.scrubState,
                         engine: viewModel.engine,
-                        duration: duration,
-                        qualitySummary: viewModel.qosReporter.liveQualitySummaryBadge
+                        duration: duration
                     )
                     .fixedSize(horizontal: true, vertical: false)
                     .layoutPriority(1)
@@ -140,8 +132,7 @@ struct PlayerBottomBarView: View {
                     engine: viewModel.engine,
                     duration: duration,
                     isPaused: isPaused,
-                    showPausedSwipeHint: isPaused && !isQuickActionsModeActive && activeQuickPanel == nil,
-                    inlineMovieChapterMode: isMovie
+                    showPausedSwipeHint: isPaused && !isQuickActionsModeActive && activeQuickPanel == nil
                 )
                 .allowsHitTesting(false)
 
@@ -195,7 +186,7 @@ struct PlayerBottomBarView: View {
 
     @ViewBuilder
     private var quickActionsRow: some View {
-        let tabs = PlayerQuickPanelTab.visibleTabs(hasChapters: !viewModel.chapters.isEmpty)
+        let tabs = PlayerQuickPanelTab.visibleTabs
         let interactive = (isQuickActionsModeActive && activeQuickPanel == nil && !viewModel.isScrubbing)
         HStack(spacing: 12) {
             ForEach(tabs) { tab in
@@ -207,7 +198,7 @@ struct PlayerBottomBarView: View {
                         return viewModel.activeSubtitleTrackIndex != nil
                     case .audio:
                         return viewModel.audioEnhancement != .reference || viewModel.audioDelayMs != 0
-                    case .source, .picture, .chapters:
+                    case .source, .picture:
                         return false
                     }
                 }()
@@ -216,6 +207,7 @@ struct PlayerBottomBarView: View {
                     systemImage: tab.systemImage,
                     showsTrailingDot: showsActiveDot,
                     isSelected: isOpenPopover,
+                    emphasizedSelection: true,
                     prominence: .glassPill,
                     size: .compact
                 ) {
@@ -269,7 +261,6 @@ private struct EndsAtLeafView: View {
     let scrubState: PlayerScrubState
     let engine: AetherEngine
     let duration: Double
-    var qualitySummary: String? = nil
 
     @State private var endsAtText: String?
     @State private var lastFinishBucket: Int = -1
@@ -282,16 +273,12 @@ private struct EndsAtLeafView: View {
         let activeScrubBucket: Int? = viewModel.isScrubbing
             ? PlayerTimelinePolicy.finishTimeBucket(scrubState.targetSeconds)
             : nil
-        let combined = [qualitySummary, endsAtText]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
 
         Group {
-            if !combined.isEmpty {
-                Text(combined)
+            if let endsAtText, !endsAtText.isEmpty {
+                Text(endsAtText)
                     .font(LunaTheme.Font.caption.monospacedDigit())
-                    .foregroundStyle(LunaTheme.moonlight.opacity(0.82))
+                    .foregroundStyle(LunaTheme.moonlight)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
@@ -342,83 +329,6 @@ private struct EndsAtLeafView: View {
         )
         if endsAtText != nextText {
             endsAtText = nextText
-        }
-    }
-}
-
-private struct ActiveChapterLabelLeafView: View {
-    let viewModel: PlayerViewModel
-    let engine: AetherEngine
-    let chapters: [PlaybackChapter]
-    let prefix: String
-    var suppressMatchingTitle: String? = nil
-
-    @State private var activeTitle: String?
-    @State private var lastTimeBucket: Int = -1
-
-    private var effectiveTimeOverride: Double? {
-        viewModel.coalescedSeekPreviewTarget ?? viewModel.previewPlayheadOverrideSeconds
-    }
-
-    var body: some View {
-        Group {
-            if let activeTitle {
-                Text("\(prefix)\(activeTitle)")
-                    .font(LunaTheme.Font.subtitle)
-                    .foregroundStyle(LunaTheme.muted)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            } else {
-                Color.clear
-                    .frame(width: 1, height: 1)
-            }
-        }
-        .onAppear {
-            let initial = effectiveTimeOverride ?? max(0, engine.currentTime)
-            lastTimeBucket = PlayerTimelinePolicy.timeBucket(initial)
-            refreshActiveTitle(for: initial)
-        }
-        .onChange(of: chapters) { _, _ in
-            let current = effectiveTimeOverride ?? max(0, engine.currentTime)
-            lastTimeBucket = PlayerTimelinePolicy.timeBucket(current)
-            refreshActiveTitle(for: current)
-        }
-        .onChange(of: suppressMatchingTitle) { _, _ in
-            let current = effectiveTimeOverride ?? max(0, engine.currentTime)
-            lastTimeBucket = PlayerTimelinePolicy.timeBucket(current)
-            refreshActiveTitle(for: current)
-        }
-        .onChange(of: effectiveTimeOverride) { _, nextOverride in
-            let target = nextOverride ?? max(0, engine.currentTime)
-            lastTimeBucket = PlayerTimelinePolicy.timeBucket(target)
-            refreshActiveTitle(for: target)
-        }
-        .onReceive(engine.clock.$currentTime) { t in
-            guard effectiveTimeOverride == nil, !chapters.isEmpty else { return }
-            let bucket = PlayerTimelinePolicy.timeBucket(t)
-            guard bucket != lastTimeBucket else { return }
-            lastTimeBucket = bucket
-            refreshActiveTitle(for: t)
-        }
-    }
-
-    private func refreshActiveTitle(for timeSeconds: Double) {
-        let candidate = chapters.first(where: { timeSeconds >= $0.startSeconds && timeSeconds < $0.endSeconds })?.title
-        let nextTitle: String? = {
-            guard let candidate else { return nil }
-            let trimmedCandidate = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmedCandidate.isEmpty else { return nil }
-            if let suppressMatchingTitle {
-                let trimmedSuppressed = suppressMatchingTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmedSuppressed.isEmpty,
-                   trimmedCandidate.compare(trimmedSuppressed, options: .caseInsensitive) == .orderedSame {
-                    return nil
-                }
-            }
-            return candidate
-        }()
-        if activeTitle != nextTitle {
-            activeTitle = nextTitle
         }
     }
 }

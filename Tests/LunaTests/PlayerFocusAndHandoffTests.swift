@@ -88,13 +88,10 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         XCTAssertFalse(osd.isSeriesPromptFocused)
         XCTAssertEqual(osd.seriesPromptClearFocusNonce, clear1 + 1)
 
-        // 4. Empty Source & Chapter quick-panel tabs expose focusable src-empty / ch-empty IDs
+        // 4. Empty Source quick-panel tab exposes focusable src-empty ID
         vm.sessionController.alternatives = []
-        vm.trackController.chapters = []
         let emptySourcePanel = PlayerQuickPanelView(viewModel: vm, comfort: h.comfort, tab: .source, onClose: { _ in })
-        let emptyChaptersPanel = PlayerQuickPanelView(viewModel: vm, comfort: h.comfort, tab: .chapters, onClose: { _ in })
-        XCTAssertEqual(emptySourcePanel.preferredActiveItemID(at: 0), "src-empty")
-        XCTAssertEqual(emptyChaptersPanel.preferredActiveItemID(at: 0), "ch-empty")
+        XCTAssertEqual(emptySourcePanel.preferredActiveItemID, "src-empty")
 
         // 5. Auto-align guards nil track, shows actual offsetMs despite 0 resulting delay, keeps search status nil, and re-selects track
         vm.trackController.activeSubtitleTrackIndex = nil
@@ -292,7 +289,6 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         let hiddenCompositorBubble = ScrubPreviewBubbleView(
             targetSeconds: 420,
             originSeconds: 120,
-            chapterTitle: "Kapittel 1",
             previewImage: nil,
             drawsInCompositorView: false,
             supportsCompositorView: true,

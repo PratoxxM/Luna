@@ -32,9 +32,9 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
 
         XCTAssertNil(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: 0, durationSeconds: 30, now: now, calendar: usCal))
         XCTAssertNil(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: 0, durationSeconds: .nan, now: now, calendar: usCal))
-        XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: 1800, durationSeconds: 7200, now: now, calendar: usCal), "Slutter kl. 21:35")
-        XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: 0, durationSeconds: 4 * 3600, now: now, calendar: usCal), "Slutter kl. 00:05")
-        XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: -15, durationSeconds: 3600, now: now, calendar: usCal), "Slutter kl. 21:05")
+        XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: 1800, durationSeconds: 7200, now: now, calendar: usCal), "Slutter 21:35")
+        XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: 0, durationSeconds: 4 * 3600, now: now, calendar: usCal), "Slutter 00:05")
+        XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: -15, durationSeconds: 3600, now: now, calendar: usCal), "Slutter 21:05")
 
         // All 6 steps of Menu exit resolution ladder
         XCTAssertEqual(PlayerTimelinePolicy.resolveExitAction(hasActiveQuickPanel: true, isScrubbing: true, hasSeriesPrompt: true, isHUDResting: false, isQuickActionsModeActive: true, showBottomBar: true, isPlaying: true), .closeQuickPanel)

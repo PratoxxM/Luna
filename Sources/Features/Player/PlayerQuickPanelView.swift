@@ -16,25 +16,20 @@ struct PlayerQuickPanelView: View {
     let onClose: (_ returnFocusToPill: Bool) -> Void
 
     @FocusState var focusedItemID: String?
-    @State private var chapterSnapshotTime: Double?
     @State private var contentHeight: CGFloat = 280
     @Namespace var panelFocusNamespace
 
     private static let topScrollFadeHeight: CGFloat = 20
     private static let bottomScrollFadeHeight: CGFloat = 36
     nonisolated static let maxScrollAreaHeight: CGFloat = 560
+    nonisolated static let lampelysPanelWidth: CGFloat = 960
 
     private var maxScrollContentHeight: CGFloat {
         Self.maxScrollAreaHeight
     }
 
     nonisolated static func panelWidth(for tab: PlayerQuickPanelTab) -> CGFloat {
-        switch tab {
-        case .source:
-            return LunaTokens.Layout.quickPanelWideW
-        case .subtitles, .audio, .picture, .chapters:
-            return LunaTokens.Layout.quickPanelW
-        }
+        Self.lampelysPanelWidth
     }
 
     nonisolated static func resolvedPanelLeadingX(
@@ -57,11 +52,7 @@ struct PlayerQuickPanelView: View {
         Self.panelWidth(for: tab)
     }
 
-    var currentPlayheadSnapshotSeconds: Double {
-        viewModel.previewPlayheadOverrideSeconds ?? max(0, viewModel.engine.currentTime)
-    }
-
-    func preferredActiveItemID(at snapshotSeconds: Double) -> String {
+    var preferredActiveItemID: String {
         switch tab {
         case .subtitles:
             if let subIdx = viewModel.activeSubtitleTrackIndex {
@@ -89,20 +80,7 @@ struct PlayerQuickPanelView: View {
             return "src-empty"
         case .picture:
             return "pic-metalfx-\(comfort.lowResUpscaleMode.rawValue)"
-        case .chapters:
-            if let activeCh = viewModel.trackController.activeChapter(at: snapshotSeconds) ?? viewModel.chapters.first {
-                return "ch-\(activeCh.id)"
-            }
-            return "ch-empty"
         }
-    }
-
-    var effectiveChapterSnapshotSeconds: Double {
-        chapterSnapshotTime ?? currentPlayheadSnapshotSeconds
-    }
-
-    var preferredActiveItemID: String {
-        preferredActiveItemID(at: effectiveChapterSnapshotSeconds)
     }
 
     var body: some View {
@@ -137,7 +115,7 @@ struct PlayerQuickPanelView: View {
             shadowY: 8
         )
         .padding(.leading, leadingX)
-        .padding(.bottom, 184)
+        .padding(.bottom, 294)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: tab)
         .task(id: "\(tab.rawValue)#\(viewModel.activeSession?.sessionId ?? "")") {
@@ -168,9 +146,7 @@ struct PlayerQuickPanelView: View {
         }
         .frame(height: min(max(contentHeight, 120), maxHeight))
         .task(id: "\(tab.rawValue)#\(tab == .source ? "\(viewModel.alternatives.count):\(viewModel.isLoadingAlternatives)" : "0")#\(viewModel.activeSession?.sessionId ?? "")") {
-            let snapshotSeconds = currentPlayheadSnapshotSeconds
-            chapterSnapshotTime = snapshotSeconds
-            let targetID = preferredActiveItemID(at: snapshotSeconds)
+            let targetID = preferredActiveItemID
             proxy.scrollTo(targetID)
             focusedItemID = targetID
             for delayNs: UInt64 in [16_000_000, 48_000_000] {
@@ -187,10 +163,15 @@ struct PlayerQuickPanelView: View {
     }
 
     private var panelHeader: some View {
-        Text(tab.panelHeaderTitle)
-            .font(LunaTheme.Font.cardTitle)
-            .foregroundStyle(LunaTheme.moonlight)
-            .lineLimit(1)
+        HStack(spacing: 12) {
+            Image(systemName: tab.systemImage)
+                .font(LunaTheme.Font.listRowIcon)
+                .foregroundStyle(LunaTheme.moonlight)
+            Text(tab.panelHeaderTitle)
+                .font(LunaTheme.Font.cardTitle)
+                .foregroundStyle(LunaTheme.linen)
+                .lineLimit(1)
+        }
     }
 
     @ViewBuilder
@@ -204,8 +185,6 @@ struct PlayerQuickPanelView: View {
             sourceList
         case .picture:
             pictureList
-        case .chapters:
-            chaptersList
         }
     }
 }

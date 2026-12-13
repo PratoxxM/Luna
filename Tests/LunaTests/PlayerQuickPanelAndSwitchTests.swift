@@ -125,7 +125,8 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         vm.videoFormat = .dolbyVision
         vm.qosReporter.sourceDVProfile = 7
 
-        // 1. OSD Quick Panel tab cycling skips .chapters when empty and Menu restores tab pill focus
+        // 1. OSD Quick Panel tab cycling covers 4 Lampelys tabs and Menu restores tab pill focus
+        XCTAssertEqual(PlayerQuickPanelTab.allCases, [.subtitles, .audio, .source, .picture])
         let osd = PlayerOSDCoordinator()
         for panel in [nil] + PlayerQuickPanelTab.allCases.map(Optional.some) {
             osd.activeQuickPanel = panel
@@ -136,10 +137,10 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
             ))
         }
         osd.openQuickPanel(.subtitles)
-        osd.switchQuickPanelTab(direction: .right, hasChapters: false)
-        osd.switchQuickPanelTab(direction: .right, hasChapters: false)
-        osd.switchQuickPanelTab(direction: .right, hasChapters: false)
-        osd.switchQuickPanelTab(direction: .right, hasChapters: false)
+        osd.switchQuickPanelTab(direction: .right)
+        osd.switchQuickPanelTab(direction: .right)
+        osd.switchQuickPanelTab(direction: .right)
+        osd.switchQuickPanelTab(direction: .right)
         XCTAssertEqual(osd.activeQuickPanel, .picture)
         osd.handleExitCommand(viewModel: vm, onClosePlayer: { XCTFail("Should not exit player") })
         XCTAssertNil(osd.activeQuickPanel)

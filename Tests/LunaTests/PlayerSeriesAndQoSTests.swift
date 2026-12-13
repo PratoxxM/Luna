@@ -37,7 +37,9 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(relocatedPGS.minX, 856 - 0.01)
 
         XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 412, y: 950, width: 130, height: 48), tab: .source), 412, accuracy: 0.1)
-        XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 1700, y: 950, width: 120, height: 48), tab: .source), 910, accuracy: 0.1)
+        XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 1700, y: 950, width: 120, height: 48), tab: .source), 870, accuracy: 0.1)
+        XCTAssertEqual(PlayerQuickPanelView.panelWidth(for: .audio), 960)
+        XCTAssertEqual(PlayerQuickPanelView.panelWidth(for: .picture), 960)
         XCTAssertEqual(SeriesSkipPromptPillView.resolvedLabel(for: .postCredits), LunaCopy.skipToPostCreditsTitle)
         XCTAssertEqual(NerdHUDView.cardWidth, 740)
         XCTAssertEqual(NerdHUDView.keyColumnWidth, 208)
@@ -410,6 +412,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(VideoDynamicRangeFormatter.outputRangeBadge(for: vm.qosReporter.dynamicRangeSnapshot, includeFoldDetail: true, includeConfirmationHint: false), "DV P8.1 (FEL-fold)")
         XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → DV P8.1 (FEL-fold)")
         XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K DV P7 FEL → DV P8.1 · 7.1.4 Atmos")
+        XCTAssertEqual(vm.qosReporter.hudFormatBadges, ["4K DV", "TrueHD Atmos"])
         vm.qosReporter.dynamicRangeState = .confirmed(.hdr10)
         vm.qosReporter.dolbyVisionConversion = nil
         XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → HDR10")

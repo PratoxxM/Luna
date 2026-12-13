@@ -29,7 +29,6 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
     case playerAudio = "player-audio"
     case playerSource = "player-source"
     case playerPicture = "player-picture"
-    case playerChapters = "player-chapters"
     case playerNextEpisode = "player-next-episode"
     case playerError = "player-error"
 
@@ -91,8 +90,6 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
             return .playerSource
         case "player-picture", "player_picture":
             return .playerPicture
-        case "player-chapters", "player_chapters":
-            return .playerChapters
         case "player-next-episode", "player_next_episode", "next-episode":
             return .playerNextEpisode
         case "player-error", "player_error":
@@ -105,7 +102,7 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
     public var isPlayerScreen: Bool {
         switch self {
         case .playerCurtain, .playerNerdHud, .playerOsd, .playerScrub, .playerSubtitles,
-             .playerAudio, .playerSource, .playerPicture, .playerChapters,
+             .playerAudio, .playerSource, .playerPicture,
              .playerNextEpisode, .playerError:
             return true
         case .onboarding, .home, .homePoster, .catalog, .catalogSeries, .customRow, .person,
