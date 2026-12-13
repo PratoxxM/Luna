@@ -233,9 +233,14 @@ private struct LunaPillLabel: View {
                 Text(badgeText)
                     .font(LunaTheme.Font.badge.monospacedDigit())
                     .foregroundStyle(badgeForegroundColor)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(badgeBackground))
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
+                    .id("badge-\(badgeText)")
             }
             if showsTrailingDot {
                 Circle()
