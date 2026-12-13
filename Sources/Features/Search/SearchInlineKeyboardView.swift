@@ -44,7 +44,7 @@ struct SearchInlineKeyboardView: View {
                 let keyID = "char-\(char)"
                 InlineKeyboardButton(
                     label: char,
-                    width: 44,
+                    width: 45,
                     isFocused: focusedKey == keyID
                 ) {
                     onAppend(char)

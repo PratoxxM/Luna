@@ -171,7 +171,8 @@ private struct PosterCardFocusContentView: View {
                     year: card.year,
                     rating: card.imdbRating,
                     fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",
-                    isFocused: isFocused
+                    isFocused: isFocused,
+                    font: showTechnicalMeta ? LunaTheme.Font.badge : LunaTheme.Font.caption
                 )
             }
             .fixedSize(horizontal: false, vertical: true)

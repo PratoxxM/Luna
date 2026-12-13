@@ -100,7 +100,7 @@ enum PreviewMockFixtures {
         availability: TvAvailabilityInfo(state: "instant", tier: "nvme", benefitLabel: "Starter umiddelbart"),
         progress: TvWatchProgress(positionSeconds: 5640, durationSeconds: 9960, percent: 56.6, watched: false),
         fileSizeBytes: 54_000_000_000,
-        formatLabel: "4K HDR10+"
+        formatLabel: "4K HDR"
     )
 
     private static let severanceCard = TvMediaCard(
