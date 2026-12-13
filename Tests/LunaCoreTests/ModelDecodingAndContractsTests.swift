@@ -313,11 +313,12 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(detailVM.heroPrimaryPlayTitle(unstartedMovie), "Spill av")
         let nextEpSeries = TvItemDetail(
             itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
-            title: "Severance", inWatchlist: false, watched: false,
+            title: "Severance", cast: ["Adam Scott (Mark)", "Britt Lower"], inWatchlist: false, watched: false,
             progress: TvWatchProgress(positionSeconds: 60, durationSeconds: 3480, percent: 2, season: 2, episode: 2, watched: false),
             nextUp: TvNextUpPointer(season: 2, episode: 2)
         )
-        XCTAssertEqual(detailVM.heroPrimaryPlayTitle(nextEpSeries), "Fortsett S2E2\u{00A0}· 57 min igjen")
+        XCTAssertEqual(detailVM.heroPrimaryPlayTitle(nextEpSeries), "Fortsett S2:E2")
+        XCTAssertEqual(nextEpSeries.compactCreditsLine, "Med: Adam Scott, Britt Lower")
     }
 
     // MARK: - Playback Session, Candidate Badges, Hardware Routing & Extreme Numeric Bounds

@@ -162,8 +162,19 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
 
     @MainActor
     func testDetailHeroMoreOverviewSeasonsAndSourcePickerSheetPolicies() {
-        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "movie"), 680)
-        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "series"), 440)
+        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "movie"), 1080)
+        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "series"), 520)
+        XCTAssertEqual(DetailHeroHeaderView.formattedBadgeLabel("4K"), "4K UHD")
+        XCTAssertEqual(
+            DetailSeasonsSectionView.episodesMetaText(
+                episodes: [
+                    TvEpisodeCard(itemId: "e1", seasonNumber: 1, episodeNumber: 1, title: "1", runtimeSeconds: 2700, watched: false),
+                    TvEpisodeCard(itemId: "e2", seasonNumber: 1, episodeNumber: 2, title: "2", runtimeSeconds: 2700, watched: false),
+                ],
+                selectedSeasonSummary: nil
+            ),
+            "2 episoder\u{00A0}· Ca. 45 min"
+        )
 
         let richSeries = TvItemDetail(
             itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),

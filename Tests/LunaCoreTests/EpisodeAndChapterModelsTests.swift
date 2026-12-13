@@ -170,8 +170,10 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
 
         let genericEp = TvEpisodeCard(itemId: "episode:tmdb:95396:s1:e4", seasonNumber: 1, episodeNumber: 4, title: "E04", watched: false)
         XCTAssertEqual(EpisodeTitleFormatter.episodeCardTitle(episode: genericEp, seriesTitle: "Severance"), "Episode 4")
+        XCTAssertEqual(EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: genericEp, seriesTitle: "Severance"), "Episode 4")
         let namedEp = TvEpisodeCard(itemId: "episode:tmdb:62560:s4:e1", seasonNumber: 4, episodeNumber: 1, title: "401 Unauthorized", watched: false)
         XCTAssertEqual(EpisodeTitleFormatter.episodeCardTitle(episode: namedEp, seriesTitle: "Mr. Robot"), "E01 · 401 Unauthorized")
+        XCTAssertEqual(EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: namedEp, seriesTitle: "Mr. Robot"), "1. 401 Unauthorized")
 
         let genericPicker = SourcePickerContext(itemId: "episode:tmdb:95396:s1:e4", title: "Episode 4", seriesTitle: "Severance")
         XCTAssertEqual(genericPicker.displaySubject, "Severance · S01E04")

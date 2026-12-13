@@ -207,31 +207,7 @@ extension MediaDetailViewModel {
     // MARK: - Formatting Helpers
 
     func heroPrimaryPlayTitle(_ item: TvItemDetail) -> String {
-        let base = primaryPlayLabel(item)
-        if base.hasPrefix("Fortsett") {
-            let targetProg: TvWatchProgress? = {
-                if item.mediaType == "series", let next = item.nextUp,
-                   let ep = episodes.first(where: { $0.seasonNumber == next.season && $0.episodeNumber == next.episode }),
-                   let epProg = ep.progress, epProg.durationSeconds > epProg.positionSeconds {
-                    return epProg
-                }
-                return item.progress
-            }()
-            guard let prog = targetProg,
-                  prog.positionSeconds.isFinite,
-                  prog.durationSeconds.isFinite,
-                  prog.positionSeconds > 30,
-                  prog.durationSeconds > prog.positionSeconds,
-                  let rawMins = Int(exactly: ((prog.durationSeconds - prog.positionSeconds) / 60.0).rounded()) else {
-                return base
-            }
-            let totalMins = max(1, rawMins)
-            let remText = totalMins >= 60 && totalMins % 60 > 0
-                ? "\(totalMins / 60) t \(totalMins % 60) min igjen"
-                : (totalMins >= 60 ? "\(totalMins / 60) t igjen" : "\(totalMins) min igjen")
-            return "\(base)\u{00A0}· \(remText)"
-        }
-        return base
+        primaryPlayLabel(item)
     }
 
     private func fallbackTargetSeason(for item: TvItemDetail) -> Int {
@@ -241,25 +217,26 @@ extension MediaDetailViewModel {
     }
 
     func primaryPlayLabel(_ item: TvItemDetail) -> String {
-        let inProgress = (item.progress?.positionSeconds ?? 0) > 30 && (item.progress?.percent ?? 0) < 90
         if item.mediaType == "series" {
             if let next = item.nextUp {
-                let code = "S\(next.season)E\(next.episode)"
-                if inProgress,
-                   item.progress?.season == next.season,
-                   item.progress?.episode == next.episode {
-                    return "Fortsett \(code)"
-                }
-                return "Spill \(code)"
+                let code = "S\(next.season):E\(next.episode)"
+                let epProgress = episodes.first(where: {
+                    $0.seasonNumber == next.season && $0.episodeNumber == next.episode
+                })?.progress
+                let hasItemProg = (item.progress?.positionSeconds ?? 0) > 30
+                    && (item.progress?.percent ?? 0) < 90
+                    && item.progress?.season == next.season
+                    && item.progress?.episode == next.episode
+                let hasEpProg = (epProgress?.positionSeconds ?? 0) > 30
+                    && (epProgress?.percent ?? 0) < 90
+                return (hasItemProg || hasEpProg) ? "Fortsett \(code)" : "Spill \(code)"
             }
             let fallbackSeason = fallbackTargetSeason(for: item)
-            let fallbackCode = "S\(fallbackSeason)E1"
+            let fallbackCode = "S\(fallbackSeason):E1"
             return item.watched ? "Spill på nytt \(fallbackCode)" : "Spill \(fallbackCode)"
         }
-        if inProgress {
-            return "Fortsett"
-        }
-        return "Spill av"
+        let inProgress = (item.progress?.positionSeconds ?? 0) > 30 && (item.progress?.percent ?? 0) < 90
+        return inProgress ? "Fortsett" : "Spill av"
     }
 
     func primaryTargetInfo(_ item: TvItemDetail) -> (

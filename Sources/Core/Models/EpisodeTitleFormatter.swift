@@ -321,6 +321,23 @@ public enum EpisodeTitleFormatter: Sendable {
         return episode.episodeNumber > 0 ? "Episode \(episode.episodeNumber)" : episode.codeLabel
     }
 
+    /// Numbered compact title for overlay-inside-16:9 episode cards (`"3. Den dype fjorden"` or `"Episode 3"`).
+    public static func numberedEpisodeCardTitle(
+        episode: TvEpisodeCard,
+        seriesTitle: String? = nil
+    ) -> String {
+        if let clean = nonGenericEpisodeTitle(
+            episode.title,
+            seriesTitle: seriesTitle,
+            season: episode.seasonNumber,
+            episode: episode.episodeNumber,
+            episodeCode: episode.seasonEpisodeCode
+        ) {
+            return episode.episodeNumber > 0 ? "\(episode.episodeNumber). \(clean)" : clean
+        }
+        return episode.episodeNumber > 0 ? "Episode \(episode.episodeNumber)" : episode.codeLabel
+    }
+
     /// Header subject for `SourcePickerSheetView` (always includes `S01E04` for episodes).
     public static func sourcePickerSubject(
         title: String?,

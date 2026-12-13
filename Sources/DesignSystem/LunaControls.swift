@@ -221,6 +221,7 @@ struct LunaToggleSwitchButton: View {
 /// Clean text tab underlined by a warm amber bar when active (`Filmer`, `Serier`, `Huskeliste`, `Sesong 1`).
 struct LunaUnderlineTabButton: View {
     let title: String
+    var trailingSystemImage: String? = nil
     let isActive: Bool
     let action: () -> Void
 
@@ -229,11 +230,19 @@ struct LunaUnderlineTabButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 10) {
-                Text(title)
-                    .font(LunaTheme.Font.cardTitle.weight(isActive || isFocused ? .semibold : .medium))
-                    .foregroundStyle(isFocused || isActive ? LunaTheme.linen : LunaTheme.muted)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+                HStack(spacing: 8) {
+                    Text(title)
+                        .font(LunaTheme.Font.cardTitle.weight(isActive || isFocused ? .semibold : .medium))
+                        .foregroundStyle(isFocused || isActive ? LunaTheme.linen : LunaTheme.muted)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+
+                    if let trailingSystemImage {
+                        Image(systemName: trailingSystemImage)
+                            .font(LunaTheme.Font.pillIcon)
+                            .foregroundStyle(isFocused || isActive ? LunaTheme.amber : LunaTheme.muted)
+                    }
+                }
 
                 Capsule()
                     .fill(isActive ? LunaTheme.amber : Color.clear)

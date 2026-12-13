@@ -116,8 +116,9 @@ struct MediaDetailView: View {
             LunaTheme.canvas.ignoresSafeArea()
 
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: LunaTokens.Layout.blockGap) {
+                VStack(alignment: .leading, spacing: 0) {
                     if let detail = viewModel.detail {
+                        let hasCast = !(detail.castMembers?.isEmpty ?? true)
                         DetailHeroHeaderView(
                             item: detail,
                             client: viewModel.client,
@@ -125,6 +126,7 @@ struct MediaDetailView: View {
                             horizontalGutter: detailGutter,
                             focusNamespace: detailFocusNamespace,
                             prefersDefaultPlayFocus: !preserveEpisodeFocusAfterAction,
+                            hasScrollHintBelow: detail.mediaType == "movie" && hasCast,
                             onHeroInteracted: {
                                 if preserveEpisodeFocusAfterAction {
                                     preserveEpisodeFocusAfterAction = false
@@ -206,6 +208,18 @@ struct MediaDetailView: View {
                                     viewModel.requestDeleteEpisode(ep)
                                 }
                             )
+                            .padding(.top, 16)
+
+                            if hasCast {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "arrow.down")
+                                    Text("Bla ned for medvirkende")
+                                }
+                                .font(LunaTheme.Font.badge)
+                                .foregroundStyle(LunaTheme.muted.opacity(0.85))
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, 36)
+                            }
                         }
 
                         if let castMembers = detail.castMembers, !castMembers.isEmpty {
@@ -216,6 +230,7 @@ struct MediaDetailView: View {
                             ) { member in
                                 selectedCastMember = member
                             }
+                            .padding(.top, detail.mediaType == "movie" ? 32 : 136)
                         }
                     } else if viewModel.isLoading {
                         LunaLoadingRow(message: "Henter detaljer for \(initialTitle)…")

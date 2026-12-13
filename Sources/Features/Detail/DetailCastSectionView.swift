@@ -9,27 +9,22 @@ struct DetailCastSectionView: View {
 
     @Namespace private var castFocusNamespace
 
-    private static let cardWidth: CGFloat = 180
-    private static let cardHeight: CGFloat = 270
+    private static let avatarSize: CGFloat = 64
 
     var body: some View {
         let members = Array(castMembers.prefix(12))
         if !members.isEmpty {
             VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
-                LunaSectionHeader(
-                    title: sectionTitle,
-                    metaText: LunaCopy.plural(members.count, "person", "personer")
-                )
-                .padding(.horizontal, detailGutter)
+                LunaSectionHeader(title: sectionTitle)
+                    .padding(.horizontal, detailGutter)
 
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 24) {
+                    LazyHStack(alignment: .top, spacing: 20) {
                         ForEach(Array(members.enumerated()), id: \.offset) { index, member in
-                            CastMemberCardButton(
+                            CastMemberPillButton(
                                 member: member,
                                 client: client,
-                                cardWidth: Self.cardWidth,
-                                cardHeight: Self.cardHeight
+                                avatarSize: Self.avatarSize
                             ) {
                                 onSelectCastMember?(member)
                             }
@@ -49,62 +44,79 @@ struct DetailCastSectionView: View {
     }
 }
 
-private struct CastMemberCardButton: View {
+private struct CastMemberPillButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let member: TvCastMember
     let client: LunaCoreClient?
-    let cardWidth: CGFloat
-    let cardHeight: CGFloat
+    let avatarSize: CGFloat
     let action: () -> Void
 
     @FocusState private var isFocused: Bool
 
     var body: some View {
         let profileURL = client?.resolveArtworkURL(member.profileUrl, target: .poster2x)
+        let role = member.character?.trimmingCharacters(in: .whitespacesAndNewlines)
 
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 16) {
                 ZStack {
-                    LunaTheme.surface
+                    LunaTheme.surfaceRaised
 
                     CachedArtworkView(
                         url: profileURL,
                         client: client,
-                        maxPixelSize: 480,
+                        maxPixelSize: 180,
                         placeholderSymbol: "person.fill",
                         contentMode: .fill
                     )
                     .equatable()
-                    .frame(width: cardWidth, height: cardHeight)
-                    .opacity(isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness)
-                    .clipped()
+                    .frame(width: avatarSize, height: avatarSize)
+                    .clipShape(Circle())
                 }
-                .frame(width: cardWidth, height: cardHeight)
-                .lunaCardFocusFrame(
-                    cornerRadius: LunaTheme.posterRadius,
-                    isFocused: isFocused
+                .frame(width: avatarSize, height: avatarSize)
+                .overlay(
+                    Circle()
+                        .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(member.name)
-                        .font(LunaTheme.Font.caption)
-                        .foregroundStyle(isFocused ? LunaTheme.linen : LunaTheme.moonlight)
+                        .font(LunaTheme.Font.subtitle.weight(.semibold))
+                        .foregroundStyle(LunaTheme.linen)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
-                    if let role = member.character?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !role.isEmpty {
+                    if let role, !role.isEmpty {
                         Text(role)
                             .font(LunaTheme.Font.badge)
-                            .foregroundStyle(LunaTheme.muted)
+                            .foregroundStyle(isFocused ? LunaTheme.moonlight : LunaTheme.muted)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                 }
-                .frame(width: cardWidth, alignment: .leading)
             }
+            .padding(.leading, 12)
+            .padding(.trailing, 24)
+            .padding(.vertical, 12)
+            .frame(minHeight: 88)
+            .frame(maxWidth: 440, alignment: .leading)
+            .background(
+                Capsule().fill(isFocused ? LunaTheme.surfaceSelected : LunaTheme.surface)
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        isFocused ? LunaTheme.amber : LunaTheme.warmBorderStrong,
+                        lineWidth: isFocused ? LunaFocusStyle.borderWidth : 1.0
+                    )
+                    .allowsHitTesting(false)
+            )
+            .scaleEffect((isFocused && !reduceMotion) ? LunaFocusStyle.cardScale : 1.0)
+            .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
+            .transaction { $0.animation = nil }
         }
-        .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.posterRadius, style: .continuous))
-        .lunaCardLampGlow(isFocused: isFocused, cornerRadius: LunaTheme.posterRadius)
+        .lunaChromelessButton(Capsule())
         .focused($isFocused)
         .accessibilityLabel(
             member.character.map { "\(member.name), \($0)" } ?? member.name

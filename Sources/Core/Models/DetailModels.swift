@@ -316,7 +316,18 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
                 segments.append("Regi: \(lead.joined(separator: ", "))")
             }
         }
-        let topCast = cleanPeople(castMembers?.map(\.name), 4)
+        let castSource: [String]? = {
+            if let members = castMembers, !members.isEmpty {
+                return members.map(\.name)
+            }
+            return cast?.map { entry in
+                if let parens = entry.range(of: " (") {
+                    return String(entry[..<parens.lowerBound])
+                }
+                return entry
+            }
+        }()
+        let topCast = cleanPeople(castSource, 4)
         if !topCast.isEmpty {
             segments.append("Med: \(topCast.joined(separator: ", "))")
         }

@@ -89,13 +89,14 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         let normalMovie = TvItemDetail(itemId: "movie:tmdb:3", mediaType: "movie", ids: TvMediaIds(tmdb: 3), title: "Test", inWatchlist: false, watched: false, progress: TvWatchProgress(positionSeconds: 600, durationSeconds: 5400, percent: 11))
         XCTAssertEqual(overflowVM.heroPrimaryPlayTitle(extremeMovie), "Fortsett")
         XCTAssertEqual(overflowVM.heroPrimaryPlayTitle(infMovie), "Fortsett")
-        XCTAssertEqual(overflowVM.heroPrimaryPlayTitle(normalMovie), "Fortsett\u{00A0}· 1 t 20 min igjen")
+        XCTAssertEqual(overflowVM.heroPrimaryPlayTitle(normalMovie), "Fortsett")
 
-        // 2. Optimistic stop receipt preserves castMembers, ratings & tagline while advancing nextUp
+        // 2. Optimistic stop receipt preserves castMembers, ratings, creators & tagline while advancing nextUp
         let richDetail = TvItemDetail(
             itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396), title: "Severance",
             tagline: "We're all different people.", imdbRating: 8.7, imdbVotes: 340000,
             castMembers: [TvCastMember(name: "Adam Scott", character: "Mark Scout")],
+            creators: ["Dan Erickson"],
             inWatchlist: true, watched: false, selectedSeason: 1, nextUp: TvNextUpPointer(season: 1, episode: 1),
             seasons: [TvSeasonSummary(seasonNumber: 1, name: "Sesong 1", episodeCount: 2, posterUrl: nil, airDate: nil)],
             episodes: [
@@ -109,6 +110,7 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         optVM.applyOptimisticStopReceipt(PlaybackStopReceipt(itemId: "episode:tmdb:95396:s1:e1", mediaType: "episode", seasonNumber: 1, episodeNumber: 1, positionSeconds: 900, durationSeconds: 1800, completed: false))
         XCTAssertEqual(optVM.episodes[0].progress?.positionSeconds, 900)
         XCTAssertEqual(optVM.detail?.castMembers?.count, 1)
+        XCTAssertEqual(optVM.detail?.creators, ["Dan Erickson"])
         XCTAssertEqual(optVM.detail?.imdbVotes, 340000)
         XCTAssertEqual(optVM.detail?.tagline, "We're all different people.")
 
@@ -174,7 +176,7 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         await s0VM.handleTaskAppearance(scopeKey: s0VM.currentScopeKey, sessionContext: context)
         XCTAssertEqual(s0VM.selectedSeasonNumber, 0)
         let loadedS0 = try XCTUnwrap(s0VM.detail)
-        XCTAssertEqual(s0VM.primaryPlayLabel(loadedS0), "Spill S0E1")
+        XCTAssertEqual(s0VM.primaryPlayLabel(loadedS0), "Spill S0:E1")
         await s0VM.markLocalMutationAndReload()
         XCTAssertEqual(s0VM.selectedSeasonNumber, 0)
 

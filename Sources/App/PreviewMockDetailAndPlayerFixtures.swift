@@ -16,9 +16,9 @@ extension PreviewMockFixtures {
                 airDateBadge: nil,
                 voteAverage: 7.9,
                 runtimeSeconds: 2700,
-                watched: false,
+                watched: true,
                 availability: TvAvailabilityInfo(state: "instant", tier: "nvme"),
-                progress: nil
+                progress: TvWatchProgress(positionSeconds: 2700, durationSeconds: 2700, percent: 100, season: 28, episode: 1, watched: true)
             ),
             TvEpisodeCard(
                 itemId: "episode:tmdb:246810:s28:e2",
@@ -32,9 +32,9 @@ extension PreviewMockFixtures {
                 airDateBadge: nil,
                 voteAverage: 7.7,
                 runtimeSeconds: 2640,
-                watched: true,
+                watched: false,
                 availability: TvAvailabilityInfo(state: "instant", tier: "nvme"),
-                progress: TvWatchProgress(positionSeconds: 2640, durationSeconds: 2640, percent: 100, season: 28, episode: 2, watched: true)
+                progress: TvWatchProgress(positionSeconds: 1110, durationSeconds: 2640, percent: 42.0, season: 28, episode: 2, watched: false)
             ),
             TvEpisodeCard(
                 itemId: "episode:tmdb:246810:s28:e3",
@@ -48,6 +48,22 @@ extension PreviewMockFixtures {
                 airDateBadge: nil,
                 voteAverage: 8.0,
                 runtimeSeconds: 2760,
+                watched: false,
+                availability: TvAvailabilityInfo(state: "instant", tier: "nvme"),
+                progress: nil
+            ),
+            TvEpisodeCard(
+                itemId: "episode:tmdb:246810:s28:e4",
+                seasonNumber: 28,
+                episodeNumber: 4,
+                title: "Oppgjørets time",
+                overview: "Etter seks måneder med stramt budsjett gjøres regnskapet opp.",
+                stillUrl: "/preview-art/crimson-backdrop.png",
+                airDate: "2026-09-24",
+                isUpcoming: false,
+                airDateBadge: nil,
+                voteAverage: 8.1,
+                runtimeSeconds: 2700,
                 watched: false,
                 availability: TvAvailabilityInfo(state: "instant", tier: "nvme"),
                 progress: nil
@@ -105,6 +121,7 @@ extension PreviewMockFixtures {
                 TvCastMember(personId: 900103, name: "Lene Drange", character: "Økonomiekspert", profileUrl: "/preview-art/navy-poster.png"),
                 TvCastMember(personId: 900104, name: "Magne Gundersen", character: "Forbrukerøkonom", profileUrl: "/preview-art/sand-poster.png"),
             ],
+            creators: ["Hallgeir Kvadsheim"],
             posterUrl: "/preview-art/teal-poster.png",
             backdropUrl: "/preview-art/teal-backdrop.png",
             cardBackdropUrl: "/preview-art/teal-backdrop.png",
@@ -118,16 +135,23 @@ extension PreviewMockFixtures {
             monitored: true,
             monitorMode: "all",
             availability: TvAvailabilityInfo(state: "instant", tier: "nvme", benefitLabel: "Starter umiddelbart"),
-            progress: nil,
-            selectedSeason: 1,
-            nextUp: TvNextUpPointer(season: 28, episode: 1),
-            nextEpisode: TvNextEpisodeSummary(
-                itemId: "episode:tmdb:246810:s28:e1",
+            progress: TvWatchProgress(
+                positionSeconds: 1110,
+                durationSeconds: 2640,
+                percent: 42.0,
                 season: 28,
-                episode: 1,
-                title: "Ny start i Drammen",
-                stillUrl: "/preview-art/teal-backdrop.png",
-                runtimeSeconds: 2700
+                episode: 2,
+                watched: false
+            ),
+            selectedSeason: 28,
+            nextUp: TvNextUpPointer(season: 28, episode: 2),
+            nextEpisode: TvNextEpisodeSummary(
+                itemId: "episode:tmdb:246810:s28:e2",
+                season: 28,
+                episode: 2,
+                title: "Drømmebilen som sprakk",
+                stillUrl: "/preview-art/ochre-backdrop.png",
+                runtimeSeconds: 2640
             ),
             seasons: luksusfellenSeasons,
             episodes: luksusfellenSeason28Episodes
@@ -162,6 +186,7 @@ extension PreviewMockFixtures {
                 TvCastMember(personId: 16851, name: "Josh Brolin", character: "Gurney Halleck", profileUrl: "/preview-art/navy-poster.png"),
                 TvCastMember(personId: 86654, name: "Austin Butler", character: "Feyd-Rautha", profileUrl: "/preview-art/crimson-poster.png"),
             ],
+            directors: ["Denis Villeneuve"],
             posterUrl: "/preview-art/sand-poster.png",
             backdropUrl: "/preview-art/sand-backdrop.png",
             cardBackdropUrl: "/preview-art/sand-backdrop.png",
