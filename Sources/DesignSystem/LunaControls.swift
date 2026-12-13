@@ -229,27 +229,27 @@ struct LunaUnderlineTabButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    Text(title)
-                        .font(LunaTheme.Font.cardTitle.weight(isActive || isFocused ? .semibold : .medium))
-                        .foregroundStyle(isFocused || isActive ? LunaTheme.linen : LunaTheme.muted)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(LunaTheme.Font.cardTitle.weight(isActive || isFocused ? .semibold : .medium))
+                    .foregroundStyle(isFocused || isActive ? LunaTheme.linen : LunaTheme.muted)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
-                    if let trailingSystemImage {
-                        Image(systemName: trailingSystemImage)
-                            .font(LunaTheme.Font.pillIcon)
-                            .foregroundStyle(isFocused || isActive ? LunaTheme.amber : LunaTheme.muted)
-                    }
+                if let trailingSystemImage {
+                    Image(systemName: trailingSystemImage)
+                        .font(LunaTheme.Font.pillIcon)
+                        .foregroundStyle(isFocused || isActive ? LunaTheme.amber : LunaTheme.muted)
                 }
-
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+            .padding(.bottom, 13)
+            .overlay(alignment: .bottom) {
                 Capsule()
                     .fill(isActive ? LunaTheme.amber : Color.clear)
                     .frame(height: 3)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 6)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(isFocused ? LunaTheme.surfaceRaised.opacity(0.90) : Color.clear)

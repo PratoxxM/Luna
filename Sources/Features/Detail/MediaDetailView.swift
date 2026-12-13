@@ -218,7 +218,7 @@ struct MediaDetailView: View {
                                 .font(LunaTheme.Font.badge)
                                 .foregroundStyle(LunaTheme.muted.opacity(0.85))
                                 .frame(maxWidth: .infinity)
-                                .padding(.top, 36)
+                                .padding(.top, 32)
                             }
                         }
 
@@ -230,7 +230,7 @@ struct MediaDetailView: View {
                             ) { member in
                                 selectedCastMember = member
                             }
-                            .padding(.top, detail.mediaType == "movie" ? 32 : 136)
+                            .padding(.top, detail.mediaType == "movie" ? 32 : 196)
                         }
                     } else if viewModel.isLoading {
                         LunaLoadingRow(message: "Henter detaljer for \(initialTitle)…")

@@ -85,7 +85,7 @@ struct EpisodeCardView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .center, spacing: 10) {
                             Text(displayTitle)
-                                .font(LunaTheme.Font.subtitle.weight(.semibold))
+                                .font(LunaTheme.Font.caption.weight(.semibold))
                                 .foregroundStyle(LunaTheme.linen)
                                 .lineLimit(1)
                                 .truncationMode(.tail)

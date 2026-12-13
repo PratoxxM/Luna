@@ -333,6 +333,9 @@ public final class ServerSessionCore {
             previewComfort.showNerdHUD = true
             previewComfort.autoPlayNextEpisode = true
         }
+        if previewConfiguration.screen == .details || previewConfiguration.screen == .settings {
+            previewComfort.hideEpisodeSpoilers = true
+        }
         self.comfort = previewComfort
         self.deviceID = "luna-preview-appletv"
         self.cachedAppVersion = platform.appVersionString()
