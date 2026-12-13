@@ -290,7 +290,10 @@ final class PlayerSessionController {
         host.trackController.previewAudioOptions = audioOptions
         host.trackController.previewSubtitleOptions = subtitleOptions
         host.trackController.activeAudioTrackIndex = audioOptions.first?.id
-        host.trackController.activeSubtitleTrackIndex = subtitleOptions.first?.id
+        let partitionedSubtitles = PlayerDrawerSubtitleOption.partitionedForQuickPanel(subtitleOptions)
+        host.trackController.activeSubtitleTrackIndex = partitionedSubtitles.pinned.first?.id
+            ?? partitionedSubtitles.others.first?.id
+            ?? subtitleOptions.first?.id
         alternatives = candidates
         alternativesSessionId = session.sessionId
         host.trackController.chapters = PlaybackChapter.mergeRaw(
