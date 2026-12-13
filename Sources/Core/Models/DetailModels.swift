@@ -363,6 +363,9 @@ public enum TvSearchKindFilter: String, CaseIterable, Identifiable, Sendable {
     case all
     case movie
     case series
+    case person
+
+    public static let mediaOnlyCases: [TvSearchKindFilter] = [.all, .movie, .series]
 
     public var id: String { rawValue }
 
@@ -371,6 +374,7 @@ public enum TvSearchKindFilter: String, CaseIterable, Identifiable, Sendable {
         case .all: return "Alle"
         case .movie: return "Filmer"
         case .series: return "Serier"
+        case .person: return "Personer"
         }
     }
 }

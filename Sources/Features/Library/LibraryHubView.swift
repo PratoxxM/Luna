@@ -54,12 +54,11 @@ struct LibraryHubView: View {
     var body: some View {
         @Bindable var viewModel = viewModel
         let client = sessionStore.makeClient()
-        let counts = viewModel.effectiveCounts
 
         VStack(alignment: .leading, spacing: 0) {
             LibraryFilterStripsView(
                 viewModel: viewModel,
-                counts: counts,
+                storage: viewModel.effectiveStorage,
                 entryFocusNonce: contentEntryFocusNonce,
                 sortRestoreFocusNonce: sortRestoreFocusNonce,
                 isEntryActive: isActiveTab,
@@ -170,10 +169,6 @@ struct LibraryHubView: View {
             clearEntryCardHandoff()
             scrollPosition.scrollTo(edge: .top)
         }
-        .onChange(of: viewModel.selectedMediaType) { _, _ in
-            clearEntryCardHandoff()
-            scrollPosition.scrollTo(edge: .top)
-        }
         .onChange(of: viewModel.selectedTier) { _, _ in
             clearEntryCardHandoff()
             scrollPosition.scrollTo(edge: .top)
@@ -183,10 +178,6 @@ struct LibraryHubView: View {
             scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.watchlistSort) { _, _ in
-            clearEntryCardHandoff()
-            scrollPosition.scrollTo(edge: .top)
-        }
-        .onChange(of: viewModel.hideWatchedInWatchlist) { _, _ in
             clearEntryCardHandoff()
             scrollPosition.scrollTo(edge: .top)
         }
@@ -301,7 +292,8 @@ struct LibraryHubView: View {
                         client: client,
                         width: LunaTokens.Layout.gridPosterW,
                         showStorageBadge: true,
-                        showStorageLabel: true,
+                        showStorageLabel: false,
+                        showTechnicalMeta: viewModel.activeSection != .watchlist,
                         showRestingTitle: true,
                         focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
                         onFocusChanged: { focused in
@@ -343,7 +335,7 @@ struct LibraryHubView: View {
                                     restoreNeighborFocusIfNeeded(removedID: card.id, focusedID: focusedBefore, beforeIDs: beforeIDs)
                                 }
                             },
-                            onRequestDelete: (viewModel.activeSection != .watchlist && (viewModel.activeSection == .all || viewModel.activeSection == .monitored || card.availability?.isPhysicalLocal == true || card.isMonitoredFlag)) ? {
+                            onRequestDelete: (viewModel.activeSection != .watchlist && (card.availability?.isPhysicalLocal == true || card.isMonitoredFlag)) ? {
                                 pendingDeleteTarget = TvDeleteRequestTarget(
                                     kind: card.mediaType,
                                     itemId: card.itemId,

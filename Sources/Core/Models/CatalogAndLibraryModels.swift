@@ -179,6 +179,30 @@ public struct TvStorageTierUsage: Codable, Equatable, Sendable {
         self.usedPct = usedPct
         self.source = source
     }
+
+    public var clampedUsedFraction: Double {
+        if usedPct.isFinite && usedPct > 0 {
+            return min(1.0, max(0.0, usedPct / 100.0))
+        }
+        guard totalBytes > 0 else { return 0 }
+        return min(1.0, max(0.0, Double(max(0, usedBytes)) / Double(totalBytes)))
+    }
+
+    public var formattedCapacityRange: String {
+        guard totalBytes > 0 else { return "–" }
+        if totalBytes >= 1_000_000_000_000 {
+            let usedTB = Double(max(0, usedBytes)) / 1_000_000_000_000.0
+            let totalTB = Double(totalBytes) / 1_000_000_000_000.0
+            let usedStr = LunaCopy.formatDecimal(usedTB, decimals: 1)
+            let totalStr = totalTB >= 10.0 && abs(totalTB - totalTB.rounded()) < 0.05
+                ? String(Int(totalTB.rounded()))
+                : LunaCopy.formatDecimal(totalTB, decimals: 1)
+            return "\(usedStr) / \(totalStr) TB"
+        }
+        let usedGB = Int((Double(max(0, usedBytes)) / 1_000_000_000.0).rounded())
+        let totalGB = max(1, Int((Double(totalBytes) / 1_000_000_000.0).rounded()))
+        return "\(usedGB) / \(totalGB) GB"
+    }
 }
 
 public struct TvLibraryStorageSummary: Codable, Equatable, Sendable {

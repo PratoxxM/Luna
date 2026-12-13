@@ -109,38 +109,24 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
         vis.leaveSubpage(subToken)
         XCTAssertFalse(vis.isSubpageActive)
 
-        for lockedTab in [MainNavigationTab.movies, .series, .library] {
+        for lockedTab in [MainNavigationTab.movies, .series, .library, .search] {
             vis.syncActiveTab(lockedTab)
             vis.reportScrollSample(nil, ScrollTopSample.capture(scrolledOffsetY: 262), for: lockedTab, now: now)
             XCTAssertFalse(vis.isCollapsedByScroll)
             XCTAssertFalse(vis.isTopBarHidden)
         }
 
-        // .search top-bar visibility: hidden unless focused or explicitly revealed; reveal sets flag before nonce bump
+        // .search keeps standard top bar visible on selection, scroll, and content focus entry
         vis.syncActiveTab(.search)
-        XCTAssertFalse(vis.isSearchTopBarRevealed)
-        XCTAssertTrue(vis.isTopBarHidden)
+        XCTAssertFalse(vis.isTopBarHidden)
         let nonceBeforeMenu = vis.focusRequestNonce
         vis.handleMenuPressToRevealTopBar(now: now)
-        XCTAssertTrue(vis.isSearchTopBarRevealed)
         XCTAssertFalse(vis.isTopBarHidden)
         XCTAssertEqual(vis.focusRequestNonce, nonceBeforeMenu + 1)
 
-        vis.updateTopBarFocused(true, now: now)
-        XCTAssertTrue(vis.isSearchTopBarRevealed)
-        XCTAssertFalse(vis.isTopBarHidden)
-        vis.updateTopBarFocused(false, now: now.addingTimeInterval(1.0))
-        XCTAssertFalse(vis.isSearchTopBarRevealed)
-        XCTAssertTrue(vis.isTopBarHidden)
-
-        vis.updateTopBarFocused(true, now: now.addingTimeInterval(1.1))
-        vis.syncActiveTab(.search)
-        XCTAssertTrue(vis.isSearchTopBarRevealed)
         vis.requestContentEntryFocus(for: .search)
-        XCTAssertFalse(vis.isSearchTopBarRevealed)
-        XCTAssertTrue(vis.isTopBarHidden)
+        XCTAssertFalse(vis.isTopBarHidden)
         vis.handleUpNavigationToRevealTopBar(now: now.addingTimeInterval(1.2))
-        XCTAssertTrue(vis.isSearchTopBarRevealed)
         XCTAssertFalse(vis.isTopBarHidden)
     }
 

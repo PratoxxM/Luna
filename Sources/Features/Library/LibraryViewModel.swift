@@ -4,16 +4,15 @@ import Observation
 @MainActor
 @Observable
 public final class LibraryViewModel {
-    public var activeSection: LibraryFilterSection = .all
-    public var selectedMediaType: LibraryMediaTypeFilter = .all
+    public var activeSection: LibraryFilterSection = .movies
     public var selectedTier: LibraryTierFilter = .all
     public var selectedSort: LibrarySortOption = .recent
-    public var hideWatchedInWatchlist: Bool = false
     public var watchlistSort: LibrarySortOption = .recent
     public var didApplyInitialSectionFallback: Bool = false
 
     public internal(set) var libraryPayload: TvLibraryResponse?
     public internal(set) var lastKnownCounts: TvLibraryCounts?
+    public internal(set) var lastKnownStorage: TvLibraryStorageSummary?
     public internal(set) var localItems: [TvMediaCard] = []
     @ObservationIgnored public internal(set) var localOffset: Int = 0
     public internal(set) var localHasMore: Bool = false
@@ -39,27 +38,27 @@ public final class LibraryViewModel {
         libraryPayload?.counts ?? lastKnownCounts
     }
 
+    public var effectiveStorage: TvLibraryStorageSummary? {
+        libraryPayload?.storage ?? lastKnownStorage
+    }
+
     public func count(for tier: LibraryTierFilter) -> Int? {
         guard supportsTierFilters else { return nil }
-        return tier.countValue(from: effectiveCounts, for: activeSection, mediaType: selectedMediaType)
+        return tier.countValue(from: effectiveCounts, for: activeSection)
     }
 
     public var supportsTierFilters: Bool {
-        activeSection == .all
+        activeSection.supportsTierFilters
     }
 
     public var supportsServerPaginatedSection: Bool {
         activeSection != .watchlist
     }
 
-    public var supportsWatchlistFilters: Bool {
-        activeSection == .watchlist
-    }
-
     public var activeSortOption: LibrarySortOption {
-        get { supportsWatchlistFilters ? watchlistSort : selectedSort }
+        get { activeSection == .watchlist ? watchlistSort : selectedSort }
         set {
-            if supportsWatchlistFilters {
+            if activeSection == .watchlist {
                 watchlistSort = newValue
             } else {
                 selectedSort = newValue
@@ -69,6 +68,10 @@ public final class LibraryViewModel {
 
     internal var effectiveTierRawValue: String {
         supportsTierFilters ? selectedTier.rawValue : "all"
+    }
+
+    internal var effectiveMediaTypeRawValue: String {
+        activeSection.apiMediaType
     }
 
     internal var effectiveSortRawValue: String {
@@ -83,55 +86,30 @@ public final class LibraryViewModel {
         switch activeSection {
         case .watchlist:
             let base = libraryPayload?.watchlist ?? []
-            let typeFiltered = filterBySelectedMediaType(base)
-            let filtered = hideWatchedInWatchlist ? typeFiltered.filter { !$0.isCardWatched } : typeFiltered
             switch watchlistSort {
             case .recent:
-                return filtered
+                return base
             case .rating:
-                return filtered.sorted { lhs, rhs in
+                return base.sorted { lhs, rhs in
                     let r0 = lhs.imdbRating ?? -1
                     let r1 = rhs.imdbRating ?? -1
                     if r0 != r1 { return r0 > r1 }
                     return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
                 }
             case .title:
-                return filtered.sorted {
+                return base.sorted {
                     $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
                 }
             }
-        case .all, .monitored, .watched:
+        case .movies, .series:
             return localItems
-        }
-    }
-
-    internal func filterBySelectedMediaType(_ cards: [TvMediaCard]) -> [TvMediaCard] {
-        switch selectedMediaType {
-        case .all:
-            return cards
-        case .movie:
-            return cards.filter { $0.mediaType == "movie" }
-        case .series:
-            return cards.filter { $0.mediaType == "series" || $0.mediaType == "tv" }
         }
     }
 
     internal func extractPaginatedItems(from payload: TvLibraryResponse) -> (items: [TvMediaCard], hasMore: Bool) {
         switch activeSection {
-        case .all:
+        case .movies, .series:
             return (payload.localItems, payload.localHasMore ?? false)
-        case .monitored:
-            if let monitored = payload.monitoredItems {
-                return (monitored, payload.monitoredHasMore ?? false)
-            }
-            let combined = (payload.localItems + payload.watchlist).filter { $0.isMonitoredFlag }
-            return (filterBySelectedMediaType(combined), false)
-        case .watched:
-            if let watched = payload.watchedItems {
-                return (watched, payload.watchedHasMore ?? false)
-            }
-            let combined = (payload.localItems + payload.watchlist).filter { $0.isCardWatched }
-            return (filterBySelectedMediaType(combined), false)
         case .watchlist:
             return ([], false)
         }
@@ -153,7 +131,7 @@ public final class LibraryViewModel {
     }
 
     public func queryKey(for session: any TabSessionContext) -> String {
-        "\(session.serverBaseURL?.absoluteString ?? "")#\(activeSection.rawValue)#\(selectedMediaType.rawValue)#\(effectiveTierRawValue)#\(effectiveSortRawValue)#\(session.roomName)#\(session.hardwareProfile)"
+        "\(session.serverBaseURL?.absoluteString ?? "")#\(activeSection.rawValue)#\(effectiveMediaTypeRawValue)#\(effectiveTierRawValue)#\(effectiveSortRawValue)#\(session.roomName)#\(session.hardwareProfile)"
     }
 
     public func loadLibrary(
@@ -179,6 +157,7 @@ public final class LibraryViewModel {
         if let cached = LibraryBrowseMemoryCache.shared.snapshot(for: targetKey) {
             if libraryPayload != cached.payload { libraryPayload = cached.payload }
             if lastKnownCounts != cached.payload.counts { lastKnownCounts = cached.payload.counts }
+            if let storage = cached.payload.storage, lastKnownStorage != storage { lastKnownStorage = storage }
             if localItems != cached.localItems { localItems = cached.localItems }
             localOffset = cached.localOffset
             if localHasMore != cached.localHasMore { localHasMore = cached.localHasMore }
@@ -212,7 +191,7 @@ public final class LibraryViewModel {
             let room = session.roomName
             let profile = session.hardwareProfile
             let sectionApi = activeSection.apiSection
-            let mediaApi = selectedMediaType.apiMediaType
+            let mediaApi = effectiveMediaTypeRawValue
             let memDisk = DiskSWRStore.libraryMemorySnapshot(
                 section: sectionApi,
                 mediaType: mediaApi,
@@ -241,6 +220,9 @@ public final class LibraryViewModel {
             if let diskSnap {
                 libraryPayload = diskSnap.payload
                 lastKnownCounts = diskSnap.payload.counts
+                if let storage = diskSnap.payload.storage {
+                    lastKnownStorage = storage
+                }
                 let extracted = extractPaginatedItems(from: diskSnap.payload)
                 localItems = extracted.items
                 localOffset = extracted.items.count
@@ -281,7 +263,7 @@ public final class LibraryViewModel {
             let result = try await client.fetchLibrary(
                 section: activeSection.apiSection,
                 tier: effectiveTierRawValue,
-                mediaType: selectedMediaType.apiMediaType,
+                mediaType: effectiveMediaTypeRawValue,
                 sort: effectiveSortRawValue,
                 offset: 0,
                 limit: pageSize,
@@ -309,6 +291,7 @@ public final class LibraryViewModel {
             case .updated(let res, let newEtag, let rawData):
                 if libraryPayload != res { libraryPayload = res }
                 if lastKnownCounts != res.counts { lastKnownCounts = res.counts }
+                if let storage = res.storage, lastKnownStorage != storage { lastKnownStorage = storage }
                 let extracted = extractPaginatedItems(from: res)
                 if localItems != extracted.items { localItems = extracted.items }
                 localOffset = extracted.items.count
@@ -327,7 +310,7 @@ public final class LibraryViewModel {
                         rawPayloadData: rawData,
                         etag: newEtag,
                         section: activeSection.apiSection,
-                        mediaType: selectedMediaType.apiMediaType,
+                        mediaType: effectiveMediaTypeRawValue,
                         serverHost: session.serverBaseURL?.host,
                         roomName: session.roomName,
                         hardwareProfile: session.hardwareProfile,

@@ -83,10 +83,10 @@ struct LunaListGroup<Content: View>: View {
             stack
                 .background(shape.fill(LunaTheme.surface))
                 .clipShape(shape)
-                .lunaTopLightEdge(
-                    cornerRadius: LunaTokens.Radius.card,
-                    topColor: LunaTokens.Edge.top1,
-                    lineWidth: LunaTokens.Layout.hairlineWidth
+                .overlay(
+                    shape
+                        .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
+                        .allowsHitTesting(false)
                 )
         } else {
             stack
@@ -134,27 +134,30 @@ struct LunaInfoRow: View {
     }
 }
 
-/// Non-interactive container row pairing a title (and optional 1-line data subtitle) with inline controls.
-struct LunaControlRow<Controls: View>: View {
+/// Non-interactive container row pairing a title (and optional 1-line data subtitle or custom subtitle badges) with inline controls.
+struct LunaControlRow<Controls: View, SubtitleContent: View>: View {
     let title: String
     let subtitle: String?
     let axis: Axis
     @ViewBuilder let controls: () -> Controls
+    @ViewBuilder let subtitleContent: () -> SubtitleContent
 
     init(
         title: String,
         subtitle: String? = nil,
         axis: Axis = .horizontal,
-        @ViewBuilder controls: @escaping () -> Controls
+        @ViewBuilder controls: @escaping () -> Controls,
+        @ViewBuilder subtitleContent: @escaping () -> SubtitleContent
     ) {
         self.title = title
         self.subtitle = subtitle
         self.axis = axis
         self.controls = controls
+        self.subtitleContent = subtitleContent
     }
 
     private var labelBlock: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(LunaTheme.Font.cardTitle)
                 .foregroundStyle(LunaTheme.linen)
@@ -167,6 +170,8 @@ struct LunaControlRow<Controls: View>: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+
+            subtitleContent()
         }
     }
 
@@ -194,6 +199,19 @@ struct LunaControlRow<Controls: View>: View {
         .padding(.vertical, LunaTokens.Layout.listRowPadY)
         .frame(minHeight: LunaTokens.Layout.listRowMinH)
         .focusSection()
+    }
+}
+
+extension LunaControlRow where SubtitleContent == EmptyView {
+    init(
+        title: String,
+        subtitle: String? = nil,
+        axis: Axis = .horizontal,
+        @ViewBuilder controls: @escaping () -> Controls
+    ) {
+        self.init(title: title, subtitle: subtitle, axis: axis, controls: controls) {
+            EmptyView()
+        }
     }
 }
 

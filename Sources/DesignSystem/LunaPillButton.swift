@@ -54,6 +54,8 @@ struct LunaPillButton: View {
     let accent: LunaButtonAccent
     let size: LunaButtonSize
     let minWidth: CGFloat?
+    let leadingDotColor: Color?
+    let trailingSystemImage: String?
     let action: () -> Void
 
     @FocusState private var isDirectFocused: Bool
@@ -69,6 +71,8 @@ struct LunaPillButton: View {
         accent: LunaButtonAccent = .amber,
         size: LunaButtonSize = .regular,
         minWidth: CGFloat? = nil,
+        leadingDotColor: Color? = nil,
+        trailingSystemImage: String? = nil,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -81,6 +85,8 @@ struct LunaPillButton: View {
         self.accent = accent
         self.size = size
         self.minWidth = minWidth
+        self.leadingDotColor = leadingDotColor
+        self.trailingSystemImage = trailingSystemImage
         self.action = action
     }
 
@@ -206,6 +212,8 @@ struct LunaPillButton: View {
                 systemImage: systemImage,
                 badgeText: badgeText,
                 showsTrailingDot: showsTrailingDot,
+                leadingDotColor: leadingDotColor,
+                trailingSystemImage: trailingSystemImage,
                 isSelected: isSelected,
                 emphasizedSelection: emphasizedSelection,
                 prominence: prominence,
@@ -227,6 +235,8 @@ private struct LunaPillLabel: View {
     let systemImage: String?
     let badgeText: String?
     let showsTrailingDot: Bool
+    let leadingDotColor: Color?
+    let trailingSystemImage: String?
     let isSelected: Bool
     let emphasizedSelection: Bool
     let prominence: LunaButtonProminence
@@ -248,6 +258,15 @@ private struct LunaPillLabel: View {
         let minHeight = isCompact ? LunaTokens.Layout.compactControlH : LunaTokens.Layout.controlH
 
         HStack(spacing: isCompact ? 8 : 10) {
+            if let leadingDotColor {
+                Circle()
+                    .fill(
+                        effectiveFocused
+                            ? (isDestructiveFocus ? LunaTheme.coral : LunaTokens.Text.onAccent)
+                            : leadingDotColor
+                    )
+                    .frame(width: 8, height: 8)
+            }
             if let systemImage {
                 Image(systemName: systemImage)
                     .font(iconFont(isCompact: isCompact))
@@ -282,6 +301,11 @@ private struct LunaPillLabel: View {
                         )
                     )
                     .frame(width: 8, height: 8)
+            }
+            if let trailingSystemImage {
+                Image(systemName: trailingSystemImage)
+                    .font(iconFont(isCompact: isCompact))
+                    .foregroundStyle(iconForegroundColor)
             }
         }
         .transaction { $0.animation = nil }

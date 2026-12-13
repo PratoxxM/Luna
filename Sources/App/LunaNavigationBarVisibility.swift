@@ -125,7 +125,6 @@ public final class LunaNavigationBarVisibility {
     public private(set) var activeModalTokens: Set<UUID> = []
     public private(set) var isCollapsedByScroll: Bool = false
     public private(set) var isTopBarFocused: Bool = false
-    public private(set) var isSearchTopBarRevealed: Bool = false
     public private(set) var focusRequestNonce: Int = 0
     public private(set) var scrollToTopNonce: Int = 0
     public private(set) var contentEntryFocusNonce: Int = 0
@@ -179,9 +178,6 @@ public final class LunaNavigationBarVisibility {
         if isSubpageActive {
             return true
         }
-        if activeTab == .search {
-            return !isTopBarFocused && !isSearchTopBarRevealed
-        }
         return isCollapsedByScroll && !isTopBarFocused
     }
 
@@ -210,10 +206,6 @@ public final class LunaNavigationBarVisibility {
     public func syncActiveTab(_ tab: MainNavigationTab) {
         activeTab = tab
         if pendingMenuBypassExit { pendingMenuBypassExit = false }
-        let nextSearchReveal = (tab == .search) ? isTopBarFocused : false
-        if isSearchTopBarRevealed != nextSearchReveal {
-            isSearchTopBarRevealed = nextSearchReveal
-        }
         if isTopBarFocused || !Self.allowsScrollCollapse(for: tab) {
             if isCollapsedByScroll {
                 isCollapsedByScroll = false
@@ -266,18 +258,12 @@ public final class LunaNavigationBarVisibility {
         isTopBarFocused = focused
         if focused {
             if pendingMenuBypassExit { pendingMenuBypassExit = false }
-            if activeTab == .search, !isSearchTopBarRevealed {
-                isSearchTopBarRevealed = true
-            }
             if isCollapsedByScroll {
                 isCollapsedByScroll = false
             }
         } else if now < menuRevealGraceUntil {
             if !pendingMenuBypassExit { pendingMenuBypassExit = true }
         } else {
-            if activeTab == .search, isSearchTopBarRevealed {
-                isSearchTopBarRevealed = false
-            }
             if Self.allowsScrollCollapse(for: activeTab), scrollZonesByTab[activeTab] == .scrolledDown, !isCollapsedByScroll {
                 isCollapsedByScroll = true
             }
@@ -294,9 +280,6 @@ public final class LunaNavigationBarVisibility {
 
     public func handleMenuPressToRevealTopBar(now: Date = Date()) {
         if isCollapsedByScroll { isCollapsedByScroll = false }
-        if activeTab == .search, !isSearchTopBarRevealed {
-            isSearchTopBarRevealed = true
-        }
         if !pendingMenuBypassExit { pendingMenuBypassExit = true }
         menuRevealGraceUntil = now.addingTimeInterval(Self.menuFocusBounceGraceSeconds)
         focusRequestNonce &+= 1
@@ -306,9 +289,6 @@ public final class LunaNavigationBarVisibility {
     public func handleUpNavigationToRevealTopBar(now: Date = Date()) {
         guard !isTopBarFocused, !isSubpageActive, !isModalActive else { return }
         if isCollapsedByScroll { isCollapsedByScroll = false }
-        if activeTab == .search, !isSearchTopBarRevealed {
-            isSearchTopBarRevealed = true
-        }
         if pendingMenuBypassExit { pendingMenuBypassExit = false }
         menuRevealGraceUntil = now.addingTimeInterval(Self.menuFocusBounceGraceSeconds)
         focusRequestNonce &+= 1
@@ -319,7 +299,6 @@ public final class LunaNavigationBarVisibility {
         activeTab = tab
         if pendingMenuBypassExit { pendingMenuBypassExit = false }
         if isTopBarFocused { isTopBarFocused = false }
-        if isSearchTopBarRevealed { isSearchTopBarRevealed = false }
         let shouldCollapse = Self.allowsScrollCollapse(for: tab) && (scrollZonesByTab[tab] == .scrolledDown)
         if isCollapsedByScroll != shouldCollapse {
             isCollapsedByScroll = shouldCollapse

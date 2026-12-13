@@ -55,6 +55,7 @@ struct CustomRowBrowseView: View {
         case .all: return LunaCopy.personFilterAllTitle
         case .movie: return LunaCopy.personFilterMoviesTitle
         case .series: return LunaCopy.personFilterSeriesTitle
+        case .person: return LunaCopy.searchPeopleSectionTitle
         }
     }
 
@@ -195,7 +196,7 @@ struct CustomRowBrowseView: View {
             }
 
             HStack(spacing: 12) {
-                ForEach(TvSearchKindFilter.allCases) { kind in
+                ForEach(TvSearchKindFilter.mediaOnlyCases) { kind in
                     let isSelected = selectedPersonKind == kind
                     LunaPillButton(
                         Self.personFilterLabel(for: kind),

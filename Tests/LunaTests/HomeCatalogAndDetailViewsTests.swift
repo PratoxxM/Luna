@@ -459,6 +459,15 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         let archiveCard = TvMediaCard(itemId: "movie:tmdb:102", mediaType: "movie", ids: TvMediaIds(tmdb: 102), title: "Arkiv Film", year: 2017, imdbRating: 8.0, availability: archiveAvail)
         let splitCard = TvMediaCard(itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Split Serie", year: 2008, imdbRating: 7.8, availability: splitAvail)
 
+        let genreChip = try JSONDecoder().decode(
+            TvGenreChip.self,
+            from: Data(#"{"slug":"komedie","label":"Komedie","browsePath":"/api/tv/v2/catalog/movie?genre=komedie"}"#.utf8)
+        )
+        let quickPicks = CatalogFilterBarView.quickGenreChips(from: PreviewMockFixtures.genreChips)
+        XCTAssertEqual(quickPicks.map(\.slug), ["norsk", "drama", "krim", "sci-fi"])
+        XCTAssertEqual(CatalogFilterBarView.compactGenreLabel("Sci-Fi og fantasy", slug: "sci-fi"), "Sci-Fi")
+        XCTAssertEqual(CatalogFilterBarView.genreTriggerTitle(selectedGenreSlug: nil, selectedGenreLabel: nil, availableGenres: [genreChip]), "Sjanger: Alle")
+        XCTAssertEqual(CatalogFilterBarView.genreTriggerTitle(selectedGenreSlug: "komedie", selectedGenreLabel: "Komedie", availableGenres: [genreChip]), "Sjanger: Komedie")
         let defaultPoster = PosterCardView(card: ssdCard, client: nil, onSelect: {})
         XCTAssertFalse(defaultPoster.showStorageLabel)
 
@@ -551,7 +560,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(searchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
         XCTAssertNil(searchHost.presentedViewController)
-        XCTAssertFalse(TestViewTree.collectViewControllers(includingRoot: true, of: searchHost).compactMap { $0 as? UISearchContainerViewController }.isEmpty)
+        XCTAssertTrue(TestViewTree.collectViewControllers(includingRoot: true, of: searchHost).compactMap { $0 as? UISearchContainerViewController }.isEmpty)
         searchVM.query = "Severance"
         XCTAssertEqual(searchVM.trimmedQuery, "Severance")
 

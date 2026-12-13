@@ -75,7 +75,9 @@ struct SettingsView: View {
         let caps = AetherEngine.displayCapabilities
 
         HStack(alignment: .top, spacing: 48) {
-            VStack(alignment: .leading, spacing: 10) {
+            let sidebarShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+            VStack(alignment: .leading, spacing: 8) {
                 ForEach(SettingsCategory.allCases) { category in
                     SettingsCategoryRowButton(
                         category: category,
@@ -86,10 +88,15 @@ struct SettingsView: View {
                     }
                     .prefersDefaultFocus(selectedCategory == category, in: settingsSidebarNamespace)
                 }
-
-                Spacer(minLength: 0)
             }
-            .frame(width: 320, alignment: .topLeading)
+            .padding(14)
+            .frame(width: 340, alignment: .topLeading)
+            .background(sidebarShape.fill(LunaTheme.surface))
+            .overlay(
+                sidebarShape
+                    .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
+                    .allowsHitTesting(false)
+            )
             .padding(.top, 12)
             .focusScope(settingsSidebarNamespace)
             .focusSection()
@@ -218,16 +225,18 @@ private struct SettingsCategoryRowButton: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
+
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: category.systemImage)
                     .font(LunaTheme.Font.pillIcon)
-                    .foregroundStyle(isFocused ? LunaTheme.linen : (isSelected ? LunaTheme.amber : LunaTheme.muted))
+                    .foregroundStyle((isFocused || isSelected) ? LunaTheme.amber : LunaTheme.muted)
                     .frame(width: 28, alignment: .center)
 
                 Text(category.title)
-                    .font(LunaTheme.Font.cardTitle)
-                    .foregroundStyle(isFocused || isSelected ? LunaTheme.linen : LunaTheme.muted)
+                    .font(LunaTheme.Font.cardTitle.weight(isSelected ? .semibold : .medium))
+                    .foregroundStyle(isFocused ? LunaTheme.linen : (isSelected ? LunaTheme.amber : LunaTheme.muted))
                     .lineLimit(1)
 
                 Spacer(minLength: 8)
@@ -236,29 +245,35 @@ private struct SettingsCategoryRowButton: View {
             .padding(.horizontal, LunaTokens.Layout.listRowPadX)
             .padding(.vertical, 16)
             .background(
-                RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-                    .fill(isFocused ? LunaTheme.surfaceSelected : (isSelected ? LunaTheme.surfaceRaised : Color.clear))
+                shape
+                    .fill(isFocused ? LunaTheme.surfaceSelected : (isSelected ? LunaTheme.surfaceElevated : Color.clear))
                     .transaction { $0.animation = nil }
             )
             .overlay(alignment: .leading) {
-                if isSelected && !isFocused {
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-                            .strokeBorder(
-                                LunaTokens.Accent.border.opacity(0.6),
-                                lineWidth: LunaTokens.Layout.hairlineWidth
-                            )
-                        Capsule()
-                            .fill(LunaTheme.amber)
-                            .frame(width: 3, height: 28)
-                            .padding(.leading, 4)
-                    }
-                    .transaction { $0.animation = nil }
+                if isSelected {
+                    Capsule()
+                        .fill(LunaTheme.amber)
+                        .frame(width: 3, height: 28)
+                        .padding(.leading, 6)
+                        .allowsHitTesting(false)
+                        .transaction { $0.animation = nil }
                 }
             }
-            .lunaFocusSurface(.listRow, isFocused: isFocused, cornerRadius: LunaTokens.Radius.card)
+            .overlay {
+                if isFocused {
+                    shape
+                        .strokeBorder(LunaTheme.amber, lineWidth: LunaFocusStyle.borderWidth)
+                        .allowsHitTesting(false)
+                        .transaction { $0.animation = nil }
+                } else if isSelected {
+                    shape
+                        .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
+                        .allowsHitTesting(false)
+                        .transaction { $0.animation = nil }
+                }
+            }
         }
-        .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous))
+        .lunaChromelessButton(shape)
         .focused(focusedCategory, equals: category)
         .task(id: isFocused) {
             guard isFocused, !isSelected else { return }
@@ -274,8 +289,13 @@ struct SettingsSectionPanel<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
-            LunaSectionHeader(title: title)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title.uppercased(with: Locale(identifier: "nb_NO")))
+                .font(LunaTheme.Font.badge.weight(.semibold))
+                .tracking(1.4)
+                .foregroundStyle(LunaTheme.muted)
+                .lineLimit(1)
+                .padding(.leading, 4)
 
             LunaListGroup {
                 content()

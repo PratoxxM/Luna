@@ -29,6 +29,7 @@ public final class SearchViewModel {
     }
     public private(set) var results: [TvMediaCard] = []
     public private(set) var people: [TvCastMember] = []
+    public private(set) var popularItems: [TvMediaCard] = []
     public private(set) var localCount: Int = 0
     public private(set) var isSearching: Bool = false
     public private(set) var hasCompletedSearchForCurrentQuery: Bool = false
@@ -105,6 +106,76 @@ public final class SearchViewModel {
         errorMessage = nil
         isSearching = false
         hasCompletedSearchForCurrentQuery = false
+    }
+
+    public func appendCharacter(_ char: String) {
+        if char == " " {
+            guard !query.isEmpty, !query.hasSuffix(" ") else { return }
+        }
+        guard query.count < Self.maxQueryLength else { return }
+        query.append(char)
+    }
+
+    public func deleteLastCharacter() {
+        guard !query.isEmpty else { return }
+        query.removeLast()
+    }
+
+    public func loadPopularIfNeeded(session: any SearchSessionContext) async {
+        guard popularItems.isEmpty else { return }
+        let host = session.serverBaseURL?.host
+        let room = session.roomName
+        let profile = session.hardwareProfile
+        if let memSnap = DiskSWRStore.memorySnapshot(
+            serverHost: host,
+            roomName: room,
+            hardwareProfile: profile
+        ) {
+            popularItems = Self.extractPopularLandscapeCards(from: memSnap.payload.rows)
+            if !popularItems.isEmpty { return }
+        }
+        if let diskSnap = await DiskSWRStore.loadHomeAsync(
+            serverHost: host,
+            roomName: room,
+            hardwareProfile: profile
+        ) {
+            let cards = Self.extractPopularLandscapeCards(from: diskSnap.payload.rows)
+            if !cards.isEmpty {
+                popularItems = cards
+                return
+            }
+        }
+        guard let homeClient = session.makeHomeClient() else { return }
+        if let res = try? await homeClient.fetchHomeConditional(ifNoneMatch: nil),
+           case .updated(let payload, _, _) = res {
+            popularItems = Self.extractPopularLandscapeCards(from: payload.rows)
+        }
+    }
+
+    private static func extractPopularLandscapeCards(from rows: [TvShelfRow]) -> [TvMediaCard] {
+        var prioritized: [TvShelfRow] = []
+        var fallback: [TvShelfRow] = []
+        for row in rows {
+            let isPopular = row.sourceKind == "catalog"
+                || row.sourceKind == "active_series"
+                || row.title.localizedCaseInsensitiveContains("popul")
+            if isPopular {
+                prioritized.append(row)
+            } else {
+                fallback.append(row)
+            }
+        }
+        var seenIDs: Set<String> = []
+        var picked: [TvMediaCard] = []
+        for row in prioritized + fallback {
+            for card in row.items {
+                guard card.preferredLandscapePath != nil,
+                      seenIDs.insert(card.itemId).inserted else { continue }
+                picked.append(card)
+                if picked.count >= 10 { return picked }
+            }
+        }
+        return picked
     }
 
     public func handleSearchTrigger(

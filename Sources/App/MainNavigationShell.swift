@@ -273,6 +273,7 @@ struct MainNavigationShell: View {
                         initialQuery: searchViewModel.initialQuery,
                         isRootTab: true,
                         isActiveTab: selectedTab == .search,
+                        previewFocusSearchField: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .select,
                         previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down
                     )
                     .toolbar(.hidden, for: .tabBar)
@@ -526,10 +527,6 @@ private struct NavigationShellVisibilityBridgeModifier: ViewModifier {
         content
             .environment(\.lunaScrollToTopNonce, navBarVisibility.scrollToTopNonce)
             .environment(\.lunaContentEntryFocusNonce, navBarVisibility.contentEntryFocusNonce)
-            .environment(
-                \.lunaSearchTopBarRevealed,
-                !navBarVisibility.isTopBarHidden && navBarVisibility.isSearchTopBarRevealed
-            )
             .onExitCommand(perform: interceptMenu ? {
                 navBarVisibility.handleMenuPressToRevealTopBar()
             } : nil)

@@ -103,10 +103,11 @@ private final class MockSearchSession: SearchSessionContext {
         self.client = client
     }
 
-    func makeHomeClient() -> (any HomeClientProviding)? { nil }
+    func makeHomeClient() -> (any HomeClientProviding)? { homeClient }
     func makeCatalogClient() -> (any CatalogClientProviding)? { nil }
     func makeLibraryClient() -> (any LibraryClientProviding)? { nil }
     func makeSearchClient() -> (any SearchClientProviding)? { client }
+    var homeClient: (any HomeClientProviding)? = nil
     func notifyContentMutated() { homeRefreshNonce &+= 1 }
     func unpairDevice() {}
     func probeAndFailoverServerURLIfNeeded() async -> Bool {
@@ -204,6 +205,22 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         let client = MockSearchClient()
         let session = MockSearchSession(client: client)
         let vm = SearchViewModel(isRootTab: true)
+
+        vm.query = "a"
+        vm.appendCharacter(" ")
+        XCTAssertEqual(vm.query, "a ")
+        vm.appendCharacter(" ")
+        XCTAssertEqual(vm.query, "a ")
+        vm.appendCharacter("b")
+        XCTAssertEqual(vm.query, "a b")
+        vm.deleteLastCharacter()
+        vm.deleteLastCharacter()
+        vm.deleteLastCharacter()
+        XCTAssertEqual(vm.query, "")
+
+        XCTAssertEqual(TvSearchKindFilter.person.rawValue, "person")
+        XCTAssertEqual(TvSearchKindFilter.person.label, "Personer")
+        XCTAssertEqual(TvSearchKindFilter.mediaOnlyCases, [.all, .movie, .series])
 
         vm.query = "a"
         await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)

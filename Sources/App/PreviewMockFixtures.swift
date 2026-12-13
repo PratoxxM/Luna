@@ -71,7 +71,9 @@ enum PreviewMockFixtures {
         ),
         nextUp: TvNextUpPointer(season: 4, episode: 6),
         availability: TvAvailabilityInfo(state: "instant", tier: "nvme", benefitLabel: "Starter umiddelbart"),
-        progress: TvWatchProgress(positionSeconds: 1390, durationSeconds: 3120, percent: 44.5, season: 4, episode: 6, watched: false)
+        progress: TvWatchProgress(positionSeconds: 1390, durationSeconds: 3120, percent: 44.5, season: 4, episode: 6, watched: false),
+        fileSizeBytes: 42_000_000_000,
+        formatLabel: "4K DV"
     )
 
     static let dunePartTwoCard = TvMediaCard(
@@ -129,7 +131,9 @@ enum PreviewMockFixtures {
         ),
         nextUp: TvNextUpPointer(season: 2, episode: 4),
         availability: TvAvailabilityInfo(state: "instant", tier: "nvme", benefitLabel: "Starter umiddelbart"),
-        progress: TvWatchProgress(positionSeconds: 1122, durationSeconds: 3180, percent: 35.3, season: 2, episode: 4, watched: false)
+        progress: TvWatchProgress(positionSeconds: 1122, durationSeconds: 3180, percent: 35.3, season: 2, episode: 4, watched: false),
+        fileSizeBytes: 48_000_000_000,
+        formatLabel: "4K DV"
     )
 
     private static let luksusfellenCard = TvMediaCard(
@@ -147,7 +151,9 @@ enum PreviewMockFixtures {
         inWatchlist: false,
         episodeCode: "S28E01",
         nextUp: TvNextUpPointer(season: 28, episode: 1),
-        availability: TvAvailabilityInfo(state: "instant", tier: "ssd_archive", benefitLabel: "Starter umiddelbart")
+        availability: TvAvailabilityInfo(state: "instant", tier: "ssd_archive", benefitLabel: "Starter umiddelbart"),
+        fileSizeBytes: 36_000_000_000,
+        formatLabel: "4K HDR"
     )
 
     private static func quickCard(
@@ -195,8 +201,8 @@ enum PreviewMockFixtures {
         quickCard("movie:tmdb:872585", mediaType: "movie", tmdb: 872585, imdb: "tt15398776", title: "Oppenheimer", year: 2023, art: "ochre", color: "#2a1c10", rating: 8.3, badges: ["4K", "HDR10"], tier: "nvme", watched: true, fileSizeBytes: 52_000_000_000, formatLabel: "4K HDR"),
         quickCard("movie:tmdb:539972", mediaType: "movie", tmdb: 539972, imdb: "tt1160419", title: "Verdens verste menneske", year: 2021, art: "crimson", color: "#2a1216", rating: 7.8, badges: ["4K", "Norsk"], tier: "archive", fileSizeBytes: 38_000_000_000, formatLabel: "4K HDR"),
         quickCard("movie:tmdb:157336", mediaType: "movie", tmdb: 157336, imdb: "tt0816692", title: "Interstellar", year: 2014, art: "navy", color: "#141d2e", rating: 8.7, badges: ["4K", "HDR10"], tier: "nvme", fileSizeBytes: 50_000_000_000, formatLabel: "4K DV"),
-        quickCard("movie:tmdb:27205", mediaType: "movie", tmdb: 27205, title: "Kon-Tiki", year: 2012, art: "sand", color: "#2d1d12", rating: 7.2, badges: ["4K", "Norsk"], tier: "archive"),
-        quickCard("movie:tmdb:301337", mediaType: "movie", tmdb: 301337, title: "Bølgen", year: 2015, art: "teal", color: "#152726", rating: 6.7, badges: ["4K", "Atmos"], tier: "nvme"),
+        quickCard("movie:tmdb:27205", mediaType: "movie", tmdb: 27205, title: "Kon-Tiki", year: 2012, art: "sand", color: "#2d1d12", rating: 7.2, badges: ["4K", "Norsk"], tier: "archive", fileSizeBytes: 34_000_000_000, formatLabel: "4K HDR"),
+        quickCard("movie:tmdb:301337", mediaType: "movie", tmdb: 301337, title: "Bølgen", year: 2015, art: "teal", color: "#152726", rating: 6.7, badges: ["4K", "Atmos"], tier: "nvme", fileSizeBytes: 41_000_000_000, formatLabel: "4K DV"),
         quickCard("movie:tmdb:414906", mediaType: "movie", tmdb: 414906, title: "The Batman", year: 2022, art: "aubergine", color: "#22182b", rating: 7.8, badges: ["4K", "Dolby Vision"], tier: "archive"),
         quickCard("movie:tmdb:329865", mediaType: "movie", tmdb: 329865, title: "Arrival", year: 2016, art: "navy", color: "#141d2e", rating: 7.9, badges: ["4K", "Atmos"], tier: "nvme"),
         quickCard("movie:tmdb:438631", mediaType: "movie", tmdb: 438631, title: "Dune", year: 2021, art: "navy", color: "#141d2e", rating: 8.0, badges: ["4K", "HDR10+", "Atmos"], tier: "nvme"),
@@ -210,8 +216,8 @@ enum PreviewMockFixtures {
         luksusfellenCard,
         quickCard("series:tmdb:83867", mediaType: "series", tmdb: 83867, imdb: "tt9253284", title: "Andor", year: 2022, art: "teal", color: "#152726", rating: 8.4, badges: ["4K", "Dolby Vision"], tier: "nvme", monitored: true, fileSizeBytes: 88_000_000_000, formatLabel: "4K DV"),
         quickCard("series:tmdb:126308", mediaType: "series", tmdb: 126308, title: "Shōgun", year: 2024, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Atmos"], tier: "usenet", monitored: true, hasNewEpisode: true),
-        quickCard("series:tmdb:136315", mediaType: "series", tmdb: 136315, title: "The Bear", year: 2022, art: "ochre", color: "#2d1d12", rating: 8.5, badges: ["4K", "HDR10+"], tier: "archive", watched: true),
-        quickCard("series:tmdb:214592", mediaType: "series", tmdb: 214592, title: "Makta", year: 2023, art: "sand", color: "#2d1d12", rating: 8.3, badges: ["4K", "Norsk"], tier: "nvme"),
+        quickCard("series:tmdb:136315", mediaType: "series", tmdb: 136315, title: "The Bear", year: 2022, art: "ochre", color: "#2d1d12", rating: 8.5, badges: ["4K", "HDR10+"], tier: "archive", watched: true, fileSizeBytes: 56_000_000_000, formatLabel: "4K HDR10+"),
+        quickCard("series:tmdb:214592", mediaType: "series", tmdb: 214592, title: "Makta", year: 2023, art: "sand", color: "#2d1d12", rating: 8.3, badges: ["4K", "Norsk"], tier: "nvme", fileSizeBytes: 44_000_000_000, formatLabel: "4K HDR"),
         quickCard("series:tmdb:124834", mediaType: "series", tmdb: 124834, title: "Pørni", year: 2021, art: "crimson", color: "#2a1216", rating: 8.1, badges: ["4K", "Norsk"], tier: "nvme"),
         quickCard("series:tmdb:76331", mediaType: "series", tmdb: 76331, title: "Succession", year: 2018, art: "navy", color: "#141d2e", rating: 8.8, badges: ["4K", "Dolby Vision", "Atmos"], tier: "nvme", monitored: true),
         quickCard("series:tmdb:87108", mediaType: "series", tmdb: 87108, title: "Chernobyl", year: 2019, art: "aubergine", color: "#22182b", rating: 9.3, badges: ["4K", "HDR10", "Atmos"], tier: "archive", watched: true),
@@ -220,7 +226,7 @@ enum PreviewMockFixtures {
     ]
 
     private static let libraryLocalMovies: [TvMediaCard] = Array(catalogMovies.prefix(8))
-    private static let libraryLocalSeries: [TvMediaCard] = Array(seriesCards.prefix(6))
+    private static let libraryLocalSeries: [TvMediaCard] = Array(seriesCards.filter { $0.availability?.isPhysicalLocal == true }.prefix(6))
     private static let libraryLocalCards: [TvMediaCard] = libraryLocalMovies + libraryLocalSeries
 
     private static let genreSlugsByItemId: [String: Set<String>] = [

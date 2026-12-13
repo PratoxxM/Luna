@@ -239,19 +239,23 @@ struct TopBarTabPillButton: View {
     nonisolated static func resolveTextColor(
         isActive: Bool,
         isFocused: Bool,
-        isBarFocused: Bool = false
+        isBarFocused: Bool = false,
+        isIconOnly: Bool = false
     ) -> Color {
-        if isFocused { return LunaTokens.Text.onAccent }
+        if isFocused || (isIconOnly && isActive && !isBarFocused) {
+            return LunaTokens.Text.onAccent
+        }
         if isActive && !isBarFocused { return LunaTheme.linen }
         return LunaTheme.muted
     }
 
     var body: some View {
-        let showRestingBar = Self.shouldShowRestingActiveIndicator(
+        let showRestingBar = !isIconOnly && Self.shouldShowRestingActiveIndicator(
             isActive: isActive,
             isFocused: isFocused,
             isBarFocused: isBarFocused
         )
+        let isUtilityActiveCircle = isIconOnly && (isFocused || (isActive && !isBarFocused))
 
         Button(action: action) {
             Group {
@@ -262,7 +266,8 @@ struct TopBarTabPillButton: View {
                             Self.resolveTextColor(
                                 isActive: isActive,
                                 isFocused: isFocused,
-                                isBarFocused: isBarFocused
+                                isBarFocused: isBarFocused,
+                                isIconOnly: true
                             )
                         )
                         .frame(width: Self.utilityButtonSize, height: Self.utilityButtonSize)
@@ -273,7 +278,8 @@ struct TopBarTabPillButton: View {
                             Self.resolveTextColor(
                                 isActive: isActive,
                                 isFocused: isFocused,
-                                isBarFocused: isBarFocused
+                                isBarFocused: isBarFocused,
+                                isIconOnly: false
                             )
                         )
                         .lineLimit(1)
@@ -286,12 +292,21 @@ struct TopBarTabPillButton: View {
                 Capsule()
                     .fill(
                         isIconOnly
-                            ? AnyShapeStyle(LunaTheme.amber)
+                            ? AnyShapeStyle(isFocused ? LunaTheme.playFocusGradient : LunaTheme.primaryAmberGradient)
                             : AnyShapeStyle(LunaTheme.playFocusGradient)
                     )
-                    .opacity(isFocused ? 1 : 0)
+                    .opacity((isFocused || isUtilityActiveCircle) ? 1 : 0)
                     .transaction { $0.animation = nil }
             )
+            .overlay {
+                if isIconOnly && isFocused {
+                    Circle()
+                        .stroke(LunaTheme.focusOuterContour, lineWidth: LunaFocusStyle.borderWidth)
+                        .padding(-3)
+                        .allowsHitTesting(false)
+                        .transaction { $0.animation = nil }
+                }
+            }
             .overlay(alignment: .bottom) {
                 if showRestingBar {
                     Capsule()
@@ -306,8 +321,8 @@ struct TopBarTabPillButton: View {
                 .control,
                 isFocused: isFocused,
                 cornerRadius: LunaTokens.Radius.pill,
-                glowStrengthMultiplier: isIconOnly ? 0.35 : 1.0,
-                glowBlurOverride: isIconOnly ? 12 : nil
+                glowStrengthMultiplier: isIconOnly ? 0 : 1.0,
+                glowBlurOverride: isIconOnly ? 0 : nil
             )
         }
         .lunaChromelessButton(Capsule())

@@ -73,7 +73,7 @@ extension LibraryViewModel {
             let result = try await client.fetchLibrary(
                 section: activeSection.apiSection,
                 tier: effectiveTierRawValue,
-                mediaType: selectedMediaType.apiMediaType,
+                mediaType: effectiveMediaTypeRawValue,
                 sort: effectiveSortRawValue,
                 offset: localOffset,
                 limit: pageSize,
@@ -255,6 +255,7 @@ extension LibraryViewModel {
         cancelAllTasks()
         if libraryPayload != nil { libraryPayload = nil }
         if lastKnownCounts != nil { lastKnownCounts = nil }
+        if lastKnownStorage != nil { lastKnownStorage = nil }
         if !localItems.isEmpty { localItems = [] }
         localOffset = 0
         if localHasMore { localHasMore = false }
@@ -266,9 +267,7 @@ extension LibraryViewModel {
     }
 
     internal func applyWatchedCardUpdate(_ updatedCard: TvMediaCard, nextWatched: Bool) {
-        if activeSection == .watched && !nextWatched {
-            localItems.removeAll { $0.id == updatedCard.id }
-        } else if let idx = localItems.firstIndex(where: { $0.id == updatedCard.id }) {
+        if let idx = localItems.firstIndex(where: { $0.id == updatedCard.id }) {
             localItems[idx] = updatedCard
         }
 
@@ -276,21 +275,8 @@ extension LibraryViewModel {
         if let idx = payload.localItems.firstIndex(where: { $0.id == updatedCard.id }) {
             payload.localItems[idx] = updatedCard
         }
-        if let idx = payload.monitoredItems?.firstIndex(where: { $0.id == updatedCard.id }) {
-            payload.monitoredItems?[idx] = updatedCard
-        }
         if let idx = payload.watchlist.firstIndex(where: { $0.id == updatedCard.id }) {
             payload.watchlist[idx] = updatedCard
-        }
-        if !nextWatched {
-            let prevCount = payload.watchedItems?.count ?? 0
-            payload.watchedItems?.removeAll { $0.id == updatedCard.id }
-            let afterCount = payload.watchedItems?.count ?? 0
-            if afterCount != prevCount, let c = payload.counts.watched {
-                payload.counts.watched = max(0, c - (prevCount - afterCount))
-            }
-        } else if let idx = payload.watchedItems?.firstIndex(where: { $0.id == updatedCard.id }) {
-            payload.watchedItems?[idx] = updatedCard
         }
         libraryPayload = payload
     }

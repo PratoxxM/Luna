@@ -10,6 +10,9 @@ struct LunaTextField: View {
     let leadingSystemImage: String?
     let keyboardType: UIKeyboardType
     let returnKeyType: UIReturnKeyType
+    let font: SwiftUI.Font
+    let minHeight: CGFloat
+    let showsCursorWhenFocused: Bool
     let onEditingEnded: (@MainActor () -> Void)?
 
     @FocusState private var isDirectFocused: Bool
@@ -22,6 +25,9 @@ struct LunaTextField: View {
         leadingSystemImage: String? = nil,
         keyboardType: UIKeyboardType = .default,
         returnKeyType: UIReturnKeyType = .done,
+        font: SwiftUI.Font = LunaTheme.Font.body,
+        minHeight: CGFloat = LunaTokens.Layout.controlH,
+        showsCursorWhenFocused: Bool = false,
         onEditingEnded: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
@@ -29,15 +35,18 @@ struct LunaTextField: View {
         self.leadingSystemImage = leadingSystemImage
         self.keyboardType = keyboardType
         self.returnKeyType = returnKeyType
+        self.font = font
+        self.minHeight = minHeight
+        self.showsCursorWhenFocused = showsCursorWhenFocused
         self.onEditingEnded = onEditingEnded
     }
 
     nonisolated static func resolveSurfaceColor(isFocused: Bool) -> Color {
-        isFocused ? LunaTheme.surfaceSelected : LunaTheme.surfaceRaised
+        isFocused ? LunaTheme.surfaceRaised : LunaTheme.surface
     }
 
     nonisolated static func resolveBorderColor(isFocused: Bool) -> Color {
-        isFocused ? LunaTheme.focusGoldBorder.opacity(LunaFocusStyle.borderOpacity) : LunaTheme.warmBorder
+        isFocused ? LunaTheme.amber : LunaTheme.warmBorderStrong
     }
 
     var body: some View {
@@ -48,6 +57,9 @@ struct LunaTextField: View {
                 placeholder: placeholder,
                 text: text,
                 leadingSystemImage: leadingSystemImage,
+                font: font,
+                minHeight: minHeight,
+                showsCursorWhenFocused: showsCursorWhenFocused,
                 externalFocus: isDirectFocused || isKeyboardPresented
             ) {
                 #if os(tvOS)
@@ -89,6 +101,9 @@ private struct LunaTextFieldLabel<HiddenField: View>: View {
     let placeholder: String
     let text: String
     let leadingSystemImage: String?
+    let font: SwiftUI.Font
+    let minHeight: CGFloat
+    let showsCursorWhenFocused: Bool
     let externalFocus: Bool
     @ViewBuilder let hiddenField: () -> HiddenField
 
@@ -106,17 +121,25 @@ private struct LunaTextFieldLabel<HiddenField: View>: View {
                     .foregroundStyle(effectiveFocused ? LunaTheme.amber : LunaTheme.muted)
             }
 
-            Text(text.isEmpty ? placeholder : text)
-                .font(LunaTheme.Font.body)
-                .foregroundStyle(text.isEmpty ? LunaTheme.muted : LunaTheme.linen)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            HStack(spacing: 4) {
+                Text(text.isEmpty ? placeholder : text)
+                    .font(font)
+                    .foregroundStyle(text.isEmpty ? LunaTheme.muted : LunaTheme.linen)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                if showsCursorWhenFocused && effectiveFocused {
+                    Capsule()
+                        .fill(LunaTheme.amber)
+                        .frame(width: 2.5, height: 34)
+                }
+            }
 
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 15)
-        .frame(maxWidth: .infinity, minHeight: LunaTokens.Layout.controlH, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
         .background {
             ZStack {
                 hiddenField()
@@ -126,7 +149,7 @@ private struct LunaTextFieldLabel<HiddenField: View>: View {
         .overlay {
             shape.strokeBorder(
                 LunaTextField.resolveBorderColor(isFocused: effectiveFocused),
-                lineWidth: effectiveFocused ? LunaFocusStyle.borderWidth : LunaTokens.Layout.hairlineWidth
+                lineWidth: effectiveFocused ? LunaFocusStyle.borderWidth : 1.0
             )
             .transaction { $0.animation = nil }
         }

@@ -381,13 +381,25 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
     }
 
     @MainActor
-    func testSprint3SearchFocusInsetSettingsRightCommitAndMoreSheetSeasonAction() throws {
+    func testSprint3SearchFocusSettingsBadgesAndMoreSheetSeasonAction() throws {
         XCTAssertFalse(SearchView.shouldForceKindFilterEntryFocus(trimmedQuery: ""))
         XCTAssertTrue(SearchView.shouldForceKindFilterEntryFocus(trimmedQuery: "Dune"))
-        XCTAssertTrue(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, hasInternalControlFocus: false))
-        XCTAssertFalse(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, hasInternalControlFocus: true))
-        XCTAssertEqual(SearchView.topInsetForSearchContainer(isRootTab: true, isSearchTopBarRevealed: true), LunaTopBarView.contentTopPadding)
-        XCTAssertEqual(SearchView.topInsetForSearchContainer(isRootTab: true, isSearchTopBarRevealed: false), 0)
+        XCTAssertTrue(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, isOnTopSearchField: true))
+        XCTAssertFalse(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, isOnTopSearchField: false))
+        XCTAssertEqual(
+            TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: false, isBarFocused: false, isIconOnly: true),
+            LunaTokens.Text.onAccent
+        )
+        let badges = SettingsAudioVideoSectionView.roomProfileBadgeLabels(
+            lockMode: .auto,
+            supportsDolbyVision: false,
+            supportsHDR10: true,
+            supportsHLG: true,
+            activeRoomName: "Stua",
+            speakerLayout: "5.1.2"
+        )
+        XCTAssertEqual(badges.hdmi, "HDMI: HDR10+")
+        XCTAssertEqual(badges.active, "Aktiv: Stua 5.1.2")
 
         XCTAssertEqual(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .subtitles, selectedCategory: .audioAndVideo), .subtitles)
         XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .audioAndVideo, selectedCategory: .audioAndVideo))

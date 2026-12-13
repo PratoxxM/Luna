@@ -313,7 +313,6 @@ final class DeviceSyncAndHandoffTests: XCTestCase {
         withObservationTracking {
             _ = vis.isCollapsedByScroll
             _ = vis.isTopBarFocused
-            _ = vis.isSearchTopBarRevealed
             _ = vis.pendingMenuBypassExit
         } onChange: {
             invalidated.set(true)

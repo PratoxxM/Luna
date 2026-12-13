@@ -134,6 +134,7 @@ final class PreviewMockURLProtocol: URLProtocol {
             response = TvLibraryResponse(
                 ok: response.ok, section: section,
                 activeFilters: TvLibraryActiveFilters(tier: tier, mediaType: mediaType, sort: sort),
+                storage: response.storage,
                 counts: response.counts, watchlist: response.watchlist,
                 localItems: filteredLocal, localHasMore: false,
                 monitoredItems: sortedMonitored, monitoredHasMore: false,
@@ -220,6 +221,8 @@ final class PreviewMockURLProtocol: URLProtocol {
                 pool = PreviewMockFixtures.catalogMovies
             case "series", "tv":
                 pool = PreviewMockFixtures.seriesCards
+            case "person", "people":
+                pool = []
             default:
                 pool = PreviewMockFixtures.catalogMovies + PreviewMockFixtures.seriesCards
             }
@@ -227,7 +230,7 @@ final class PreviewMockURLProtocol: URLProtocol {
                 ? []
                 : pool.filter { PreviewMockFixtures.matchesSearch($0, query: q) }
             let sliced = Array(filtered.prefix(limit))
-            let matchedPeople = (q.isEmpty || kind != "all")
+            let matchedPeople = (q.isEmpty || (kind != "all" && kind != "person" && kind != "people"))
                 ? []
                 : PreviewMockFixtures.matchingPreviewPeople(for: q)
             let localCount = sliced.filter { $0.availability?.isPhysicalLocal == true }.count

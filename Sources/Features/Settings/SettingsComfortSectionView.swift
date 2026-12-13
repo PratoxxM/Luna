@@ -7,90 +7,36 @@ struct SettingsAudioVideoSectionView: View {
 
     let caps: DisplayCapabilities
 
-    var body: some View {
-        @Bindable var comfort = comfort
-
-        SettingsSectionPanel(title: LunaCopy.settingsTabAudioAndVideoTitle) {
-            LunaControlRow(
-                title: "Romprofil",
-                subtitle: roomProfileStatusSubtitle,
-                axis: .horizontal
-            ) {
-                HStack(spacing: 10) {
-                    ForEach(RoomProfileLockMode.allCases) { mode in
-                        LunaPillButton(
-                            mode.displayTitle,
-                            isSelected: comfort.roomProfileLock == mode,
-                            prominence: .glassPill,
-                            size: .compact
-                        ) {
-                            comfort.roomProfileLock = mode
-                        }
-                    }
-                }
+    nonisolated static func roomProfileBadgeLabels(
+        lockMode: RoomProfileLockMode,
+        supportsDolbyVision: Bool,
+        supportsHDR10: Bool,
+        supportsHLG: Bool,
+        activeRoomName: String,
+        speakerLayout: String
+    ) -> (hdmi: String, active: String) {
+        let hdmiLabel: String = {
+            if supportsDolbyVision { return "Dolby Vision" }
+            if supportsHDR10 { return "HDR10+" }
+            if supportsHLG { return "HLG" }
+            return "SDR"
+        }()
+        let room = activeRoomName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedRoom: String = {
+            switch lockMode {
+            case .stua: return "Stua"
+            case .kjellerstua: return "Kjellerstua"
+            case .auto: return room.isEmpty ? "Standard" : room
             }
-
-            LunaListDivider()
-
-            LunaControlRow(
-                title: "Lydmodus",
-                subtitle: comfort.audioEnhancement.subtitle,
-                axis: .horizontal
-            ) {
-                HStack(spacing: 10) {
-                    ForEach(AudioEnhancementMode.allCases) { mode in
-                        LunaPillButton(
-                            mode.displayTitle,
-                            isSelected: comfort.audioEnhancement == mode,
-                            prominence: .glassPill,
-                            size: .compact
-                        ) {
-                            comfort.audioEnhancement = mode
-                        }
-                    }
-                }
-            }
-
-            LunaListDivider()
-
-            SettingsToggleRowButton(
-                title: "Auto-spill neste episode",
-                isOn: $comfort.autoPlayNextEpisode
-            )
-
-            LunaListDivider()
-
-            LunaControlRow(
-                title: LunaCopy.skipStepSettingTitle,
-                subtitle: LunaCopy.skipStepSettingSubtitle,
-                axis: .horizontal
-            ) {
-                HStack(spacing: 10) {
-                    ForEach(SkipStepPreset.allCases) { preset in
-                        LunaPillButton(
-                            preset.displayTitle,
-                            isSelected: comfort.skipStep == preset,
-                            prominence: .glassPill,
-                            size: .compact
-                        ) {
-                            comfort.skipStep = preset
-                        }
-                    }
-                }
-            }
-
-            LunaListDivider()
-
-            SettingsToggleRowButton(
-                title: LunaCopy.hideEpisodeSpoilersTitle,
-                subtitle: LunaCopy.hideEpisodeSpoilersSubtitle,
-                isOn: $comfort.hideEpisodeSpoilers
-            )
-        }
+        }()
+        let layout = speakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeValue = layout.isEmpty ? resolvedRoom : "\(resolvedRoom) \(layout)"
+        return ("HDMI: \(hdmiLabel)", "Aktiv: \(activeValue)")
     }
 
-    private var roomProfileStatusSubtitle: String {
-        LunaCopy.roomProfileStatusSubtitle(
+    var body: some View {
+        @Bindable var comfort = comfort
+        let badges = Self.roomProfileBadgeLabels(
             lockMode: comfort.roomProfileLock,
             supportsDolbyVision: caps.supportsDolbyVision,
             supportsHDR10: caps.supportsHDR10,
@@ -98,6 +44,87 @@ struct SettingsAudioVideoSectionView: View {
             activeRoomName: sessionStore.roomName,
             speakerLayout: comfort.effectiveSpeakerLayout
         )
+
+        VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
+            SettingsSectionPanel(title: "Rom og lyd") {
+                LunaControlRow(
+                    title: "Romprofil",
+                    axis: .horizontal
+                ) {
+                    LunaSegmentedControl(
+                        options: RoomProfileLockMode.allCases.map {
+                            LunaSegmentedOption($0, title: $0.displayTitle)
+                        },
+                        selection: comfort.roomProfileLock
+                    ) { mode in
+                        comfort.roomProfileLock = mode
+                    }
+                } subtitleContent: {
+                    HStack(spacing: 10) {
+                        LunaOutlineBadge(
+                            text: badges.hdmi,
+                            textColor: LunaTheme.moonlight,
+                            borderColor: LunaTheme.warmBorder
+                        )
+                        LunaOutlineBadge(
+                            text: badges.active,
+                            textColor: LunaTheme.linen,
+                            borderColor: LunaTheme.warmBorderStrong
+                        )
+                    }
+                    .padding(.top, 2)
+                }
+
+                LunaListDivider()
+
+                LunaControlRow(
+                    title: "Lydmodus",
+                    subtitle: comfort.audioEnhancement.subtitle,
+                    axis: .horizontal
+                ) {
+                    LunaSegmentedControl(
+                        options: AudioEnhancementMode.allCases.map {
+                            LunaSegmentedOption($0, title: $0.displayTitle)
+                        },
+                        selection: comfort.audioEnhancement
+                    ) { mode in
+                        comfort.audioEnhancement = mode
+                    }
+                }
+            }
+
+            SettingsSectionPanel(title: "Avspilling") {
+                SettingsToggleRowButton(
+                    title: "Auto-spill neste episode",
+                    isOn: $comfort.autoPlayNextEpisode
+                )
+
+                LunaListDivider()
+
+                LunaControlRow(
+                    title: LunaCopy.skipStepSettingTitle,
+                    subtitle: LunaCopy.skipStepSettingSubtitle,
+                    axis: .horizontal
+                ) {
+                    LunaSegmentedControl(
+                        options: SkipStepPreset.allCases.map {
+                            LunaSegmentedOption($0, title: $0.displayTitle)
+                        },
+                        selection: comfort.skipStep
+                    ) { preset in
+                        comfort.skipStep = preset
+                    }
+                }
+
+                LunaListDivider()
+
+                SettingsToggleRowButton(
+                    title: LunaCopy.hideEpisodeSpoilersTitle,
+                    subtitle: LunaCopy.hideEpisodeSpoilersSubtitle,
+                    isOn: $comfort.hideEpisodeSpoilers
+                )
+            }
+        }
     }
 }
 
@@ -107,96 +134,82 @@ struct SettingsSubtitlesSectionView: View {
     var body: some View {
         @Bindable var comfort = comfort
 
-        SettingsSectionPanel(title: LunaCopy.settingsTabSubtitlesTitle) {
-            LunaControlRow(
-                title: "Kveldslys",
-                subtitle: comfort.hdrSubtitlePreset.settingsDescription,
-                axis: .vertical
-            ) {
-                HStack(spacing: 10) {
-                    ForEach(HDRSubtitlePreset.allCases) { preset in
-                        LunaPillButton(
-                            preset.displayTitle,
-                            isSelected: comfort.hdrSubtitlePreset == preset,
-                            prominence: .glassPill,
-                            size: .compact
-                        ) {
-                            comfort.hdrSubtitlePreset = preset
-                        }
+        VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
+            SettingsSectionPanel(title: "Utseende") {
+                LunaControlRow(
+                    title: "Kveldslys",
+                    subtitle: comfort.hdrSubtitlePreset.settingsDescription,
+                    axis: .vertical
+                ) {
+                    LunaSegmentedControl(
+                        options: HDRSubtitlePreset.allCases.map {
+                            LunaSegmentedOption($0, title: $0.displayTitle)
+                        },
+                        selection: comfort.hdrSubtitlePreset
+                    ) { preset in
+                        comfort.hdrSubtitlePreset = preset
+                    }
+                }
+
+                LunaListDivider()
+
+                LunaControlRow(title: "Tekststørrelse", axis: .horizontal) {
+                    LunaSegmentedControl(
+                        options: SubtitleFontSizePreset.allCases.map {
+                            LunaSegmentedOption($0, title: $0.displayTitle)
+                        },
+                        selection: comfort.subtitleFontSize
+                    ) { sz in
+                        comfort.subtitleFontSize = sz
+                    }
+                }
+
+                LunaListDivider()
+
+                LunaControlRow(title: "Tekstbakgrunn", axis: .horizontal) {
+                    LunaSegmentedControl(
+                        options: SubtitleBoxOpacityPreset.allCases.map {
+                            LunaSegmentedOption($0, title: $0.displayTitle)
+                        },
+                        selection: comfort.subtitleBoxOpacity
+                    ) { box in
+                        comfort.subtitleBoxOpacity = box
+                    }
+                }
+
+                LunaListDivider()
+
+                LunaControlRow(
+                    title: LunaCopy.subtitlePlacementTitle,
+                    subtitle: LunaCopy.subtitlePlacementSubtitle,
+                    axis: .horizontal
+                ) {
+                    LunaSegmentedControl(
+                        options: SubtitlePlacementMode.allCases.map {
+                            LunaSegmentedOption($0, title: $0.displayTitle)
+                        },
+                        selection: comfort.subtitlePlacement
+                    ) { mode in
+                        comfort.subtitlePlacement = mode
                     }
                 }
             }
 
-            LunaListDivider()
+            SettingsSectionPanel(title: "Språk og OCR") {
+                SettingsToggleRowButton(
+                    title: "Smarte språkregler",
+                    subtitle: "Norsk tale uten tekst · utenlandsk tale med norsk/engelsk tekst",
+                    isOn: $comfort.smartNordicSubtitleRule
+                )
 
-            LunaControlRow(title: "Tekststørrelse", axis: .horizontal) {
-                HStack(spacing: 10) {
-                    ForEach(SubtitleFontSizePreset.allCases) { sz in
-                        LunaPillButton(
-                            sz.displayTitle,
-                            isSelected: comfort.subtitleFontSize == sz,
-                            prominence: .glassPill,
-                            size: .compact
-                        ) {
-                            comfort.subtitleFontSize = sz
-                        }
-                    }
-                }
+                LunaListDivider()
+
+                SettingsToggleRowButton(
+                    title: "Konverter bildetekst med Vision OCR",
+                    subtitle: "Apple TV 4K (A19) · Gjør PGS/VobSub-dialog om til skarp tekst med Kveldslys",
+                    isOn: $comfort.recognizesBitmapSubtitleText
+                )
             }
-
-            LunaListDivider()
-
-            LunaControlRow(title: "Tekstbakgrunn", axis: .horizontal) {
-                HStack(spacing: 10) {
-                    ForEach(SubtitleBoxOpacityPreset.allCases) { box in
-                        LunaPillButton(
-                            box.displayTitle,
-                            isSelected: comfort.subtitleBoxOpacity == box,
-                            prominence: .glassPill,
-                            size: .compact
-                        ) {
-                            comfort.subtitleBoxOpacity = box
-                        }
-                    }
-                }
-            }
-
-            LunaListDivider()
-
-            LunaControlRow(
-                title: LunaCopy.subtitlePlacementTitle,
-                subtitle: LunaCopy.subtitlePlacementSubtitle,
-                axis: .horizontal
-            ) {
-                HStack(spacing: 10) {
-                    ForEach(SubtitlePlacementMode.allCases) { mode in
-                        LunaPillButton(
-                            mode.displayTitle,
-                            isSelected: comfort.subtitlePlacement == mode,
-                            prominence: .glassPill,
-                            size: .compact
-                        ) {
-                            comfort.subtitlePlacement = mode
-                        }
-                    }
-                }
-            }
-
-            LunaListDivider()
-
-            SettingsToggleRowButton(
-                title: "Smarte språkregler",
-                subtitle: "Norsk tale uten tekst · utenlandsk tale med norsk/engelsk tekst",
-                isOn: $comfort.smartNordicSubtitleRule
-            )
-
-            LunaListDivider()
-
-            SettingsToggleRowButton(
-                title: "Konverter bildetekst med Vision OCR",
-                subtitle: "Apple TV 4K (A19) · Gjør PGS/VobSub-dialog om til skarp tekst med Kveldslys",
-                isOn: $comfort.recognizesBitmapSubtitleText
-            )
         }
     }
 }

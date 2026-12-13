@@ -123,12 +123,12 @@ private struct PosterCardFocusContentView: View {
                                 LunaArtBadge.watchedCheckmark()
                             }
                             Spacer(minLength: 4)
-                            if showStorageBadge,
+                            if !showTechnicalMeta && card.hasNewEpisode == true {
+                                LunaNewEpisodeCornerBadge()
+                            } else if showStorageBadge,
                                let avail = card.availability,
                                avail.isPhysicalLocal {
                                 LunaStorageCornerBadge(availability: avail)
-                            } else if card.hasNewEpisode == true {
-                                LunaNewEpisodeCornerBadge()
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
