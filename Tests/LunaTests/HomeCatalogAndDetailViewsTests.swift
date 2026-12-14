@@ -78,7 +78,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             entryFocusNonce: 0, isEntryActive: true, onScrollToTop: {}, onMoveDown: {}
         )
         XCTAssertEqual(filterBar.categoryTitle, "Filmer")
-        XCTAssertEqual(CatalogFilterBarView.trailingMaskFadeWidth, 96)
+        XCTAssertEqual(CatalogFilterBarView.quickGenreChips(from: [chip]).map(\.slug), ["drama"])
 
         let scope = try IsolatedDefaultsScope(prefix: "luna.test.mutator")
         defer { scope.cleanup() }
