@@ -198,7 +198,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: dedupDvDetail), ["4K", "Dolby Vision", "Atmos"])
         let dedupHdrDetail = TvItemDetail(itemId: "series:tmdb:246810", mediaType: "series", ids: TvMediaIds(tmdb: 246810), title: "Luksusfellen", badges: ["4K", "HDR10+", "HDR10", "Atmos"], nextAirDateBadge: "På søndag · S28E05", inWatchlist: false, watched: false)
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: dedupHdrDetail), ["4K", "HDR10+", "Atmos"])
-        XCTAssertEqual(DetailHeroHeaderView.detailTrailingMetadataParts(for: dedupHdrDetail), ["Ny episode på søndag · S28E05"])
+        XCTAssertEqual(DetailHeroHeaderView.detailTrailingMetadataParts(for: dedupHdrDetail), ["Ny episode på søndag"])
         let lightLogo = try XCTUnwrap(PreviewMockArtworkRenderer.renderLogoCGImage(slug: "dune-logo-light"))
         let darkLogo = try XCTUnwrap(PreviewMockArtworkRenderer.renderLogoCGImage(slug: "luksusfellen-logo-dark"))
         XCTAssertFalse(HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: lightLogo))
