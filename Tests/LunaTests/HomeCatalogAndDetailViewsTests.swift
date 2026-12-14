@@ -161,7 +161,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
     // MARK: - Detail Hero, More/Overview Sheets, Seasons Section & SourcePickerSheetView
 
     @MainActor
-    func testDetailHeroMoreOverviewSeasonsAndSourcePickerSheetPolicies() {
+    func testDetailHeroMoreOverviewSeasonsAndSourcePickerSheetPolicies() throws {
         XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "movie"), 1080)
         XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "series"), 520)
         XCTAssertEqual(DetailHeroHeaderView.formattedBadgeLabel("4K"), "4K UHD")
