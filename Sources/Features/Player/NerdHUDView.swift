@@ -153,7 +153,8 @@ struct NerdHUDView: View {
                 targetHeight: safeRoundedInt(Double(up.targetSize.height)) ?? 0,
                 scaler: scalerPolicy,
                 mlScale: up.mlScale.map(Double.init),
-                isDegraded: up.degraded
+                isDegraded: up.degraded,
+                usesEWA: up.ewaLanczos != nil
             )
         }
         return UpscaleSummaryFormatter.summary(

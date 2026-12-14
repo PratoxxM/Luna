@@ -1,7 +1,7 @@
 import Foundation
 import AetherBridge
 
-/// Pure `AetherEngine` `LoadOptions`, speaker-layout, MetalFX, and capability helpers.
+/// Pure `AetherEngine` `LoadOptions`, speaker-layout, upscaling, and capability helpers.
 @MainActor
 enum PlayerEngineConfigurator {
     private nonisolated static func untaggedVideoColorHint(for candidate: TvCandidateInfo) -> UntaggedVideoColor {

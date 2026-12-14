@@ -194,6 +194,7 @@ public struct ActiveUpscaleSummaryInfo: Sendable, Equatable {
     public let scaler: UpscaleScalerPolicy
     public let mlScale: Double?
     public let isDegraded: Bool
+    public let usesEWA: Bool
 
     public init(
         sourceWidth: Int,
@@ -202,7 +203,8 @@ public struct ActiveUpscaleSummaryInfo: Sendable, Equatable {
         targetHeight: Int,
         scaler: UpscaleScalerPolicy,
         mlScale: Double? = nil,
-        isDegraded: Bool = false
+        isDegraded: Bool = false,
+        usesEWA: Bool = false
     ) {
         self.sourceWidth = sourceWidth
         self.sourceHeight = sourceHeight
@@ -211,6 +213,7 @@ public struct ActiveUpscaleSummaryInfo: Sendable, Equatable {
         self.scaler = scaler
         self.mlScale = mlScale
         self.isDegraded = isDegraded
+        self.usesEWA = usesEWA
     }
 }
 
@@ -233,7 +236,7 @@ public enum UpscaleSummaryFormatter: Sendable {
             case .lineArt:
                 stageLabel = "Anime4K 2×"
             case .lanczos:
-                stageLabel = "EWA Lanczos"
+                stageLabel = up.usesEWA ? "EWA Lanczos" : "Lanczos-3"
             case .automatic:
                 if let ml = up.mlScale, ml.isFinite, ml > 1.01 {
                     let factor: String
@@ -242,9 +245,9 @@ public enum UpscaleSummaryFormatter: Sendable {
                     } else {
                         factor = "\(LunaCopy.formatDecimal(ml, decimals: 1))×"
                     }
-                    stageLabel = up.isDegraded ? "ANE \(factor)" : "ANE \(factor) + MetalFX"
+                    stageLabel = up.isDegraded ? "Lanczos-3" : "ANE \(factor) + Lanczos-3"
                 } else {
-                    stageLabel = "MetalFX"
+                    stageLabel = "Lanczos-3"
                 }
             }
             return "\(up.sourceWidth)×\(up.sourceHeight) → \(up.targetWidth)×\(up.targetHeight) (\(stageLabel))"

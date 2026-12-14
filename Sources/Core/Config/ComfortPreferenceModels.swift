@@ -367,8 +367,8 @@ public enum AudioEnhancementMode: String, CaseIterable, Identifiable, Sendable {
     public var subtitle: String {
         switch self {
         case .reference: return "Ubehandlet dynamikk og objektlyd"
-        case .dialogueLift: return "+4 dB senterkanal"
-        case .nightMode: return "Myk kompressor og tydelig tale"
+        case .dialogueLift: return "+4 dB senterkanal · bevarer Atmos"
+        case .nightMode: return "Myk kompressor og tale · bevarer Atmos"
         }
     }
 
@@ -386,13 +386,12 @@ public enum AudioEnhancementMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Presisering #1: In `AetherEngine 7.78.0`, any `dialogueGainDB > 0` sets `AudioShaping.isActive = true`,
-    /// which activates `AudioShapingGraph` (`alimiter` at `-1 dBFS`) and forces PCM bridging instead of
-    /// `LoadOptions.objectAudioRendering` (`.render(.l512)` / `.render(.l714)`).
+    /// In `AetherEngine 7.82.0+` (`7.83.0`), `AudioShaping` preserves Atmos height channels when
+    /// `maxChannels == nil` and `binaural == false` (TrueHD Atmos, DTS:X, and E-AC-3 JOC are rendered
+    /// into the `objectAudioRendering` bed and shaped there behind the `-1 dBFS` lookahead limiter).
     /// Keep `.reference` at `dialogueGainDB: 0`, `maxChannels: nil`, `usesNightCompressor: false`,
     /// `loudnessTargetLUFS: nil` for both `5.1.2` (Stua Sonos Arc Ultra + Sub 3) and `7.1.4` (Kjellerstua)
-    /// so spatial object rendering stays active; `.dialogueLift` (`+4.0 dB`) uses the `-1 dBFS` limiter
-    /// without 0 dBFS transient clipping.
+    /// for untouched dynamics; `.dialogueLift` (`+4.0 dB`) and `.nightMode` keep Atmos heights active.
     public func shapingParameters(effectiveSpeakerLayout: String) -> AudioShapingParameters {
         let isStereo = (effectiveSpeakerLayout.trimmingCharacters(in: .whitespacesAndNewlines) == "2.0")
         let maxCh: Int? = isStereo ? 2 : nil
@@ -443,9 +442,9 @@ public enum LowResUpscaleMode: String, CaseIterable, Identifiable, Sendable {
 
     public var shortDescription: String {
         switch self {
-        case .off: return "Standard tvOS-skalering uten MetalFX"
-        case .auto: return "Oppskalerer ≤ 1080p SDR · 4K og HDR urørt"
-        case .animeLineArt: return "Anime4K 2× linjekunst for ≤ 1080p SDR"
+        case .off: return "Standard tvOS-skalering uten ekstra pass"
+        case .auto: return "ML + EWA Lanczos for ≤ 1080p SDR · 4K/HDR urørt"
+        case .animeLineArt: return "Anime4K 2× for ≤ 1080p SDR · 4K/HDR urørt"
         }
     }
 

@@ -236,7 +236,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
         // Rapid live toggles coalesce into 1 reload preserving externalSubtitles; HDR10 reload error rolls back dualLayerOverride
         vm.trackController.activeSubtitleTrackIndex = 10
-        vm.trackController.setMetalFXModeLive(.off)
+        vm.trackController.setUpscaleModeLive(.off)
         vm.trackController.setSpeakerLayoutLive(.atmos512)
         try? await Task.sleep(nanoseconds: 240_000_000)
         XCTAssertEqual(transport.reloadCallCount, 1)
@@ -658,7 +658,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         transport.state = .paused; vm.qosReporter.playbackPhase = .paused
         transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true)]
         vm.trackController.activeSubtitleTrackIndex = 10
-        vm.trackController.setMetalFXModeLive(.off)
+        vm.trackController.setUpscaleModeLive(.off)
         await vm.trackController.upscaleReloadTask?.value
         XCTAssertEqual(transport.lastReloadedOptions?.autoplay, false)
         vm.trackController.setSpeakerLayoutLive(.atmos512)

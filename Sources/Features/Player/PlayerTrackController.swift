@@ -3,7 +3,7 @@ import Observation
 import AetherBridge
 
 /// Owns audio/subtitle track selection, `originalLanguage` + «Norsk tale», per-candidate
-/// `subtitleDelayMs` memory, live MetalFX/speaker reloads, and chapter merging.
+/// `subtitleDelayMs` memory, live upscale/speaker reloads, and chapter merging.
 @MainActor
 @Observable
 final class PlayerTrackController {
@@ -499,7 +499,7 @@ final class PlayerTrackController {
         scheduleLiveEngineOptionsReload()
     }
 
-    func setMetalFXModeLive(_ targetMode: LowResUpscaleMode) {
+    func setUpscaleModeLive(_ targetMode: LowResUpscaleMode) {
         guard comfort.lowResUpscaleMode != targetMode else { return }
         comfort.lowResUpscaleMode = targetMode
         scheduleLiveEngineOptionsReload()

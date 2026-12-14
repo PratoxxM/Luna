@@ -1,4 +1,4 @@
-# AetherEngine (`7.82.0`) — Extracted Host API Reference
+# AetherEngine (`7.83.0`) — Extracted Host API Reference
 
 Canonical signature reference extracted directly from `Luna`'s `Packages/AetherBridge` and `Sources/` integration. Use these exact signatures when modifying playback, subtitle, audio, or prewarm logic on Linux without local Xcode autocompletion.
 
@@ -10,7 +10,7 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/AetherB
 // Packages/AetherBridge/Package.swift (swift-tools-version: 6.2)
 .package(
     url: "https://github.com/superuser404notfound/AetherEngine.git",
-    exact: "7.82.0",
+    exact: "7.83.0",
     traits: [
         "TrueHDObjectAudio",
         "DTSXObjectAudio",
@@ -24,7 +24,7 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/AetherB
 @_exported import AetherEngine
 
 public enum AetherBridgeInfo {
-    public static let pinnedAetherEngineVersion = "7.82.0"
+    public static let pinnedAetherEngineVersion = "7.83.0"
 }
 ```
 
@@ -37,7 +37,7 @@ public enum AetherBridgeInfo {
 ```swift
 @MainActor
 public final class AetherEngine: ObservableObject {
-    public nonisolated static let version: String // "7.82.0"
+    public nonisolated static let version: String // "7.83.0"
     public init() throws
 
     // Static Prewarm & Display Capabilities
@@ -100,6 +100,7 @@ public final class AetherEngine: ObservableObject {
     @Published public internal(set) var nativeSubtitleSelectionState: NativeSubtitleSelectionState
     @Published public private(set) var subtitleCues: [SubtitleCue]
     @Published public private(set) var fontAttachments: [FontAttachment]
+    @Published public private(set) var attachmentReadState: AttachmentReadState // 7.80.0: .notApplicable | .pending | .finished(fonts:bytes:) | .failed
     public var softwareSubtitleDelaySeconds: Double { get }
     public var fillPictureArea: CGRect? { get }
 
@@ -193,6 +194,7 @@ public struct UpscaleStatus: Sendable, Equatable {
     public let disabledReason: String?
     public let degraded: Bool
     public let scaler: UpscaleScaler
+    public let ewaLanczos: EWALanczosSettings? // nil for separable Lanczos-3, non-Lanczos, or after EWA fallback
 }
 
 public struct SystemCaptionRequest: Equatable, Sendable {
@@ -344,6 +346,11 @@ public struct LoadOptions: Sendable {
     public var recognizesBitmapSubtitleText: Bool             // default false; Vision OCR -> SubtitleImage.recognizedText
     public var nativeRemoteHLSReadinessBudgetSeconds: Double? // nil keeps 45 s default
     public var timelineOrigin: Double?                        // kept nil in Luna (VOD; remote HLS only)
+    public var vodSegmentDuration: Double?                    // 7.83.0: nil (default); 1...4 s keyframe-indexed VOD
+    public var vodStartsPromptly: Bool                        // 7.83.0: default false
+    public var sourceTailPrefetchBytes: Int?                  // 7.83.0: nil (default 64 KB)
+    public var boundsResumedHeadFetch: Bool                   // 7.83.0: default false (4 MB vs 32 MB on resume)
+    public var declaredPictureArea: CGRect?                   // 7.83.0: SDR clean aperture (`clap`) for AVKit zoom
 }
 
 public struct ExternalSubtitleTrack: Sendable {
@@ -425,6 +432,10 @@ public struct EWALanczosSettings: Sendable, Hashable {
 
 public enum HDR10PlusHandling: String, Sendable, Equatable, CaseIterable { case keep, strip }
 public enum PictureScaling: String, Sendable, Hashable { case cover, fit }
+
+public enum AttachmentReadState: Equatable, Sendable {
+    case notApplicable, pending, finished(fonts: Int, bytes: Int), failed
+}
 
 public enum VideoRoute: String, Equatable, Sendable {
     case none, loopback, remoteBypass, software, audio
@@ -618,10 +629,10 @@ public enum EngineTLS {
 
 ---
 
-## 7. `7.77.0`–`7.82.0` Host Rules (`AE#422`, `AE#1117`, `AE#1141`–`AE#1144`, `AE#1227`–`AE#1233`, `Sodalite#256`)
+## 7. `7.77.0`–`7.83.0` Host Rules (`AE#422`, `AE#800`, `AE#1117`, `AE#1141`–`AE#1144`, `AE#1227`–`AE#1280`, `Sodalite#276`)
 
 - **`AE#1144` / `PlaybackErrorKind.dolbyVisionRequiresHardware`**: Pure single-layer Dolby Vision without hardware decoding (e.g. AV1 DV Profile 10.0 on tvOS) fails with `.dolbyVisionRequiresHardware`; `Luna` treats it as recoverable mid-stream (`"dolby_vision_requires_hardware"`) and fails over to a room-compatible source.
 - **`AE#1141`–`AE#1143` (`nativeSubtitleSelectionState` / `timelineOrigin` / `timelineGapSeek`)**: Keep `LoadOptions.timelineOrigin = nil` for VOD; observe `nativeSubtitleSelectionState` for async native track selection; `timelineGapSeek` signals discontinuity jumps on remote HLS timelines.
 - **`AE#1117` / `Sodalite#256` (`StillOutcome` / `PictureArea*` / `setFillPictureArea`)**: `FrameExtractor.thumbnailOutcome(at:maxWidth:)` distinguishes `.yielded` (under decode pressure) from `.unavailable`; `PictureFillGeometry` & `setFillPictureArea(_:scaling:animated:)` support non-destructive crop framing.
 - **`AE#1227` (`$dynamicRangeState` & `$dolbyVisionFoldState`, `7.80.0`+)**: Observe `$dynamicRangeState` for actual mounted HDMI output (`.confirmed(format)` / `.unconfirmedSent(format)`) in HUD/badges and `SubtitleOverlayView`, paired with `$sourceDVProfile`, `$dolbyVisionConversion`, and `$dolbyVisionFoldState`.
-- **`7.80.0`–`7.82.0` Stability & A19 Performance (`AE#422`, `AE#1228`, `AE#1229`, `AE#1230`, `AE#1233`)**: Stage-2 stall watchdog reads rendered-position mirror off-lock; tvOS display mode check runs off main actor; software VOD packet cache reduces copies from 5 to 2; VideoToolbox format probing runs once per load; `hev1` MP4 FEL curve fold falls back to in-band VPS/SPS/PPS; `LoadOptions.ewaLanczos` and `deinterlaceDecomb` utilize A19 GPU; `LoadOptions.sourceOpenPolicy` tunes cold-source open/probe budgets.
+- **`7.80.0`–`7.83.0` Upscaling, Audio & A19 Performance (`AE#800`, `AE#1229`–`AE#1280`, `Sodalite#276`)**: MetalFX is retired — SD uses VideoToolbox ML + Lanczos-3 (falling back to separable Lanczos-3), 720p/1080p use EWA Lanczos / Lanczos-3 (`UpscaleStatus.ewaLanczos != nil` distinguishes active EWA), and H.264/HEVC sessions moved to software only for upscaling automatically decode via VideoToolbox HW. `AudioShaping` preserves Atmos heights when `maxChannels == nil && !binaural`; `deinterlaceDecomb` runs `bwdecomb_videotoolbox` on A14+; `FFmpegBuild 4.1.3` fixes 1-byte E-AC-3 `addbsi` JOC false positives; `7.83.0` VOD start levers stay at defaults in Luna.

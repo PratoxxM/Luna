@@ -34,10 +34,10 @@
     title: '⇅ Alfabetisk'
   };
 
-  const METALFX_DESCRIPTIONS = {
-    off: 'Standard tvOS-skalering uten MetalFX.',
-    auto: 'MetalFX for < 1080p SDR · 4K og HDR urørt.',
-    line_art: 'Anime4K 2× linjekunst for ≤ 1080p SDR.'
+  const UPSCALE_DESCRIPTIONS = {
+    off: 'Standard tvOS-skalering uten ekstra pass',
+    auto: 'ML + EWA Lanczos for ≤ 1080p SDR · 4K/HDR urørt',
+    line_art: 'Anime4K 2× for ≤ 1080p SDR · 4K/HDR urørt'
   };
   const ROOM_PROFILE_LABELS = {
     auto: 'HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)',
@@ -117,7 +117,7 @@
       rows: [
         { id: 'eng', title: 'Engelsk', sub: 'TrueHD Atmos 7.1.4', active: true },
         { id: 'ref', title: 'Ren kino', sub: 'Ubehandlet dynamikk og objektlyd', active: true, keepOpen: true },
-        { id: 'dialog', title: 'Dialogløft', sub: '+4 dB senterkanal', active: false, keepOpen: true }
+        { id: 'dialog', title: 'Dialogløft', sub: '+4 dB senterkanal · bevarer Atmos', active: false, keepOpen: true }
       ]
     },
     source: {
@@ -143,9 +143,9 @@
       return {
         title: 'Bilde', wide: false,
         rows: [
-          { id: 'off', title: 'MetalFX: Av', sub: METALFX_DESCRIPTIONS.off, active: comfortState.lowResUpscaleMode === 'off', keepOpen: true },
-          { id: 'auto', title: 'MetalFX: Auto', sub: METALFX_DESCRIPTIONS.auto, active: comfortState.lowResUpscaleMode === 'auto', keepOpen: true },
-          { id: 'line_art', title: 'MetalFX: Animasjon', sub: METALFX_DESCRIPTIONS.line_art, active: comfortState.lowResUpscaleMode === 'line_art', keepOpen: true },
+          { id: 'off', title: 'Oppskalering: Av', sub: UPSCALE_DESCRIPTIONS.off, active: comfortState.lowResUpscaleMode === 'off', keepOpen: true },
+          { id: 'auto', title: 'Oppskalering: Auto', sub: UPSCALE_DESCRIPTIONS.auto, active: comfortState.lowResUpscaleMode === 'auto', keepOpen: true },
+          { id: 'line_art', title: 'Oppskalering: Animasjon', sub: UPSCALE_DESCRIPTIONS.line_art, active: comfortState.lowResUpscaleMode === 'line_art', keepOpen: true },
           { id: 'lanczos', title: '1080p SDR → 4K (Lanczos)', sub: comfortState.lowResUpscaleMode === 'line_art' ? 'Overstyres av Animasjon (Anime4K 2×)' : '', toggle: true, on: comfortState.upscalesFullHDVideo, keepOpen: true, dividerAfter: true },
           { id: 'hud', title: 'Teknisk oversikt', sub: '', toggle: true, on: comfortState.showNerdHUD, keepOpen: true }
         ]
@@ -162,8 +162,8 @@
   function syncSettingsComfortUI() {
     setTextById('settings-room-profile-sub', ROOM_PROFILE_LABELS[comfortState.roomProfileLock] || ROOM_PROFILE_LABELS.auto);
     document.querySelectorAll('[data-room-lock]').forEach((b) => b.classList.toggle('is-selected', b.dataset.roomLock === comfortState.roomProfileLock));
-    setTextById('settings-metalfx-sub', METALFX_DESCRIPTIONS[comfortState.lowResUpscaleMode] || METALFX_DESCRIPTIONS.auto);
-    document.querySelectorAll('[data-metalfx-mode]').forEach((b) => b.classList.toggle('is-selected', b.dataset.metalfxMode === comfortState.lowResUpscaleMode));
+    setTextById('settings-upscale-sub', UPSCALE_DESCRIPTIONS[comfortState.lowResUpscaleMode] || UPSCALE_DESCRIPTIONS.auto);
+    document.querySelectorAll('[data-upscale-mode]').forEach((b) => b.classList.toggle('is-selected', b.dataset.upscaleMode === comfortState.lowResUpscaleMode));
     const lanczosRow = document.getElementById('settings-lanczos-row');
     if (lanczosRow) lanczosRow.setAttribute('aria-pressed', comfortState.upscalesFullHDVideo ? 'true' : 'false');
     setTextById('settings-lanczos-sub', comfortState.lowResUpscaleMode === 'line_art' ? 'Overstyres av Animasjon (Anime4K 2×)' : 'Skalerer 1080p SDR til 4K · 4K og HDR urørt');
@@ -552,7 +552,7 @@
     if (!focusedEl) return;
     const ds = focusedEl.dataset;
     if (ds.roomLock) { comfortState.roomProfileLock = ds.roomLock; syncSettingsComfortUI(); return setFocus(focusedEl); }
-    if (ds.metalfxMode) { comfortState.lowResUpscaleMode = ds.metalfxMode; syncSettingsComfortUI(); return setFocus(focusedEl); }
+    if (ds.upscaleMode) { comfortState.lowResUpscaleMode = ds.upscaleMode; syncSettingsComfortUI(); return setFocus(focusedEl); }
     if (ds.settingToggle === 'lanczos') { comfortState.upscalesFullHDVideo = !comfortState.upscalesFullHDVideo; syncSettingsComfortUI(); return setFocus(focusedEl); }
     if (ds.libFilter) { currentLibraryFilter = ds.libFilter; renderLibraryGrid(); return setFocus(focusedEl); }
     if (ds.libTier) { currentLibraryTier = ds.libTier; renderLibraryGrid(); return setFocus(focusedEl); }

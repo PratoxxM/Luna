@@ -79,7 +79,7 @@ struct PlayerQuickPanelView: View {
             }
             return "src-empty"
         case .picture:
-            return "pic-metalfx-\(comfort.lowResUpscaleMode.rawValue)"
+            return "pic-upscale-\(comfort.lowResUpscaleMode.rawValue)"
         }
     }
 

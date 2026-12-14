@@ -8,8 +8,8 @@ import XCTest
 
 final class PreviewRenderingAndLaunchTests: XCTestCase {
     func testAetherBridgePinnedVersionMatchesUpgrade() {
-        XCTAssertEqual(AetherBridgeInfo.pinnedAetherEngineVersion, "7.82.0")
-        XCTAssertEqual(AetherEngine.version, "7.82.0")
+        XCTAssertEqual(AetherBridgeInfo.pinnedAetherEngineVersion, "7.83.0")
+        XCTAssertEqual(AetherEngine.version, "7.83.0")
     }
 
     func testPreviewMockArtworkRendererGeneratesExpectedPNGDimensionsAndScrubPreview() throws {

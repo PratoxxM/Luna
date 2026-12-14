@@ -553,7 +553,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         }
     }
 
-    // MARK: - Cross-Repo LunaCore 8.0.0 + AetherEngine 7.82.0 Contracts
+    // MARK: - Cross-Repo LunaCore 8.0.0 + AetherEngine 7.83.0 Contracts
 
     func testCrossRepoLunaCore8AndAether782Contracts() async throws {
         // 1. TvSubtitleAutoAlignResponse.embeddedTrack decoding (present vs omitted)

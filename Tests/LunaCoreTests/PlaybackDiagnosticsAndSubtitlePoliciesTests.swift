@@ -148,17 +148,24 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
 
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
-                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .lanczos),
+                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .lanczos, usesEWA: true),
                 disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1920, sourceVideoHeight: 1080
             ),
             "1920×1080 → 3840×2160 (EWA Lanczos)"
         )
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
-                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1280, sourceHeight: 720, targetWidth: 3840, targetHeight: 2160, scaler: .automatic, mlScale: 1.5, isDegraded: false),
-                disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: false, isSDR: true, sourceVideoWidth: 1280, sourceVideoHeight: 720
+                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .lanczos, usesEWA: false),
+                disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1920, sourceVideoHeight: 1080
             ),
-            "1280×720 → 3840×2160 (ANE 1,5× + MetalFX)"
+            "1920×1080 → 3840×2160 (Lanczos-3)"
+        )
+        XCTAssertEqual(
+            UpscaleSummaryFormatter.summary(
+                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 720, sourceHeight: 576, targetWidth: 3840, targetHeight: 2160, scaler: .automatic, mlScale: 1.5, isDegraded: false),
+                disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: false, isSDR: true, sourceVideoWidth: 720, sourceVideoHeight: 576
+            ),
+            "720×576 → 3840×2160 (ANE 1,5× + Lanczos-3)"
         )
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(

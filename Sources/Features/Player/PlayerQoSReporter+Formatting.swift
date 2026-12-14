@@ -2,13 +2,13 @@ import Foundation
 import AetherBridge
 
 extension PlayerQoSReporter {
-    private var isMetalFXActive: Bool {
+    private var isUpscaleActive: Bool {
         activeUpscale != nil && activeUpscale?.disabledReason == nil
     }
 
     var liveQualitySummaryBadge: String? {
-        if let metalBadge = activeMetalFXBadge {
-            return metalBadge
+        if let upscaleBadge = activeUpscaleBadge {
+            return upscaleBadge
         }
         guard let session = host?.sessionController.activeSession else {
             return nil
@@ -43,7 +43,7 @@ extension PlayerQoSReporter {
             sourceVideoHeight: sourceVideoHeight,
             videoRoute: videoRoute,
             effectiveDynamicRange: effectiveOutputVideoFormat,
-            activeMetalFXBadge: activeMetalFXBadge,
+            activeUpscaleBadge: activeUpscaleBadge,
             speakerLayoutOverride: comfort.speakerLayoutOverride,
             effectiveSpeakerLayout: effectiveSpeakerLayoutLabel,
             activeAudioTrackIsAtmos: activeTrack?.isAtmos ?? previewTrack?.isAtmos,
@@ -59,7 +59,7 @@ extension PlayerQoSReporter {
         sourceVideoHeight: Int32,
         videoRoute: VideoRoute,
         effectiveDynamicRange: VideoFormat,
-        activeMetalFXBadge: String?,
+        activeUpscaleBadge: String?,
         speakerLayoutOverride: SpeakerLayoutOverrideMode,
         effectiveSpeakerLayout: String,
         activeAudioTrackIsAtmos: Bool?,
@@ -70,8 +70,8 @@ extension PlayerQoSReporter {
     ) -> [String] {
         var badges: [String] = []
 
-        if let activeMetalFXBadge, !activeMetalFXBadge.isEmpty {
-            badges.append(activeMetalFXBadge)
+        if let activeUpscaleBadge, !activeUpscaleBadge.isEmpty {
+            badges.append(activeUpscaleBadge)
         } else {
             let resolutionPart: String? = {
                 if sourceVideoHeight >= 1800 { return "4K" }
@@ -183,20 +183,22 @@ extension PlayerQoSReporter {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private var activeMetalFXBadge: String? {
-        guard isMetalFXActive else { return nil }
-        return Self.metalFXBadgeLabel(
+    private var activeUpscaleBadge: String? {
+        guard isUpscaleActive else { return nil }
+        return Self.upscaleBadgeLabel(
             sourceVideoHeight: sourceVideoHeight,
             upscaleSourceHeight: activeUpscale.map { Double($0.sourceSize.height) },
             scaler: activeUpscale?.scaler,
+            usesEWA: activeUpscale?.ewaLanczos != nil,
             lowResUpscaleMode: comfort.lowResUpscaleMode
         )
     }
 
-    nonisolated static func metalFXBadgeLabel(
+    nonisolated static func upscaleBadgeLabel(
         sourceVideoHeight: Int32,
         upscaleSourceHeight: Double?,
         scaler: UpscaleScaler?,
+        usesEWA: Bool = false,
         lowResUpscaleMode: LowResUpscaleMode
     ) -> String {
         let rawH: Int = {
@@ -208,16 +210,13 @@ extension PlayerQoSReporter {
             return Int(exactly: upscaleHeight.rounded()) ?? 0
         }()
         let sourceLabel = rawH > 0 ? "\(rawH)p" : "SD/HD"
-        if scaler == .lineArt {
-            return "\(sourceLabel) → 4K MetalFX (Animasjon)"
+        if scaler == .lineArt || lowResUpscaleMode == .animeLineArt {
+            return "\(sourceLabel) → 4K Anime4K"
         }
         if scaler == .lanczos {
-            return "\(sourceLabel) → 4K EWA Lanczos"
+            return usesEWA ? "\(sourceLabel) → 4K EWA Lanczos" : "\(sourceLabel) → 4K Lanczos-3"
         }
-        if lowResUpscaleMode == .animeLineArt {
-            return "\(sourceLabel) → 4K MetalFX (Animasjon)"
-        }
-        return "\(sourceLabel) → 4K MetalFX"
+        return "\(sourceLabel) → 4K ML + Lanczos-3"
     }
 
     var dynamicRangeSnapshot: VideoDynamicRangeFormatter.Snapshot {

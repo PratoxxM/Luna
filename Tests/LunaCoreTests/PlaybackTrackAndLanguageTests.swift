@@ -542,7 +542,7 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         )
     }
 
-    func testQuickPanelSubtitlePartitioningSourceBadgesAudioSpacingAndMetalFXCopy() {
+    func testQuickPanelSubtitlePartitioningSourceBadgesAudioSpacingAndUpscaleCopy() {
         let options: [PlayerDrawerSubtitleOption] = [
             PlayerDrawerSubtitleOption(id: 1, languageCode: "lit", rawTitle: "Litauisk", codec: "subrip"),
             PlayerDrawerSubtitleOption(id: 2, languageCode: "eng", rawTitle: "English SDH", codec: "subrip", isHearingImpaired: true),
@@ -592,7 +592,12 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         )
 
         XCTAssertLessThanOrEqual(LowResUpscaleMode.auto.shortDescription.count, 48)
-        XCTAssertFalse(LowResUpscaleMode.auto.shortDescription.hasSuffix("."))
+        for mode in LowResUpscaleMode.allCases {
+            XCTAssertFalse(mode.shortDescription.hasSuffix("."))
+            XCTAssertFalse(mode.shortDescription.localizedCaseInsensitiveContains("metalfx"))
+        }
+        XCTAssertTrue(AudioEnhancementMode.dialogueLift.subtitle.contains("Atmos"))
+        XCTAssertTrue(AudioEnhancementMode.nightMode.subtitle.contains("Atmos"))
 
         XCTAssertEqual(
             PlayerDrawerSubtitleOption(id: 20, languageCode: nil, rawTitle: "Norsk (Bokmål)", isForced: true).humanLanguageTitle,

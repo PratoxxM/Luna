@@ -426,9 +426,12 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             speakerLayoutOverride: .auto, configuredLayout: "7.1.4", isAtmos: false, isDTSX: false,
             codec: "truehd", profile: nil, channelLayout: "7.1", audioDelivery: .bridged
         ), "TrueHD 7.1")
-        XCTAssertEqual(PlayerQoSReporter.metalFXBadgeLabel(
-            sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: nil, lowResUpscaleMode: .auto
-        ), "1080p → 4K MetalFX")
+        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(
+            sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .lanczos, usesEWA: true, lowResUpscaleMode: .auto
+        ), "1080p → 4K EWA Lanczos")
+        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(
+            sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .lanczos, usesEWA: false, lowResUpscaleMode: .auto
+        ), "1080p → 4K Lanczos-3")
 
         let bottomBar = PlayerBottomBarView(viewModel: vm, fallbackRequest: PlaybackLaunchRequest(
             itemId: currentEp.item.itemId, title: "Gjensynet ved den frosne bryggen på ytterste øy i Vesterålen om høsten",

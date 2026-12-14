@@ -38,7 +38,7 @@ struct SettingsAdvancedSectionView: View {
                 LunaListDivider()
 
                 LunaControlRow(
-                    title: "MetalFX 4K-oppskalering",
+                    title: "Bildeoppskalering",
                     subtitle: comfort.lowResUpscaleMode.shortDescription,
                     axis: .horizontal
                 ) {

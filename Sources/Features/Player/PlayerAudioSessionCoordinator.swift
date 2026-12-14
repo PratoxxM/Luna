@@ -35,7 +35,7 @@ enum MenuHDRDynamicRange: Equatable, Sendable {
 }
 
 /// Aligns QMS menu refresh-rate preservation, wireless route lip-sync compensation,
-/// HDMI audio capability probing, and held display-criteria resets with `AetherEngine` 7.82.0.
+/// HDMI audio capability probing, and held display-criteria resets with `AetherEngine` 7.83.0.
 @MainActor
 final class PlayerAudioSessionCoordinator {
     static let shared = PlayerAudioSessionCoordinator()

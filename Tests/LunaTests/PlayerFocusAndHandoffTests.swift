@@ -88,10 +88,12 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         XCTAssertFalse(osd.isSeriesPromptFocused)
         XCTAssertEqual(osd.seriesPromptClearFocusNonce, clear1 + 1)
 
-        // 4. Empty Source quick-panel tab exposes focusable src-empty ID
+        // 4. Empty Source & Picture quick-panel tabs expose focusable default IDs
         vm.sessionController.alternatives = []
         let emptySourcePanel = PlayerQuickPanelView(viewModel: vm, comfort: h.comfort, tab: .source, onClose: { _ in })
         XCTAssertEqual(emptySourcePanel.preferredActiveItemID, "src-empty")
+        let picturePanel = PlayerQuickPanelView(viewModel: vm, comfort: h.comfort, tab: .picture, onClose: { _ in })
+        XCTAssertEqual(picturePanel.preferredActiveItemID, "pic-upscale-\(h.comfort.lowResUpscaleMode.rawValue)")
 
         // 5. Auto-align guards nil track, shows actual offsetMs despite 0 resulting delay, keeps search status nil, and re-selects track
         vm.trackController.activeSubtitleTrackIndex = nil

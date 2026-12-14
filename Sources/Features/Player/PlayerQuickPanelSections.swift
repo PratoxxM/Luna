@@ -89,19 +89,19 @@ extension PlayerQuickPanelView {
     var pictureList: some View {
         let qos = viewModel.qosReporter
         VStack(alignment: .leading, spacing: 4) {
-            LunaQuickPanelSectionHeader(title: "MetalFX oppskalering")
+            LunaQuickPanelSectionHeader(title: "Bildeoppskalering")
 
             ForEach(LowResUpscaleMode.allCases) { mode in
-                let rowID = "pic-metalfx-\(mode.rawValue)"
+                let rowID = "pic-upscale-\(mode.rawValue)"
                 LunaListRow(
-                    title: "MetalFX: \(mode.displayTitle)",
+                    title: "Oppskalering: \(mode.displayTitle)",
                     subtitle: mode.shortDescription,
                     isSelected: comfort.lowResUpscaleMode == mode,
                     dimUnfocusedTitle: true,
                     externalIsFocused: focusedItemID == rowID,
                     compactVertical: true
                 ) {
-                    viewModel.trackController.setMetalFXModeLive(mode)
+                    viewModel.trackController.setUpscaleModeLive(mode)
                 }
                 .id(rowID)
                 .focused($focusedItemID, equals: rowID)
