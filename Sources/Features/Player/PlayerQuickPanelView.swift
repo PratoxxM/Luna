@@ -133,16 +133,16 @@ struct PlayerQuickPanelView: View {
             VStack(alignment: .leading, spacing: 4) {
                 panelListContent
             }
-            .padding(.top, isScrollable ? 20 : 6)
-            .padding(.bottom, isScrollable ? 56 : 16)
-            .padding(.horizontal, 6)
             .onGeometryChange(for: CGFloat.self) { geo in
-                geo.size.height
+                geo.size.height + 18
             } action: { newHeight in
                 if newHeight > 10, abs(contentHeight - newHeight) > 1 {
                     contentHeight = newHeight
                 }
             }
+            .padding(.top, isScrollable ? 14 : 6)
+            .padding(.bottom, isScrollable ? 44 : 12)
+            .padding(.horizontal, 6)
         }
         .frame(height: min(max(contentHeight, 120), maxHeight))
         .task(id: "\(tab.rawValue)#\(tab == .source ? "\(viewModel.alternatives.count):\(viewModel.isLoadingAlternatives)" : "0")#\(viewModel.activeSession?.sessionId ?? "")") {

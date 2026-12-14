@@ -252,6 +252,7 @@ struct LunaListRow: View {
     let isDestructive: Bool
     let dimUnfocusedTitle: Bool
     let externalIsFocused: Bool?
+    let compactVertical: Bool
     let action: () -> Void
 
     @FocusState private var isDirectFocused: Bool
@@ -268,6 +269,7 @@ struct LunaListRow: View {
         isDestructive: Bool = false,
         dimUnfocusedTitle: Bool = false,
         externalIsFocused: Bool? = nil,
+        compactVertical: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -281,6 +283,7 @@ struct LunaListRow: View {
         self.isDestructive = isDestructive
         self.dimUnfocusedTitle = dimUnfocusedTitle
         self.externalIsFocused = externalIsFocused
+        self.compactVertical = compactVertical
         self.action = action
     }
 
@@ -330,7 +333,8 @@ struct LunaListRow: View {
                 isDestructive: isDestructive,
                 dimUnfocusedTitle: dimUnfocusedTitle,
                 externalIsFocused: externalIsFocused,
-                directFocused: isDirectFocused
+                directFocused: isDirectFocused,
+                compactVertical: compactVertical
             )
         }
         .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous))
@@ -353,6 +357,7 @@ private struct LunaListRowLabel: View {
     let dimUnfocusedTitle: Bool
     let externalIsFocused: Bool?
     let directFocused: Bool
+    let compactVertical: Bool
 
     private var effectiveFocused: Bool {
         externalIsFocused ?? (envFocused || directFocused)
@@ -429,8 +434,8 @@ private struct LunaListRowLabel: View {
         }
         .transaction { $0.animation = nil }
         .padding(.horizontal, LunaTokens.Layout.listRowPadX)
-        .padding(.vertical, LunaTokens.Layout.listRowPadY)
-        .frame(minHeight: LunaTokens.Layout.listRowMinH)
+        .padding(.vertical, compactVertical ? 10 : LunaTokens.Layout.listRowPadY)
+        .frame(minHeight: compactVertical ? 58 : LunaTokens.Layout.listRowMinH)
         .background(
             RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
                 .fill(rowBackgroundColor)

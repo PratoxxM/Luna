@@ -98,7 +98,8 @@ extension PlayerQuickPanelView {
                     subtitle: mode.shortDescription,
                     isSelected: comfort.lowResUpscaleMode == mode,
                     dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == rowID
+                    externalIsFocused: focusedItemID == rowID,
+                    compactVertical: true
                 ) {
                     viewModel.trackController.setMetalFXModeLive(mode)
                 }
@@ -114,7 +115,7 @@ extension PlayerQuickPanelView {
         )
 
         LunaListDivider()
-            .padding(.vertical, 6)
+            .padding(.vertical, 2)
 
         LunaQuickPanelSectionHeader(title: "Diagnostikk")
 
@@ -145,7 +146,7 @@ extension PlayerQuickPanelView {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
         .focusSection()
 
         if qos.canSwitchToHDR10BaseLayer {
@@ -158,7 +159,8 @@ extension PlayerQuickPanelView {
                     trailingText: qos.suggestsHDR10BaseLayer ? "Anbefalt" : nil,
                     trailingTextProminent: qos.suggestsHDR10BaseLayer,
                     dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == "pic-hdr10-baselayer"
+                    externalIsFocused: focusedItemID == "pic-hdr10-baselayer",
+                    compactVertical: true
                 ) {
                     viewModel.switchToHDR10BaseLayer()
                 }
@@ -179,7 +181,7 @@ extension PlayerQuickPanelView {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
                     .fill(LunaTheme.canvas.opacity(0.78))
@@ -189,7 +191,7 @@ extension PlayerQuickPanelView {
                     .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
             )
             .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
     }
 }

@@ -47,7 +47,8 @@ extension PlayerQuickPanelView {
                 title: "Av",
                 isSelected: track.activeSubtitleTrackIndex == nil,
                 dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "sub-off"
+                externalIsFocused: focusedItemID == "sub-off",
+                compactVertical: true
             ) {
                 track.clearSubtitleManually()
                 onClose(false)
@@ -142,7 +143,8 @@ extension PlayerQuickPanelView {
                 leadingSystemImage: "magnifyingglass",
                 trailingText: track.isSearchingSubtitles ? "…" : nil,
                 dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "sub-fetch"
+                externalIsFocused: focusedItemID == "sub-fetch",
+                compactVertical: true
             ) {
                 track.searchAndAttachSubtitles()
             }
@@ -157,7 +159,8 @@ extension PlayerQuickPanelView {
                 leadingSystemImage: "waveform.path.ecg",
                 trailingText: track.isAutoAligningSubtitles ? "…" : nil,
                 dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "sub-auto-align"
+                externalIsFocused: focusedItemID == "sub-auto-align",
+                compactVertical: true
             ) {
                 track.autoAlignActiveSubtitle()
             }
@@ -187,7 +190,8 @@ extension PlayerQuickPanelView {
             trailingText: sub.compactSourceBadge,
             isSelected: selected,
             dimUnfocusedTitle: true,
-            externalIsFocused: focusedItemID == rowID
+            externalIsFocused: focusedItemID == rowID,
+            compactVertical: true
         ) {
             onSelect(sub.id)
             onClose(false)

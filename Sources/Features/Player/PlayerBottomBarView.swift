@@ -273,14 +273,24 @@ private struct EndsAtLeafView: View {
         let activeScrubBucket: Int? = viewModel.isScrubbing
             ? PlayerTimelinePolicy.finishTimeBucket(scrubState.targetSeconds)
             : nil
+        let currentSecondsForFallback = viewModel.isScrubbing
+            ? scrubState.targetSeconds
+            : (nonScrubOverrideSeconds ?? max(0, engine.currentTime))
+        let displayedEndsAtText = endsAtText ?? PlayerTimelinePolicy.formatFinishTimeText(
+            currentSeconds: currentSecondsForFallback,
+            durationSeconds: duration
+        )
 
         Group {
-            if let endsAtText, !endsAtText.isEmpty {
-                Text(endsAtText)
+            if let displayedEndsAtText, !displayedEndsAtText.isEmpty {
+                Text(displayedEndsAtText)
                     .font(LunaTheme.Font.caption.monospacedDigit())
                     .foregroundStyle(LunaTheme.moonlight)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
+            } else {
+                Color.clear
+                    .frame(width: 1, height: 1)
             }
         }
         .onAppear {
