@@ -96,7 +96,8 @@ final class PreviewMockURLProtocol: URLProtocol {
                     atmosphere: "living",
                     overrides: nil
                 ),
-                defaultRooms: HardwareProfilePreset.fallbackRooms
+                defaultRooms: HardwareProfilePreset.fallbackRooms,
+                storage: PreviewMockFixtures.previewStorageSummary
             )
             return (try? LunaCoreClient.encodeJSON(boot)) ?? Data("{}".utf8)
         }

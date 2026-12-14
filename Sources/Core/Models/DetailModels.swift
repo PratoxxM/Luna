@@ -297,41 +297,19 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
     }
 
     public var compactCreditsLine: String? {
-        let cleanPeople: ([String]?, Int) -> [String] = { raw, maxCount in
+        let cleanPeople: ([String]?) -> [String] = { raw in
             guard let raw else { return [] }
             return raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
-                .prefix(maxCount)
+                .prefix(2)
                 .map { $0 }
         }
-        var segments: [String] = []
         if mediaType == "series" {
-            let lead = cleanPeople(creators, 2)
-            if !lead.isEmpty {
-                segments.append("Skapt av: \(lead.joined(separator: ", "))")
-            }
-        } else {
-            let lead = cleanPeople(directors, 2)
-            if !lead.isEmpty {
-                segments.append("Regi: \(lead.joined(separator: ", "))")
-            }
+            let lead = cleanPeople(creators)
+            return lead.isEmpty ? nil : "Skapt av: \(lead.joined(separator: ", "))"
         }
-        let castSource: [String]? = {
-            if let members = castMembers, !members.isEmpty {
-                return members.map(\.name)
-            }
-            return cast?.map { entry in
-                if let parens = entry.range(of: " (") {
-                    return String(entry[..<parens.lowerBound])
-                }
-                return entry
-            }
-        }()
-        let topCast = cleanPeople(castSource, 4)
-        if !topCast.isEmpty {
-            segments.append("Med: \(topCast.joined(separator: ", "))")
-        }
-        return segments.isEmpty ? nil : segments.joined(separator: "\u{00A0}· ")
+        let lead = cleanPeople(directors)
+        return lead.isEmpty ? nil : "Regi: \(lead.joined(separator: ", "))"
     }
 
     public var formattedRuntime: String? {

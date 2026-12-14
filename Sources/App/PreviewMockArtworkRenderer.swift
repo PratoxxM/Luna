@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import CoreText
 import ImageIO
 import Synchronization
 
@@ -14,6 +15,10 @@ enum PreviewMockArtworkRenderer {
     static func artworkPNG(named slug: String) -> Data {
         if let hit = cachedArtworkPNGs.withLock({ $0[slug] }) {
             return hit
+        }
+        if slug.contains("-logo-"), let png = renderLogoPNG(slug: slug) {
+            cachedArtworkPNGs.withLock { $0[slug] = png }
+            return png
         }
         let isBackdrop = slug.contains("backdrop")
         let isHeroBackdrop = slug.contains("sand-backdrop") || slug.contains("cinema-stage")
@@ -30,6 +35,76 @@ enum PreviewMockArtworkRenderer {
         let built = out as Data
         cachedArtworkPNGs.withLock { $0[slug] = built }
         return built
+    }
+
+    static func renderLogoCGImage(slug: String) -> CGImage? {
+        let isDarkWordmark = slug.contains("dark")
+        let width = 800
+        let height = 220
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ),
+              let darkColor = CGColor(colorSpace: colorSpace, components: [0.0, 0.0, 0.0, 1.0]),
+              let lightColor = CGColor(colorSpace: colorSpace, components: [0.949, 0.937, 0.914, 1.0]),
+              let subColor = CGColor(colorSpace: colorSpace, components: [0.855, 0.780, 0.650, 1.0]) else {
+            return nil
+        }
+
+        ctx.clear(CGRect(x: 0, y: 0, width: width, height: height))
+
+        let title = isDarkWordmark ? "LUKSUSFELLEN" : "DUNE"
+        let fontName: CFString = (isDarkWordmark ? "AvenirNext-Heavy" : "Georgia-Bold") as CFString
+        let fontSize: CGFloat = isDarkWordmark ? 78 : 122
+        let font = CTFontCreateWithName(fontName, fontSize, nil)
+        let kern: Double = isDarkWordmark ? 2.5 : 18.0
+        let attrs: [CFString: Any] = [
+            kCTFontAttributeName: font,
+            kCTForegroundColorAttributeName: isDarkWordmark ? darkColor : lightColor,
+            kCTKernAttributeName: NSNumber(value: kern),
+        ]
+        guard let attrString = CFAttributedStringCreate(nil, title as CFString, attrs as CFDictionary) else {
+            return nil
+        }
+        let line = CTLineCreateWithAttributedString(attrString)
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        let baselineY = (CGFloat(height) - bounds.height) * 0.5 - bounds.origin.y + (isDarkWordmark ? 0 : 18)
+        ctx.textMatrix = .identity
+        ctx.textPosition = CGPoint(x: 4, y: baselineY)
+        CTLineDraw(line, ctx)
+
+        if !isDarkWordmark {
+            let subFont = CTFontCreateWithName("AvenirNext-DemiBold" as CFString, 28, nil)
+            let subAttrs: [CFString: Any] = [
+                kCTFontAttributeName: subFont,
+                kCTForegroundColorAttributeName: subColor,
+                kCTKernAttributeName: NSNumber(value: 10.0),
+            ]
+            if let subAttrString = CFAttributedStringCreate(nil, "PART TWO" as CFString, subAttrs as CFDictionary) {
+                let subLine = CTLineCreateWithAttributedString(subAttrString)
+                ctx.textPosition = CGPoint(x: 8, y: 18)
+                CTLineDraw(subLine, ctx)
+            }
+        }
+
+        return ctx.makeImage()
+    }
+
+    private static func renderLogoPNG(slug: String) -> Data? {
+        guard let image = renderLogoCGImage(slug: slug) else { return nil }
+        let out = NSMutableData()
+        guard let dest = CGImageDestinationCreateWithData(out as CFMutableData, "public.png" as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(dest, image, nil)
+        guard CGImageDestinationFinalize(dest) else { return nil }
+        return out as Data
     }
 
     private static func renderSceneCGImage(slug: String, width: Int, height: Int) -> CGImage? {

@@ -7,7 +7,6 @@ struct DetailHeroHeaderView: View {
     var horizontalGutter: CGFloat = LunaTheme.horizontalGutter
     let focusNamespace: Namespace.ID
     var prefersDefaultPlayFocus: Bool = true
-    var hasScrollHintBelow: Bool = false
     var onHeroInteracted: (() -> Void)? = nil
 
     let onPlay: () -> Void
@@ -46,24 +45,14 @@ struct DetailHeroHeaderView: View {
         let isNvmeHighlight = item.availability?.isLocalNvme == true || item.availability?.isLocalSplit == true
 
         VStack(alignment: .leading, spacing: isMovie ? 16 : 10) {
-            // Editorial New York serif hero title
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title)
-                    .font(LunaTheme.Font.heroSerif)
-                    .foregroundStyle(LunaTheme.linen)
-                    .lineLimit(2)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 960, alignment: .leading)
-
-                if let originalTitleLine {
-                    Text(originalTitleLine)
-                        .font(LunaTheme.Font.subtitle)
-                        .foregroundStyle(LunaTheme.muted)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: 960, alignment: .leading)
-                }
-            }
+            DetailHeroTitleLogoView(
+                logoURL: client?.resolveArtworkURL(item.logoUrl),
+                fallbackTitle: item.title,
+                fallbackOriginalTitle: originalTitleLine,
+                client: client,
+                maxWidth: isMovie ? 640 : 540,
+                maxHeight: isMovie ? 150 : 112
+            )
 
             // Single calm metadata line with amber star (watched status shown on ✓ Sett action pill)
             heroMetadataView
@@ -113,13 +102,13 @@ struct DetailHeroHeaderView: View {
             if let creditsLine {
                 Text(creditsLine)
                     .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.muted)
+                    .foregroundStyle(LunaTheme.muted.opacity(0.85))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: 960, alignment: .leading)
             }
 
-            // Action row: Always-amber Primary Play + framed charcoal text+icon pills + compact •••
+            // Action row: Always-amber Primary Play + Utgave (+ Auto-hent on series) + circular icon actions
             HStack(spacing: 12) {
                 LunaPillButton(
                     primaryPlayTitle,
@@ -143,8 +132,8 @@ struct DetailHeroHeaderView: View {
 
                 if !isMovie {
                     LunaPillButton(
-                        item.isMonitoredFlag ? "Følger" : "Følg",
-                        systemImage: item.isMonitoredFlag ? "bell.fill" : "bell",
+                        "Auto-hent",
+                        systemImage: item.isMonitoredFlag ? "arrow.down.circle.fill" : "arrow.down.circle",
                         isSelected: item.isMonitoredFlag,
                         prominence: .glassPill
                     ) {
@@ -153,37 +142,32 @@ struct DetailHeroHeaderView: View {
                     }
                 }
 
-                LunaPillButton(
-                    "Huskeliste",
+                LunaIconButton(
                     systemImage: item.inWatchlist ? "bookmark.fill" : "bookmark",
                     isSelected: item.inWatchlist,
-                    prominence: .glassPill
+                    accessibilityLabel: item.inWatchlist ? "Fjern fra huskeliste" : "Huskeliste"
                 ) {
                     onHeroInteracted?()
                     onToggleWatchlist()
                 }
 
-                LunaPillButton(
-                    "Sett",
+                LunaIconButton(
                     systemImage: "checkmark",
                     isSelected: item.watched,
-                    prominence: .glassPill
+                    accessibilityLabel: watchedButtonAccessibilityLabel
                 ) {
                     onHeroInteracted?()
                     onToggleWatched()
                 }
-                .accessibilityLabel(watchedButtonAccessibilityLabel)
 
-                LunaPillButton(
-                    "",
+                LunaIconButton(
                     systemImage: "ellipsis",
-                    prominence: .glassPill,
-                    minWidth: 58
+                    isSelected: false,
+                    accessibilityLabel: "Flere valg"
                 ) {
                     onHeroInteracted?()
                     onOpenMore()
                 }
-                .accessibilityLabel("Flere valg")
             }
             .focused($isAnyHeroButtonFocused)
             .onChange(of: isAnyHeroButtonFocused) { _, focused in
@@ -199,21 +183,9 @@ struct DetailHeroHeaderView: View {
             }
         }
         .padding(.top, isMovie ? 120 : 84)
-        .padding(.bottom, isMovie ? (hasScrollHintBelow ? 96 : 60) : 16)
+        .padding(.bottom, isMovie ? 64 : 16)
         .padding(.horizontal, horizontalGutter)
         .frame(maxWidth: .infinity, minHeight: heroMinHeight, alignment: .bottomLeading)
-        .overlay(alignment: .bottom) {
-            if isMovie && hasScrollHintBelow {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.down")
-                    Text("Bla ned for medvirkende")
-                }
-                .font(LunaTheme.Font.badge)
-                .foregroundStyle(LunaTheme.muted.opacity(0.85))
-                .padding(.bottom, 28)
-                .allowsHitTesting(false)
-            }
-        }
         .background {
             GeometryReader { geo in
                 ZStack(alignment: .top) {
@@ -356,7 +328,12 @@ struct DetailHeroHeaderView: View {
 
     nonisolated static func detailTrailingMetadataParts(for item: TvItemDetail) -> [String] {
         if let upcomingBadge = item.nextAirDateBadge, !upcomingBadge.isEmpty {
-            return ["Ny episode \(LunaCopy.formatShortNorwegianDate(upcomingBadge))"]
+            let formatted = LunaCopy.formatShortNorwegianDate(upcomingBadge)
+            let normalizedLeading: String = {
+                guard let first = formatted.first, first.isLetter else { return formatted }
+                return first.lowercased() + formatted.dropFirst()
+            }()
+            return ["Ny episode \(normalizedLeading)"]
         }
         return []
     }
@@ -376,7 +353,7 @@ struct DetailHeroHeaderView: View {
         if availability.isLocalSplit { return LunaCopy.storageCompactSplitLabel }
         if availability.isLocalNvme { return "På NVMe" }
         if availability.isLocalArchive { return "I Arkiv" }
-        return "Strømmes"
+        return nil
     }
 
     nonisolated static func distinctOriginalTitle(for item: TvItemDetail) -> String? {
@@ -389,10 +366,28 @@ struct DetailHeroHeaderView: View {
     }
 
     nonisolated static func displayedBadges(for item: TvItemDetail) -> [String] {
+        let rawList = item.badges ?? []
+        let hdrRankFor: (String) -> Int = { lower in
+            if lower == "dolby vision" || lower == "dv" || lower == "dovi" || lower.hasPrefix("dolby vision ") || lower.hasPrefix("dv ") {
+                return 3
+            }
+            if lower == "hdr10+" || lower == "hdr10plus" || lower == "hdr10p" {
+                return 2
+            }
+            if lower == "hdr10" || lower == "hdr" {
+                return 1
+            }
+            return 0
+        }
+        let highestHdrRank = rawList.reduce(0) { best, raw in
+            max(best, hdrRankFor(raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()))
+        }
+
         var seen: Set<String> = [
             "klar i vfs",
             "på nvme",
             "i arkiv",
+            "strømmes",
             "strømmes ved start",
             "starter umiddelbart",
             "kommer",
@@ -401,9 +396,16 @@ struct DetailHeroHeaderView: View {
             seen.insert("kommer: \(upcomingBadge.lowercased())")
         }
         var result: [String] = []
-        for raw in item.badges ?? [] {
+        var emittedHdr = false
+        for raw in rawList {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, seen.insert(trimmed.lowercased()).inserted else { continue }
+            let lower = trimmed.lowercased()
+            let rank = hdrRankFor(lower)
+            if rank > 0 {
+                if rank < highestHdrRank || emittedHdr { continue }
+                emittedHdr = true
+            }
+            guard !trimmed.isEmpty, seen.insert(lower).inserted else { continue }
             result.append(trimmed)
             if result.count >= 4 { break }
         }

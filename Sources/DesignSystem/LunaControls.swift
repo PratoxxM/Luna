@@ -275,8 +275,8 @@ struct LunaOutlineBadge: View {
     let text: String
     var dotColor: Color? = nil
     var textColor: Color = LunaTheme.linen
-    var borderColor: Color = LunaTheme.warmBorderStrong
-    var fillColor: Color = LunaTheme.badgeDarkGlass
+    var borderColor: Color = LunaTheme.warmBorder
+    var fillColor: Color = LunaTheme.badgeDarkGlass.opacity(0.75)
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -297,7 +297,7 @@ struct LunaOutlineBadge: View {
         .background(shape.fill(fillColor))
         .overlay(
             shape
-                .strokeBorder(borderColor, lineWidth: 1.0)
+                .strokeBorder(borderColor, lineWidth: 0.85)
                 .allowsHitTesting(false)
         )
     }

@@ -58,16 +58,13 @@ struct DetailMoreSheetView: View {
 
     nonisolated static func monitorTitle(item: TvItemDetail) -> String {
         if item.mediaType == "series" {
-            return item.isMonitoredFlag ? "Slutt å følge serien" : "Følg serien"
+            return item.isMonitoredFlag ? "Slå av auto-hent" : "Auto-hent nye episoder"
         }
         return item.isMonitoredFlag ? "Avbryt henting" : "Hent"
     }
 
     nonisolated static func monitorIcon(item: TvItemDetail) -> String {
-        if item.mediaType == "series" {
-            return item.isMonitoredFlag ? "bell.fill" : "bell"
-        }
-        return item.isMonitoredFlag ? "arrow.down.circle.fill" : "arrow.down.circle"
+        item.isMonitoredFlag ? "arrow.down.circle.fill" : "arrow.down.circle"
     }
 
     nonisolated static func deleteTitle(mediaType: String) -> String {

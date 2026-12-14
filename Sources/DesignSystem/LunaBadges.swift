@@ -305,7 +305,7 @@ struct LunaIconButton: View {
         if isFocused {
             return .clear
         }
-        return isSelected ? LunaTheme.amber.opacity(0.68) : .clear
+        return isSelected ? LunaTheme.amber.opacity(0.68) : LunaTheme.warmBorderStrong
     }
 
     var body: some View {
@@ -365,7 +365,7 @@ private struct LunaIconButtonLabel: View {
                             isFocused: effectiveFocused,
                             isSelected: isSelected
                         ),
-                        lineWidth: (!effectiveFocused && isSelected) ? 1.5 : LunaTokens.Layout.hairlineWidth
+                        lineWidth: (!effectiveFocused && isSelected) ? 1.5 : 1.0
                     )
                     .transaction { $0.animation = nil }
             )

@@ -19,7 +19,7 @@ public enum MainNavigationTab: String, CaseIterable, Identifiable, Hashable, Sen
         case .home: return "Hjem"
         case .movies: return "Filmer"
         case .series: return "Serier"
-        case .library: return "Bibliotek"
+        case .library: return "Huskeliste"
         case .search: return "Søk"
         case .settings: return "Innstillinger"
         }
@@ -30,7 +30,7 @@ public enum MainNavigationTab: String, CaseIterable, Identifiable, Hashable, Sen
         case .home: return "sparkles.tv"
         case .movies: return "film"
         case .series: return "tv"
-        case .library: return "books.vertical.fill"
+        case .library: return "bookmark.fill"
         case .search: return "magnifyingglass"
         case .settings: return "gearshape"
         }

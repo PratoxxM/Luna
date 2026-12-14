@@ -22,6 +22,13 @@ struct SettingsServerDiagnosticsSectionView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
+            if let storage = sessionStore.serverStorageSummary,
+               storage.nvme != nil || storage.archive != nil {
+                SettingsSectionPanel(title: "Lagring på NAS") {
+                    LibraryStorageCapacityCard(storage: storage)
+                }
+            }
+
             SettingsSectionPanel(title: "Om denne Apple TV-en") {
                 LunaInfoRow(
                     title: "App og motor",

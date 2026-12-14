@@ -547,6 +547,11 @@ enum PreviewMockFixtures {
         )
     }
 
+    static let previewStorageSummary = TvLibraryStorageSummary(
+        nvme: TvStorageTierUsage(usedBytes: 1_400_000_000_000, totalBytes: 2_000_000_000_000, freeBytes: 600_000_000_000, usedPct: 70.0),
+        archive: TvStorageTierUsage(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000, freeBytes: 7_200_000_000_000, usedPct: 64.0, source: "nvme-cache")
+    )
+
     static func libraryResponse(section: String = "local", mediaType: String = "all") -> TvLibraryResponse {
         let filterByType: ([TvMediaCard]) -> [TvMediaCard] = { cards in
             switch mediaType.lowercased() {
@@ -563,7 +568,55 @@ enum PreviewMockFixtures {
         let monitoredItems = section == "monitored" ? filterByType(allMonitored) : nil
         let allWatched = (catalogMovies + seriesCards).filter { $0.isCardWatched }
         let watchedItems = section == "watched" ? filterByType(allWatched) : nil
-        let watchlist = filterByType([dunePartTwoCard, lykkelandCard])
+        let interstellarWatch = TvMediaCard(
+            itemId: "movie:tmdb:157336",
+            mediaType: "movie",
+            ids: TvMediaIds(tmdb: 157336),
+            title: "Interstellar",
+            year: 2014,
+            posterUrl: "/preview-art/navy-poster.png",
+            backdropUrl: "/preview-art/navy-backdrop.png",
+            dominantColor: "#141d2e",
+            imdbRating: 8.7,
+            inWatchlist: true,
+            availability: TvAvailabilityInfo(state: "instant", tier: "archive", benefitLabel: "Klar i arkiv")
+        )
+        let arrivalWatch = TvMediaCard(
+            itemId: "movie:tmdb:329865",
+            mediaType: "movie",
+            ids: TvMediaIds(tmdb: 329865),
+            title: "Arrival",
+            year: 2016,
+            posterUrl: "/preview-art/ochre-poster.png",
+            backdropUrl: "/preview-art/ochre-backdrop.png",
+            dominantColor: "#2d1d12",
+            imdbRating: 7.9,
+            inWatchlist: true,
+            availability: TvAvailabilityInfo(state: "remote", tier: "usenet", benefitLabel: "Kan hentes"),
+            progress: TvWatchProgress(percent: 100, watched: true)
+        )
+        let shogunWatch = TvMediaCard(
+            itemId: "series:tmdb:126308",
+            mediaType: "series",
+            ids: TvMediaIds(tmdb: 126308),
+            title: "Shōgun",
+            year: 2024,
+            posterUrl: "/preview-art/crimson-poster.png",
+            backdropUrl: "/preview-art/crimson-backdrop.png",
+            dominantColor: "#2a1216",
+            imdbRating: 8.6,
+            inWatchlist: true,
+            availability: TvAvailabilityInfo(state: "instant", tier: "nvme", benefitLabel: "Klar på NVMe"),
+            hasNewEpisode: true
+        )
+        let watchlist = filterByType([
+            dunePartTwoCard,
+            luksusfellenCard,
+            interstellarWatch,
+            lykkelandCard,
+            shogunWatch,
+            arrivalWatch,
+        ])
 
         let moviesNvmeCount = libraryLocalMovies.filter {
             $0.availability?.isLocalNvme == true || $0.availability?.isLocalSplit == true
@@ -595,12 +648,9 @@ enum PreviewMockFixtures {
         return TvLibraryResponse(
             ok: true,
             section: section,
-            storage: TvLibraryStorageSummary(
-                nvme: TvStorageTierUsage(usedBytes: 1_400_000_000_000, totalBytes: 2_000_000_000_000, freeBytes: 600_000_000_000, usedPct: 70.0),
-                archive: TvStorageTierUsage(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000, freeBytes: 7_200_000_000_000, usedPct: 64.0, source: "nvme-cache")
-            ),
+            storage: previewStorageSummary,
             counts: TvLibraryCounts(
-                watchlist: 2,
+                watchlist: 6,
                 localTotal: libraryLocalCards.count,
                 localMovies: libraryLocalMovies.count,
                 localSeries: libraryLocalSeries.count,

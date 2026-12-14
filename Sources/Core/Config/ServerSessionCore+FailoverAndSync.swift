@@ -38,7 +38,7 @@ extension ServerSessionCore {
                 defaults.set(candidate.absoluteString, forKey: SideloadSafeStorage.serverURLKey)
                 applyEngineTLSPolicy()
                 rebuildCachedClient()
-                syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms, server: boot.server)
+                syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms, server: boot.server, storage: boot.storage)
                 if reconnectDeviceSocket {
                     syncDeviceEventSocketState(forceReconnect: true)
                 }
@@ -76,8 +76,12 @@ extension ServerSessionCore {
     public func syncFromBootstrap(
         _ device: TvPairedDeviceInfo,
         defaultRooms: [TvRoomDefinition]? = nil,
-        server: TvBootstrapServerInfo? = nil
+        server: TvBootstrapServerInfo? = nil,
+        storage: TvLibraryStorageSummary? = nil
     ) {
+        if let storage, self.serverStorageSummary != storage {
+            self.serverStorageSummary = storage
+        }
         if let server {
             if let wsPath = server.deviceWebsocketPath?.trimmingCharacters(in: .whitespacesAndNewlines),
                !wsPath.isEmpty {
@@ -266,7 +270,7 @@ extension ServerSessionCore {
             do {
                 let boot = try await client.fetchBootstrap()
                 guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
-                syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms, server: boot.server)
+                syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms, server: boot.server, storage: boot.storage)
                 syncDeviceEventSocketState()
                 observeServerRev(boot.resolvedServerRev)
                 if let pendingHandoff = boot.pendingHandoff {

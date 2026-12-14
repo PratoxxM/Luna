@@ -1,43 +1,37 @@
 import SwiftUI
 
-/// Non-focusable compact storage capacity summary card (`NVMe SSD` + `Arkiv HDD`)
-/// displaying cached NAS usage numbers without triggering HDD wakeups.
+/// Non-focusable NAS storage capacity summary rows (`NVMe SSD` + `Arkiv HDD`)
+/// displaying cached usage numbers without triggering archive HDD disk wakeups.
 struct LibraryStorageCapacityCard: View {
     let storage: TvLibraryStorageSummary
 
-    private static let trackWidth: CGFloat = 172
+    private static let trackWidth: CGFloat = 260
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-
         if storage.nvme != nil || storage.archive != nil {
-            VStack(alignment: .trailing, spacing: 8) {
+            VStack(spacing: 0) {
                 if let nvme = storage.nvme {
                     tierRow(
-                        label: "NVMe SSD:",
+                        label: "NVMe SSD",
                         usage: nvme,
                         labelColor: LunaTheme.linen,
                         fillColor: LunaTheme.amber
                     )
                 }
 
+                if storage.nvme != nil && storage.archive != nil {
+                    LunaListDivider()
+                }
+
                 if let archive = storage.archive {
                     tierRow(
-                        label: "Arkiv HDD:",
+                        label: "Arkiv HDD",
                         usage: archive,
                         labelColor: LunaTheme.muted,
                         fillColor: LunaTheme.muted.opacity(0.85)
                     )
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(shape.fill(LunaTheme.surface.opacity(0.92)))
-            .overlay(
-                shape
-                    .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
-                    .allowsHitTesting(false)
-            )
             .allowsHitTesting(false)
         }
     }
@@ -48,10 +42,17 @@ struct LibraryStorageCapacityCard: View {
         labelColor: Color,
         fillColor: Color
     ) -> some View {
-        HStack(spacing: 14) {
-            Text("\(label) \(usage.formattedCapacityRange)")
-                .font(LunaTheme.Font.badge.monospacedDigit())
+        HStack(spacing: 18) {
+            Text(label)
+                .font(LunaTheme.Font.subtitle)
                 .foregroundStyle(labelColor)
+                .lineLimit(1)
+
+            Spacer(minLength: 16)
+
+            Text(usage.formattedCapacityRange)
+                .font(LunaTheme.Font.subtitle.monospacedDigit())
+                .foregroundStyle(LunaTheme.moonlight)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
 
@@ -64,5 +65,8 @@ struct LibraryStorageCapacityCard: View {
             }
             .frame(width: Self.trackWidth, height: 8)
         }
+        .padding(.horizontal, LunaTokens.Layout.listRowPadX)
+        .padding(.vertical, 14)
+        .frame(minHeight: 60)
     }
 }

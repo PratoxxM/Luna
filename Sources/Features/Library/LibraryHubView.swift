@@ -58,7 +58,6 @@ struct LibraryHubView: View {
         VStack(alignment: .leading, spacing: 0) {
             LibraryFilterStripsView(
                 viewModel: viewModel,
-                storage: viewModel.effectiveStorage,
                 entryFocusNonce: contentEntryFocusNonce,
                 sortRestoreFocusNonce: sortRestoreFocusNonce,
                 isEntryActive: isActiveTab,
@@ -83,7 +82,7 @@ struct LibraryHubView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 Group {
                     if viewModel.isLoading && viewModel.libraryPayload == nil {
-                        LunaLoadingRow(message: "Henter samlingen…")
+                        LunaLoadingRow(message: "Henter huskelisten…")
                     } else if let errorMessage = viewModel.errorMessage, viewModel.libraryPayload == nil {
                         LunaInlineError(message: errorMessage) {
                             viewModel.scheduleReloadLibrary(forceNetwork: true, session: sessionStore)
@@ -166,6 +165,10 @@ struct LibraryHubView: View {
             }
         }
         .onChange(of: viewModel.activeSection) { _, _ in
+            clearEntryCardHandoff()
+            scrollPosition.scrollTo(edge: .top)
+        }
+        .onChange(of: viewModel.hideWatched) { _, _ in
             clearEntryCardHandoff()
             scrollPosition.scrollTo(edge: .top)
         }
@@ -293,7 +296,7 @@ struct LibraryHubView: View {
                         width: LunaTokens.Layout.gridPosterW,
                         showStorageBadge: true,
                         showStorageLabel: false,
-                        showTechnicalMeta: viewModel.activeSection != .watchlist,
+                        showTechnicalMeta: false,
                         showRestingTitle: true,
                         focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
                         onFocusChanged: { focused in
@@ -335,17 +338,7 @@ struct LibraryHubView: View {
                                     restoreNeighborFocusIfNeeded(removedID: card.id, focusedID: focusedBefore, beforeIDs: beforeIDs)
                                 }
                             },
-                            onRequestDelete: (viewModel.activeSection != .watchlist && (card.availability?.isPhysicalLocal == true || card.isMonitoredFlag)) ? {
-                                pendingDeleteTarget = TvDeleteRequestTarget(
-                                    kind: card.mediaType,
-                                    itemId: card.itemId,
-                                    tmdbId: card.ids.tmdb,
-                                    tvdbId: card.ids.tvdb,
-                                    title: card.title,
-                                    subtitle: card.year.map(String.init),
-                                    scope: card.mediaType == "series" ? .series : .title
-                                )
-                            } : nil
+                            onRequestDelete: nil
                         )
                     }
                     .onAppear {
@@ -409,7 +402,7 @@ private struct LibrarySortPickerSheetView: View {
     var body: some View {
         LunaSheetContainer(
             title: "Sortering",
-            subtitle: "Bibliotek",
+            subtitle: "Huskeliste",
             width: .narrow,
             maxHeight: 620,
             onClose: onClose

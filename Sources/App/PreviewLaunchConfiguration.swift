@@ -48,7 +48,7 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
             return .customRow
         case "person", "actor", "skuespiller":
             return .person
-        case "library", "bibliotek":
+        case "library", "bibliotek", "huskeliste", "watchlist":
             return .library
         case "search", "sok", "søk":
             return .search

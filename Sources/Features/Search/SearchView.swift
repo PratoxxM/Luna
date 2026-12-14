@@ -45,6 +45,7 @@ struct SearchView: View {
 
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
+    @State private var searchBarFocusRequestNonce: Int = 0
     @State private var entryCardResetTask: Task<Void, Never>?
     @State private var didApplyPreviewFieldFocus: Bool = false
     @State private var didApplyPreviewResultFocus: Bool = false
@@ -77,10 +78,17 @@ struct SearchView: View {
         @Bindable var viewModel = viewModel
         let trimmedQuery = viewModel.trimmedQuery
         let topPadding = isRootTab ? LunaTopBarView.contentTopPadding : LunaTokens.Layout.subpageTop
+        let tvSearchHostTopInset = isRootTab
+            ? max(0, LunaTopBarView.contentTopPadding - 58)
+            : max(0, LunaTokens.Layout.subpageTop - 16)
 
-        resultsScrollBody(trimmedQuery: trimmedQuery, topPadding: topPadding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .ignoresSafeArea()
+        searchScreenContent(
+            trimmedQuery: trimmedQuery,
+            topPadding: topPadding,
+            tvSearchHostTopInset: tvSearchHostTopInset
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea()
             .onChange(of: controlFocus) { _, newFocus in
                 if newFocus != nil {
                     clearPendingCardFocusHandoff()
@@ -96,9 +104,11 @@ struct SearchView: View {
                 nonce: contentEntryFocusNonce,
                 isActive: isRootTab && isActiveTab,
                 focus: $controlFocus,
-                target: { .searchField },
+                target: { nil },
                 onTrigger: {
                     clearPendingCardFocusHandoff()
+                    controlFocus = nil
+                    searchBarFocusRequestNonce &+= 1
                     scrollPosition.scrollTo(edge: .top)
                 }
             )
@@ -121,20 +131,7 @@ struct SearchView: View {
                 }
                 if previewFocusSearchField && !didApplyPreviewFieldFocus {
                     didApplyPreviewFieldFocus = true
-                    Task { @MainActor in
-                        controlFocus = .searchField
-                        await Task.yield()
-                        if controlFocus == nil {
-                            controlFocus = .searchField
-                        }
-                        for delayNs: UInt64 in [20_000_000, 80_000_000] {
-                            try? await Task.sleep(nanoseconds: delayNs)
-                            guard !Task.isCancelled else { return }
-                            if controlFocus != .searchField {
-                                controlFocus = .searchField
-                            }
-                        }
-                    }
+                    searchBarFocusRequestNonce &+= 1
                 }
             }
             .task(id: "\(trimmedQuery)#\(viewModel.selectedKind.rawValue)#\(viewModel.searchRetryNonce)#\(sessionStore.homeRefreshNonce)#active:\(isActiveTab)") {
@@ -165,7 +162,47 @@ struct SearchView: View {
     }
 
     @ViewBuilder
-    private func resultsScrollBody(trimmedQuery: String, topPadding: CGFloat) -> some View {
+    private func searchScreenContent(
+        trimmedQuery: String,
+        topPadding: CGFloat,
+        tvSearchHostTopInset: CGFloat
+    ) -> some View {
+        @Bindable var viewModel = viewModel
+        #if os(tvOS)
+        NativeTVSearchHost(
+            query: $viewModel.query,
+            placeholder: LunaCopy.searchPlaceholder,
+            isRootTab: isRootTab,
+            isActiveTab: isActiveTab,
+            focusRequestNonce: searchBarFocusRequestNonce,
+            previewFocusSearchField: previewFocusSearchField,
+            onSubmit: {
+                viewModel.commitRecentSearch(session: sessionStore)
+                viewModel.triggerRetry()
+            },
+            onRevealTopBar: {
+                if Self.shouldRevealTopBarOnUpMove(
+                    isRootTab: isRootTab,
+                    isActiveTab: isActiveTab,
+                    directionIsUp: true,
+                    isOnTopSearchField: true
+                ) {
+                    controlFocus = nil
+                    subpageVisibility.revealTopBar()
+                }
+            }
+        ) {
+            resultsScrollBody(trimmedQuery: trimmedQuery, topInset: 10)
+        }
+        .padding(.top, tvSearchHostTopInset)
+        .background(LunaTheme.canvas.ignoresSafeArea())
+        #else
+        resultsScrollBody(trimmedQuery: trimmedQuery, topInset: topPadding + 10)
+        #endif
+    }
+
+    @ViewBuilder
+    private func resultsScrollBody(trimmedQuery: String, topInset: CGFloat) -> some View {
         @Bindable var viewModel = viewModel
         let client = sessionStore.makeClient()
         let results = viewModel.results
@@ -173,50 +210,6 @@ struct SearchView: View {
 
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 22) {
-                LunaTextField(
-                    LunaCopy.searchPlaceholder,
-                    text: $viewModel.query,
-                    leadingSystemImage: "magnifyingglass",
-                    returnKeyType: .search,
-                    font: LunaTheme.Font.sectionTitle,
-                    minHeight: 74,
-                    showsCursorWhenFocused: true
-                ) {
-                    controlFocus = .searchField
-                    viewModel.commitRecentSearch(session: sessionStore)
-                    viewModel.triggerRetry()
-                }
-                .focused($controlFocus, equals: .searchField)
-                .padding(.horizontal, LunaTheme.horizontalGutter)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .focusSection()
-                .onMoveCommand { direction in
-                    if Self.shouldRevealTopBarOnUpMove(
-                        isRootTab: isRootTab,
-                        isActiveTab: isActiveTab,
-                        directionIsUp: direction == .up,
-                        isOnTopSearchField: controlFocus == .searchField
-                    ) {
-                        subpageVisibility.revealTopBar()
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 18) {
-                    SearchInlineKeyboardView(
-                        onAppend: { char in
-                            viewModel.appendCharacter(char)
-                        },
-                        onBackspace: {
-                            viewModel.deleteLastCharacter()
-                        }
-                    )
-
-                    Rectangle()
-                        .fill(LunaTheme.warmBorderSubtle)
-                        .frame(height: 1)
-                        .padding(.horizontal, LunaTheme.horizontalGutter)
-                }
-
                 kindFilterRow(trimmedQuery: trimmedQuery)
 
                 if trimmedQuery.count < 2 {
@@ -261,15 +254,17 @@ struct SearchView: View {
                     }
                 }
             }
-            .padding(.top, topPadding + 10)
+            .padding(.top, topInset)
             .padding(.bottom, 72)
         }
         .scrollPosition($scrollPosition)
         .contentMargins(.zero, for: .scrollContent)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
+            #if !os(tvOS)
             AmbientBackdropView(isPaused: sessionStore.activePlaybackTarget != nil)
                 .ignoresSafeArea()
+            #endif
         }
     }
 
@@ -504,7 +499,8 @@ struct SearchView: View {
 
     private func clearSearchKeepingFieldFocus() {
         clearPendingCardFocusHandoff()
-        controlFocus = .searchField
+        controlFocus = nil
+        searchBarFocusRequestNonce &+= 1
         viewModel.clearQuery()
     }
 }

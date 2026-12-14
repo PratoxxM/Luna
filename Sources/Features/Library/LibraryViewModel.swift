@@ -4,7 +4,8 @@ import Observation
 @MainActor
 @Observable
 public final class LibraryViewModel {
-    public var activeSection: LibraryFilterSection = .movies
+    public var activeSection: LibraryFilterSection = .all
+    public var hideWatched: Bool = false
     public var selectedTier: LibraryTierFilter = .all
     public var selectedSort: LibrarySortOption = .recent
     public var watchlistSort: LibrarySortOption = .recent
@@ -48,71 +49,61 @@ public final class LibraryViewModel {
     }
 
     public var supportsTierFilters: Bool {
-        activeSection.supportsTierFilters
+        false
     }
 
     public var supportsServerPaginatedSection: Bool {
-        activeSection != .watchlist
+        false
     }
 
     public var activeSortOption: LibrarySortOption {
-        get { activeSection == .watchlist ? watchlistSort : selectedSort }
-        set {
-            if activeSection == .watchlist {
-                watchlistSort = newValue
-            } else {
-                selectedSort = newValue
-            }
-        }
+        get { watchlistSort }
+        set { watchlistSort = newValue }
     }
 
-    internal var effectiveTierRawValue: String {
-        supportsTierFilters ? selectedTier.rawValue : "all"
-    }
+    internal var effectiveTierRawValue: String { "all" }
 
-    internal var effectiveMediaTypeRawValue: String {
-        activeSection.apiMediaType
-    }
+    internal var effectiveMediaTypeRawValue: String { "all" }
 
-    internal var effectiveSortRawValue: String {
-        supportsServerPaginatedSection ? selectedSort.rawValue : "recent"
-    }
+    internal var effectiveSortRawValue: String { "recent" }
 
-    internal var shouldUseDiskSWRStore: Bool {
-        effectiveTierRawValue == "all" && effectiveSortRawValue == "recent"
-    }
+    internal var shouldUseDiskSWRStore: Bool { true }
 
     public var activeMediaCards: [TvMediaCard] {
-        switch activeSection {
-        case .watchlist:
-            let base = libraryPayload?.watchlist ?? []
-            switch watchlistSort {
-            case .recent:
-                return base
-            case .rating:
-                return base.sorted { lhs, rhs in
-                    let r0 = lhs.imdbRating ?? -1
-                    let r1 = rhs.imdbRating ?? -1
-                    if r0 != r1 { return r0 > r1 }
-                    return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-                }
-            case .title:
-                return base.sorted {
-                    $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
-                }
+        let base = libraryPayload?.watchlist ?? []
+        let filtered = base.filter { card in
+            switch activeSection {
+            case .all:
+                break
+            case .movies:
+                guard card.mediaType == "movie" else { return false }
+            case .series:
+                guard card.mediaType == "series" else { return false }
             }
-        case .movies, .series:
-            return localItems
+            if hideWatched && card.isCardWatched {
+                return false
+            }
+            return true
+        }
+        switch watchlistSort {
+        case .recent:
+            return filtered
+        case .rating:
+            return filtered.sorted { lhs, rhs in
+                let r0 = lhs.imdbRating ?? -1
+                let r1 = rhs.imdbRating ?? -1
+                if r0 != r1 { return r0 > r1 }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+        case .title:
+            return filtered.sorted {
+                $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+            }
         }
     }
 
     internal func extractPaginatedItems(from payload: TvLibraryResponse) -> (items: [TvMediaCard], hasMore: Bool) {
-        switch activeSection {
-        case .movies, .series:
-            return (payload.localItems, payload.localHasMore ?? false)
-        case .watchlist:
-            return ([], false)
-        }
+        ([], false)
     }
 
     public nonisolated static func neighborCardID(afterRemoving removedID: String, from orderedIDs: [String]) -> String? {
@@ -131,7 +122,7 @@ public final class LibraryViewModel {
     }
 
     public func queryKey(for session: any TabSessionContext) -> String {
-        "\(session.serverBaseURL?.absoluteString ?? "")#\(activeSection.rawValue)#\(effectiveMediaTypeRawValue)#\(effectiveTierRawValue)#\(effectiveSortRawValue)#\(session.roomName)#\(session.hardwareProfile)"
+        "\(session.serverBaseURL?.absoluteString ?? "")#\(activeSection.apiSection)#\(effectiveMediaTypeRawValue)#\(effectiveTierRawValue)#\(effectiveSortRawValue)#\(session.roomName)#\(session.hardwareProfile)"
     }
 
     public func loadLibrary(
@@ -384,18 +375,7 @@ public final class LibraryViewModel {
 
     @discardableResult
     internal func applyInitialSectionResolutionIfNeeded(counts: TvLibraryCounts) -> Bool {
-        let resolution = LibraryFilterSection.resolveInitialSection(
-            counts: counts,
-            didApplyInitialFallback: didApplyInitialSectionFallback,
-            current: activeSection
-        )
-        if didApplyInitialSectionFallback != resolution.didApplyInitialFallback {
-            didApplyInitialSectionFallback = resolution.didApplyInitialFallback
-        }
-        if resolution.section != activeSection {
-            activeSection = resolution.section
-            return true
-        }
+        didApplyInitialSectionFallback = true
         return false
     }
 

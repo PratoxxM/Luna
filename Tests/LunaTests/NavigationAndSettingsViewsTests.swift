@@ -12,6 +12,8 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
     @MainActor
     func testTopBarScrollCollapseMenuWakeupBounceGraceAndUpNavigationReveal() {
         XCTAssertEqual(MainNavigationTab.primaryTabs, [.home, .movies, .series, .library])
+        XCTAssertEqual(MainNavigationTab.library.title, "Huskeliste")
+        XCTAssertEqual(MainNavigationTab.primaryTabs.map(\.title), ["Hjem", "Filmer", "Serier", "Huskeliste"])
         XCTAssertEqual(MainNavigationTab.utilityTabs, [.search, .settings])
         XCTAssertEqual(MainNavigationTab.settings.systemImage, "gearshape")
         XCTAssertEqual(LunaTopBarView.focusDebounceNanoseconds, 180_000_000)
@@ -170,6 +172,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         let advancedSectionHost = UIHostingController(
             rootView: SettingsAdvancedSectionView().environment(store.comfort)
         )
+        store.core.serverStorageSummary = PreviewMockFixtures.previewStorageSummary
         let systemSectionHost = UIHostingController(
             rootView: SettingsServerDiagnosticsSectionView(
                 cacheBytes: 12_582_912,
@@ -185,6 +188,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
             try? await Task.sleep(nanoseconds: 10_000_000)
             XCTAssertEqual(sectionHost.view.bounds.size, CGSize(width: 1920, height: 1080))
         }
+        XCTAssertGreaterThan(systemSectionHost.sizeThatFits(in: CGSize(width: 1920, height: 1080)).height, 200)
         store.comfort.roomProfileLock = .auto
         store.comfort.audioDelayMs = 0
 

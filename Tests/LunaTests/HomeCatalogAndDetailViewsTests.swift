@@ -189,10 +189,20 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.distinctOriginalTitle(for: richSeries), "Severance")
         XCTAssertEqual(DetailHeroHeaderView.detailMetadataLine(for: richSeries), "2022\u{00A0}· Sci-Fi og fantasy, Drama\u{00A0}· ★ 8,7")
         XCTAssertEqual(DetailHeroHeaderView.storageLabel(for: richSeries.availability), "På NVMe")
-        XCTAssertEqual(DetailHeroHeaderView.storageLabel(for: TvAvailabilityInfo(state: "remote", tier: "vfs")), "Strømmes")
-        XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), .clear)
+        XCTAssertNil(DetailHeroHeaderView.storageLabel(for: TvAvailabilityInfo(state: "remote", tier: "vfs")))
+        XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), LunaTheme.warmBorderStrong)
         XCTAssertNotEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: true), .clear)
         XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: true, isSelected: true), LunaTokens.Text.onAccent)
+
+        let dedupDvDetail = TvItemDetail(itemId: "movie:tmdb:693134", mediaType: "movie", ids: TvMediaIds(tmdb: 693134), title: "Dune", badges: ["4K", "Dolby Vision", "HDR10+", "HDR10", "Atmos"], inWatchlist: false, watched: false)
+        XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: dedupDvDetail), ["4K", "Dolby Vision", "Atmos"])
+        let dedupHdrDetail = TvItemDetail(itemId: "series:tmdb:246810", mediaType: "series", ids: TvMediaIds(tmdb: 246810), title: "Luksusfellen", badges: ["4K", "HDR10+", "HDR10", "Atmos"], nextAirDateBadge: "På søndag · S28E05", inWatchlist: false, watched: false)
+        XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: dedupHdrDetail), ["4K", "HDR10+", "Atmos"])
+        XCTAssertEqual(DetailHeroHeaderView.detailTrailingMetadataParts(for: dedupHdrDetail), ["Ny episode på søndag · S28E05"])
+        let lightLogo = try XCTUnwrap(PreviewMockArtworkRenderer.renderLogoCGImage(slug: "dune-logo-light"))
+        let darkLogo = try XCTUnwrap(PreviewMockArtworkRenderer.renderLogoCGImage(slug: "luksusfellen-logo-dark"))
+        XCTAssertFalse(HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: lightLogo))
+        XCTAssertTrue(HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: darkLogo))
 
         // 4 atomic AV badges + long Norwegian ÆØÅ title / overview / runtime resilience
         let kjellerstuaBadgesSeries = TvItemDetail(
@@ -254,6 +264,11 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertTrue(DetailMoreSheetView.shouldShowDeleteButton(item: unmonitoredSeries, hasLocalEpisodes: true))
         XCTAssertEqual(DetailMoreSheetView.monitorTitle(item: unmonitoredVfsMovie), "Hent")
         XCTAssertEqual(DetailMoreSheetView.monitorTitle(item: remoteMovie), "Avbryt henting")
+        let monitoredSeries = makeDetail(mediaType: "series", monitored: true)
+        XCTAssertEqual(DetailMoreSheetView.monitorTitle(item: unmonitoredSeries), "Auto-hent nye episoder")
+        XCTAssertEqual(DetailMoreSheetView.monitorTitle(item: monitoredSeries), "Slå av auto-hent")
+        XCTAssertEqual(DetailMoreSheetView.monitorIcon(item: unmonitoredSeries), "arrow.down.circle")
+        XCTAssertEqual(DetailMoreSheetView.monitorIcon(item: monitoredSeries), "arrow.down.circle.fill")
         XCTAssertEqual(DetailMoreSheetView.deleteTitle(mediaType: "movie"), "Slett fra bibliotek…")
         XCTAssertEqual(DetailMoreSheetView.deleteTitle(mediaType: "series"), "Slett fra bibliotek…")
 
@@ -556,11 +571,18 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             .environment(store.comfort)
         )
         window.rootViewController = searchHost
+        window.makeKeyAndVisible()
         window.layoutIfNeeded()
         try? await Task.sleep(nanoseconds: 120_000_000)
         XCTAssertEqual(searchHost.view.bounds.size, CGSize(width: 1920, height: 1080))
         XCTAssertNil(searchHost.presentedViewController)
-        XCTAssertTrue(TestViewTree.collectViewControllers(includingRoot: true, of: searchHost).compactMap { $0 as? UISearchContainerViewController }.isEmpty)
+        let searchContainers = TestViewTree.collectViewControllers(includingRoot: true, of: searchHost)
+            .compactMap { $0 as? ObsidianSearchContainerViewController }
+        XCTAssertEqual(searchContainers.count, 1)
+        XCTAssertEqual(searchContainers.first?.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(searchContainers.first?.searchController.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(searchContainers.first?.searchController.obscuresBackgroundDuringPresentation, false)
+        XCTAssertEqual(searchContainers.first?.searchController.searchBar.keyboardAppearance, .dark)
         searchVM.query = "Severance"
         XCTAssertEqual(searchVM.trimmedQuery, "Severance")
 

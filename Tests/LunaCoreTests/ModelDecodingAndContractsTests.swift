@@ -152,6 +152,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         {
           "itemId": "series:tmdb:95396", "mediaType": "series", "ids": { "tmdb": 95396, "imdb": "tt11280740" },
           "title": "Severance", "originalTitle": "Severance", "tagline": "We're all different people.",
+          "logoUrl": "/img/sev-logo.png",
           "overview": "Fallback overview", "overviewNo": "Norsk beskrivelse først", "overviewEn": "English overview",
           "voteAverage": 8.3, "imdbRating": 8.7, "imdbVotes": 340000,
           "cast": ["Adam Scott"],
@@ -166,14 +167,15 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         }
         """#
         let detail = try decode(TvItemDetail.self, detailJSON)
+        XCTAssertEqual(detail.logoUrl, "/img/sev-logo.png")
         XCTAssertEqual(detail.creators, ["Dan Erickson"])
-        XCTAssertEqual(detail.compactCreditsLine, "Skapt av: Dan Erickson\u{00A0}· Med: Adam Scott, Britt Lower")
+        XCTAssertEqual(detail.compactCreditsLine, "Skapt av: Dan Erickson")
         let movieCredits = TvItemDetail(
             itemId: "movie:tmdb:693134", mediaType: "movie", ids: TvMediaIds(tmdb: 693134), title: "Dune: Part Two",
             castMembers: [TvCastMember(name: "Timothée Chalamet"), TvCastMember(name: "Zendaya")],
-            directors: ["Denis Villeneuve"], inWatchlist: false, watched: false
+            directors: ["Denis Villeneuve", "Christopher Nolan", "Joachim Trier"], inWatchlist: false, watched: false
         )
-        XCTAssertEqual(movieCredits.compactCreditsLine, "Regi: Denis Villeneuve\u{00A0}· Med: Timothée Chalamet, Zendaya")
+        XCTAssertEqual(movieCredits.compactCreditsLine, "Regi: Denis Villeneuve, Christopher Nolan")
         XCTAssertEqual(detail.preferredOverview, "Norsk beskrivelse først")
         XCTAssertTrue(detail.inWatchlist)
         XCTAssertTrue(detail.isMonitoredFlag)
@@ -318,7 +320,11 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             nextUp: TvNextUpPointer(season: 2, episode: 2)
         )
         XCTAssertEqual(detailVM.heroPrimaryPlayTitle(nextEpSeries), "Fortsett S2:E2")
-        XCTAssertEqual(nextEpSeries.compactCreditsLine, "Med: Adam Scott, Britt Lower")
+        XCTAssertNil(nextEpSeries.compactCreditsLine)
+        let bootJSON = #"{"ok":true,"device":{"deviceId":"tv-1","deviceName":"Stua","roomName":"Stua","hardwareProfile":"hdr10-512"},"storage":{"nvme":{"usedBytes":1400000000000,"totalBytes":2000000000000,"freeBytes":600000000000,"usedPct":70.0},"archive":{"usedBytes":12800000000000,"totalBytes":20000000000000,"freeBytes":7200000000000,"usedPct":64.0}}}"#
+        let boot = try decode(TvBootstrapResponse.self, bootJSON)
+        XCTAssertEqual(boot.storage?.nvme?.formattedCapacityRange, "1,4 / 2,0 TB")
+        XCTAssertEqual(boot.storage?.archive?.formattedCapacityRange, "12,8 / 20 TB")
     }
 
     // MARK: - Playback Session, Candidate Badges, Hardware Routing & Extreme Numeric Bounds

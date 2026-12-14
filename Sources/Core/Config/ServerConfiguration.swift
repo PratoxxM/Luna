@@ -146,6 +146,7 @@ final class AppSessionStore {
         set { core.hardwareProfile = newValue }
     }
     var detectedDeviceCapabilities: TvDeviceCapabilities { core.detectedDeviceCapabilities }
+    var serverStorageSummary: TvLibraryStorageSummary? { core.serverStorageSummary }
     var homeRefreshNonce: Int { core.homeRefreshNonce }
     var catalogRefreshNonce: Int { core.catalogRefreshNonce }
     var libraryRefreshNonce: Int { core.libraryRefreshNonce }

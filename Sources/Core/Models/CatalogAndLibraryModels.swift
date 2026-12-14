@@ -329,6 +329,7 @@ public struct TvBootstrapResponse: Codable, Equatable, Sendable {
     public let server: TvBootstrapServerInfo?
     public let device: TvPairedDeviceInfo
     public let defaultRooms: [TvRoomDefinition]?
+    public let storage: TvLibraryStorageSummary?
 
     public var resolvedServerRev: Int? {
         serverRev ?? server?.serverRev
@@ -340,7 +341,8 @@ public struct TvBootstrapResponse: Codable, Equatable, Sendable {
         defaultRooms: [TvRoomDefinition]? = nil,
         server: TvBootstrapServerInfo? = nil,
         serverRev: Int? = nil,
-        pendingHandoff: TvPendingCommand? = nil
+        pendingHandoff: TvPendingCommand? = nil,
+        storage: TvLibraryStorageSummary? = nil
     ) {
         self.ok = ok
         self.serverRev = serverRev
@@ -348,5 +350,6 @@ public struct TvBootstrapResponse: Codable, Equatable, Sendable {
         self.server = server
         self.device = device
         self.defaultRooms = defaultRooms
+        self.storage = storage
     }
 }

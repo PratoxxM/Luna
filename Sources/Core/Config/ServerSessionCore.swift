@@ -124,6 +124,7 @@ public final class ServerSessionCore {
     public internal(set) var serverSpeakerLayout: String? = nil
     public internal(set) var availableRooms: [TvRoomDefinition] = HardwareProfilePreset.fallbackRooms
     public internal(set) var detectedDeviceCapabilities: TvDeviceCapabilities = DeviceHardwareCapabilities.asTvCapabilities
+    public internal(set) var serverStorageSummary: TvLibraryStorageSummary? = nil
     public internal(set) var homeRefreshNonce: Int = 0
     public internal(set) var catalogRefreshNonce: Int = 0
     public internal(set) var libraryRefreshNonce: Int = 0
@@ -358,6 +359,7 @@ public final class ServerSessionCore {
         self.activePlaybackTarget = nil
         self.allowSelfSignedLanTLS = true
         self.cachedClient = PreviewMockFixtures.makeClient()
+        self.serverStorageSummary = PreviewMockFixtures.previewStorageSummary
         syncComfortRoomSpeakerLayout()
         PreviewMockFixtures.prewarmHomeCache()
     }
@@ -586,6 +588,7 @@ public final class ServerSessionCore {
         serverAtmosphere = nil
         serverEquipmentLabel = nil
         serverSpeakerLayout = nil
+        serverStorageSummary = nil
         availableRooms = HardwareProfilePreset.fallbackRooms
         activePlaybackTarget = nil
         syncComfortRoomSpeakerLayout()
