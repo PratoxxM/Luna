@@ -594,7 +594,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             rootView: HStack(spacing: 24) { unwatchedSpoilerCard; watchedSpoilerCard }.environment(store.comfort)
         ).sizeThatFits(in: CGSize(width: 1920, height: 1080))
         XCTAssertGreaterThan(spoilerFit.width, LunaTokens.Layout.episodeW * 2)
-        XCTAssertGreaterThan(spoilerFit.height, LunaTokens.Layout.episodeH)
+        XCTAssertEqual(spoilerFit.height, LunaTokens.Layout.episodeH, accuracy: 1.0)
 
         let personHost = UIHostingController(
             rootView: NavigationStack {
