@@ -21,7 +21,7 @@ enum PreviewMockFixtures {
             deviceID: "luna-preview-appletv",
             deviceToken: "preview-device-token",
             allowSelfSignedLanTLS: true,
-            appVersion: "4.3.0",
+            appVersion: "4.4.0",
             osVersion: "tvOS 26.0",
             session: session,
             imageSession: session,
