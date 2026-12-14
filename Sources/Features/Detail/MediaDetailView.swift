@@ -149,6 +149,7 @@ struct MediaDetailView: View {
                                 viewModel.showMoreSheet = true
                             }
                         )
+                        .zIndex(0)
 
                         if detail.mediaType == "series", let seasons = detail.seasons, !seasons.isEmpty {
                             DetailSeasonsSectionView(
@@ -206,7 +207,8 @@ struct MediaDetailView: View {
                                     viewModel.requestDeleteEpisode(ep)
                                 }
                             )
-                            .padding(.top, 16)
+                            .padding(.top, 40)
+                            .zIndex(1)
                         }
 
                         if let castMembers = detail.castMembers, !castMembers.isEmpty {
@@ -217,7 +219,7 @@ struct MediaDetailView: View {
                             ) { member in
                                 selectedCastMember = member
                             }
-                            .padding(.top, detail.mediaType == "movie" ? 48 : 220)
+                            .padding(.top, detail.mediaType == "movie" ? 48 : 88)
                         }
                     } else if viewModel.isLoading {
                         LunaLoadingRow(message: "Henter detaljer for \(initialTitle)…")

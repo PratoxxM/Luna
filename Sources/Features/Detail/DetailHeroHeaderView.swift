@@ -23,7 +23,11 @@ struct DetailHeroHeaderView: View {
     }
 
     nonisolated static func heroMinHeight(for mediaType: String) -> CGFloat {
-        mediaType == "movie" ? 1080 : 520
+        mediaType == "movie" ? 1080 : 648
+    }
+
+    nonisolated static func heroBackdropHeight(for mediaType: String, contentHeight: CGFloat) -> CGFloat {
+        mediaType == "movie" ? contentHeight : max(contentHeight + 152, 800)
     }
 
     nonisolated static func formattedBadgeLabel(_ raw: String) -> String {
@@ -182,12 +186,13 @@ struct DetailHeroHeaderView: View {
                 onPlay()
             }
         }
-        .padding(.top, isMovie ? 120 : 84)
-        .padding(.bottom, isMovie ? 64 : 16)
+        .padding(.top, isMovie ? 120 : 144)
+        .padding(.bottom, isMovie ? 64 : 12)
         .padding(.horizontal, horizontalGutter)
         .frame(maxWidth: .infinity, minHeight: heroMinHeight, alignment: .bottomLeading)
-        .background {
+        .background(alignment: .top) {
             GeometryReader { geo in
+                let backdropHeight = Self.heroBackdropHeight(for: item.mediaType, contentHeight: geo.size.height)
                 ZStack(alignment: .top) {
                     LunaTheme.canvas
 
@@ -203,7 +208,7 @@ struct DetailHeroHeaderView: View {
                             progressiveFallback: true
                         )
                         .equatable()
-                        .frame(width: geo.size.width, height: geo.size.height, alignment: .center)
+                        .frame(width: geo.size.width, height: backdropHeight, alignment: .center)
                         .clipped()
                     } else if let fallbackPosterURL {
                         CachedArtworkView(
@@ -216,7 +221,7 @@ struct DetailHeroHeaderView: View {
                             contentMode: .fill
                         )
                         .equatable()
-                        .frame(width: geo.size.width * 0.76, height: geo.size.height)
+                        .frame(width: geo.size.width * 0.76, height: backdropHeight)
                         .opacity(0.22)
                         .clipped()
                     }
@@ -245,9 +250,10 @@ struct DetailHeroHeaderView: View {
                         endPoint: .bottom
                     )
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
+                .frame(width: geo.size.width, height: backdropHeight, alignment: .top)
                 .clipped()
             }
+            .allowsHitTesting(false)
         }
     }
 

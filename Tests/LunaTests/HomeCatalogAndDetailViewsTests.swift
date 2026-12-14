@@ -163,7 +163,9 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
     @MainActor
     func testDetailHeroMoreOverviewSeasonsAndSourcePickerSheetPolicies() throws {
         XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "movie"), 1080)
-        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "series"), 520)
+        XCTAssertEqual(DetailHeroHeaderView.heroMinHeight(for: "series"), 648)
+        XCTAssertEqual(DetailHeroHeaderView.heroBackdropHeight(for: "series", contentHeight: 648), 800)
+        XCTAssertEqual(DetailHeroHeaderView.heroBackdropHeight(for: "movie", contentHeight: 1080), 1080)
         XCTAssertEqual(DetailHeroHeaderView.formattedBadgeLabel("4K"), "4K UHD")
         XCTAssertEqual(
             DetailSeasonsSectionView.episodesMetaText(
