@@ -71,10 +71,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             let lanHostA = try XCTUnwrap(URL(string: "http://lunacore.local:8090/api/tv/v2/artwork/123?w=600"))
             let lanHostB = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920/api/tv/v2/artwork/123?w=600"))
             XCTAssertEqual(ArtworkPipeline.rawIdentity(for: lanHostA), ArtworkPipeline.rawIdentity(for: lanHostB))
-            XCTAssertNotEqual(
-                ArtworkPipeline.cacheKey(for: lanHostA, maxPixelSize: 480),
-                ArtworkPipeline.cacheKey(for: lanHostA, maxPixelSize: 960)
-            )
+            XCTAssertNotEqual(ArtworkPipeline.cacheKey(for: lanHostA, maxPixelSize: 480), ArtworkPipeline.cacheKey(for: lanHostA, maxPixelSize: 960))
 
             let w1280URL = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w1280/severance_hero.jpg"))
             let orig4KURL = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/original/severance_hero.jpg"))
@@ -97,12 +94,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             let graySpace = CGColorSpaceCreateDeviceGray()
             var grayPixels = [UInt8](repeating: 180, count: 16 * 16)
             let grayCG: CGImage = try grayPixels.withUnsafeMutableBytes { rawBuf in
-                let ctx = try XCTUnwrap(
-                    CGContext(
-                        data: rawBuf.baseAddress, width: 16, height: 16, bitsPerComponent: 8,
-                        bytesPerRow: 16, space: graySpace, bitmapInfo: CGImageAlphaInfo.none.rawValue
-                    )
-                )
+                let ctx = try XCTUnwrap(CGContext(data: rawBuf.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 16, space: graySpace, bitmapInfo: CGImageAlphaInfo.none.rawValue))
                 return try XCTUnwrap(ctx.makeImage())
             }
             let pngData = NSMutableData()
@@ -128,16 +120,10 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             let sheddableURL = try XCTUnwrap(URL(string: "http://\(host):8090/api/tv/v2/img/sheddable.png"))
             ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: preservedURL, maxPixelSize: 1920)
             ArtworkPipeline.shared.insertMemoryCachedImage(sampleCG, url: sheddableURL, maxPixelSize: 480)
-            ArtworkPipeline.shared.enterPlaybackMemoryMode(
-                preservedURLs: [preservedURL],
-                availableMemoryBytes: 1_500 * 1_048_576
-            )
+            ArtworkPipeline.shared.enterPlaybackMemoryMode(preservedURLs: [preservedURL], availableMemoryBytes: 1_500 * 1_048_576)
             XCTAssertTrue(ArtworkPipeline.shared.isPlaybackActive)
             XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: sheddableURL, preferredMaxPixelSize: 480))
-            ArtworkPipeline.shared.enterPlaybackMemoryMode(
-                preservedURLs: [preservedURL],
-                availableMemoryBytes: 400 * 1_048_576
-            )
+            ArtworkPipeline.shared.enterPlaybackMemoryMode(preservedURLs: [preservedURL], availableMemoryBytes: 400 * 1_048_576)
             XCTAssertNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: sheddableURL, preferredMaxPixelSize: 480))
             XCTAssertNotNil(ArtworkPipeline.shared.anyMemoryCachedImage(for: preservedURL, preferredMaxPixelSize: 1920))
             ArtworkPipeline.shared.exitPlaybackMemoryMode()
@@ -217,15 +203,10 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             let truncDiskURL = ArtworkPipeline.diskFileURL(for: truncURL)
             let pin = ArtworkPipeline.shared.diskMutation.pin(key: rawKey)
             withExtendedLifetime(pin.lease) {
-                ArtworkPipeline.shared.evictCorruptDiskFile(
-                    at: truncDiskURL, rawKey: rawKey, clearEpoch: pin.clearEpoch, expectedGeneration: pin.generation
-                )
+                ArtworkPipeline.shared.evictCorruptDiskFile(at: truncDiskURL, rawKey: rawKey, clearEpoch: pin.clearEpoch, expectedGeneration: pin.generation)
             }
             XCTAssertNotEqual(ArtworkPipeline.shared.diskMutation.generation(for: rawKey), pin.generation)
-            ArtworkPipeline.shared.scheduleDiskWrite(
-                data: truncatedPNG, to: truncDiskURL, rawKey: rawKey,
-                clearEpoch: pin.clearEpoch, expectedGeneration: pin.generation, lease: pin.lease
-            )
+            ArtworkPipeline.shared.scheduleDiskWrite(data: truncatedPNG, to: truncDiskURL, rawKey: rawKey, clearEpoch: pin.clearEpoch, expectedGeneration: pin.generation, lease: pin.lease)
             try? await Task.sleep(nanoseconds: 50_000_000)
             XCTAssertFalse(FileManager.default.fileExists(atPath: truncDiskURL.path))
             let abortedTempFiles = (try? FileManager.default.contentsOfDirectory(
@@ -258,10 +239,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
     // MARK: - LunaTheme, Tokens, WCAG Contrast & Warm Lampelys Surfaces
 
     func testTokensTypographyFloorWarmPaletteContrastAndAssetHygiene() throws {
-        XCTAssertEqual(
-            LunaTokens.tokensSha256,
-            "26ba103abc2b298cbfd78c197316256e7b5c900b273e9e064f6fef8242e5f26d"
-        )
         XCTAssertEqual(6.0 * LunaTokens.Layout.gridPosterW + 5.0 * LunaTokens.Layout.gridCardGap, 1740.0)
         XCTAssertGreaterThanOrEqual(LunaTheme.Font.minimumPointSizeFloor, 22.0)
         XCTAssertFalse(LunaTheme.Font.allFixedPointSizes.isEmpty)
@@ -454,10 +431,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         defer { BlurHashDecoder.clearCache() }
 
         let familyName = "LunaTestFont\(UUID().uuidString.filter(\.isHexDigit).prefix(8))"
-        let tempDir = try XCTUnwrap(
-            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
-                .appendingPathComponent("Luna/EmbeddedFonts/ttf-\(UUID().uuidString.lowercased())", isDirectory: true)
-        )
+        let tempDir = try XCTUnwrap(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first? .appendingPathComponent("Luna/EmbeddedFonts/ttf-\(UUID().uuidString.lowercased())", isDirectory: true))
         let registry = EmbeddedFontRegistry(cacheDirectoryURL: tempDir)
         defer { registry.clearAndUnregisterAll() }
 
@@ -513,10 +487,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
 
             // maxPrefetchDecodes reserves 2 interactive slots so saturated prefetch never starves visible cards
             let expectedReserved = min(2, max(1, ArtworkPipeline.shared.maxConcurrentDecodes - 1))
-            XCTAssertEqual(
-                ArtworkPipeline.shared.maxConcurrentDecodes - ArtworkPipeline.shared.maxPrefetchDecodes,
-                expectedReserved
-            )
+            XCTAssertEqual(ArtworkPipeline.shared.maxConcurrentDecodes - ArtworkPipeline.shared.maxPrefetchDecodes, expectedReserved)
             let prefetchLimit = ArtworkPipeline.shared.maxPrefetchDecodes
             var heldPrefetch: [ArtworkPipeline.DecodePermitKind] = []
             defer {
@@ -635,10 +606,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         appendBE32(&post, 0x00030000); appendBE32(&post, 0); appendBE16S(&post, -100); appendBE16S(&post, 50)
         for _ in 0..<5 { appendBE32(&post, 0) }
 
-        let tables: [(String, Data)] = [
-            ("OS/2", os2), ("cmap", cmap), ("glyf", glyf), ("head", head), ("hhea", hhea),
-            ("hmtx", hmtx), ("loca", loca), ("maxp", maxp), ("name", nameTable), ("post", post),
-        ]
+        let tables: [(String, Data)] = [("OS/2", os2), ("cmap", cmap), ("glyf", glyf), ("head", head), ("hhea", hhea), ("hmtx", hmtx), ("loca", loca), ("maxp", maxp), ("name", nameTable), ("post", post),]
         var font = Data()
         appendBE32(&font, 0x00010000); appendBE16(&font, UInt16(tables.count)); appendBE16(&font, 128); appendBE16(&font, 3); appendBE16(&font, 32)
         var offset = UInt32(12 + tables.count * 16), directory = Data(), body = Data(), headOffset = 0

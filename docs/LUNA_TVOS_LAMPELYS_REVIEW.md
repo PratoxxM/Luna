@@ -1,7 +1,7 @@
-# Luna tvOS: Lampelys komponentstandard (10-foot UI)
+# Luna tvOS: Lampelys 4K v2 komponentstandard (10-foot UI)
 
-> **Gjelder:** Luna `v3.0.0` (`tvOS 26.0`, `1920×1080` / 4K `@2x`) på Apple TV 4K (A19, 8 GB RAM, 128 GB NVMe, Wi-Fi 7) i to låste rom: **`Stua`** (HDR10+ `5.1.2` `living`) og **`Kjellerstua`** (Dolby Vision Profile 7 FEL `7.1.4` `cinema`).
-> **Dekning:** `31` skjermer i `PreviewScreenTarget` (`6` standard i `.github/workflows/tvos-vision.yml`: `home,catalog,library,details,player-osd,settings`). Kalibrerte paper-white HDR-undertekster (`1.0×`/`0.88×`/`0.78×` + single-pass GPU-skygge), `0-RTT` prewarm (`180 ms`), og mid-stream failover (`10 s`/`14 s`, maks 2 forsøk).
+> **Gjelder:** Luna `v4.5.0` (`tvOS 26.0`, `1920×1080` / 4K `@2x`) på Apple TV 4K (A19, 8 GB RAM, 128 GB NVMe, Wi-Fi 7) i to låste rom: **`Stua`** (HDR10+ `5.1.2` `living`) og **`Kjellerstua`** (Dolby Vision Profile 7 FEL `7.1.4` `cinema`).
+> **Dekning:** `30` skjermer i `PreviewScreenTarget` (`31` opptak inkl. `search-focused`; `6` standard i `.github/workflows/tvos-vision.yml`: `home,catalog,library,details,player-osd,settings`). Kalibrerte paper-white HDR-undertekster (`1.0×`/`0.88×`/`0.78×` + single-pass GPU-skygge), `0-RTT` prewarm (`180 ms`), og mid-stream failover (`10 s`/`14 s`, maks 2 forsøk).
 > **Søsterdokument:** `LunaCore` iPhone-PWA-designsystem (eget repo). Samme prinsipper: maks én ramme, én variant per komponenttype, maks én badge, ingen forklarende undertitler.
 
 ---
@@ -33,9 +33,9 @@
 | `controlH` / `compactControlH` / `iconButton` | 56 / 48 / 56 | `.regular`, `.compact` (filter, sesong, spillerstripe) og ikonsirkel |
 | `listRowPadX` / `listRowPadY` / `listRowMinH` | 24 / 16 / 72 | Kanonisk listepadding og minstehøyde |
 | `sheetPadding` / `sheetNarrowW` / `sheetWideW` | 48 / 880 / 1240 | Arkpadding og to arkbredder |
-| `quickPanelW` / `quickPanelWideW` | 740 / 920 | Hurtigpanel i spiller (Tekst/Lyd/Bilde/Kapitler / Kilde) |
+| `quickPanelW` / `quickPanelWideW` | 740 / 920 | Hurtigpanel i spiller (Tekst/Lyd/Utgave/Bilde) |
 
-Fokusskala `1.05` på et `260 pt`-kort gir `6.5 pt` vekst per side (`x = 83.5 > 60`), innenfor `36 pt` kortmellomrom og `90 pt` sidemarg. Alle horisontale rader beholder `.scrollClipDisabled()`.
+Fokusskala `1.03` på et `260 pt`-kort gir `3.9 pt` vekst per side (`x = 86.1 > 60`), innenfor `36 pt` kortmellomrom og `90 pt` sidemarg. Alle horisontale rader beholder `.scrollClipDisabled()`.
 
 ### 1.3 Typografi (`>= 22 pt` gulv, 9 tekstroller)
 
@@ -62,8 +62,8 @@ Fokusskala `1.05` på et `260 pt`-kort gir `6.5 pt` vekst per side (`x = 83.5 > 
 | `Surface.lv1` (listegrupper) | r18 (`card`), toppkant `Edge.top1` | Skillelinjer `1 pt` `Edge.divider` innrykket `listRowPadX` | – |
 | `Surface.sheet` (ark) | r24 (`panel`), toppkant `Edge.top1` | Flate rader på arket uten indre flater | – |
 | `Surface.glass` (spilleroverlegg) | r24 / pill, toppkant + `pureBlack` 0,6-skygge | Hurtigpanel, neste episode, statuspille (ingen 1 pt kant) | – |
-| `.card` (plakat, backdrop, episode, «Se alle») | Kunst 90 %, r16 plakat / r18 landskap, ingen kant | Kunst 100 %, **2 pt `Accent.line` 85 %** innvendig kant | `1.05`, rom-lampe 30 / y 12 |
-| `.control` (pille, fane, ikonsirkel, primær) | `surfaceRaised`, `moonlight` (fane: transparent, `muted`) | **`playFocusGradient`-fyll**, `Text.onAccent`, ingen kant | `1.04`, rom-lampe 30 / y 12 |
+| `.card` (plakat, backdrop, episode, «Se alle») | Kunst 90 %, r16 plakat / r18 landskap, ingen kant | Kunst 100 %, **`2.5 pt` `amber`** innvendig kant (`glowBlur: 0`) | `1.03`, ren kant uten ytre glød |
+| `.control` (pille, fane, ikonsirkel, primær) | `surfaceRaised`, `moonlight` (fane: transparent, `muted`) | **`playFocusGradient`-fyll**, `Text.onAccent`, ingen kant | `1.02`, ren fyllflate (`glowBlur: 0`) |
 | `.control` destruktiv | `surfaceRaised`, `coral`, ingen kant | `Status.dangerBg`, 2 pt `coral` 85 % | `1.04`, ingen glød |
 | `.listRow` (rader, felt, sidemeny) | Ingen fyll (felt: `surfaceRaised`) | `surfaceSelected` + 3 pt gull venstremarkør, ingen ramme | `1.0`, ingen glød |
 
@@ -94,7 +94,7 @@ Fokusskala `1.05` på et `260 pt`-kort gir `6.5 pt` vekst per side (`x = 83.5 > 
 
 | Fra | Handling | Til | Invariant |
 | --- | --- | --- | --- |
-| Toppbar | ↓ | Første kontroll ved `x = 90`: Hjem → første kort, Filmer/Serier → valgt sortering, Bibliotek → aktiv pille, Søk → feltet, Innstillinger → valgt kategori | Fast |
+| Toppbar | ↓ | Første kontroll ved `x = 90`: Hjem → første kort, Filmer/Serier → valgt sortering, Huskeliste → valgt fane, Søk → feltet, Innstillinger → valgt kategori | Fast |
 | Første rad/kontroll | ↑ | Valgt fane (fokusbro) | Fast |
 | Toppbar | → / ← | Bytter fane etter `180 ms` | Fast |
 | Filterstripe | ↓ | Første kort i rutenettet; ved tomt rutenett → «Nullstill filtre» eller ingen bevegelse | Aldri dødt mål |
@@ -108,13 +108,13 @@ Fokusskala `1.05` på et `260 pt`-kort gir `6.5 pt` vekst per side (`x = 83.5 > 
 
 ---
 
-## 3. Akseptanseinvarianter (31 skjermer)
+## 3. Akseptanseinvarianter (`31` opptak / `30` `PreviewScreenTarget`)
 
-1. **Fokus:** Kun `LunaFocusStyle` eller trykk-skala i `LunaChromelessButtonStyle` bruker `scaleEffect` (`1.0` / `1.04` / `1.05`).
+1. **Fokus:** Kun `LunaFocusStyle` eller trykk-skala i `LunaChromelessButtonStyle` bruker `scaleEffect` (`1.0` / `1.02` / `1.03`).
 2. **Gull = fokus:** Ingen ufokusert kontroll har `playFocusGradient`- eller `primaryAmberGradient`-fyll; `amber` brukes kun til fokus, primærikon, valgt-hake, fremdrift og scrubbing.
 3. **Én ramme:** Ingen `strokeBorder` på flater i hvile i `Sources/Features/**`, unntatt primærens hårstrek og tekstfeltet.
 4. **Typografi:** 9 tekstroller + ikonroller i `allFixedPointSizes` (`>= 22 pt`). Ingen `.uppercased()` eller `.tracking(` på synlig tekst.
 5. **Størrelser:** To arkbredder (`880`/`1240`), to panelbredder (`740`/`920`), og vertikal rytme fra `sectionGap`/`headerGap`/`blockGap`/`gridRowGap`.
 6. **Romnavn:** `roomName` forekommer i `Text(...)` bare i toppbaren og romvelgeren.
 7. **Fokusflyt:** Fokuskartet i §2 holder på alle seks faner; ingen etikett endrer tekst ved fokus, og ingen tom tilstand mangler fokusmål.
-8. **Porter & 31-skjerms paritet:** `./ops/bin/luna-check --agent` (`<= 700 LOC`, `0644`/`0755`) og `./scripts/test-core.sh --agent` passerer. Preview-sandkassen (`1920 × 1080`, `?guides=1`) og alle `31` `PreviewScreenTarget`-skjermer (`tvos-vision`) rendrer uten clipping mot `90/60`-guidene.
+8. **Porter & skjermparitet:** `./ops/bin/luna-check --agent` (`<= 700 LOC`, `0644`/`0755`) og `./scripts/test-core.sh --agent` passerer. Preview-sandkassen (`1920 × 1080`, `?guides=1`) og alle `30` `PreviewScreenTarget`-skjermer (+ `search-focused`, `tvos-vision`) rendrer uten clipping mot `90/60`-guidene.

@@ -26,9 +26,7 @@ struct CatalogBrowseView: View {
     @State private var subpageToken = UUID()
     @State private var selectedCard: TvMediaCard?
     @State private var mountedTracker = MountedEntryCardTracker()
-    @State private var entryCardID: String?
-    @State private var cardFocusNonce: Int = 0
-    @State private var entryCardResetTask: Task<Void, Never>?
+    @State private var focusHandoff = CardFocusHandoffState()
     @State private var filterBarFocusBox = FilterBarFocusBox()
     @State private var didInitialSubpageFocus: Bool = false
     @State private var filterRestoreFocusNonce: Int = 0
@@ -88,18 +86,18 @@ struct CatalogBrowseView: View {
                                 scrollPosition.scrollTo(id: firstID, anchor: .top)
                             }
                             if let resolvedID = mountedTracker.resolveEntryID(orderedIDs: items.map(\.id)) {
-                                handoffFocusToCard(resolvedID)
+                                focusHandoff.handoff(to: resolvedID)
                             }
                         } else if viewModel.errorMessage != nil {
                             fallbackFocus = .retry
-                        } else if viewModel.hasActiveFilters {
+                        } else {
                             fallbackFocus = .emptyReset
                         }
                     },
                     onFocusPresenceChanged: { isFocused in
                         filterBarFocusBox.isFocused = isFocused
                         if isFocused {
-                            clearEntryCardHandoff()
+                            focusHandoff.clear()
                         }
                     },
                     filterRestoreFocusNonce: filterRestoreFocusNonce,
@@ -115,31 +113,34 @@ struct CatalogBrowseView: View {
                         LunaLoadingRow(message: "Henter utvalg…")
                             .padding(.horizontal, LunaTheme.horizontalGutter)
                     } else if let errorMessage = viewModel.errorMessage, items.isEmpty {
-                        LunaInlineError(message: errorMessage) {
+                        LunaInlineError(
+                            message: errorMessage,
+                            focused: $fallbackFocus,
+                            equals: .retry
+                        ) {
                             viewModel.scheduleReloadFirstPage(forceNetwork: true, session: sessionStore)
                         }
-                        .focused($fallbackFocus, equals: .retry)
                         .padding(.horizontal, LunaTheme.horizontalGutter)
                     } else if items.isEmpty {
                         let hasFilters = viewModel.hasActiveFilters
-                        let emptyView = LunaEmptyState(
-                            headline: "Ingen treff med disse filtrene",
-                            actionTitle: hasFilters ? "Nullstill filtre" : nil,
-                            actionSymbol: hasFilters ? "xmark" : nil,
+                        LunaEmptyState(
+                            headline: hasFilters ? "Ingen treff med disse filtrene" : "Fant ingen titler i katalogen",
+                            actionTitle: hasFilters ? "Nullstill filtre" : "Oppdater",
+                            actionSymbol: hasFilters ? "xmark" : "arrow.clockwise",
                             actionProminence: .subtleChip,
-                            onAction: hasFilters ? {
-                                fallbackFocus = nil
-                                filterRestoreFocusNonce &+= 1
-                                viewModel.resetFilters()
-                            } : nil
+                            focused: $fallbackFocus,
+                            equals: .emptyReset,
+                            onAction: {
+                                if hasFilters {
+                                    fallbackFocus = nil
+                                    filterRestoreFocusNonce &+= 1
+                                    viewModel.resetFilters()
+                                } else {
+                                    viewModel.scheduleReloadFirstPage(forceNetwork: true, session: sessionStore)
+                                }
+                            }
                         )
                         .padding(.horizontal, LunaTheme.horizontalGutter)
-
-                        if hasFilters {
-                            emptyView.focused($fallbackFocus, equals: .emptyReset)
-                        } else {
-                            emptyView
-                        }
                     } else {
                         LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
                             let prefetchThreshold = max(0, items.count - 6)
@@ -150,7 +151,7 @@ struct CatalogBrowseView: View {
                                     width: LunaTokens.Layout.gridPosterW,
                                     showStorageBadge: true,
                                     showRestingTitle: true,
-                                    focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                                    focusRequestNonce: focusHandoff.nonce(for: card.id),
                                     onSelect: {
                                         selectedCard = card
                                     },
@@ -214,6 +215,7 @@ struct CatalogBrowseView: View {
             }
             .scrollPosition($scrollPosition)
             .contentMargins(.zero, for: .scrollContent)
+            .scrollClipDisabled()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -239,30 +241,30 @@ struct CatalogBrowseView: View {
                 subpageVisibility.enterSubpage(subpageToken)
                 if !didInitialSubpageFocus, !filterBarFocusBox.isFocused, let firstID = items.first?.id {
                     didInitialSubpageFocus = true
-                    handoffFocusToCard(firstID)
+                    focusHandoff.handoff(to: firstID)
                 }
             }
         }
         .onChange(of: viewModel.items.first?.id) { oldFirst, newFirst in
             if !isRootTab, !didInitialSubpageFocus, !filterBarFocusBox.isFocused, oldFirst == nil, let newFirst {
                 didInitialSubpageFocus = true
-                handoffFocusToCard(newFirst)
+                focusHandoff.handoff(to: newFirst)
             }
         }
         .onChange(of: viewModel.selectedSort) { _, _ in
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.localOnly) { _, _ in
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.unwatchedOnly) { _, _ in
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.selectedGenreSlug) { _, _ in
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
         }
         .task(id: "\(viewModel.reloadTriggerKey(for: sessionStore))#active:\(isActiveTab || !isRootTab)") {
@@ -289,7 +291,7 @@ struct CatalogBrowseView: View {
         }
         .onDisappear {
             ArtworkPipeline.shared.cancelPrefetch(scope: "catalog:\(viewModel.mediaType)")
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             viewModel.cancelAllTasks()
             if SubpageVisibilityPolicy.shouldLeaveSubpageOnDisappear(
                 isRootTab: isRootTab,
@@ -299,23 +301,5 @@ struct CatalogBrowseView: View {
                 subpageVisibility.leaveSubpage(subpageToken)
             }
         }
-    }
-
-    private func handoffFocusToCard(_ targetID: String) {
-        entryCardResetTask?.cancel()
-        entryCardID = targetID
-        cardFocusNonce &+= 1
-        entryCardResetTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 90_000_000)
-            guard !Task.isCancelled else { return }
-            entryCardID = nil
-            entryCardResetTask = nil
-        }
-    }
-
-    private func clearEntryCardHandoff() {
-        entryCardResetTask?.cancel()
-        entryCardResetTask = nil
-        entryCardID = nil
     }
 }

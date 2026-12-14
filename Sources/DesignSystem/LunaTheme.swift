@@ -129,8 +129,6 @@ enum LunaTheme {
     static let warmBorder = LunaTokens.Edge.top2
     static let warmBorderStrong = LunaTokens.Edge.top3
 
-    /// Calm antique bronze Siri Remote focus border & highlight tokens.
-    static let focusGoldBorder = LunaTokens.Accent.line
     /// Subtle warm bronze highlight reserved for focused `PrimaryPlayButton` («Spill av»).
     static let playFocusTop = LunaTokens.Accent.playFocusTop
 
@@ -172,10 +170,6 @@ enum LunaTheme {
             startPoint: .top,
             endPoint: .bottom
         )
-    }
-
-    static func cardTitleColor() -> Color {
-        linen
     }
 
     static func cardSubtitleColor(isFocused: Bool) -> Color {

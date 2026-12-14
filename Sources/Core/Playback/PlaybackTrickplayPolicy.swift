@@ -75,7 +75,7 @@ public enum PlaybackTrickplayPolicy: Sendable {
     }
 
     public static func buildScrubFramePath(sessionId: String, bucketSeconds: Int) -> String {
-        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        let encoded = LunaCoreClient.percentEncodePathSegment(sessionId)
         return "/api/tv/v2/playback/\(encoded)/scrub-frame?t=\(max(0, bucketSeconds))"
     }
 }

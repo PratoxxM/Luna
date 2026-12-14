@@ -209,7 +209,14 @@ public enum SideloadSafeStorage {
         var insert = baseQuery
         insert[kSecValueData as String] = encoded
         insert[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(insert as CFDictionary, nil)
+        var status = SecItemAdd(insert as CFDictionary, nil)
+        if status == errSecDuplicateItem {
+            let updateAttributes: [String: Any] = [
+                kSecValueData as String: encoded,
+                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]
+            status = SecItemUpdate(baseQuery as CFDictionary, updateAttributes as CFDictionary)
+        }
         if status == errSecSuccess {
             defaults.removeObject(forKey: "\(fallbackPrefix)\(account)")
         } else {

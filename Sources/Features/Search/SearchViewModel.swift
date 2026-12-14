@@ -108,19 +108,6 @@ public final class SearchViewModel {
         hasCompletedSearchForCurrentQuery = false
     }
 
-    public func appendCharacter(_ char: String) {
-        if char == " " {
-            guard !query.isEmpty, !query.hasSuffix(" ") else { return }
-        }
-        guard query.count < Self.maxQueryLength else { return }
-        query.append(char)
-    }
-
-    public func deleteLastCharacter() {
-        guard !query.isEmpty else { return }
-        query.removeLast()
-    }
-
     public func loadPopularIfNeeded(session: any SearchSessionContext) async {
         guard popularItems.isEmpty else { return }
         let host = session.serverBaseURL?.host

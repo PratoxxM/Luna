@@ -30,7 +30,7 @@ struct CoalescedSeekFeedbackPillView: View {
 struct PlayerFatalErrorOverlayView: View {
     static let cardShadowRadius: CGFloat = 18
     static let cardShadowY: CGFloat = 8
-    static let primaryRetryTitle: String = "Prøv på nytt"
+    static let primaryRetryTitle: String = "Prøv igjen"
 
     private enum FatalErrorAction: Hashable {
         case retry
@@ -40,6 +40,7 @@ struct PlayerFatalErrorOverlayView: View {
 
     let message: String
     let canPickSource: Bool
+    var isMidStreamFailure: Bool = false
     var showsCurtainBackdrop: Bool = true
     var backdropURL: URL? = nil
     var client: LunaCoreClient? = nil
@@ -66,7 +67,7 @@ struct PlayerFatalErrorOverlayView: View {
                     .font(LunaTheme.Font.largeStatusIcon)
                     .foregroundStyle(LunaTheme.danger)
 
-                Text("Avspilling kunne ikke starte")
+                Text(isMidStreamFailure ? "Avspillingen ble avbrutt" : "Avspilling kunne ikke starte")
                     .font(LunaTheme.Font.pageTitle)
                     .foregroundStyle(LunaTheme.linen)
                     .multilineTextAlignment(.center)

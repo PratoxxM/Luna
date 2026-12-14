@@ -64,7 +64,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
             watchlist: [], localItems: []
         )
         LibraryBrowseMemoryCache.shared.store(
-            LibraryBrowseSnapshot(payload: libPayload, localItems: [], localOffset: 0, localHasMore: false, fetchedAt: Date(), refreshNonce: 1),
+            LibraryBrowseSnapshot(payload: libPayload, fetchedAt: Date(), refreshNonce: 1),
             for: "http://lunacore.local:8090#watchlist#all#all#recent#Stua#hdr10-512"
         )
 
@@ -385,7 +385,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
     }
 
     @MainActor
-    func testSprint3SearchFocusSettingsBadgesAndMoreSheetSeasonAction() throws {
+    func testSearchFocusSettingsBadgesAndMoreSheetSeasonAction() throws {
         XCTAssertFalse(SearchView.shouldForceKindFilterEntryFocus(trimmedQuery: ""))
         XCTAssertTrue(SearchView.shouldForceKindFilterEntryFocus(trimmedQuery: "Dune"))
         XCTAssertTrue(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, isOnTopSearchField: true))

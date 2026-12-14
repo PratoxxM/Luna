@@ -141,7 +141,7 @@ struct PlayerBottomBarView: View {
             }
             .padding(.horizontal, LunaTheme.horizontalGutter)
             .padding(.top, 96)
-            .padding(.bottom, 60)
+            .padding(.bottom, LunaTokens.Layout.safeBottom)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .onAppear {
@@ -262,7 +262,7 @@ private struct EndsAtLeafView: View {
     let engine: AetherEngine
     let duration: Double
 
-    @State private var endsAtText: String?
+    @State private var bucketedCurrentSeconds: Double = 0
     @State private var lastFinishBucket: Int = -1
 
     private var nonScrubOverrideSeconds: Double? {
@@ -273,72 +273,59 @@ private struct EndsAtLeafView: View {
         let activeScrubBucket: Int? = viewModel.isScrubbing
             ? PlayerTimelinePolicy.finishTimeBucket(scrubState.targetSeconds)
             : nil
-        let currentSecondsForFallback = viewModel.isScrubbing
-            ? scrubState.targetSeconds
-            : (nonScrubOverrideSeconds ?? max(0, engine.currentTime))
-        let displayedEndsAtText = endsAtText ?? PlayerTimelinePolicy.formatFinishTimeText(
-            currentSeconds: currentSecondsForFallback,
-            durationSeconds: duration
-        )
 
-        Group {
-            if let displayedEndsAtText, !displayedEndsAtText.isEmpty {
-                Text(displayedEndsAtText)
-                    .font(LunaTheme.Font.caption.monospacedDigit())
-                    .foregroundStyle(LunaTheme.moonlight)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-            } else {
-                Color.clear
-                    .frame(width: 1, height: 1)
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let currentSeconds = viewModel.isScrubbing
+                ? scrubState.targetSeconds
+                : (nonScrubOverrideSeconds ?? (lastFinishBucket >= 0 ? bucketedCurrentSeconds : max(0, engine.currentTime)))
+            let displayedEndsAtText = PlayerTimelinePolicy.formatFinishTimeText(
+                currentSeconds: currentSeconds,
+                durationSeconds: duration,
+                now: context.date
+            )
+
+            Group {
+                if let displayedEndsAtText, !displayedEndsAtText.isEmpty {
+                    Text(displayedEndsAtText)
+                        .font(LunaTheme.Font.caption.monospacedDigit())
+                        .foregroundStyle(LunaTheme.moonlight)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                } else {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                }
             }
         }
         .onAppear {
             let initial = viewModel.isScrubbing
                 ? scrubState.targetSeconds
                 : (nonScrubOverrideSeconds ?? max(0, engine.currentTime))
+            bucketedCurrentSeconds = initial
             lastFinishBucket = PlayerTimelinePolicy.finishTimeBucket(initial)
-            refreshEndsAt(for: initial)
-        }
-        .onChange(of: duration) { _, _ in
-            let current = viewModel.isScrubbing
-                ? scrubState.targetSeconds
-                : (nonScrubOverrideSeconds ?? max(0, engine.currentTime))
-            lastFinishBucket = PlayerTimelinePolicy.finishTimeBucket(current)
-            refreshEndsAt(for: current)
         }
         .onChange(of: activeScrubBucket) { _, nextBucket in
             if let nextBucket, viewModel.isScrubbing {
+                bucketedCurrentSeconds = scrubState.targetSeconds
                 lastFinishBucket = nextBucket
-                refreshEndsAt(for: scrubState.targetSeconds)
             } else if !viewModel.isScrubbing {
                 let settled = nonScrubOverrideSeconds ?? scrubState.targetSeconds
+                bucketedCurrentSeconds = settled
                 lastFinishBucket = PlayerTimelinePolicy.finishTimeBucket(settled)
-                refreshEndsAt(for: settled)
             }
         }
         .onChange(of: nonScrubOverrideSeconds) { _, nextOverride in
             guard !viewModel.isScrubbing else { return }
             let target = nextOverride ?? max(0, engine.currentTime)
+            bucketedCurrentSeconds = target
             lastFinishBucket = PlayerTimelinePolicy.finishTimeBucket(target)
-            refreshEndsAt(for: target)
         }
         .onReceive(engine.clock.$currentTime) { t in
             guard !viewModel.isScrubbing, nonScrubOverrideSeconds == nil else { return }
             let bucket = PlayerTimelinePolicy.finishTimeBucket(t)
             guard bucket != lastFinishBucket else { return }
             lastFinishBucket = bucket
-            refreshEndsAt(for: t)
-        }
-    }
-
-    private func refreshEndsAt(for currentSeconds: Double) {
-        let nextText = PlayerTimelinePolicy.formatFinishTimeText(
-            currentSeconds: currentSeconds,
-            durationSeconds: duration
-        )
-        if endsAtText != nextText {
-            endsAtText = nextText
+            bucketedCurrentSeconds = t
         }
     }
 }

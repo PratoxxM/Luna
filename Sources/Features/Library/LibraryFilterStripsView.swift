@@ -45,7 +45,7 @@ struct LibraryFilterStripsView: View {
 
                 HStack(spacing: 12) {
                     LunaPillButton(
-                        "Skjul sette",
+                        LunaCopy.libraryHideWatchedLabel,
                         systemImage: viewModel.hideWatched ? "eye.slash.fill" : "eye.slash",
                         isSelected: viewModel.hideWatched,
                         emphasizedSelection: true,

@@ -37,7 +37,7 @@ public enum PlaybackSubtitleSyncActionPolicy: Sendable {
     ) -> [TvExternalSubtitle] {
         var incoming = response.externalSubtitles
         if let primary = response.subtitle,
-           !incoming.contains(where: { $0.id == primary.id && $0.url == primary.url }) {
+           !incoming.contains(where: { $0.id == primary.id || $0.url == primary.url }) {
             incoming.insert(primary, at: 0)
         }
         return mergedExternalSubtitles(existing: existing, incoming: incoming)
@@ -65,9 +65,12 @@ public enum PlaybackSubtitleSyncActionPolicy: Sendable {
         guard let track else { return externals.first }
         guard track.isExternal else { return nil }
         let trackLang = PlaybackTrackIntent.canonicalLanguageKey(track.language, fallbackName: track.name)
-        if let exactName = externals.first(where: {
-            ($0.name ?? "").caseInsensitiveCompare(track.name) == .orderedSame
-        }) {
+        let trimmedTrackName = track.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedTrackName.isEmpty,
+           let exactName = externals.first(where: {
+               let extName = ($0.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+               return !extName.isEmpty && extName.caseInsensitiveCompare(trimmedTrackName) == .orderedSame
+           }) {
             return exactName
         }
         if let trackLang,
@@ -136,7 +139,13 @@ public enum PlaybackSubtitleSyncActionPolicy: Sendable {
     }
 
     public static func formatAlignedOffsetMs(offsetMs: Double, resultingDelayMs: Int) -> String {
-        let roundedOffset = offsetMs.isFinite ? Int(offsetMs.rounded()) : 0
+        let roundedOffset: Int = {
+            guard offsetMs.isFinite else { return 0 }
+            let rounded = offsetMs.rounded()
+            let maxSafe = Double(Int.max / 2)
+            let clamped = min(max(rounded, -maxSafe), maxSafe)
+            return Int(clamped)
+        }()
         let displayMs = roundedOffset != 0 ? roundedOffset : resultingDelayMs
         return PlaybackSyncTimingPolicy.formatSignedDelayMs(displayMs)
     }

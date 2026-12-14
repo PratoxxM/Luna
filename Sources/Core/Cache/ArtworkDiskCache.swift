@@ -285,9 +285,7 @@ public final class DiskTouchTracker: Sendable {
             if let prev = map[key], now - prev <= 3600 {
                 return false
             }
-            if map.count >= 1024 {
-                map.removeAll(keepingCapacity: true)
-            }
+            Self.pruneIfOverCap(&map, now: now)
             map[key] = now
             return true
         }
@@ -295,10 +293,20 @@ public final class DiskTouchTracker: Sendable {
 
     public func recordWrite(_ key: String, now: TimeInterval) {
         lastTouchByKey.withLock { map in
-            if map.count >= 1024 {
-                map.removeAll(keepingCapacity: true)
-            }
+            Self.pruneIfOverCap(&map, now: now)
             map[key] = now
+        }
+    }
+
+    private static func pruneIfOverCap(_ map: inout [String: TimeInterval], now: TimeInterval) {
+        guard map.count >= 1024 else { return }
+        map = map.filter { now - $0.value <= 3600 }
+        if map.count >= 1024 {
+            let sorted = map.sorted { $0.value < $1.value }
+            let dropCount = max(1, sorted.count / 2)
+            for (victimKey, _) in sorted.prefix(dropCount) {
+                map.removeValue(forKey: victimKey)
+            }
         }
     }
 

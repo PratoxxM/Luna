@@ -52,7 +52,8 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
         deviceToken: String?,
         allowSelfSignedLanTLS: Bool,
         appVersion: String,
-        osVersion: String
+        osVersion: String,
+        profileScope: String
     ) -> LunaCoreClient {
         LunaCoreClient(
             baseURL: baseURL,
@@ -61,6 +62,7 @@ private final class SpySessionPlatformAdapter: SessionPlatformAdapting {
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: appVersion,
             osVersion: osVersion,
+            profileScope: profileScope,
             session: session,
             imageSession: session,
             externalImageSession: session
@@ -226,21 +228,13 @@ final class SideloadStorageAndSessionTests: XCTestCase {
 
                 // Short token (< 8 chars) skips secret registration
                 let primaryURL = try XCTUnwrap(URL(string: "https://\(primaryHost):8920"))
-                core.completePairing(
-                    baseURL: primaryURL,
-                    token: "short",
-                    pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "Stua TV", roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2")
-                )
+                core.completePairing(baseURL: primaryURL, token: "short", pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "Stua TV", roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2"))
                 XCTAssertTrue(core.isPaired)
                 XCTAssertTrue(spy.state.withLock { $0.registeredSecrets }.isEmpty)
 
                 // Valid token registers secret and fails over to backupHost
                 let secretToken = "super-secret-bearer-token-9999"
-                core.completePairing(
-                    baseURL: primaryURL,
-                    token: secretToken,
-                    pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "Old TV", roomName: "Stua", hardwareProfile: "dv-fel-714", capabilities: DeviceHardwareCapabilities.asTvCapabilities)
-                )
+                core.completePairing(baseURL: primaryURL, token: secretToken, pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "Old TV", roomName: "Stua", hardwareProfile: "dv-fel-714", capabilities: DeviceHardwareCapabilities.asTvCapabilities))
                 core.setFallbackServerURL("https://\(backupHost):8920")
 
                 let failedOver = await core.probeAndFailoverServerURLIfNeeded(timeoutSeconds: 2.0)
@@ -314,20 +308,12 @@ final class SideloadStorageAndSessionTests: XCTestCase {
                 let urlA = try XCTUnwrap(URL(string: "https://\(hostA):8920"))
                 let urlB = try XCTUnwrap(URL(string: "https://\(hostB):8920"))
 
-                core.completePairing(
-                    baseURL: urlA,
-                    token: "host-a-token-12345678",
-                    pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "Host A", roomName: "Stua", hardwareProfile: "hdr10-512")
-                )
+                core.completePairing(baseURL: urlA, token: "host-a-token-12345678", pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "Host A", roomName: "Stua", hardwareProfile: "hdr10-512"))
                 core.comfort.hdrSubtitlePreset = .soft50
                 await gateA.waitUntilRequestOnWire()
                 let suspendedTask = try XCTUnwrap(core.overrideSyncTask)
 
-                core.completePairing(
-                    baseURL: urlB,
-                    token: "host-b-token-87654321",
-                    pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "Host B", roomName: "Loft", hardwareProfile: "dv-fel-714")
-                )
+                core.completePairing(baseURL: urlB, token: "host-b-token-87654321", pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "Host B", roomName: "Loft", hardwareProfile: "dv-fel-714"))
                 gateA.release()
                 await suspendedTask.value
                 XCTAssertTrue(core.isPaired)
@@ -382,21 +368,13 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         }
 
         let spy = SpySessionPlatformAdapter()
-        let hdr10Caps = TvDeviceCapabilities(
-            supportsHardwareAv1: true, physicalMemoryGB: 8,
-            supportsHdr: true, supportsDolbyVision: false, supportsHdr10: true, supportsHlg: true,
-            supportsAtmos: true, maxAudioChannels: 6
-        )
+        let hdr10Caps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: true, supportsDolbyVision: false, supportsHdr10: true, supportsHlg: true, supportsAtmos: true, maxAudioChannels: 6)
         spy.state.withLock { $0.capabilities = hdr10Caps }
 
         let core = ServerSessionCore(defaults: defaults, platform: spy)
         core.overrideSyncDebounceNs = 5_000_000
         let url = try XCTUnwrap(URL(string: "https://\(host):8920"))
-        core.completePairing(
-            baseURL: url,
-            token: "cap-sync-token-12345678",
-            pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714")
-        )
+        core.completePairing(baseURL: url, token: "cap-sync-token-12345678", pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714"))
         // Auto mode resolves to Stua (5.1.2) on HDR10-only HDMI EDID
         XCTAssertEqual(core.roomName, "Stua")
         XCTAssertEqual(core.hardwareProfile, "hdr10-512")
@@ -411,21 +389,14 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertFalse(firstPatch.contains("\"hardwareProfile\""))
 
         // Transient tvOS background revocation (all false) neither switches profile nor emits a bogus PATCH
-        let revokedCaps = TvDeviceCapabilities(
-            supportsHardwareAv1: true, physicalMemoryGB: 8,
-            supportsHdr: false, supportsDolbyVision: false, supportsHdr10: false, supportsHlg: false
-        )
+        let revokedCaps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: false, supportsDolbyVision: false, supportsHdr10: false, supportsHlg: false)
         spy.state.withLock { $0.capabilities = revokedCaps }
         XCTAssertTrue(core.refreshDetectedDeviceCapabilities())
         XCTAssertEqual(core.roomName, "Kjellerstua")
         XCTAssertEqual(patchPayloads.withLock { $0.count }, 1)
 
         // Real Dolby Vision display restores Kjellerstua (7.1.4) and syncs capabilities without overwriting paired room
-        let dvCaps = TvDeviceCapabilities(
-            supportsHardwareAv1: true, physicalMemoryGB: 8,
-            supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true,
-            supportsAtmos: true, maxAudioChannels: 8
-        )
+        let dvCaps = TvDeviceCapabilities(supportsHardwareAv1: true, physicalMemoryGB: 8, supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true, supportsAtmos: true, maxAudioChannels: 8)
         spy.state.withLock { $0.capabilities = dvCaps }
         XCTAssertFalse(core.refreshDetectedDeviceCapabilities())
         await core.capabilitiesSyncTask?.value
@@ -479,17 +450,10 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         // Gap 1: syncFromBootstrap with locked .stua + storedHardwareProfile preserves paired Kjellerstua in memory and UserDefaults across unlock & offline relaunch
         spy.state.withLock { $0.capabilities = dvCaps }
         let lockedBootstrapDevice = TvPairedDeviceInfo(
-            deviceId: core.deviceID,
-            deviceName: "A19 TV",
-            roomName: "Stua",
-            hardwareProfile: "hdr10-512",
-            equipmentLabel: "Samsung Frame · HDR10+ · 5.1.2",
-            atmosphere: "living",
-            speakerLayout: "5.1.2",
+            deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Stua", hardwareProfile: "hdr10-512",
+            equipmentLabel: "Samsung Frame · HDR10+ · 5.1.2", atmosphere: "living", speakerLayout: "5.1.2",
             overrides: TvDeviceOverrides(dualLayerOverride: "auto", speakerLayoutOverride: "auto", roomProfileLock: "stua"),
-            capabilities: dvCaps,
-            storedRoomName: "Kjellerstua",
-            storedHardwareProfile: "dv-fel-714"
+            capabilities: dvCaps, storedRoomName: "Kjellerstua", storedHardwareProfile: "dv-fel-714"
         )
         core.syncFromBootstrap(lockedBootstrapDevice, defaultRooms: HardwareProfilePreset.fallbackRooms)
         XCTAssertEqual(core.comfort.roomProfileLock, .stua)
@@ -556,10 +520,7 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertEqual(hdmiAtmos512Caps.maxAudioChannels, 6)
 
         // Bug 1: Unconfigured AVAudioSession (not .playback or !supportsMultichannelContent) never clamps HDMI audio to 2.0 / false
-        let unreadySessionCaps = DeviceHardwareCapabilities.makeDetectedTvCapabilities(
-            supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true,
-            hasHDMI: true, maxAudioChannels: 2, isAudioSessionMultichannelReady: false
-        )
+        let unreadySessionCaps = DeviceHardwareCapabilities.makeDetectedTvCapabilities(supportsHdr: true, supportsDolbyVision: true, supportsHdr10: true, supportsHlg: true, hasHDMI: true, maxAudioChannels: 2, isAudioSessionMultichannelReady: false)
         XCTAssertNil(unreadySessionCaps.supportsAtmos)
         XCTAssertNil(unreadySessionCaps.maxAudioChannels)
         XCTAssertEqual(unreadySessionCaps.supportsDolbyVision, true)
@@ -595,11 +556,7 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         let spy = SpySessionPlatformAdapter()
         let core = ServerSessionCore(defaults: defaults, platform: spy, deviceEventTransport: transport)
         let baseURL = try XCTUnwrap(URL(string: "https://\(host):8920"))
-        core.completePairing(
-            baseURL: baseURL,
-            token: "tok-devws-12345678",
-            pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714")
-        )
+        core.completePairing(baseURL: baseURL, token: "tok-devws-12345678", pairedDevice: TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Kjellerstua", hardwareProfile: "dv-fel-714"))
         XCTAssertFalse(core.deviceEventSocket?.isConnected == true)
 
         core.setAppForegroundActive(true)
@@ -612,10 +569,7 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         core.handleIncomingDeviceEvent(.profileUpdated(deviceId: "other-device", device: ignoredDevice, serverTime: nil))
         XCTAssertEqual(core.roomName, "Kjellerstua")
 
-        let updatedDevice = TvPairedDeviceInfo(
-            deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Stua", hardwareProfile: "hdr10-512",
-            overrides: TvDeviceOverrides(dualLayerOverride: "auto", speakerLayoutOverride: "auto", roomProfileLock: "stua")
-        )
+        let updatedDevice = TvPairedDeviceInfo(deviceId: core.deviceID, deviceName: "A19 TV", roomName: "Stua", hardwareProfile: "hdr10-512", overrides: TvDeviceOverrides(dualLayerOverride: "auto", speakerLayoutOverride: "auto", roomProfileLock: "stua"))
         core.handleIncomingDeviceEvent(.profileUpdated(deviceId: core.deviceID, device: updatedDevice, serverTime: nil))
         XCTAssertEqual(core.roomName, "Stua")
         XCTAssertEqual(core.hardwareProfile, "hdr10-512")
@@ -631,10 +585,7 @@ final class SideloadStorageAndSessionTests: XCTestCase {
         XCTAssertFalse(core.claimDeviceCommand(commandId: "cmd-ws-1"))
 
         let dismissBefore = core.handoffDismissNonce
-        let handoffCmd = TvPendingCommand(
-            type: "start_handoff", commandId: "cmd-ho-1", itemId: "movie:tmdb:550", title: "Fight Club",
-            startPositionSeconds: 1234, candidateId: "cand-2", prepareToken: "prep-ho-1"
-        )
+        let handoffCmd = TvPendingCommand(type: "start_handoff", commandId: "cmd-ho-1", itemId: "movie:tmdb:550", title: "Fight Club", startPositionSeconds: 1234, candidateId: "cand-2", prepareToken: "prep-ho-1")
         core.handleIncomingDeviceEvent(.playbackCommand(sessionId: "", commandId: "cmd-ho-1", command: handoffCmd, serverTime: nil))
         XCTAssertEqual(core.handoffDismissNonce, dismissBefore + 1)
         XCTAssertEqual(core.pendingHandoffPlaybackTarget?.itemId, "movie:tmdb:550")

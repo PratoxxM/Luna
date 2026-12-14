@@ -462,4 +462,73 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(tracker.update(isTrackingActive: true, currentTime: 2326, isPlaying: true), 6, accuracy: 0.001)
         XCTAssertEqual(tracker.update(isTrackingActive: false, currentTime: 2327, isPlaying: true), 0, accuracy: 0.001)
     }
+
+    @MainActor
+    func testPostCreditsSuppressionBitmapStackingNerdHUDCorridorAndStopReceiptSafety() async {
+        // 1. Explicit .postCredits suppresses next-episode prompt throughout .credits (including last 30 s)
+        let chapters = [
+            PlaybackChapter(id: "c", index: 0, title: "Rulletekst", startSeconds: 2640, endSeconds: 2685, kind: .credits),
+            PlaybackChapter(id: "pc", index: 1, title: "Etter rulletekst", startSeconds: 2685, endSeconds: 2700, kind: .postCredits),
+        ]
+        XCTAssertFalse(
+            SeriesFlowEligibility.shouldShowNextEpisodePrompt(
+                hasNextEpisode: true, isDismissedForCurrentSession: false,
+                currentTime: 2660, authoritativeDurationSeconds: 2700, chapters: chapters
+            )
+        )
+        XCTAssertFalse(
+            SeriesFlowEligibility.shouldShowNextEpisodePrompt(
+                hasNextEpisode: true, isDismissedForCurrentSession: false,
+                currentTime: 2680, authoritativeDurationSeconds: 2700, chapters: chapters
+            )
+        )
+        XCTAssertTrue(
+            SeriesFlowEligibility.shouldShowNextEpisodePrompt(
+                hasNextEpisode: true, isDismissedForCurrentSession: false,
+                currentTime: 2693, authoritativeDurationSeconds: 2700, chapters: chapters
+            )
+        )
+
+        // 2. Simultaneous bottom-lifted bitmap cues stack with >= 8 pt gap and dodge NerdHUD corridor
+        let hudPlacement = SubtitleOverlayLayout.VerticalPlacement(
+            relocateToTop: false, topInset: 440, bottomInset: 240, leadingInset: 492, trailingInset: 120
+        )
+        let stackedBottom = SubtitleOverlayLayout.layoutBitmapCues(
+            baseRects: [
+                SubtitleOverlayLayout.BitmapRect(x: 600, y: 810, width: 400, height: 60),
+                SubtitleOverlayLayout.BitmapRect(x: 600, y: 920, width: 400, height: 60),
+            ],
+            containerWidth: 1920, containerHeight: 1080, placement: hudPlacement, isNerdHUDVisible: false
+        )
+        XCTAssertEqual(stackedBottom.count, 2)
+        XCTAssertLessThanOrEqual(stackedBottom[1].maxY, 840.1)
+        XCTAssertLessThanOrEqual(stackedBottom[0].maxY, stackedBottom[1].minY - 7.9)
+
+        let dodgedHUD = SubtitleOverlayLayout.layoutBitmapCues(
+            baseRects: [SubtitleOverlayLayout.BitmapRect(x: 160, y: 120, width: 320, height: 60)],
+            containerWidth: 1920, containerHeight: 1080, placement: hudPlacement, isNerdHUDVisible: true
+        )
+        XCTAssertGreaterThanOrEqual(dodgedHUD[0].minX, 492)
+
+        // 3. Episode/series stop receipt must not match movie item lookup on same TMDB ID, and store deinit resumes waiter
+        let epReceipt = PlaybackStopReceipt(
+            itemId: "episode:tmdb:550:s1e1", tmdbId: 550, mediaType: "episode",
+            positionSeconds: 100, durationSeconds: 2000, completed: false
+        )
+        XCTAssertFalse(epReceipt.matches(itemId: "movie:tmdb:550", tmdbId: 550))
+        XCTAssertTrue(epReceipt.matches(itemId: "series:tmdb:550", tmdbId: 550))
+
+        var store: PlaybackStopReceiptStore? = PlaybackStopReceiptStore()
+        let weakStore = store
+        let waitTask = Task { await weakStore?.awaitReceipt(for: "movie:tmdb:999", timeout: .seconds(10)) }
+        try? await Task.sleep(nanoseconds: 25_000_000)
+        weakStore?.record(PlaybackStopReceipt(
+            itemId: "movie:tmdb:999", tmdbId: 999, mediaType: "movie",
+            positionSeconds: 10, durationSeconds: 1000, completed: false,
+            recordedAt: Date(timeIntervalSince1970: 1)
+        ))
+        store = nil
+        let deinitResult = await waitTask.value
+        XCTAssertNil(deinitResult)
+    }
 }

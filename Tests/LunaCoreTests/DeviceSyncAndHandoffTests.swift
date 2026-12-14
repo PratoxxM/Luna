@@ -31,7 +31,8 @@ private final class DeviceSyncTestPlatformAdapter: SessionPlatformAdapting {
         deviceToken: String?,
         allowSelfSignedLanTLS: Bool,
         appVersion: String,
-        osVersion: String
+        osVersion: String,
+        profileScope: String
     ) -> LunaCoreClient {
         LunaCoreClient(
             baseURL: baseURL,
@@ -40,6 +41,7 @@ private final class DeviceSyncTestPlatformAdapter: SessionPlatformAdapting {
             allowSelfSignedLanTLS: allowSelfSignedLanTLS,
             appVersion: appVersion,
             osVersion: osVersion,
+            profileScope: profileScope,
             session: session,
             imageSession: session,
             externalImageSession: session
@@ -324,7 +326,7 @@ final class DeviceSyncAndHandoffTests: XCTestCase {
         XCTAssertFalse(invalidated.get(), "Repeated navigation visibility no-op writes must not invalidate @Observable observers")
     }
 
-    func testSprint3CoalescerMutationEpochAndProfileScopeIsolation() async throws {
+    func testCoalescerMutationEpochAndProfileScopeIsolation() async throws {
         let host = "sprint3-coalesce-\(UUID().uuidString.lowercased()).invalid"
         defer { LunaCoreMockURLProtocol.unregister(host: host) }
         let baseURL = try XCTUnwrap(URL(string: "http://\(host):8090"))
@@ -364,5 +366,223 @@ final class DeviceSyncAndHandoffTests: XCTestCase {
         releaseFirstGet.signal()
         _ = try await task1.value
         XCTAssertEqual(getCount.withLock { $0 }, 2)
+    }
+
+    @MainActor
+    func testDeviceEventSocketGenerationGuardSessionCoreFixesAndBonjourPortBounds() async throws {
+        // 1. DeviceEventSocket rapid reconnect guards against stale .unauthorized and flushes queued ack after hello
+        let conn1 = MockDeviceWSConnection()
+        let conn2 = MockDeviceWSConnection()
+        let unauthorizedCount = CoreLockedBox(0)
+        let wsTransport = MockDeviceWSTransport { _, idx in
+            idx == 1 ? conn1 : conn2
+        }
+        let host = "sess-reg-\(UUID().uuidString.lowercased()).local"
+        let socket = DeviceEventSocket(
+            transport: wsTransport,
+            defaultPingIntervalSeconds: 60,
+            pongTimeoutSeconds: 10,
+            connectionProvider: {
+                DeviceEventSocketConnectionConfig(
+                    baseURL: URL(string: "https://\(host):8920")!,
+                    headers: [:],
+                    allowSelfSignedLanTLS: true
+                )
+            },
+            onEvent: { _ in },
+            onUnauthorized: { unauthorizedCount.withLock { $0 += 1 } }
+        )
+        socket.start()
+        for _ in 0..<50 where wsTransport.connectCount.get() < 1 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(wsTransport.connectCount.get(), 1)
+        socket.sendCommandAck(sessionId: "s-hand", commandId: "cmd-queued")
+        XCTAssertFalse(socket.isConnected)
+
+        socket.reconnectIfRunning()
+        for _ in 0..<50 where wsTransport.connectCount.get() < 2 {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(wsTransport.connectCount.get(), 2)
+        conn1.pushError(DeviceEventSocketDisconnectReason.unauthorized)
+        conn2.pushText(#"{"type":"device.hello","deviceId":"dev-1","roomName":"Kjellerstua","pingIntervalMs":60000}"#)
+        for _ in 0..<50 where !socket.isConnected || conn2.state.withLock(\.sentTexts.isEmpty) {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(socket.isRunning)
+        XCTAssertTrue(socket.isConnected)
+        XCTAssertEqual(unauthorizedCount.get(), 0)
+        XCTAssertTrue(conn2.state.withLock(\.sentTexts).contains { $0.contains("cmd-queued") })
+        socket.stop()
+
+        // 2. ServerSessionCore unpair/re-pair localHostname cleanup, room override atmosphere, revoked caps, retry, failover coalesce
+        let suite = "luna.v1.test.etappe1.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let primaryHost = "primary-\(UUID().uuidString.lowercased()).local"
+        let secondaryHost = "secondary-\(UUID().uuidString.lowercased()).local"
+        let fbHost = "failover-\(UUID().uuidString.lowercased()).local"
+        defer {
+            LunaCoreMockURLProtocol.unregister(host: primaryHost)
+            LunaCoreMockURLProtocol.unregister(host: secondaryHost)
+            LunaCoreMockURLProtocol.unregister(host: fbHost)
+        }
+
+        let adapter = ConfigurableTestPlatformAdapter()
+        let failProfileFirst = CoreLockedBox(false)
+        let profileBodies = CoreLockedBox<[String]>([])
+        let fbBootstrapCalls = CoreLockedBox(0)
+
+        LunaCoreMockURLProtocol.register(host: primaryHost) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path.hasPrefix("/api/tv/v2/device/profile") {
+                profileBodies.withLock { $0.append(LunaCoreMockURLProtocol.bodyString(for: req)) }
+                if failProfileFirst.withLock({ let f = $0; $0 = false; return f }) {
+                    return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 500, httpVersion: nil, headerFields: nil)), Data(#"{"error":"temp"}"#.utf8))
+                }
+            }
+            return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data(#"{"ok":true}"#.utf8))
+        }
+        LunaCoreMockURLProtocol.register(host: secondaryHost) { req in
+            let url = try XCTUnwrap(req.url)
+            return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data(#"{"ok":true}"#.utf8))
+        }
+        let fbBootData = try JSONEncoder().encode(TvBootstrapResponse(
+            ok: true,
+            device: TvPairedDeviceInfo(deviceId: "d1", deviceName: "TV", roomName: "Stua", hardwareProfile: "hdr10-512")
+        ))
+        LunaCoreMockURLProtocol.register(host: fbHost) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path.hasPrefix("/api/tv/v2/bootstrap") {
+                fbBootstrapCalls.withLock { $0 += 1 }
+                return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), fbBootData)
+            }
+            return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data(#"{"ok":true}"#.utf8))
+        }
+
+        let core = ServerSessionCore(
+            defaults: defaults,
+            platform: adapter,
+            deviceEventTransport: MockDeviceWSTransport { _, _ in MockDeviceWSConnection() }
+        )
+        let revokedCaps = TvDeviceCapabilities(
+            supportsHardwareAv1: true, physicalMemoryGB: 8,
+            supportsHdr: false, supportsDolbyVision: false, supportsHdr10: false, supportsHdr10Plus: false, supportsHlg: false,
+            supportsAtmos: true, maxAudioChannels: 8
+        )
+        adapter.capabilities.set(revokedCaps)
+        core.availableRooms = []
+        core.comfort.roomProfileLock = .kjellerstua
+
+        let pairedStua = TvPairedDeviceInfo(
+            deviceId: core.deviceID, deviceName: "Test TV",
+            roomName: "Stua", hardwareProfile: "hdr10-512",
+            atmosphere: "living", capabilities: nil
+        )
+        core.completePairing(
+            baseURL: URL(string: "https://\(primaryHost):8920")!,
+            token: "tok-first-12345678",
+            pairedDevice: pairedStua,
+            localHostnameURL: URL(string: "http://nas-one.local:8090")
+        )
+        XCTAssertEqual(core.serverAtmosphere, "cinema")
+        XCTAssertNotNil(core.serverLocalHostnameURL)
+
+        // Revoked caps during initial override sync send nil capabilities (omitted from JSON)
+        core.overrideSyncDebounceNs = 10_000_000
+        core.comfort.hdrSubtitlePreset = .warm60
+        for _ in 0..<40 where profileBodies.withLock(\.isEmpty) || core.overrideSyncTask != nil {
+            try await Task.sleep(nanoseconds: 15_000_000)
+        }
+        let firstOverrideBody = try XCTUnwrap(profileBodies.withLock(\.first))
+        XCTAssertFalse(firstOverrideBody.contains("\"capabilities\""))
+
+        // Failed capability sync leaves didSyncCapabilitiesThisLaunch false so retry succeeds
+        failProfileFirst.set(true)
+        adapter.capabilities.set(DeviceHardwareCapabilities.asTvCapabilities)
+        _ = core.refreshDetectedDeviceCapabilities(forceSync: true)
+        for _ in 0..<40 where core.capabilitiesSyncTask != nil {
+            try await Task.sleep(nanoseconds: 15_000_000)
+        }
+        XCTAssertFalse(core.didSyncCapabilitiesThisLaunch)
+        _ = core.refreshDetectedDeviceCapabilities()
+        for _ in 0..<40 where !core.didSyncCapabilitiesThisLaunch {
+            try await Task.sleep(nanoseconds: 15_000_000)
+        }
+        XCTAssertTrue(core.didSyncCapabilitiesThisLaunch)
+
+        // Coalesced failover probes hit bootstrap only once concurrently
+        core.setFallbackServerURL("https://\(fbHost):8920")
+        core.failoverProbeHandle = nil
+        async let failoverA = core.probeAndFailoverServerURLIfNeeded()
+        async let failoverB = core.probeAndFailoverServerURLIfNeeded()
+        let (resA, resB) = await (failoverA, failoverB)
+        XCTAssertTrue(resA && resB)
+        XCTAssertEqual(fbBootstrapCalls.get(), 1)
+
+        // Re-pairing to a different non-.local host and unpair clear stale serverLocalHostnameURL
+        core.completePairing(
+            baseURL: URL(string: "https://\(secondaryHost):8920")!,
+            token: "tok-second-12345678",
+            pairedDevice: pairedStua,
+            localHostnameURL: URL(string: "http://nas-two.local:8090")
+        )
+        core.completePairing(
+            baseURL: URL(string: "http://alt-host.example:8090")!,
+            token: "tok-third-12345678",
+            pairedDevice: pairedStua,
+            localHostnameURL: nil
+        )
+        XCTAssertNil(core.serverLocalHostnameURL)
+        core.completePairing(
+            baseURL: URL(string: "http://alt-host.example:8090")!,
+            token: "tok-fourth-12345678",
+            pairedDevice: pairedStua,
+            localHostnameURL: URL(string: "http://nas-three.local:8090")
+        )
+        XCTAssertNotNil(core.serverLocalHostnameURL)
+        core.unpairDevice()
+        XCTAssertNil(core.serverLocalHostnameURL)
+        XCTAssertNil(defaults.string(forKey: SideloadSafeStorage.serverLocalHostnameURLKey))
+        await core.diskCacheClearTask?.value
+
+        // 3. BonjourServiceParser rejects out-of-range ports (> 65535)
+        let fallbackToHTTP = BonjourServiceParser.parseDiscoveredService(
+            id: "b1", serviceName: "NAS", rawHost: "nas.local", port: 8090, txt: ["https_port": "70000"]
+        )
+        XCTAssertEqual(fallbackToHTTP?.baseURL.absoluteString, "http://nas.local:8090")
+        XCTAssertNil(BonjourServiceParser.parseDiscoveredService(
+            id: "b2", serviceName: "Bad", rawHost: "nas.local", port: 65536, txt: [:]
+        ))
+    }
+}
+
+private final class ConfigurableTestPlatformAdapter: SessionPlatformAdapting {
+    let session = LunaCoreMockURLProtocol.makeSession()
+    let capabilities = CoreLockedBox<TvDeviceCapabilities>(DeviceHardwareCapabilities.asTvCapabilities)
+
+    func registerSecret(_ secret: String) {}
+    func unregisterSecret(_ secret: String) {}
+    func discardEngineSessionCaches() {}
+    func flushDeferredDisplayCriteriaResetIfIdle() {}
+    func applyLANServerTrustPolicy(configuredHost: String?, allowSelfSignedLanTLS: Bool) {}
+    func appVersionString() -> String { SideloadSafeStorage.appMarketingVersion }
+    func systemVersionString() -> String { "tvOS 26.0" }
+    func hardwareModelString() -> String { "AppleTV14,1" }
+    @MainActor func currentDeviceCapabilities() -> TvDeviceCapabilities { capabilities.get() }
+    func logNonFatalWarning(_ message: String) {}
+    func makeClient(
+        baseURL: URL, deviceID: String, deviceToken: String?,
+        allowSelfSignedLanTLS: Bool, appVersion: String, osVersion: String,
+        profileScope: String
+    ) -> LunaCoreClient {
+        LunaCoreClient(
+            baseURL: baseURL, deviceID: deviceID, deviceToken: deviceToken,
+            allowSelfSignedLanTLS: allowSelfSignedLanTLS, appVersion: appVersion, osVersion: osVersion,
+            profileScope: profileScope,
+            session: session, imageSession: session, externalImageSession: session
+        )
     }
 }

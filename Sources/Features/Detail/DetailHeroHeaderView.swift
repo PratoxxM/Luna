@@ -262,7 +262,11 @@ struct DetailHeroHeaderView: View {
             return "Marker som usett"
         }
         if item.mediaType == "series", let next = item.nextUp {
-            return "Marker S\(next.season)E\(next.episode) som sett"
+            let code = LunaCopy.formatCompactEpisodeCode(
+                season: next.season,
+                episode: next.episode
+            ) ?? "S\(next.season)E\(next.episode)"
+            return "Marker \(code) som sett"
         }
         return "Marker som sett"
     }
@@ -304,10 +308,6 @@ struct DetailHeroHeaderView: View {
         .truncationMode(.tail)
     }
 
-    private var detailMetadataLine: String {
-        Self.detailMetadataLine(for: item)
-    }
-
     private var displayedBadges: [String] {
         Self.displayedBadges(for: item)
     }
@@ -342,15 +342,6 @@ struct DetailHeroHeaderView: View {
             return ["Ny episode \(normalizedLeading)"]
         }
         return []
-    }
-
-    nonisolated static func detailMetadataLine(for item: TvItemDetail) -> String {
-        var parts = detailLeadingMetadataParts(for: item)
-        if let disp = item.displayRating {
-            parts.append(LunaCopy.formatRating(disp.value, prefix: "★"))
-        }
-        parts.append(contentsOf: detailTrailingMetadataParts(for: item))
-        return parts.joined(separator: "\u{00A0}· ")
     }
 
     nonisolated static func storageLabel(for availability: TvAvailabilityInfo?) -> String? {

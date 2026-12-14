@@ -123,8 +123,10 @@ internal actor DiskSWRStorageActor {
         rawPayloadData: Data,
         etag: String?,
         baseName: String,
-        maxBytesOverride: Int64? = nil
+        maxBytesOverride: Int64? = nil,
+        shouldCommit: @Sendable () -> Bool = { true }
     ) {
+        guard shouldCommit() else { return }
         let effectiveMaxBytes = max(0, maxBytesOverride ?? maxBytes)
         if effectiveMaxBytes <= 0 {
             clearAllDiskFiles()
@@ -274,7 +276,11 @@ internal actor DiskSWRStorageActor {
 private struct DiskSWRState: Sendable {
     var snapshots: [String: any Sendable] = [:]
     var clearEpoch: UInt64 = 0
+    var memoryEpoch: UInt64 = 0
+    var keyEpochs: [String: UInt64] = [:]
+    var prefixClearEpochs: [String: UInt64] = [:]
     var activeTasks: [UUID: Task<Void, Never>] = [:]
+    var pendingClearTask: Task<Void, Never>? = nil
 }
 
 /// Sideload-safe Stale-While-Revalidate (SWR) store on tvOS local flash.
@@ -333,14 +339,43 @@ public enum DiskSWRStore {
         as _: Payload.Type,
         build: @Sendable (String?, Payload) -> S
     ) async -> S? {
-        let (cachedHit, startEpoch) = state.withLock { ($0.snapshots[baseName] as? S, $0.clearEpoch) }
+        let (cachedHit, startEpoch, startMemoryEpoch, startKeyEpoch, startPrefixSnapshot, pendingClear) = state.withLock { s in
+            (
+                s.snapshots[baseName] as? S,
+                s.clearEpoch,
+                s.memoryEpoch,
+                s.keyEpochs[baseName] ?? 0,
+                s.prefixClearEpochs.filter { baseName.hasPrefix($0.key) },
+                s.pendingClearTask
+            )
+        }
         if let cachedHit { return cachedHit }
+        if let pendingClear {
+            await pendingClear.value
+            guard !Task.isCancelled, state.withLock({ $0.clearEpoch == startEpoch }) else {
+                return nil
+            }
+        }
         guard let loaded = await DiskSWRStorageActor.shared.loadFromDisk(baseName: baseName, as: Payload.self) else {
             return nil
         }
         let snapshot = build(loaded.etag, loaded.payload)
         return state.withLock { s in
-            guard s.clearEpoch == startEpoch, !Task.isCancelled else { return nil }
+            guard !Task.isCancelled,
+                  s.clearEpoch == startEpoch,
+                  s.memoryEpoch == startMemoryEpoch else {
+                return nil
+            }
+            let currentPrefixClears = s.prefixClearEpochs.filter { baseName.hasPrefix($0.key) }
+            guard currentPrefixClears == startPrefixSnapshot else {
+                return nil
+            }
+            if (s.keyEpochs[baseName] ?? 0) != startKeyEpoch {
+                return s.snapshots[baseName] as? S
+            }
+            if let existing = s.snapshots[baseName] as? S {
+                return existing
+            }
             s.snapshots[baseName] = snapshot
             return snapshot
         }
@@ -359,6 +394,9 @@ public enum DiskSWRStore {
         state.withLock { s in
             if let immediateSnapshot { s.snapshots[baseName] = immediateSnapshot }
             let epoch = s.clearEpoch
+            let writeGen = (s.keyEpochs[baseName] ?? 0) &+ 1
+            s.keyEpochs[baseName] = writeGen
+            let pendingClear = s.pendingClearTask
             let created = Task.detached(priority: .utility) {
                 defer { _ = state.withLock { $0.activeTasks.removeValue(forKey: taskID) } }
                 guard !Task.isCancelled else { return }
@@ -366,13 +404,28 @@ public enum DiskSWRStore {
                    let decoded = try? LunaCoreClient.decodeJSON(Payload.self, from: rawPayloadData) {
                     let snapshot = build(etag, decoded)
                     state.withLock { s in
-                        guard s.clearEpoch == epoch, !Task.isCancelled else { return }
+                        guard s.clearEpoch == epoch,
+                              (s.keyEpochs[baseName] ?? 0) == writeGen,
+                              !Task.isCancelled else { return }
                         s.snapshots[baseName] = snapshot
                     }
                 }
-                guard state.withLock({ $0.clearEpoch == epoch && !Task.isCancelled }) else { return }
+                if let pendingClear {
+                    await pendingClear.value
+                }
+                guard state.withLock({
+                    $0.clearEpoch == epoch && ($0.keyEpochs[baseName] ?? 0) == writeGen && !Task.isCancelled
+                }) else { return }
                 await DiskSWRStorageActor.shared.saveToDisk(
-                    rawPayloadData: rawPayloadData, etag: etag, baseName: baseName, maxBytesOverride: maxDiskBytes
+                    rawPayloadData: rawPayloadData,
+                    etag: etag,
+                    baseName: baseName,
+                    maxBytesOverride: maxDiskBytes,
+                    shouldCommit: {
+                        state.withLock {
+                            $0.clearEpoch == epoch && ($0.keyEpochs[baseName] ?? 0) == writeGen
+                        }
+                    }
                 )
             }
             s.activeTasks[taskID] = created
@@ -506,46 +559,63 @@ public enum DiskSWRStore {
 
     public static func clearMemory() {
         state.withLock {
+            $0.memoryEpoch &+= 1
             $0.snapshots.removeAll()
         }
     }
 
     public static func clearMemory(matchingPrefix prefix: String) {
         state.withLock { s in
+            s.prefixClearEpochs[prefix, default: 0] &+= 1
             for key in s.snapshots.keys where key.hasPrefix(prefix) {
                 s.snapshots.removeValue(forKey: key)
+                s.keyEpochs[key] = (s.keyEpochs[key] ?? 0) &+ 1
             }
         }
     }
 
     internal static func drainPendingWrites() async {
         while true {
-            let tasks = state.withLock { Array($0.activeTasks.values) }
-            if tasks.isEmpty { break }
+            let (tasks, pendingClear) = state.withLock { (Array($0.activeTasks.values), $0.pendingClearTask) }
+            if tasks.isEmpty && pendingClear == nil { break }
+            if let pendingClear {
+                await pendingClear.value
+            }
             for task in tasks {
                 await task.value
             }
         }
     }
 
-    public static func clearAllAsync() async {
-        let tasksToCancel = state.withLock { s -> [Task<Void, Never>] in
-            s.clearEpoch &+= 1
-            s.snapshots.removeAll()
-            let tasks = Array(s.activeTasks.values)
-            s.activeTasks.removeAll()
-            return tasks
-        }
-        for task in tasksToCancel {
-            task.cancel()
-        }
-        for task in tasksToCancel {
-            await task.value
-        }
-        await DiskSWRStorageActor.shared.clearAllDiskFiles()
+    @discardableResult
+    public static func scheduleClearAll() -> Task<Void, Never> {
         state.withLock { s in
             s.clearEpoch &+= 1
+            s.memoryEpoch &+= 1
+            let clearEpoch = s.clearEpoch
+            s.keyEpochs.removeAll()
+            s.prefixClearEpochs.removeAll()
             s.snapshots.removeAll()
+            let tasksToCancel = Array(s.activeTasks.values)
+            s.activeTasks.removeAll()
+            let previousClear = s.pendingClearTask
+            let clearTask = Task<Void, Never> {
+                await previousClear?.value
+                for task in tasksToCancel { task.cancel() }
+                for task in tasksToCancel { await task.value }
+                await DiskSWRStorageActor.shared.clearAllDiskFiles()
+                state.withLock {
+                    if $0.clearEpoch == clearEpoch {
+                        $0.pendingClearTask = nil
+                    }
+                }
+            }
+            s.pendingClearTask = clearTask
+            return clearTask
         }
+    }
+
+    public static func clearAllAsync() async {
+        await scheduleClearAll().value
     }
 }

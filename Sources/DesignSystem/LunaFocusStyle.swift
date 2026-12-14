@@ -12,7 +12,6 @@ enum LunaFocusStyle {
     static let borderWidth: CGFloat = 2.5
     static let borderOpacity: Double = 1.0
     static let glowBlur: CGFloat = 0
-    static let glowOffsetY: CGFloat = 0
     static let cardScale: CGFloat = 1.03
     static let controlScale: CGFloat = 1.02
     static let fadeSeconds: Double = LunaTokens.Motion.focusFadeSeconds
@@ -70,24 +69,18 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
     let cornerRadius: CGFloat
     let accentColor: Color
     let customAccent: Bool
-    let glowStrengthMultiplier: Double
-    let glowBlurOverride: CGFloat?
 
     init(
         kind: LunaFocusKind,
         isFocused: Bool,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
-        accentColor: Color = LunaTheme.amber,
-        glowStrengthMultiplier: Double = 1.0,
-        glowBlurOverride: CGFloat? = nil
+        accentColor: Color = LunaTheme.amber
     ) {
         self.kind = kind
         self.isFocused = isFocused
         self.cornerRadius = cornerRadius
         self.accentColor = accentColor
         self.customAccent = accentColor != LunaTheme.amber
-        self.glowStrengthMultiplier = glowStrengthMultiplier
-        self.glowBlurOverride = glowBlurOverride
     }
 
     func body(content: Content) -> some View {
@@ -166,17 +159,6 @@ private struct LunaCardFocusFrameModifier: ViewModifier {
             )
             .scaleEffect(scale)
             .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
-    }
-}
-
-/// Halo-free card lamp modifier retained for source compatibility without outer blur shadows.
-@MainActor
-private struct LunaCardLampGlowModifier: ViewModifier {
-    let isFocused: Bool
-    let cornerRadius: CGFloat
-
-    func body(content: Content) -> some View {
-        content
     }
 }
 
@@ -283,18 +265,14 @@ extension View {
         _ kind: LunaFocusKind,
         isFocused: Bool,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
-        accentColor: Color = LunaTheme.amber,
-        glowStrengthMultiplier: Double = 1.0,
-        glowBlurOverride: CGFloat? = nil
+        accentColor: Color = LunaTheme.amber
     ) -> some View {
         modifier(
             LunaFocusSurfaceModifier(
                 kind: kind,
                 isFocused: isFocused,
                 cornerRadius: cornerRadius,
-                accentColor: accentColor,
-                glowStrengthMultiplier: glowStrengthMultiplier,
-                glowBlurOverride: glowBlurOverride
+                accentColor: accentColor
             )
         )
     }
@@ -335,13 +313,6 @@ extension View {
         isFocused: Bool
     ) -> some View {
         modifier(LunaCardFocusFrameModifier(cornerRadius: cornerRadius, isFocused: isFocused))
-    }
-
-    func lunaCardLampGlow(
-        isFocused: Bool,
-        cornerRadius: CGFloat = LunaTokens.Radius.card
-    ) -> some View {
-        modifier(LunaCardLampGlowModifier(isFocused: isFocused, cornerRadius: cornerRadius))
     }
 
     func lunaFocusCaptionReveal(

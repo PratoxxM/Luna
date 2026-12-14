@@ -145,20 +145,22 @@ struct SettingsView: View {
         .padding(.top, LunaTokens.Layout.contentTop)
         .padding(.horizontal, LunaTheme.horizontalGutter)
         .ignoresSafeArea()
-        .confirmationDialog(
-            "Koble til LunaCore på nytt?",
-            isPresented: $showReconnectDialog,
-            titleVisibility: .visible
-        ) {
-            Button("Par TV på nytt (behold serveradresse)", role: .destructive) {
-                sessionStore.unpairDevice()
-            }
-            Button("Nullstill alt og bytt server", role: .destructive) {
-                sessionStore.resetAllConnectionSettings()
-            }
-            Button("Avbryt", role: .cancel) {}
-        } message: {
-            Text("Velg om du vil pare denne Apple TV-en på nytt med samme server, eller nullstille både serveradresse og tilkobling.")
+        .fullScreenCover(isPresented: $showReconnectDialog) {
+            SettingsReconnectSheetView(
+                onPairAgain: {
+                    showReconnectDialog = false
+                    sessionStore.unpairDevice()
+                },
+                onResetAll: {
+                    showReconnectDialog = false
+                    sessionStore.resetAllConnectionSettings()
+                },
+                onCancel: {
+                    showReconnectDialog = false
+                }
+            )
+            .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
         }
         .task(id: isActiveTab) {
             guard isActiveTab else { return }
@@ -290,15 +292,79 @@ struct SettingsSectionPanel<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title.uppercased(with: Locale(identifier: "nb_NO")))
-                .font(LunaTheme.Font.badge.weight(.semibold))
-                .tracking(1.4)
-                .foregroundStyle(LunaTheme.muted)
+            Text(title)
+                .font(LunaTheme.Font.sectionTitle)
+                .foregroundStyle(LunaTheme.linen)
                 .lineLimit(1)
                 .padding(.leading, 4)
 
             LunaListGroup {
                 content()
+            }
+        }
+    }
+}
+
+private struct SettingsReconnectSheetView: View {
+    private enum ReconnectActionFocus: Hashable {
+        case pairAgain
+        case resetAll
+        case cancel
+    }
+
+    let onPairAgain: () -> Void
+    let onResetAll: () -> Void
+    let onCancel: () -> Void
+
+    @FocusState private var focusedAction: ReconnectActionFocus?
+    @Namespace private var reconnectFocusNamespace
+
+    var body: some View {
+        LunaSheetContainer(
+            title: "Koble til LunaCore på nytt?",
+            subtitle: "System og tilkobling",
+            width: .narrow,
+            onClose: onCancel
+        ) {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Velg om du vil pare denne Apple TV-en på nytt med samme server, eller nullstille både serveradresse og tilkobling.")
+                    .font(LunaTheme.Font.body)
+                    .foregroundStyle(LunaTheme.moonlight)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    LunaPillButton("Avbryt", prominence: .glassPill) {
+                        onCancel()
+                    }
+                    .focused($focusedAction, equals: .cancel)
+                    .prefersDefaultFocus(true, in: reconnectFocusNamespace)
+
+                    LunaPillButton(
+                        "Par TV på nytt (behold serveradresse)",
+                        systemImage: "arrow.triangle.2.circlepath",
+                        prominence: .subtleChip,
+                        accent: .coral
+                    ) {
+                        onPairAgain()
+                    }
+                    .focused($focusedAction, equals: .pairAgain)
+
+                    LunaPillButton(
+                        "Nullstill alt og bytt server",
+                        systemImage: "trash",
+                        prominence: .subtleChip,
+                        accent: .coral
+                    ) {
+                        onResetAll()
+                    }
+                    .focused($focusedAction, equals: .resetAll)
+                }
+                .padding(.top, 4)
+            }
+            .defaultFocus($focusedAction, .cancel, priority: .userInitiated)
+            .focusScope(reconnectFocusNamespace)
+            .onAppear {
+                focusedAction = .cancel
             }
         }
     }

@@ -1,10 +1,22 @@
 import Foundation
 import Network
 import Observation
+import Synchronization
 
 @MainActor
 @Observable
 final class BonjourServerBrowser: ServerDiscoveryProviding {
+    private final class UncheckedNetworkBox<Object>: @unchecked Sendable {
+        let value: Object
+        init(_ value: Object) { self.value = value }
+    }
+
+    private struct TeardownState: Sendable {
+        var browser: UncheckedNetworkBox<NWBrowser>?
+        var resolvers: [String: UncheckedNetworkBox<NWConnection>] = [:]
+        var timeouts: [String: Task<Void, Never>] = [:]
+    }
+
     private(set) var servers: [DiscoveredLunaCoreServer] = []
     private(set) var isSearching: Bool = false
 
@@ -15,10 +27,31 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
     @ObservationIgnored private var nextResolverToken: UInt64 = 0
     @ObservationIgnored private var resolverTokens: [String: UInt64] = [:]
     @ObservationIgnored private var resolveTimeouts: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private let teardownState = Mutex(TeardownState())
     @ObservationIgnored internal let resolveTimeoutNanoseconds: UInt64
 
     init(resolveTimeoutNanoseconds: UInt64 = 8_000_000_000) {
         self.resolveTimeoutNanoseconds = resolveTimeoutNanoseconds
+    }
+
+    nonisolated deinit {
+        let (browserBox, resolvers, timeouts) = teardownState.withLock { state in
+            let drained = (state.browser, Array(state.resolvers.values), Array(state.timeouts.values))
+            state.browser = nil
+            state.resolvers.removeAll()
+            state.timeouts.removeAll()
+            return drained
+        }
+        for timeout in timeouts { timeout.cancel() }
+        if let nwBrowser = browserBox?.value {
+            nwBrowser.stateUpdateHandler = nil
+            nwBrowser.browseResultsChangedHandler = nil
+            nwBrowser.cancel()
+        }
+        for resolver in resolvers {
+            resolver.value.stateUpdateHandler = nil
+            resolver.value.cancel()
+        }
     }
 
     internal var activeResolverCount: Int {
@@ -71,6 +104,7 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
         }
 
         self.browser = nwBrowser
+        teardownState.withLock { $0.browser = UncheckedNetworkBox(nwBrowser) }
         self.isSearching = true
         nwBrowser.start(queue: .main)
     }
@@ -110,12 +144,21 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
         }
         activeResolvers.removeAll()
         resolverTokens.removeAll()
+        teardownState.withLock { state in
+            state.browser = nil
+            state.resolvers.removeAll()
+            state.timeouts.removeAll()
+        }
         isSearching = false
     }
 
     internal func cancelResolver(for key: String) {
         resolverTokens.removeValue(forKey: key)
         resolveTimeouts.removeValue(forKey: key)?.cancel()
+        teardownState.withLock { state in
+            state.timeouts.removeValue(forKey: key)
+            state.resolvers.removeValue(forKey: key)
+        }
         if let conn = activeResolvers.removeValue(forKey: key) {
             conn.stateUpdateHandler = nil
             conn.cancel()
@@ -137,6 +180,7 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
         let resolverToken = nextResolverToken
         resolverTokens[key] = resolverToken
         activeResolvers[key] = conn
+        teardownState.withLock { $0.resolvers[key] = UncheckedNetworkBox(conn) }
 
         conn.stateUpdateHandler = { [weak self, weak conn] state in
             switch state {
@@ -157,7 +201,16 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
                         txt: txt
                     )
                 }
-            case .failed, .cancelled:
+            case .failed:
+                conn?.stateUpdateHandler = nil
+                conn?.cancel()
+                Task { @MainActor [weak self] in
+                    guard let self,
+                          self.activeResolvers[key].map(ObjectIdentifier.init) == connId,
+                          self.resolverTokens[key] == resolverToken else { return }
+                    self.applyResolverTerminated(key: key, connId: connId, resolverToken: resolverToken)
+                }
+            case .cancelled:
                 conn?.stateUpdateHandler = nil
                 Task { @MainActor [weak self] in
                     guard let self,
@@ -171,7 +224,7 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
         }
 
         let timeoutNs = resolveTimeoutNanoseconds
-        resolveTimeouts[key] = Task { @MainActor [weak self] in
+        let timeoutTask = Task<Void, Never> { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: timeoutNs)
             guard !Task.isCancelled,
                   let self,
@@ -179,6 +232,8 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
                   self.resolverTokens[key] == resolverToken else { return }
             self.cancelResolver(for: key)
         }
+        resolveTimeouts[key] = timeoutTask
+        teardownState.withLock { $0.timeouts[key] = timeoutTask }
         conn.start(queue: .global(qos: .userInitiated))
     }
 
@@ -195,6 +250,10 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
         self.resolverTokens.removeValue(forKey: key)
         self.resolveTimeouts.removeValue(forKey: key)?.cancel()
         self.activeResolvers.removeValue(forKey: key)
+        teardownState.withLock { state in
+            state.timeouts.removeValue(forKey: key)
+            state.resolvers.removeValue(forKey: key)
+        }
         if let resolved = Self.extractServer(
             id: key,
             serviceName: serviceName,
@@ -215,6 +274,10 @@ final class BonjourServerBrowser: ServerDiscoveryProviding {
         self.resolverTokens.removeValue(forKey: key)
         self.resolveTimeouts.removeValue(forKey: key)?.cancel()
         self.activeResolvers.removeValue(forKey: key)
+        teardownState.withLock { state in
+            state.timeouts.removeValue(forKey: key)
+            state.resolvers.removeValue(forKey: key)
+        }
     }
 
     private func handleBrowseResults(_ results: Set<NWBrowser.Result>) {

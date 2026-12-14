@@ -66,17 +66,11 @@ jobs:
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
-              Sources/App/*|\
-              Sources/DesignSystem/*|\
-              Sources/Features/*|\
-              Sources/Core/Cache/ArtworkPipeline.swift|\
-              Sources/Core/Cache/BlurHashImageCache.swift|\
-              Sources/Core/Config/ComfortPreferences+DarwinAdapter.swift|\
-              Sources/Core/Config/ServerConfiguration.swift|\
-              Sources/Core/Discovery/BonjourServerBrowser.swift|\
+              Sources/*|\
               Packages/*|\
               Resources/*|\
               Config/*|\
+              design/tokens.json|\
               project.yml|\
               Tests/LunaTests/*|\
               .github/workflows/*)

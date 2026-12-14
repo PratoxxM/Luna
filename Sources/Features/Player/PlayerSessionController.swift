@@ -418,6 +418,7 @@ final class PlayerSessionController {
 
         let initialAudioDelayMs = host.trackController.prepareForEngineMount()
         let initialWirelessRoute = host.trackController.isWirelessAudioRouteActive
+        let initialBinauralRoute = host.trackController.isBinauralAudioRouteActive
         let preferNorwegian = host.trackController.preferenceStore.preferNorwegianAudio(forItemId: session.item.itemId)
         host.trackController.preferNorwegianAudio = preferNorwegian
 
@@ -484,7 +485,8 @@ final class PlayerSessionController {
         }
         host.trackController.completeEngineMount(
             session: session, initialAudioDelayMs: initialAudioDelayMs,
-            initialWirelessRoute: initialWirelessRoute, trackIntent: trackIntent
+            initialWirelessRoute: initialWirelessRoute, initialBinauralRoute: initialBinauralRoute,
+            trackIntent: trackIntent
         )
         PlayerNowPlayingCoordinator.publish(session: session, client: client, viewModel: host)
     }

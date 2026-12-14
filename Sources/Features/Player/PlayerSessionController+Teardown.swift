@@ -125,7 +125,8 @@ extension PlayerSessionController {
                    self.fatalError == nil, self.activeSession != nil {
                     handoffHoldToFirstFrameGate = true
                     self.isReplacingSourceItem = false
-                    if self.isHoldingOutgoingPicture || !self.isPictureReadyForReveal {
+                    if (self.isHoldingOutgoingPicture || !self.isPictureReadyForReveal),
+                       self.firstFrameFallbackTask == nil {
                         self.armFirstFrameFallbackWatchdog()
                     }
                     self.evaluateOutgoingPictureRelease()

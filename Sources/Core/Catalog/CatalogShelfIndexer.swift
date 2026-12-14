@@ -117,7 +117,12 @@ public enum CatalogShelfIndexer: Sendable {
     public static func prepareVisibleRows(from payload: TvHomeResponse?) -> [TvShelfRow] {
         var rows = filterVisibleRows(payload?.rows ?? [])
         let continueIdx = rows.firstIndex { row in
-            row.rowId == "medialogg-continue" || row.sourceKind == "system_continue"
+            let lowerId = row.rowId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let lowerSource = (row.sourceKind ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let lowerStyle = row.rowStyle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return lowerId == "medialogg-continue"
+                || lowerSource == "system_continue"
+                || lowerStyle == "continue_backdrop"
         }
         let preparedFromPhone = payload?.tonight?.preparedFromPhone
 
@@ -201,14 +206,28 @@ public enum CatalogShelfIndexer: Sendable {
         _ items: [TvMediaCard],
         preparedFromPhone: TvMediaCard?
     ) -> [TvMediaCard] {
-        var merged = items
+        var remaining = items
         if let prepared = preparedFromPhone {
-            merged.removeAll { $0.itemId == prepared.itemId }
-            merged.insert(prepared, at: 0)
+            let preparedSeriesKey = seriesDeduplicationKey(for: prepared)
+            remaining.removeAll { card in
+                if card.itemId == prepared.itemId {
+                    return true
+                }
+                if let preparedSeriesKey,
+                   let cardSeriesKey = seriesDeduplicationKey(for: card),
+                   cardSeriesKey == preparedSeriesKey {
+                    return true
+                }
+                return false
+            }
         }
-        let phone = merged.filter { $0.origin == "phone" }
-        let tonight = merged.filter { $0.origin == "tonight" }
-        let rest = merged.filter { $0.origin != "phone" && $0.origin != "tonight" }
-        return phone + tonight + rest
+        let phone = remaining.filter { $0.origin == "phone" }
+        let tonight = remaining.filter { $0.origin == "tonight" }
+        let rest = remaining.filter { $0.origin != "phone" && $0.origin != "tonight" }
+        let orderedRest = phone + tonight + rest
+        if let prepared = preparedFromPhone {
+            return [prepared] + orderedRest
+        }
+        return orderedRest
     }
 }

@@ -1,7 +1,6 @@
 import SwiftUI
 
 private enum SearchControlFocus: Hashable {
-    case searchField
     case kindFilter(TvSearchKindFilter)
     case clearQuery
     case recent(String)
@@ -43,10 +42,8 @@ struct SearchView: View {
     @State private var selectedCard: TvMediaCard?
     @State private var selectedPerson: TvCastMember?
 
-    @State private var entryCardID: String?
-    @State private var cardFocusNonce: Int = 0
+    @State private var focusHandoff = CardFocusHandoffState()
     @State private var searchBarFocusRequestNonce: Int = 0
-    @State private var entryCardResetTask: Task<Void, Never>?
     @State private var didApplyPreviewFieldFocus: Bool = false
     @State private var didApplyPreviewResultFocus: Bool = false
 
@@ -91,7 +88,7 @@ struct SearchView: View {
         .ignoresSafeArea()
             .onChange(of: controlFocus) { _, newFocus in
                 if newFocus != nil {
-                    clearPendingCardFocusHandoff()
+                    focusHandoff.clear()
                 }
             }
             .onChange(of: scrollToTopNonce) { _, _ in
@@ -106,7 +103,7 @@ struct SearchView: View {
                 focus: $controlFocus,
                 target: { nil },
                 onTrigger: {
-                    clearPendingCardFocusHandoff()
+                    focusHandoff.clear()
                     controlFocus = nil
                     searchBarFocusRequestNonce &+= 1
                     scrollPosition.scrollTo(edge: .top)
@@ -134,14 +131,16 @@ struct SearchView: View {
                     searchBarFocusRequestNonce &+= 1
                 }
             }
-            .task(id: "\(trimmedQuery)#\(viewModel.selectedKind.rawValue)#\(viewModel.searchRetryNonce)#\(sessionStore.homeRefreshNonce)#active:\(isActiveTab)") {
+            .task(id: "popular#\(sessionStore.homeRefreshNonce)#active:\(isActiveTab)") {
                 if isActiveTab || !isRootTab {
                     await viewModel.loadPopularIfNeeded(session: sessionStore)
                 }
+            }
+            .task(id: "\(trimmedQuery)#\(viewModel.selectedKind.rawValue)#\(viewModel.searchRetryNonce)#\(sessionStore.homeRefreshNonce)#active:\(isActiveTab)") {
                 await viewModel.handleSearchTrigger(session: sessionStore, isActiveTab: isActiveTab)
                 if previewFocusFirstResult, !didApplyPreviewResultFocus, let firstID = viewModel.results.first?.id {
                     didApplyPreviewResultFocus = true
-                    handoffFocusToCard(firstID)
+                    focusHandoff.handoff(to: firstID)
                 }
             }
             .onChange(of: handoffDismissNonce) { _, _ in
@@ -149,7 +148,7 @@ struct SearchView: View {
                 selectedPerson = nil
             }
             .onDisappear {
-                clearPendingCardFocusHandoff()
+                focusHandoff.clear()
                 viewModel.cancelAllTasks()
                 if SubpageVisibilityPolicy.shouldLeaveSubpageOnDisappear(
                     isRootTab: isRootTab,
@@ -195,7 +194,6 @@ struct SearchView: View {
             resultsScrollBody(trimmedQuery: trimmedQuery, topInset: 10)
         }
         .padding(.top, tvSearchHostTopInset)
-        .background(LunaTheme.canvas.ignoresSafeArea())
         #else
         resultsScrollBody(trimmedQuery: trimmedQuery, topInset: topPadding + 10)
         #endif
@@ -220,10 +218,13 @@ struct SearchView: View {
                         popularShelfSection(items: viewModel.popularItems, client: client)
                     }
                 } else if let errorMessage = viewModel.errorMessage, results.isEmpty && people.isEmpty {
-                    LunaInlineError(message: errorMessage) {
+                    LunaInlineError(
+                        message: errorMessage,
+                        focused: $controlFocus,
+                        equals: .retry
+                    ) {
                         viewModel.triggerRetry()
                     }
-                    .focused($controlFocus, equals: .retry)
                     .padding(.horizontal, LunaTheme.horizontalGutter)
                     .padding(.top, 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -236,16 +237,31 @@ struct SearchView: View {
                         headline: "Fant ikke «\(trimmedQuery)»",
                         actionTitle: LunaCopy.searchClearActionTitle,
                         actionSymbol: "xmark.circle",
-                        actionProminence: .glassPill
+                        actionProminence: .glassPill,
+                        focused: $controlFocus,
+                        equals: .emptyReset
                     ) {
                         clearSearchKeepingFieldFocus()
                     }
-                    .focused($controlFocus, equals: .emptyReset)
                     .padding(.horizontal, LunaTheme.horizontalGutter)
                     .padding(.top, 24)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .focusSection()
                 } else {
+                    if viewModel.isSearching {
+                        LunaLoadingRow(message: "Oppdaterer søk…")
+                            .padding(.horizontal, LunaTheme.horizontalGutter)
+                    } else if let errorMessage = viewModel.errorMessage {
+                        LunaInlineError(
+                            message: errorMessage,
+                            focused: $controlFocus,
+                            equals: .retry
+                        ) {
+                            viewModel.triggerRetry()
+                        }
+                        .padding(.horizontal, LunaTheme.horizontalGutter)
+                        .focusSection()
+                    }
                     if !people.isEmpty {
                         peopleSection(people: people, client: client)
                     }
@@ -259,6 +275,7 @@ struct SearchView: View {
         }
         .scrollPosition($scrollPosition)
         .contentMargins(.zero, for: .scrollContent)
+        .scrollClipDisabled()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
             #if !os(tvOS)
@@ -306,9 +323,7 @@ struct SearchView: View {
 
     private var recentSearchesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(LunaCopy.searchRecentSectionTitle)
-                .font(LunaTheme.Font.subtitle)
-                .foregroundStyle(LunaTheme.muted)
+            LunaSectionHeader(title: LunaCopy.searchRecentSectionTitle)
                 .padding(.horizontal, LunaTheme.horizontalGutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -360,7 +375,7 @@ struct SearchView: View {
                             variant: .standard,
                             width: 328,
                             showStorageBadge: false,
-                            focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                            focusRequestNonce: focusHandoff.nonce(for: card.id),
                             onPrimaryAction: {
                                 viewModel.commitRecentSearch(term: card.title, session: sessionStore)
                                 selectedCard = card
@@ -426,15 +441,14 @@ struct SearchView: View {
             .padding(.horizontal, LunaTheme.horizontalGutter)
 
             LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
-                ForEach(results) { card in
+                ForEach(Array(results.enumerated()), id: \.element.id) { idx, card in
                     PosterCardView(
                         card: card,
                         client: client,
                         width: LunaTokens.Layout.gridPosterW,
                         showStorageBadge: true,
-                        showStorageLabel: false,
                         showRestingTitle: true,
-                        focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                        focusRequestNonce: focusHandoff.nonce(for: card.id),
                         onSelect: {
                             viewModel.commitRecentSearch(term: card.title, session: sessionStore)
                             selectedCard = card
@@ -468,6 +482,14 @@ struct SearchView: View {
                             }
                         )
                     }
+                    .onAppear {
+                        ArtworkPipeline.shared.prefetchUpcomingCards(
+                            in: results,
+                            afterIndex: idx,
+                            scope: "search:\(viewModel.selectedKind.rawValue)",
+                            client: client
+                        )
+                    }
                 }
             }
             .scrollTargetLayout()
@@ -479,26 +501,8 @@ struct SearchView: View {
         }
     }
 
-    private func handoffFocusToCard(_ targetID: String) {
-        entryCardResetTask?.cancel()
-        entryCardID = targetID
-        cardFocusNonce &+= 1
-        entryCardResetTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 90_000_000)
-            guard !Task.isCancelled else { return }
-            entryCardID = nil
-            entryCardResetTask = nil
-        }
-    }
-
-    private func clearPendingCardFocusHandoff() {
-        entryCardResetTask?.cancel()
-        entryCardResetTask = nil
-        entryCardID = nil
-    }
-
     private func clearSearchKeepingFieldFocus() {
-        clearPendingCardFocusHandoff()
+        focusHandoff.clear()
         controlFocus = nil
         searchBarFocusRequestNonce &+= 1
         viewModel.clearQuery()

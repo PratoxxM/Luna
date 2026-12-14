@@ -278,4 +278,50 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(mergedNaN.count, 45)
         XCTAssertTrue(mergedNaN.allSatisfy { $0.startSeconds.isFinite && $0.startSeconds >= 0 })
     }
+
+    func testProbeChapterUniquenessWatchedPositionResetAndAudioSubtitleFormatting() {
+        let merged = PlaybackChapter.mergeRaw(
+            probeChapters: [
+                TvProbeChapter(index: 0, idString: "dup", title: "Intro", startSeconds: 10, endSeconds: 50, kind: "intro"),
+                TvProbeChapter(index: 1, idString: "dup", title: "Credits", startSeconds: 900, endSeconds: 950, kind: "credits"),
+            ],
+            engineChapters: [RawEngineChapter(id: 1, name: "Start", startSeconds: 0, durationSeconds: 200)],
+            mediaDuration: 1000
+        )
+        XCTAssertEqual(Set(merged.map(\.id)).count, merged.count)
+        XCTAssertEqual(merged.map(\.index), Array(0..<merged.count))
+
+        let movie = TvMediaCard(
+            itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club",
+            progress: TvWatchProgress(positionSeconds: 420, durationSeconds: 7200, percent: 6, watched: false)
+        )
+        let unwatched = movie.applyingWatchedMutation(
+            TvWatchedMutationResponse(ok: true, mediaType: "movie", watched: false),
+            requestedWatched: false, targetedEpisode: false
+        )
+        XCTAssertEqual(unwatched.progress?.positionSeconds, 0)
+        XCTAssertEqual(unwatched.progress?.watched, false)
+
+        let tinyAtmos = TvCandidateInfo(
+            candidateId: "c1", displayHeadline: "1080p HDR10 Dolby Atmos", releaseTitle: "Test", source: "nvme",
+            tier: "nvme", resolution: "1080p", videoRangeType: "HDR10", dvProfile: nil, dvEnhancementLayer: nil,
+            audioCodec: nil, sizeBytes: 120_000, tvScore: 100, isActive: nil, explanationChips: nil,
+            releaseGroup: nil, isNorwegian: false, channels: "5.1"
+        )
+        XCTAssertEqual(tinyAtmos.formattedSize, "1 MB")
+        XCTAssertEqual(tinyAtmos.humanAudioSummary, "Dolby Atmos")
+
+        let stereoDD = TvCandidateInfo(
+            candidateId: "c2", displayHeadline: "720p WEB-DL", releaseTitle: "Test2", source: "nvme",
+            tier: "nvme", resolution: "720p", videoRangeType: nil, dvProfile: nil, dvEnhancementLayer: nil,
+            audioCodec: "ac-3", sizeBytes: 1_500_000_000, tvScore: 80, isActive: nil, explanationChips: nil,
+            releaseGroup: nil, isNorwegian: false, channels: "2.0"
+        )
+        XCTAssertEqual(stereoDD.humanAudioSummary, "Dolby Digital 2.0")
+
+        XCTAssertEqual(PlayerDrawerAudioOption(id: 0, codec: "ac3", channels: 8).humanFormatSubtitle, "Dolby Digital 7.1")
+        XCTAssertEqual(PlayerDrawerAudioOption(id: 1, codec: "eac-3", channels: 6).humanFormatSubtitle, "Dolby Digital+ 5.1")
+        XCTAssertEqual(PlayerDrawerSubtitleOption(id: 0, languageCode: "eng", rawTitle: "Classic", codec: "srt", isExternal: true).compactSourceBadge, "SRT")
+        XCTAssertEqual(PlayerDrawerSubtitleOption(id: 1, languageCode: "eng", rawTitle: "Fansub [ASS]", codec: nil, isExternal: true).compactSourceBadge, "ASS")
+    }
 }

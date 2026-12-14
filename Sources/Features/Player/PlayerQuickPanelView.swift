@@ -17,6 +17,7 @@ struct PlayerQuickPanelView: View {
 
     @FocusState var focusedItemID: String?
     @State private var contentHeight: CGFloat = 280
+    @State var syncResetFocusTask: Task<Void, Never>? = nil
     @Namespace var panelFocusNamespace
 
     private static let topScrollFadeHeight: CGFloat = 20
@@ -97,10 +98,11 @@ struct PlayerQuickPanelView: View {
 
             ScrollViewReader { proxy in
                 panelScrollView(proxy: proxy, maxHeight: maxHeight)
-                    .optionalTopBottomScrollMask(
+                    .lunaVerticalScrollFadeMask(
                         enabled: isScrollable,
                         topHeight: Self.topScrollFadeHeight,
-                        bottomHeight: Self.bottomScrollFadeHeight
+                        bottomHeight: Self.bottomScrollFadeHeight,
+                        softBottomFade: true
                     )
             }
             .focusScope(panelFocusNamespace)
@@ -125,6 +127,10 @@ struct PlayerQuickPanelView: View {
             }
             await viewModel.loadAlternatives()
         }
+        .onDisappear {
+            syncResetFocusTask?.cancel()
+            syncResetFocusTask = nil
+        }
     }
 
     private func panelScrollView(proxy: ScrollViewProxy, maxHeight: CGFloat) -> some View {
@@ -134,7 +140,7 @@ struct PlayerQuickPanelView: View {
                 panelListContent
             }
             .onGeometryChange(for: CGFloat.self) { geo in
-                geo.size.height + 18
+                geo.size.height + 58
             } action: { newHeight in
                 if newHeight > 10, abs(contentHeight - newHeight) > 1 {
                     contentHeight = newHeight
@@ -185,43 +191,6 @@ struct PlayerQuickPanelView: View {
             sourceList
         case .picture:
             pictureList
-        }
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func optionalTopBottomScrollMask(
-        enabled: Bool,
-        topHeight: CGFloat,
-        bottomHeight: CGFloat
-    ) -> some View {
-        if enabled {
-            self.mask {
-                VStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [.clear, LunaTheme.pureBlack],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: topHeight)
-
-                    LunaTheme.pureBlack
-
-                    LinearGradient(
-                        stops: [
-                            .init(color: LunaTheme.pureBlack, location: 0.0),
-                            .init(color: LunaTheme.pureBlack.opacity(0.38), location: 0.55),
-                            .init(color: .clear, location: 1.0),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: bottomHeight)
-                }
-            }
-        } else {
-            self
         }
     }
 }

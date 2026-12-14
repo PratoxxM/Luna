@@ -91,56 +91,33 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(LunaCopy.tierBenefitLabel(tier: "ssd_archive", state: "upcoming"), "Kommer")
 
         // Front-page continue & upcoming subtitle formatting
-        let genericContinue = TvMediaCard(
-            itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Kompani Lauritzen",
-            episodeCode: "S05E13", episodeTitle: "Episode 13", nextUp: TvNextUpPointer(season: 5, episode: 13)
-        )
+        let genericContinue = TvMediaCard(itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Kompani Lauritzen", episodeCode: "S05E13", episodeTitle: "Episode 13", nextUp: TvNextUpPointer(season: 5, episode: 13))
         XCTAssertNil(genericContinue.nonGenericEpisodeTitle)
         XCTAssertEqual(genericContinue.cleanContinueSubtitle, "S5 · E13\u{00A0}· Neste episode")
         XCTAssertEqual(genericContinue.continueTopBadge?.label, "Neste episode")
         XCTAssertEqual(genericContinue.continueTopBadge?.showsAmberDot, false)
 
-        let tonightContinue = TvMediaCard(
-            itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen",
-            episodeCode: "S05E13", episodeTitle: "Finaleuke", origin: "tonight", originLabel: "I kveld",
-            nextUp: TvNextUpPointer(season: 5, episode: 13),
-            progress: TvWatchProgress(positionSeconds: 600, durationSeconds: 2700, percent: 22.0, season: 5, episode: 13, watched: false)
-        )
+        let tonightContinue = TvMediaCard(itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen", episodeCode: "S05E13", episodeTitle: "Finaleuke", origin: "tonight", originLabel: "I kveld", nextUp: TvNextUpPointer(season: 5, episode: 13), progress: TvWatchProgress(positionSeconds: 600, durationSeconds: 2700, percent: 22.0, season: 5, episode: 13, watched: false))
         XCTAssertEqual(tonightContinue.continueTopBadge?.label, "I kveld")
         XCTAssertEqual(tonightContinue.continueTopBadge?.showsAmberDot, true)
 
-        let namedContinue = TvMediaCard(
-            itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen",
-            episodeCode: "S05E13", episodeTitle: "Finaleuke", nextUp: TvNextUpPointer(season: 5, episode: 13)
-        )
+        let namedContinue = TvMediaCard(itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen", episodeCode: "S05E13", episodeTitle: "Finaleuke", nextUp: TvNextUpPointer(season: 5, episode: 13))
         XCTAssertEqual(namedContinue.cleanContinueSubtitle, "S5 · E13\u{00A0}· Neste episode")
 
-        let inProgressSeries = TvMediaCard(
-            itemId: "series:tmdb:104", mediaType: "series", ids: TvMediaIds(tmdb: 104), title: "Luksusfellen",
-            episodeCode: "S28E05", episodeTitle: "Episode 5", nextUp: TvNextUpPointer(season: 28, episode: 5),
-            progress: TvWatchProgress(positionSeconds: 900, durationSeconds: 2700, percent: 33.3, season: 28, episode: 5, watched: false)
-        )
+        let inProgressSeries = TvMediaCard(itemId: "series:tmdb:104", mediaType: "series", ids: TvMediaIds(tmdb: 104), title: "Luksusfellen", episodeCode: "S28E05", episodeTitle: "Episode 5", nextUp: TvNextUpPointer(season: 28, episode: 5), progress: TvWatchProgress(positionSeconds: 900, durationSeconds: 2700, percent: 33.3, season: 28, episode: 5, watched: false))
         XCTAssertEqual(inProgressSeries.cleanContinueSubtitle, "S28 · E5\u{00A0}· 30 min igjen")
 
-        let upcomingGeneric = TvMediaCard(
-            itemId: "series:tmdb:105", mediaType: "series", ids: TvMediaIds(tmdb: 105), title: "Dexter: Resurrection",
-            daysUntil: 2, episodeCode: "S02E03", episodeTitle: "Episode 3", airDateBadge: "På søndag · S02E03", nextUp: TvNextUpPointer(season: 2, episode: 3)
-        )
+        let upcomingGeneric = TvMediaCard(itemId: "series:tmdb:105", mediaType: "series", ids: TvMediaIds(tmdb: 105), title: "Dexter: Resurrection", daysUntil: 2, episodeCode: "S02E03", episodeTitle: "Episode 3", airDateBadge: "På søndag · S02E03", nextUp: TvNextUpPointer(season: 2, episode: 3))
         XCTAssertEqual(upcomingGeneric.upcomingPillText, "På søndag")
         XCTAssertFalse(upcomingGeneric.isUrgentUpcoming)
         XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "S2 · E3\u{00A0}· Neste episode")
 
-        let upcomingUrgent = TvMediaCard(
-            itemId: "series:tmdb:106", mediaType: "series", ids: TvMediaIds(tmdb: 106), title: "Dexter: Resurrection",
-            daysUntil: 1, episodeCode: "S02E06", episodeTitle: "Finaleuke", airDateBadge: "I morgen · S02E06", nextUp: TvNextUpPointer(season: 2, episode: 6)
-        )
+        let upcomingUrgent = TvMediaCard(itemId: "series:tmdb:106", mediaType: "series", ids: TvMediaIds(tmdb: 106), title: "Dexter: Resurrection", daysUntil: 1, episodeCode: "S02E06", episodeTitle: "Finaleuke", airDateBadge: "I morgen · S02E06", nextUp: TvNextUpPointer(season: 2, episode: 6))
         XCTAssertEqual(upcomingUrgent.upcomingPillText, "I morgen")
         XCTAssertTrue(upcomingUrgent.isUrgentUpcoming)
         XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2 · E6\u{00A0}· Finaleuke")
 
-        let specialUpcoming = TvMediaCard(
-            itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Show", nextUp: TvNextUpPointer(season: 0, episode: 2)
-        )
+        let specialUpcoming = TvMediaCard(itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Show", nextUp: TvNextUpPointer(season: 0, episode: 2))
         XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "S0 · E2\u{00A0}· Neste episode")
     }
 
@@ -307,19 +284,17 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         // VFS-only episodes are not counted as local physical files
         let detailVM = MediaDetailViewModel(mediaType: "series", itemId: "series:tmdb:95396", initialTitle: "Severance")
-        detailVM.episodes = [
-            TvEpisodeCard(itemId: "ep:s1:e1", seasonNumber: 1, episodeNumber: 1, title: "E1", runtimeSeconds: 3000, watched: false, availability: TvAvailabilityInfo(state: "on_demand", tier: "vfs"))
-        ]
+        detailVM.episodes = [TvEpisodeCard(itemId: "ep:s1:e1", seasonNumber: 1, episodeNumber: 1, title: "E1", runtimeSeconds: 3000, watched: false, availability: TvAvailabilityInfo(state: "on_demand", tier: "vfs"))]
         XCTAssertFalse(detailVM.hasLocalEpisodes)
         let unstartedMovie = TvItemDetail(itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club", runtimeSeconds: 8340, inWatchlist: false, watched: false)
-        XCTAssertEqual(detailVM.heroPrimaryPlayTitle(unstartedMovie), "Spill av")
+        XCTAssertEqual(detailVM.primaryPlayLabel(unstartedMovie), "Spill av")
         let nextEpSeries = TvItemDetail(
             itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
             title: "Severance", cast: ["Adam Scott (Mark)", "Britt Lower"], inWatchlist: false, watched: false,
             progress: TvWatchProgress(positionSeconds: 60, durationSeconds: 3480, percent: 2, season: 2, episode: 2, watched: false),
             nextUp: TvNextUpPointer(season: 2, episode: 2)
         )
-        XCTAssertEqual(detailVM.heroPrimaryPlayTitle(nextEpSeries), "Fortsett S2:E2")
+        XCTAssertEqual(detailVM.primaryPlayLabel(nextEpSeries), "Fortsett S2E2")
         XCTAssertNil(nextEpSeries.compactCreditsLine)
         let bootJSON = #"{"ok":true,"device":{"deviceId":"tv-1","deviceName":"Stua","roomName":"Stua","hardwareProfile":"hdr10-512"},"storage":{"nvme":{"usedBytes":1400000000000,"totalBytes":2000000000000,"freeBytes":600000000000,"usedPct":70.0},"archive":{"usedBytes":12800000000000,"totalBytes":20000000000000,"freeBytes":7200000000000,"usedPct":64.0}}}"#
         let boot = try decode(TvBootstrapResponse.self, bootJSON)
@@ -376,7 +351,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertFalse(detailSubtitle.contains("DV P7 FEL"))
 
         let quickPanelSubtitle = l5Candidate.richRowSubtitle(isRecommended: false, activeLabel: nil, compactForQuickPanel: true)
-        XCTAssertEqual(l5Candidate.inPlayerQuickRowTitle, "4K Remux\u{00A0}· DV P7 FEL\u{00A0}· TrueHD Atmos")
+        XCTAssertEqual(l5Candidate.formattedSourceHeadline, "4K Remux\u{00A0}· DV P7 FEL\u{00A0}· TrueHD Atmos")
         XCTAssertTrue(quickPanelSubtitle.hasPrefix("50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe"))
         XCTAssertTrue(quickPanelSubtitle.contains("Norsk tekst"))
         XCTAssertFalse(quickPanelSubtitle.contains("4K UHD"))
@@ -479,38 +454,21 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         XCTAssertEqual(LunaCopy.friendlyErrorMessage(LunaCoreError.serverMessage(503, "Database opptatt")), "Database opptatt")
         XCTAssertEqual(LunaCopy.friendlyErrorMessage(URLError(.timedOut)), "LunaCore svarte ikke i tide. Prøv igjen om et øyeblikk.")
-        XCTAssertEqual(
-            LunaCopy.friendlyEngineErrorMessage("Source refused the session's credentials (HTTP 401) (code 401)"),
-            "Strømmen utløp eller ble avvist (HTTP 401). Prøv på nytt eller velg en annen utgave."
-        )
+        XCTAssertEqual(LunaCopy.friendlyEngineErrorMessage("Source refused the session's credentials (HTTP 401) (code 401)"), "Strømmen utløp eller ble avvist (HTTP 401). Prøv igjen eller velg en annen utgave.")
         XCTAssertEqual(LunaCopy.friendlyEngineErrorMessage("HTTP 404 Not Found"), "Fant ikke videostrømmen på serveren (HTTP 404). Prøv en annen utgave.")
-        XCTAssertEqual(LunaCopy.friendlyEngineErrorMessage("Request timed out"), "Tidsavbrudd mot videokilden. Prøv på nytt eller velg en annen utgave.")
+        XCTAssertEqual(LunaCopy.friendlyEngineErrorMessage("Request timed out"), "Tidsavbrudd mot videokilden. Prøv igjen eller velg en annen utgave.")
         XCTAssertEqual(LunaCopy.friendlyEngineErrorMessage("   "), "Avspillingsfeil i strømmen.")
 
         XCTAssertEqual(DeviceHardwareCapabilities.roundedGigabytes(for: 4 * 1_073_741_824), 4)
         XCTAssertEqual(DeviceHardwareCapabilities.roundedGigabytes(for: 8 * 1_073_741_824), 8)
         XCTAssertEqual(DeviceHardwareCapabilities.memoryProfile.sessionCacheByteBudget, 4 * 1_073_741_824)
         XCTAssertEqual(TabContentFreshnessPolicy.effectiveFreshnessInterval, 600)
-
-        // Preview CLI parsing across all targets and aliases
-        XCTAssertNil(PreviewLaunchConfiguration.parse(arguments: ["Luna"]))
-        let homeCfg = PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", "home", "--preview-focus", "right"])
-        XCTAssertEqual(homeCfg?.screen, .home)
-        XCTAssertEqual(homeCfg?.focusDirection, .right)
-        XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen=player", "--preview-focus=down"])?.screen, .playerSubtitles)
-        XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", "settings-advanced"])?.screen, .settingsAudio)
-        XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", "settings-system"])?.screen, .settingsDiagnostics)
-        XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", "person"])?.screen, .person)
-        XCTAssertFalse(PreviewScreenTarget.person.isPlayerScreen)
-        for target in PreviewScreenTarget.allCases {
-            XCTAssertEqual(PreviewLaunchConfiguration.parse(arguments: ["Luna", "--preview-screen", target.rawValue])?.screen, target)
-        }
         XCTAssertEqual(LunaCopy.episodeSpoilerHiddenCopy, "Handling skjult for usett episode")
         XCTAssertEqual(LunaCopy.searchPeopleSectionTitle, "Personer")
         XCTAssertEqual(LunaCopy.titlesCount(1), "1 tittel")
         XCTAssertEqual(LunaCopy.titlesCount(4), "4 titler")
         XCTAssertEqual(LunaCopy.settingsTabAudioAndVideoTitle, "Lyd og bilde")
-        XCTAssertEqual(LunaCopy.playerDiagnosticsHUDTitle, "Spiller-diagnostikk (HUD)")
+        XCTAssertEqual(LunaCopy.playerDiagnosticsHUDTitle, "Spillerdiagnostikk (HUD)")
 
         // Backward-compatible TvDeviceCapabilities & TvDeviceOverrides JSON contracts + LunaCopy room summaries
         let legacyCaps = try? decode(TvDeviceCapabilities.self, #"{"supportsHardwareAv1":true,"physicalMemoryGB":8}"#)
@@ -532,19 +490,11 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         let lockOverrides = try? decode(TvDeviceOverrides.self, #"{"roomProfileLock":"stua"}"#)
         XCTAssertEqual(lockOverrides?.roomProfileLock, "stua")
 
-        XCTAssertEqual(LunaCopy.roomProfileStatusSubtitle(
-            lockMode: .auto, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true, activeRoomName: "Stua", speakerLayout: "5.1.2"
-        ), "HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)")
-        XCTAssertEqual(LunaCopy.roomProfileStatusSubtitle(
-            lockMode: .kjellerstua, supportsDolbyVision: true, supportsHDR10: true, supportsHLG: true, activeRoomName: "Kjellerstua", speakerLayout: "7.1.4"
-        ), "Låst til Kjellerstua · HDMI: Dolby Vision · Aktiv: Kjellerstua (7.1.4)")
+        XCTAssertEqual(LunaCopy.roomProfileStatusSubtitle(lockMode: .auto, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true, activeRoomName: "Stua", speakerLayout: "5.1.2"), "HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)")
+        XCTAssertEqual(LunaCopy.roomProfileStatusSubtitle(lockMode: .kjellerstua, supportsDolbyVision: true, supportsHDR10: true, supportsHLG: true, activeRoomName: "Kjellerstua", speakerLayout: "7.1.4"), "Låst til Kjellerstua · HDMI: Dolby Vision · Aktiv: Kjellerstua (7.1.4)")
         XCTAssertEqual(LunaCopy.a19HardwareSummary(physicalMemoryGB: 8, supportsHardwareAV1: true), "Apple TV 4K (A19) · 8 GB RAM · Maskinvare-AV1")
-        XCTAssertEqual(LunaCopy.activeAVChainSummary(
-            roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: true, supportsAtmos: true, maxAudioChannels: 6
-        ), "Stua (hdr10-512) · 5.1.2 · HDR10+ · Atmos (6 kan.)")
-        XCTAssertEqual(LunaCopy.activeAVChainSummary(
-            roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: false, supportsHLG: true, supportsAtmos: false, maxAudioChannels: 2
-        ), "Stua (hdr10-512) · 5.1.2 · HLG · 2 kan.")
+        XCTAssertEqual(LunaCopy.activeAVChainSummary(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: true, supportsAtmos: true, maxAudioChannels: 6), "Stua (hdr10-512) · 5.1.2 · HDR10+ · Atmos (6 kan.)")
+        XCTAssertEqual(LunaCopy.activeAVChainSummary(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: false, supportsHLG: true, supportsAtmos: false, maxAudioChannels: 2), "Stua (hdr10-512) · 5.1.2 · HLG · 2 kan.")
 
         // L9: LowResUpscaleMode.shortDescription has no trailing period
         for mode in LowResUpscaleMode.allCases {
@@ -555,7 +505,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
     // MARK: - Cross-Repo LunaCore 8.0.0 + AetherEngine 7.83.0 Contracts
 
-    func testCrossRepoLunaCore8AndAether782Contracts() async throws {
+    func testCrossRepoLunaCoreAndAetherEngineContracts() async throws {
         // 1. TvSubtitleAutoAlignResponse.embeddedTrack decoding (present vs omitted)
         let alignWithEmbedded = try decode(
             TvSubtitleAutoAlignResponse.self,
@@ -652,5 +602,20 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         let bootstrap = try decode(TvBootstrapResponse.self, bootstrapJSON)
         XCTAssertEqual(bootstrap.server?.deviceWebsocketPath, "/api/tv/v2/ws/device")
         XCTAssertEqual(bootstrap.server?.capabilities?.deviceRealtimeWs, true)
+    }
+
+    func testLunaByteFormatterBinaryAndDecimalContracts() {
+        XCTAssertNil(LunaByteFormatter.formatBinarySize(bytes: 0, gbDecimals: 1))
+        XCTAssertEqual(LunaByteFormatter.formatBinarySize(bytes: 0, gbDecimals: 1, zeroLabel: "0 MB"), "0 MB")
+        XCTAssertEqual(LunaByteFormatter.formatBinarySize(bytes: 512 * 1_048_576, gbDecimals: 1), "512 MB")
+        XCTAssertEqual(LunaByteFormatter.formatBinarySize(bytes: 53_687_091_200, gbDecimals: 1), "50,0 GB")
+        XCTAssertEqual(LunaByteFormatter.formatBinaryMegabytes(bytes: 0), "0 MB")
+        XCTAssertEqual(LunaByteFormatter.formatBinaryMegabytes(bytes: 1_572_864, decimals: 1), "1,5 MB")
+        XCTAssertNil(LunaByteFormatter.formatDecimalCompactSize(bytes: -1))
+        XCTAssertEqual(LunaByteFormatter.formatDecimalCompactSize(bytes: 25_000_000_000), "25 GB")
+        XCTAssertEqual(LunaByteFormatter.formatDecimalCompactSize(bytes: 1_500_000_000_000), "1,5 TB")
+        XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityRange(usedBytes: 500_000_000_000, totalBytes: 0), "–")
+        XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityRange(usedBytes: 500_000_000_000, totalBytes: 900_000_000_000), "500 / 900 GB")
+        XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityRange(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000), "12,8 / 20 TB")
     }
 }

@@ -22,9 +22,7 @@ struct HomeView: View {
     @State private var modalToken = UUID()
 
     @State private var mountedTracker = MountedEntryCardTracker()
-    @State private var entryCardKey: String?
-    @State private var entryFocusNonce: Int = 0
-    @State private var entryCardResetTask: Task<Void, Never>?
+    @State private var focusHandoff = CardFocusHandoffState()
     @FocusState private var isRetryButtonFocused: Bool
     @Namespace private var homeFocusNamespace
 
@@ -96,10 +94,19 @@ struct HomeView: View {
                 }
 
                 if let errorMessage = viewModel.errorMessage, rows.isEmpty {
-                    LunaInlineError(message: errorMessage) {
+                    LunaInlineError(message: errorMessage, focused: $isRetryButtonFocused) {
                         viewModel.scheduleRevalidateHome(forceUnconditional: true, session: sessionStore)
                     }
-                    .focused($isRetryButtonFocused)
+                    .padding(.horizontal, LunaTheme.horizontalGutter)
+                } else if viewModel.homePayload != nil && rows.isEmpty && !viewModel.isInitialColdFetch {
+                    LunaEmptyState(
+                        headline: "Ingen hyller å vise ennå",
+                        actionTitle: "Oppdater",
+                        actionSymbol: "arrow.clockwise",
+                        focused: $isRetryButtonFocused
+                    ) {
+                        viewModel.scheduleRevalidateHome(forceUnconditional: true, session: sessionStore)
+                    }
                     .padding(.horizontal, LunaTheme.horizontalGutter)
                 }
 
@@ -112,8 +119,8 @@ struct HomeView: View {
                         tonightReasonLabel: isContinueRow ? tonightReason : nil,
                         isDefaultFocusRow: row.rowId == focusRowId,
                         mountedTracker: mountedTracker,
-                        entryCardKey: entryCardKey,
-                        entryFocusNonce: entryFocusNonce,
+                        entryCardKey: focusHandoff.targetID,
+                        entryFocusNonce: focusHandoff.focusNonce,
                         focusNamespace: homeFocusNamespace,
                         client: client,
                         onSelectCard: { card in
@@ -156,7 +163,7 @@ struct HomeView: View {
         .lunaRootScrollTopBarTracking(tab: .home)
         .onAppear {
             if (allowInitialColdFocus || previewFocusPosterRow), let focusTargetKey {
-                handoffFocusToCard(focusTargetKey)
+                focusHandoff.handoff(to: focusTargetKey, clearAfterNs: 180_000_000)
             }
         }
         .task(id: previewFocusPosterRow ? focusRowId : nil) {
@@ -166,14 +173,14 @@ struct HomeView: View {
                 guard !Task.isCancelled else { return }
                 scrollPosition.scrollTo(id: focusRowId, anchor: .center)
                 if let focusTargetKey {
-                    handoffFocusToCard(focusTargetKey)
+                    focusHandoff.handoff(to: focusTargetKey, clearAfterNs: 180_000_000)
                 }
             }
         }
         .onChange(of: focusTargetKey) { _, nextKey in
             if previewFocusPosterRow, let nextKey, let focusRowId {
                 scrollPosition.scrollTo(id: focusRowId, anchor: .center)
-                handoffFocusToCard(nextKey)
+                focusHandoff.handoff(to: nextKey, clearAfterNs: 180_000_000)
             }
         }
         .onChange(of: scrollToTopNonce) { _, _ in
@@ -275,7 +282,7 @@ struct HomeView: View {
             )
         }
         .onDisappear {
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             viewModel.cancelAllTasks()
             if sourcePickerContext == nil {
                 subpageVisibility.leaveModal(modalToken)
@@ -283,32 +290,14 @@ struct HomeView: View {
         }
     }
 
-    private func handoffFocusToCard(_ targetKey: String, clearAfterNs: UInt64 = 180_000_000) {
-        entryCardResetTask?.cancel()
-        entryCardKey = targetKey
-        entryFocusNonce &+= 1
-        entryCardResetTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: clearAfterNs)
-            guard !Task.isCancelled else { return }
-            entryCardKey = nil
-            entryCardResetTask = nil
-        }
-    }
-
-    private func clearEntryCardHandoff() {
-        entryCardResetTask?.cancel()
-        entryCardResetTask = nil
-        entryCardKey = nil
-    }
-
     private func focusLeftmostHomeTarget(rows: [TvShelfRow]) {
         if let firstRow = rows.first(where: { !$0.items.isEmpty }) {
             let orderedKeys = firstRow.items.map { "\(firstRow.rowId)#\($0.itemId)" }
             scrollPosition.scrollTo(edge: .top)
             if let resolvedKey = mountedTracker.resolveEntryID(orderedIDs: orderedKeys) {
-                handoffFocusToCard(resolvedKey)
+                focusHandoff.handoff(to: resolvedKey, clearAfterNs: 180_000_000)
             }
-        } else if viewModel.errorMessage != nil && rows.isEmpty {
+        } else if rows.isEmpty && (viewModel.errorMessage != nil || (viewModel.homePayload != nil && !viewModel.isInitialColdFetch)) {
             isRetryButtonFocused = true
         }
     }

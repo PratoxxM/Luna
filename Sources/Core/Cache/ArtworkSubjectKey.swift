@@ -7,7 +7,7 @@ public enum ArtworkLoadPriority: Sendable {
 
 public enum ArtworkSubjectKey: Sendable {
     public static let candidateCachedPixelSizes: [Int] = [
-        3840, 2880, 2400, 1920, 1280, 1120, 1092, 1040, 960, 900, 896, 882, 820, 800, 780, 750, 720, 640, 480, 220,
+        3840, 2880, 2560, 2400, 1920, 1280, 1120, 1092, 1040, 960, 900, 896, 882, 820, 800, 780, 750, 720, 640, 480, 220, 180,
     ]
 
     public static func rawIdentity(for url: URL) -> String {

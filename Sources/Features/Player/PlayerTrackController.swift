@@ -143,6 +143,9 @@ final class PlayerTrackController {
     func takeAndCancelPendingHDRSwitchTask(clearPreSwitchOverride: Bool = true) -> Task<Void, Never>? {
         hdrBaseLayerSwitchGeneration &+= 1
         if clearPreSwitchOverride {
+            if hdrBaseLayerSwitchTask != nil, let priorOverride = hdrBaseLayerPreSwitchOverride {
+                comfort.dualLayerOverride = priorOverride
+            }
             hdrBaseLayerPreSwitchOverride = nil
         }
         let prior = hdrBaseLayerSwitchTask
@@ -203,13 +206,14 @@ final class PlayerTrackController {
         session: TvPlaybackSession,
         initialAudioDelayMs: Int,
         initialWirelessRoute: Bool,
+        initialBinauralRoute: Bool = false,
         trackIntent: PlaybackTrackIntent?
     ) {
-        engineChapters = []
+        engineChapters = engine.mediaChapters
         let currentWirelessRoute = PlayerAudioSessionCoordinator.currentOutputUsesWirelessCompensation()
         isWirelessAudioRouteActive = currentWirelessRoute
         let currentBinauralRoute = PlayerAudioSessionCoordinator.currentOutputUsesBinauralAudio()
-        let binauralChanged = currentBinauralRoute != isBinauralAudioRouteActive
+        let binauralChanged = currentBinauralRoute != initialBinauralRoute
         isBinauralAudioRouteActive = currentBinauralRoute
         if comfort.audioDelayMs != initialAudioDelayMs || currentWirelessRoute != initialWirelessRoute {
             audioDelayMs = comfort.audioDelayMs

@@ -28,15 +28,17 @@ struct ShelfRowView: View {
     }
 
     private var rowRemoveActionTitle: String? {
-        if isOngoingRow { return "Fjern fra pågående" }
-        if row.sourceKind == "local_library" { return nil }
-        return "Fjern fra listen"
+        CustomRowContextPolicy.removeActionTitle(
+            explicitFlag: isOngoingRow,
+            rowId: row.rowId,
+            sourceKind: row.sourceKind
+        )
     }
 
     private func triggerRemoveAction(for card: TvMediaCard) {
         if isOngoingRow {
             onRemoveFromOngoing(card)
-        } else if row.sourceKind != "local_library" {
+        } else if rowRemoveActionTitle != nil {
             onRemoveFromList(card, row)
         }
     }
@@ -206,10 +208,14 @@ struct ShelfRowView: View {
             Label("Velg utgave…", systemImage: "arrow.triangle.2.circlepath")
         }
 
+        let isWatched = card.progress?.watched == true
         Button {
             onMarkWatched(card)
         } label: {
-            Label("Marker som sett", systemImage: "checkmark.circle")
+            Label(
+                isWatched ? "Marker som usett" : "Marker som sett",
+                systemImage: isWatched ? "checkmark.circle.fill" : "checkmark.circle"
+            )
         }
 
         Button {

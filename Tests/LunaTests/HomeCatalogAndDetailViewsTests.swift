@@ -50,12 +50,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(HomeView.effectiveDisplayRows(rows: rows, tonight: basePayload.tonight).count, rows.count)
 
         let spotlightCard = PreviewMockFixtures.dunePartTwoCard
-        let coldTonight = TvTonightPayload(
-            ok: true,
-            reason: "new_on_nvme",
-            reasonLabel: "Nytt på NVMe · Starter umiddelbart",
-            item: spotlightCard
-        )
+        let coldTonight = TvTonightPayload(ok: true, reason: "new_on_nvme", reasonLabel: "Nytt på NVMe · Starter umiddelbart", item: spotlightCard)
         let nonContinueRows = rows.filter { $0.rowId != "medialogg-continue" && $0.sourceKind != "system_continue" }
         let augmented = HomeView.effectiveDisplayRows(rows: nonContinueRows, tonight: coldTonight)
         XCTAssertEqual(augmented.first?.rowId, "tonight-spotlight")
@@ -84,18 +79,12 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         defer { scope.cleanup() }
         let store = AppSessionStore(defaults: scope.defaults)
 
-        let upcomingCard = TvMediaCard(
-            itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
-            title: "Severance", availability: TvAvailabilityInfo(state: "upcoming", tier: "usenet")
-        )
+        let upcomingCard = TvMediaCard(itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396), title: "Severance", availability: TvAvailabilityInfo(state: "upcoming", tier: "usenet"))
         XCTAssertFalse(MediaCardMutator.canLaunchPlayback(for: upcomingCard))
         MediaCardMutator.launchPlayback(for: upcomingCard, sessionStore: store)
         XCTAssertNil(store.activePlaybackTarget)
 
-        let readyCard = TvMediaCard(
-            itemId: "movie:tmdb:693134", mediaType: "movie", ids: TvMediaIds(tmdb: 693134),
-            title: "Dune: Part Two", availability: TvAvailabilityInfo(state: "instant", tier: "nvme")
-        )
+        let readyCard = TvMediaCard(itemId: "movie:tmdb:693134", mediaType: "movie", ids: TvMediaIds(tmdb: 693134), title: "Dune: Part Two", availability: TvAvailabilityInfo(state: "instant", tier: "nvme"))
         XCTAssertTrue(MediaCardMutator.canLaunchPlayback(for: readyCard))
         MediaCardMutator.launchPlayback(for: readyCard, sessionStore: store)
         XCTAssertEqual(store.activePlaybackTarget?.itemId, "movie:tmdb:693134")
@@ -103,10 +92,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         let continueSeriesCard = TvMediaCard(
             itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396),
             title: "Severance", episodeCode: "S01E04", episodeTitle: nil,
-            directPlayTarget: TvDirectPlayTarget(
-                itemId: "episode:tmdb:95396:s1:e4", mediaType: "episode", tmdbId: 95396,
-                season: 1, episode: 4, startPositionSeconds: 120, mode: "resume"
-            ),
+            directPlayTarget: TvDirectPlayTarget(itemId: "episode:tmdb:95396:s1:e4", mediaType: "episode", tmdbId: 95396, season: 1, episode: 4, startPositionSeconds: 120, mode: "resume"),
             nextUp: TvNextUpPointer(season: 1, episode: 4)
         )
         let resolvedTarget = MediaCardMutator.resolvePlayTarget(for: continueSeriesCard)
@@ -114,9 +100,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(resolvedTarget.seriesTitle, "Severance")
 
         let base = try XCTUnwrap(URL(string: "http://lunacore.local:8090"))
-        let client = LunaCoreClient(
-            baseURL: base, deviceID: "tv-card-test", deviceToken: "tok", allowSelfSignedLanTLS: false
-        )
+        let client = LunaCoreClient(baseURL: base, deviceID: "tv-card-test", deviceToken: "tok", allowSelfSignedLanTLS: false)
         let poster = PosterCardView(card: readyCard, client: client, showRestingTitle: true, onSelect: {})
         let backdrop = BackdropCardView(card: readyCard, client: client, variant: .continueWatching, onPrimaryAction: {})
         let episodeCard = EpisodeCardView(
@@ -169,10 +153,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.formattedBadgeLabel("4K"), "4K UHD")
         XCTAssertEqual(
             DetailSeasonsSectionView.episodesMetaText(
-                episodes: [
-                    TvEpisodeCard(itemId: "e1", seasonNumber: 1, episodeNumber: 1, title: "1", runtimeSeconds: 2700, watched: false),
-                    TvEpisodeCard(itemId: "e2", seasonNumber: 1, episodeNumber: 2, title: "2", runtimeSeconds: 2700, watched: false),
-                ],
+                episodes: [TvEpisodeCard(itemId: "e1", seasonNumber: 1, episodeNumber: 1, title: "1", runtimeSeconds: 2700, watched: false), TvEpisodeCard(itemId: "e2", seasonNumber: 1, episodeNumber: 2, title: "2", runtimeSeconds: 2700, watched: false),],
                 selectedSeasonSummary: nil
             ),
             "2 episoder\u{00A0}· Ca. 45 min"
@@ -189,7 +170,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         )
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: richSeries), ["4K HDR10+", "TrueHD Atmos", "DV"])
         XCTAssertEqual(DetailHeroHeaderView.distinctOriginalTitle(for: richSeries), "Severance")
-        XCTAssertEqual(DetailHeroHeaderView.detailMetadataLine(for: richSeries), "2022\u{00A0}· Sci-Fi og fantasy, Drama\u{00A0}· ★ 8,7")
+        XCTAssertEqual(DetailHeroHeaderView.detailLeadingMetadataParts(for: richSeries), ["2022", "Sci-Fi og fantasy, Drama"])
         XCTAssertEqual(DetailHeroHeaderView.storageLabel(for: richSeries.availability), "På NVMe")
         XCTAssertNil(DetailHeroHeaderView.storageLabel(for: TvAvailabilityInfo(state: "remote", tier: "vfs")))
         XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), LunaTheme.warmBorderStrong)
@@ -216,17 +197,10 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             year: 2024, genres: ["Drama", "Spenning"],
             badges: ["På NVMe", "4K", "Dolby Vision", "Atmos", "7.1", "HEVC"],
             inWatchlist: true, watched: true,
-            nextEpisode: TvNextEpisodeSummary(
-                itemId: "episode:tmdb:95397:s4:e9", season: 4, episode: 9,
-                title: "Gjensynet ved den frosne bryggen i Øygarden", runtimeSeconds: 3420
-            )
+            nextEpisode: TvNextEpisodeSummary(itemId: "episode:tmdb:95397:s4:e9", season: 4, episode: 9, title: "Gjensynet ved den frosne bryggen i Øygarden", runtimeSeconds: 3420)
         )
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: kjellerstuaBadgesSeries), ["4K", "Dolby Vision", "Atmos", "7.1"])
-        let stuaBadgesSeries = TvItemDetail(
-            itemId: "series:tmdb:95398", mediaType: "series", ids: TvMediaIds(tmdb: 95398),
-            title: "Øygarden", badges: ["4K", "HDR10+", "Atmos", "5.1.2", "I Arkiv"],
-            inWatchlist: false, watched: false
-        )
+        let stuaBadgesSeries = TvItemDetail(itemId: "series:tmdb:95398", mediaType: "series", ids: TvMediaIds(tmdb: 95398), title: "Øygarden", badges: ["4K", "HDR10+", "Atmos", "5.1.2", "I Arkiv"], inWatchlist: false, watched: false)
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: stuaBadgesSeries), ["4K", "HDR10+", "Atmos", "5.1.2"])
         let longHero = DetailHeroHeaderView(
             item: kjellerstuaBadgesSeries,
@@ -332,9 +306,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             title: "Interstellar",
             canClientPrewarmBytes: false
         )
-        let prepareRespData = try JSONEncoder().encode(
-            TvPrepareResponse(ok: true, prepareToken: "tvs_interstellar_1", playbackSession: preparedSession)
-        )
+        let prepareRespData = try JSONEncoder().encode(TvPrepareResponse(ok: true, prepareToken: "tvs_interstellar_1", playbackSession: preparedSession))
         let detailFetches = TestLockedBox(0)
 
         MockURLProtocol.register(host: host) { request in
@@ -404,9 +376,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         let pickerZeroHost = "detail-picker-0rtt-\(UUID().uuidString.lowercased()).local"
         defer { MockURLProtocol.unregister(host: pickerZeroHost) }
         let stoppedHeartbeats = TestLockedBox(0)
-        let pickerPrepData = try JSONEncoder().encode(
-            TvPrepareResponse(ok: true, prepareToken: sampleSession.sessionId, playbackSession: sampleSession)
-        )
+        let pickerPrepData = try JSONEncoder().encode(TvPrepareResponse(ok: true, prepareToken: sampleSession.sessionId, playbackSession: sampleSession))
         MockURLProtocol.register(host: pickerZeroHost) { request in
             let url = try XCTUnwrap(request.url)
             let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
@@ -430,12 +400,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertTrue(detailVM.preResolve.isPreResolvedReady)
 
         let mockZeroRTT = ZeroRTTSourcePickerClient(preparedSession: sampleSession)
-        let pickerContext = SourcePickerContext(
-            itemId: sampleSession.item.itemId,
-            title: sampleSession.item.title,
-            startPositionSeconds: nil,
-            existingPrepareToken: sampleSession.sessionId
-        )
+        let pickerContext = SourcePickerContext(itemId: sampleSession.item.itemId, title: sampleSession.item.title, startPositionSeconds: nil, existingPrepareToken: sampleSession.sessionId)
         let pickerVM = SourcePickerViewModel()
         await pickerVM.loadCandidates(context: pickerContext, client: mockZeroRTT, onUnauthorized: {})
         pickerVM.selectCandidate(sampleSession.selectedCandidate, isCurrent: true) { picked, reusedToken in
@@ -463,7 +428,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             window.rootViewController = nil
         }
 
-        // 1. PosterCardView(showStorageLabel: true) + LunaTierDotView across SSD / Arkiv / SSD/Arkiv
+        // 1. PosterCardView + LunaTierDotView across NVMe / Arkiv / NVMe/Arkiv
         let ssdAvail = TvAvailabilityInfo(state: "instant", tier: "ssd")
         let archiveAvail = TvAvailabilityInfo(state: "instant", tier: "archive")
         let splitAvail = TvAvailabilityInfo(state: "instant", tier: "ssd_archive")
@@ -485,13 +450,9 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(CatalogFilterBarView.compactGenreLabel("Sci-Fi og fantasy", slug: "sci-fi"), "Sci-Fi")
         XCTAssertEqual(CatalogFilterBarView.genreTriggerTitle(selectedGenreSlug: nil, selectedGenreLabel: nil, availableGenres: [genreChip]), "Sjanger: Alle")
         XCTAssertEqual(CatalogFilterBarView.genreTriggerTitle(selectedGenreSlug: "komedie", selectedGenreLabel: "Komedie", availableGenres: [genreChip]), "Sjanger: Komedie")
-        let defaultPoster = PosterCardView(card: ssdCard, client: nil, onSelect: {})
-        XCTAssertFalse(defaultPoster.showStorageLabel)
-
-        let ssdPoster = PosterCardView(card: ssdCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showStorageLabel: true, showRestingTitle: true, onSelect: {})
-        let archivePoster = PosterCardView(card: archiveCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showStorageLabel: true, showRestingTitle: true, onSelect: {})
-        let splitPoster = PosterCardView(card: splitCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showStorageLabel: true, showRestingTitle: true, onSelect: {})
-        XCTAssertTrue(ssdPoster.showStorageLabel && archivePoster.showStorageLabel && splitPoster.showStorageLabel)
+        let ssdPoster = PosterCardView(card: ssdCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
+        let archivePoster = PosterCardView(card: archiveCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
+        let splitPoster = PosterCardView(card: splitCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
 
         let posterRowHost = UIHostingController(
             rootView: HStack(spacing: LunaTokens.Layout.gridCardGap) {
@@ -542,14 +503,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(moveDownCount, 1)
 
         // 3. LunaTextField never auto-trigger modal system keyboard on appear/focus
-        let textFieldHost = UIHostingController(
-            rootView: LunaTextField(
-                LunaCopy.searchPlaceholder,
-                text: .constant(""),
-                leadingSystemImage: "magnifyingglass"
-            )
-            .environment(store.comfort)
-        )
+        let textFieldHost = UIHostingController(rootView: LunaTextField(LunaCopy.searchPlaceholder, text: .constant(""), leadingSystemImage: "magnifyingglass") .environment(store.comfort))
         let textFieldFit = textFieldHost.sizeThatFits(in: CGSize(width: 680, height: 120))
         XCTAssertGreaterThanOrEqual(textFieldFit.height, LunaTokens.Layout.controlH)
         window.rootViewController = textFieldHost
@@ -562,16 +516,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         }
 
         let searchVM = SearchViewModel(initialQuery: "", isRootTab: true)
-        let searchHost = UIHostingController(
-            rootView: SearchView(
-                viewModel: searchVM,
-                initialQuery: "",
-                isRootTab: true,
-                isActiveTab: true
-            )
-            .environment(store)
-            .environment(store.comfort)
-        )
+        let searchHost = UIHostingController(rootView: SearchView(viewModel: searchVM, initialQuery: "", isRootTab: true, isActiveTab: true) .environment(store) .environment(store.comfort))
         window.rootViewController = searchHost
         window.makeKeyAndVisible()
         window.layoutIfNeeded()
@@ -589,11 +534,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(searchVM.trimmedQuery, "Severance")
 
         let duneSearchVM = SearchViewModel(initialQuery: "Dune", isRootTab: false)
-        let duneSearchHost = UIHostingController(
-            rootView: SearchView(viewModel: duneSearchVM, initialQuery: "Dune", isRootTab: false, isActiveTab: true)
-                .environment(store)
-                .environment(store.comfort)
-        )
+        let duneSearchHost = UIHostingController(rootView: SearchView(viewModel: duneSearchVM, initialQuery: "Dune", isRootTab: false, isActiveTab: true) .environment(store) .environment(store.comfort))
         window.rootViewController = duneSearchHost
         window.layoutIfNeeded()
         try? await Task.sleep(nanoseconds: 60_000_000)
@@ -660,16 +601,6 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         availability: TvAvailabilityInfo? = nil,
         nextUp: TvNextUpPointer? = nil
     ) -> TvItemDetail {
-        TvItemDetail(
-            itemId: "\(mediaType):tmdb:100",
-            mediaType: mediaType,
-            ids: TvMediaIds(tmdb: 100),
-            title: "Eksempeltittel",
-            inWatchlist: false,
-            watched: false,
-            monitored: monitored,
-            availability: availability,
-            nextUp: nextUp
-        )
+        TvItemDetail(itemId: "\(mediaType):tmdb:100", mediaType: mediaType, ids: TvMediaIds(tmdb: 100), title: "Eksempeltittel", inWatchlist: false, watched: false, monitored: monitored, availability: availability, nextUp: nextUp)
     }
 }

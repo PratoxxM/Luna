@@ -61,7 +61,14 @@ public final class LanURLSessionDelegate: NSObject, URLSessionDelegate, Sendable
 public final class LunaCoreSessionPool: Sendable {
     public static let shared = LunaCoreSessionPool()
 
-    private let sessions = Mutex<[String: URLSession]>([:])
+    private struct SessionPoolState: Sendable {
+        var sessions: [String: URLSession] = [:]
+        var probeOrder: [String] = []
+    }
+
+    private static let maxCachedProbeSessions = 8
+
+    private let poolState = Mutex(SessionPoolState())
     private let mutationEpoch = Mutex<UInt64>(0)
     public let inflightGETRequests = InflightTaskCoalescer<String, any Sendable>()
 
@@ -97,7 +104,8 @@ public final class LunaCoreSessionPool: Sendable {
             lane: "probe-\(Int((safeTimeout * 1000).rounded()))",
             maxConnections: 2,
             requestTimeout: safeTimeout,
-            resourceTimeout: safeTimeout
+            resourceTimeout: safeTimeout,
+            isProbe: true
         )
     }
 
@@ -135,8 +143,8 @@ public final class LunaCoreSessionPool: Sendable {
 
     public func externalArtworkSession() -> URLSession {
         let key = "external|artwork"
-        return sessions.withLock { map in
-            if let existing = map[key] {
+        return poolState.withLock { state in
+            if let existing = state.sessions[key] {
                 return existing
             }
             let config = URLSessionConfiguration.ephemeral
@@ -150,7 +158,7 @@ public final class LunaCoreSessionPool: Sendable {
             #endif
 
             let created = URLSession(configuration: config)
-            map[key] = created
+            state.sessions[key] = created
             return created
         }
     }
@@ -161,14 +169,19 @@ public final class LunaCoreSessionPool: Sendable {
         lane: String,
         maxConnections: Int,
         requestTimeout: TimeInterval,
-        resourceTimeout: TimeInterval = 90
+        resourceTimeout: TimeInterval = 90,
+        isProbe: Bool = false
     ) -> URLSession {
         let scheme = baseURL.scheme?.lowercased() ?? "http"
         let effectivePort = baseURL.port ?? (scheme == "https" ? 443 : 80)
         let key = "\(lane)|\(scheme)://\(baseURL.host?.lowercased() ?? ""):\(effectivePort)|tls:\(allowSelfSignedLanTLS)"
-        return sessions.withLock { map in
-            if let existing = map[key] {
-                return existing
+        let (session, evicted): (URLSession, [URLSession]) = poolState.withLock { state in
+            if let existing = state.sessions[key] {
+                if isProbe, let idx = state.probeOrder.firstIndex(of: key) {
+                    state.probeOrder.remove(at: idx)
+                    state.probeOrder.append(key)
+                }
+                return (existing, [])
             }
             let config = URLSessionConfiguration.ephemeral
             config.timeoutIntervalForRequest = requestTimeout
@@ -185,16 +198,31 @@ public final class LunaCoreSessionPool: Sendable {
                 allowSelfSignedTLS: allowSelfSignedLanTLS
             )
             let created = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
-            map[key] = created
-            return created
+            state.sessions[key] = created
+            var evictedSessions: [URLSession] = []
+            if isProbe {
+                state.probeOrder.append(key)
+                while state.probeOrder.count > Self.maxCachedProbeSessions {
+                    let oldKey = state.probeOrder.removeFirst()
+                    if let removed = state.sessions.removeValue(forKey: oldKey) {
+                        evictedSessions.append(removed)
+                    }
+                }
+            }
+            return (created, evictedSessions)
         }
+        for stale in evicted {
+            stale.finishTasksAndInvalidate()
+        }
+        return session
     }
 
     public func invalidateAll() {
         inflightGETRequests.cancelAll()
-        let old = sessions.withLock { map in
-            let values = Array(map.values)
-            map.removeAll()
+        let old = poolState.withLock { state in
+            let values = Array(state.sessions.values)
+            state.sessions.removeAll()
+            state.probeOrder.removeAll()
             return values
         }
         for session in old {

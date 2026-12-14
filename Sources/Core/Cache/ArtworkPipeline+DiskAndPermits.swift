@@ -44,17 +44,17 @@ extension ArtworkPipeline {
 
         func awaitPermit() async -> DecodePermitKind? {
             await withCheckedContinuation { continuation in
-                let immediate: DecodePermitKind? = state.withLock { current in
+                let immediate: (resolved: Bool, kind: DecodePermitKind?) = state.withLock { current in
                     switch current {
                     case .waiting:
                         current = .waiting(continuation)
-                        return nil
+                        return (false, nil)
                     case .resolved(let kind):
-                        return kind
+                        return (true, kind)
                     }
                 }
-                if let immediate {
-                    continuation.resume(returning: immediate)
+                if immediate.resolved {
+                    continuation.resume(returning: immediate.kind)
                 }
             }
         }
@@ -319,6 +319,7 @@ extension ArtworkPipeline {
     }
 
     internal nonisolated func promotePrefetchWaiterIfNeeded(forKey key: String) {
+        let hasInflight = hasInflightImage(key: key)
         decodePermitState.withLock { s in
             var movedAny = false
             while let idx = s.prefetchWaiters.firstIndex(where: { $0.key == key }) {
@@ -328,7 +329,7 @@ extension ArtworkPipeline {
             }
             if movedAny {
                 s.promotedKeys.removeAll { $0 == key }
-            } else if !s.promotedKeys.contains(key) {
+            } else if hasInflight && !s.promotedKeys.contains(key) {
                 s.promotedKeys.append(key)
                 if s.promotedKeys.count > DecodePermitState.maxPromotedKeys {
                     s.promotedKeys.removeFirst(s.promotedKeys.count - DecodePermitState.maxPromotedKeys)
@@ -442,15 +443,23 @@ extension ArtworkPipeline {
             return false
         }
         if shouldTrim {
-            let maxBytes = Self.defaultDiskMaxBytes
-            Task.detached(priority: .utility) {
-                Self.trimDiskCacheSynchronously(maxBytes: maxBytes)
-            }
+            launchDiskTrimIfIdle(maxBytes: Self.defaultDiskMaxBytes)
         }
     }
 
     func trimDiskCacheIfNeeded(maxBytes: Int64 = ArtworkPipeline.defaultDiskMaxBytes) {
-        Task.detached(priority: .utility) {
+        launchDiskTrimIfIdle(maxBytes: maxBytes)
+    }
+
+    private nonisolated func launchDiskTrimIfIdle(maxBytes: Int64) {
+        let acquired = isTrimInFlightLock.withLock { inFlight -> Bool in
+            guard !inFlight else { return false }
+            inFlight = true
+            return true
+        }
+        guard acquired else { return }
+        Task.detached(priority: .utility) { [self] in
+            defer { self.isTrimInFlightLock.withLock { $0 = false } }
             Self.trimDiskCacheSynchronously(maxBytes: maxBytes)
         }
     }

@@ -7,6 +7,7 @@ struct DetailDeleteSheetView: View {
     private enum DeleteSheetFocus: Hashable {
         case cancel
         case confirm
+        case retry
     }
 
     let target: TvDeleteRequestTarget
@@ -84,6 +85,7 @@ struct DetailDeleteSheetView: View {
                                 Text(errorMessage)
                                     .font(LunaTheme.Font.subtitle)
                                     .foregroundStyle(LunaTheme.linen)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
 
@@ -110,15 +112,19 @@ struct DetailDeleteSheetView: View {
                     }
                 } else if let errorMessage {
                     VStack(alignment: .leading, spacing: 16) {
-                        LunaInlineError(message: errorMessage) {
+                        LunaInlineError(
+                            message: errorMessage,
+                            focused: $focusedControl,
+                            equals: .retry
+                        ) {
                             Task { await loadPreflight() }
                         }
-                        .focused($focusedControl, equals: .cancel)
-                        .prefersDefaultFocus(true, in: deleteFocusNamespace)
 
                         LunaPillButton("Avbryt", prominence: .subtleChip) {
                             onCancel()
                         }
+                        .focused($focusedControl, equals: .cancel)
+                        .prefersDefaultFocus(true, in: deleteFocusNamespace)
                     }
                 }
             }

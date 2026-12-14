@@ -130,6 +130,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private var shouldPreferSearchBarFocus: Bool = false
     private let topEscapeSentinel = TopFocusEscapeSentinelView()
     private let topEscapeGuide = UIFocusGuide()
+    private var lastStrippedWidth: CGFloat = -1
+    private var lastStrippedSubviewCount: Int = -1
 
     init(
         searchController: UISearchController,
@@ -157,7 +159,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     override func viewDidLoad() {
         super.viewDidLoad()
         overrideUserInterfaceStyle = .dark
-        view.backgroundColor = UIColor(LunaTheme.canvas)
+        view.backgroundColor = .clear
         viewRespectsSystemMinimumLayoutMargins = false
         view.insetsLayoutMarginsFromSafeArea = false
         additionalSafeAreaInsets = .zero
@@ -181,7 +183,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         configureSearchChrome()
-        stripSystemChromeAndDividers()
+        stripSystemChromeAndDividers(force: true)
         if shouldFocusSearchBarOnAppear {
             shouldFocusSearchBarOnAppear = false
             focusSearchBar()
@@ -244,10 +246,16 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         applyPlaceholderStyling(to: searchController.searchBar)
     }
 
-    func stripSystemChromeAndDividers() {
-        view.backgroundColor = UIColor(LunaTheme.canvas)
+    func stripSystemChromeAndDividers(force: Bool = false) {
+        view.backgroundColor = .clear
         resultsHostingController.view.backgroundColor = .clear
         let containerWidth = max(view.bounds.width, 1200)
+        let signatureCount = view.subviews.count + (searchController.viewIfLoaded?.subviews.count ?? 0)
+        guard force || abs(containerWidth - lastStrippedWidth) > 0.5 || signatureCount != lastStrippedSubviewCount else {
+            return
+        }
+        lastStrippedWidth = containerWidth
+        lastStrippedSubviewCount = signatureCount
         stripChromeRecursively(
             in: view,
             excluding: resultsHostingController.view,
@@ -280,12 +288,12 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         searchController.overrideUserInterfaceStyle = .dark
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.hidesNavigationBarDuringPresentation = false
-        searchController.viewIfLoaded?.backgroundColor = UIColor(LunaTheme.canvas)
+        searchController.viewIfLoaded?.backgroundColor = .clear
 
         let bar = searchController.searchBar
         bar.overrideUserInterfaceStyle = .dark
         bar.backgroundColor = .clear
-        bar.barTintColor = UIColor(LunaTheme.canvas)
+        bar.barTintColor = .clear
         bar.tintColor = UIColor(LunaTheme.amber)
         bar.keyboardAppearance = .dark
         bar.autocapitalizationType = .none

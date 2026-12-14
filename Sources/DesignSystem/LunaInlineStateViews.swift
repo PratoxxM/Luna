@@ -37,24 +37,35 @@ struct LunaLoadingRow: View {
 
 /// Left-aligned empty state with calm `64 pt` crescent mark, `pageTitle` headline,
 /// zero explanatory paragraphs, and at most one secondary action button.
-struct LunaEmptyState: View {
+struct LunaEmptyState<FocusValue: Hashable>: View {
     let headline: String
     let actionTitle: String?
     let actionSymbol: String?
     let actionProminence: LunaButtonProminence
     let onAction: (() -> Void)?
+    private let boolFocusBinding: FocusState<Bool>.Binding?
+    private let valueFocusBinding: FocusState<FocusValue?>.Binding?
+    private let focusValue: FocusValue?
+    private let defaultFocusNamespace: Namespace.ID?
 
     init(
         headline: String,
         actionTitle: String? = nil,
         actionSymbol: String? = nil,
         actionProminence: LunaButtonProminence = .glassPill,
+        focused binding: FocusState<FocusValue?>.Binding,
+        equals focusValue: FocusValue,
+        defaultFocusNamespace: Namespace.ID? = nil,
         onAction: (() -> Void)? = nil
     ) {
         self.headline = headline
         self.actionTitle = actionTitle
         self.actionSymbol = actionSymbol
         self.actionProminence = actionProminence
+        self.boolFocusBinding = nil
+        self.valueFocusBinding = binding
+        self.focusValue = focusValue
+        self.defaultFocusNamespace = defaultFocusNamespace
         self.onAction = onAction
     }
 
@@ -75,6 +86,12 @@ struct LunaEmptyState: View {
                 ) {
                     onAction()
                 }
+                .applyLunaStateFocus(
+                    boolBinding: boolFocusBinding,
+                    valueBinding: valueFocusBinding,
+                    focusValue: focusValue,
+                    defaultFocusNamespace: defaultFocusNamespace
+                )
             }
         }
         .padding(.vertical, 48)
@@ -82,20 +99,72 @@ struct LunaEmptyState: View {
     }
 }
 
+extension LunaEmptyState where FocusValue == Bool {
+    init(
+        headline: String,
+        actionTitle: String? = nil,
+        actionSymbol: String? = nil,
+        actionProminence: LunaButtonProminence = .glassPill,
+        defaultFocusNamespace: Namespace.ID? = nil,
+        onAction: (() -> Void)? = nil
+    ) {
+        self.headline = headline
+        self.actionTitle = actionTitle
+        self.actionSymbol = actionSymbol
+        self.actionProminence = actionProminence
+        self.boolFocusBinding = nil
+        self.valueFocusBinding = nil
+        self.focusValue = nil
+        self.defaultFocusNamespace = defaultFocusNamespace
+        self.onAction = onAction
+    }
+
+    init(
+        headline: String,
+        actionTitle: String? = nil,
+        actionSymbol: String? = nil,
+        actionProminence: LunaButtonProminence = .glassPill,
+        focused binding: FocusState<Bool>.Binding,
+        defaultFocusNamespace: Namespace.ID? = nil,
+        onAction: (() -> Void)? = nil
+    ) {
+        self.headline = headline
+        self.actionTitle = actionTitle
+        self.actionSymbol = actionSymbol
+        self.actionProminence = actionProminence
+        self.boolFocusBinding = binding
+        self.valueFocusBinding = nil
+        self.focusValue = nil
+        self.defaultFocusNamespace = defaultFocusNamespace
+        self.onAction = onAction
+    }
+}
+
 /// Left-aligned inline error with calm `8 pt` coral dot, warm `linen` body copy (never red text),
 /// and a single focusable secondary retry pill.
-struct LunaInlineError: View {
+struct LunaInlineError<FocusValue: Hashable>: View {
     let message: String
     let retryTitle: String
     let onRetry: () -> Void
+    private let boolFocusBinding: FocusState<Bool>.Binding?
+    private let valueFocusBinding: FocusState<FocusValue?>.Binding?
+    private let focusValue: FocusValue?
+    private let defaultFocusNamespace: Namespace.ID?
 
     init(
         message: String,
         retryTitle: String = "Prøv igjen",
+        focused binding: FocusState<FocusValue?>.Binding,
+        equals focusValue: FocusValue,
+        defaultFocusNamespace: Namespace.ID? = nil,
         onRetry: @escaping () -> Void
     ) {
         self.message = message
         self.retryTitle = retryTitle
+        self.boolFocusBinding = nil
+        self.valueFocusBinding = binding
+        self.focusValue = focusValue
+        self.defaultFocusNamespace = defaultFocusNamespace
         self.onRetry = onRetry
     }
 
@@ -114,9 +183,80 @@ struct LunaInlineError: View {
             LunaPillButton(retryTitle, systemImage: "arrow.clockwise", prominence: .glassPill) {
                 onRetry()
             }
+            .applyLunaStateFocus(
+                boolBinding: boolFocusBinding,
+                valueBinding: valueFocusBinding,
+                focusValue: focusValue,
+                defaultFocusNamespace: defaultFocusNamespace
+            )
         }
         .padding(.vertical, 32)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension LunaInlineError where FocusValue == Bool {
+    init(
+        message: String,
+        retryTitle: String = "Prøv igjen",
+        defaultFocusNamespace: Namespace.ID? = nil,
+        onRetry: @escaping () -> Void
+    ) {
+        self.message = message
+        self.retryTitle = retryTitle
+        self.boolFocusBinding = nil
+        self.valueFocusBinding = nil
+        self.focusValue = nil
+        self.defaultFocusNamespace = defaultFocusNamespace
+        self.onRetry = onRetry
+    }
+
+    init(
+        message: String,
+        retryTitle: String = "Prøv igjen",
+        focused binding: FocusState<Bool>.Binding,
+        defaultFocusNamespace: Namespace.ID? = nil,
+        onRetry: @escaping () -> Void
+    ) {
+        self.message = message
+        self.retryTitle = retryTitle
+        self.boolFocusBinding = binding
+        self.valueFocusBinding = nil
+        self.focusValue = nil
+        self.defaultFocusNamespace = defaultFocusNamespace
+        self.onRetry = onRetry
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func applyLunaStateFocus<FocusValue: Hashable>(
+        boolBinding: FocusState<Bool>.Binding?,
+        valueBinding: FocusState<FocusValue?>.Binding?,
+        focusValue: FocusValue?,
+        defaultFocusNamespace: Namespace.ID?
+    ) -> some View {
+        if let valueBinding, let focusValue {
+            if let defaultFocusNamespace {
+                self
+                    .focused(valueBinding, equals: focusValue)
+                    .prefersDefaultFocus(true, in: defaultFocusNamespace)
+            } else {
+                self.focused(valueBinding, equals: focusValue)
+            }
+        } else if let boolBinding {
+            if let defaultFocusNamespace {
+                self
+                    .focused(boolBinding)
+                    .prefersDefaultFocus(true, in: defaultFocusNamespace)
+            } else {
+                self.focused(boolBinding)
+            }
+        } else if let defaultFocusNamespace {
+            self.prefersDefaultFocus(true, in: defaultFocusNamespace)
+        } else {
+            self
+        }
     }
 }
 
@@ -147,7 +287,7 @@ private struct LunaToast: View {
         }
         .padding(.horizontal, 22)
         .padding(.vertical, 12)
-        .background(LunaTokens.Surface.glass, in: Capsule())
+        .background(LunaTheme.cinemaGlass, in: Capsule())
         .shadow(color: LunaTheme.pureBlack.opacity(0.55), radius: 20, x: 0, y: 8)
         .allowsHitTesting(false)
     }
@@ -215,7 +355,7 @@ struct PlayerStatusPill: View {
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 12)
-            .background(LunaTokens.Surface.glass, in: Capsule())
+            .background(LunaTheme.cinemaGlass, in: Capsule())
             .shadow(color: LunaTheme.pureBlack.opacity(0.60), radius: 24, x: 0, y: 10)
             .padding(.top, LunaTokens.Layout.safeTop)
 

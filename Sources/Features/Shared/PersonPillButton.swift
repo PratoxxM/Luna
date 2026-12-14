@@ -33,6 +33,7 @@ struct PersonPillButton: View {
                     .clipShape(Circle())
                 }
                 .frame(width: avatarSize, height: avatarSize)
+                .clipShape(Circle())
                 .overlay(
                     Circle()
                         .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
@@ -70,9 +71,8 @@ struct PersonPillButton: View {
                     )
                     .allowsHitTesting(false)
             )
-            .scaleEffect((isFocused && !reduceMotion) ? LunaFocusStyle.cardScale : 1.0)
+            .scaleEffect(reduceMotion ? 1.0 : LunaFocusStyle.scaleEffect(for: .card, isFocused: isFocused))
             .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
-            .transaction { $0.animation = nil }
         }
         .lunaChromelessButton(Capsule())
         .focused($isFocused)

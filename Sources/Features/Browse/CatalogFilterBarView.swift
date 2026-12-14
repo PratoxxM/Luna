@@ -61,7 +61,7 @@ struct CatalogFilterBarView: View {
         case "drama": return "Drama"
         case "krim": return "Krim"
         case "sci-fi": return "Sci-Fi"
-        case "thriller": return "Thriller"
+        case "thriller": return "Spenning"
         case "action": return "Action"
         case "komedie": return "Komedie"
         default: return LunaCopy.localizedGenreLabel(rawLabel)
@@ -170,7 +170,7 @@ struct CatalogFilterBarView: View {
                 )
 
                 LunaPillButton(
-                    "Skjul sette",
+                    LunaCopy.libraryHideWatchedLabel,
                     systemImage: unwatchedOnly ? "checkmark" : nil,
                     isSelected: unwatchedOnly,
                     prominence: .glassPill,
@@ -184,7 +184,7 @@ struct CatalogFilterBarView: View {
                 LunaPillButton(
                     CatalogSortOption.label(for: selectedSort),
                     systemImage: "arrow.up.arrow.down",
-                    isSelected: true,
+                    isSelected: selectedSort != CatalogSortOption.defaultSortId,
                     prominence: .glassPill,
                     size: .compact
                 ) {
@@ -269,10 +269,14 @@ struct CatalogFilterBarView: View {
         .fullScreenCover(isPresented: $showSortSheet, onDismiss: {
             restoreFocus(to: "sort-trigger", modalOpen: { showGenreSheet || showSortSheet })
         }) {
-            CatalogSortPickerSheetView(
-                categoryTitle: categoryTitle,
-                selectedSort: selectedSort,
-                onSelectSort: { nextSort in
+            LunaSortPickerSheetView(
+                subtitle: categoryTitle,
+                options: CatalogSortOption.allOptions.map {
+                    LunaSortOptionItem(id: $0.id, label: $0.label, subtitle: $0.subtitle)
+                },
+                selectedID: selectedSort,
+                maxHeight: 680,
+                onSelect: { nextSort in
                     showSortSheet = false
                     if selectedSort != nextSort {
                         selectedSort = nextSort
@@ -325,53 +329,6 @@ struct CatalogFilterBarView: View {
             guard !Task.isCancelled, !modalOpen() else { return }
             if focusedFilterId == nil {
                 focusedFilterId = targetID
-            }
-        }
-    }
-}
-
-private struct CatalogSortPickerSheetView: View {
-    let categoryTitle: String
-    let selectedSort: String
-    let onSelectSort: (String) -> Void
-    let onClose: () -> Void
-
-    @FocusState private var focusedSortID: String?
-    @Namespace private var sortSheetNamespace
-
-    var body: some View {
-        LunaSheetContainer(
-            title: "Sortering",
-            subtitle: categoryTitle,
-            width: .narrow,
-            maxHeight: 680,
-            onClose: onClose
-        ) {
-            LunaListGroup(showsSurface: false) {
-                let options = CatalogSortOption.allOptions
-                ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                    let isSelected = option.id == selectedSort
-                    LunaListRow(
-                        title: option.label,
-                        subtitle: option.subtitle,
-                        isSelected: isSelected,
-                        externalIsFocused: focusedSortID == option.id
-                    ) {
-                        onSelectSort(option.id)
-                    }
-                    .focused($focusedSortID, equals: option.id)
-                    .prefersDefaultFocus(isSelected, in: sortSheetNamespace)
-
-                    if index < options.count - 1 {
-                        LunaListDivider()
-                    }
-                }
-            }
-            .padding(.vertical, 4)
-            .defaultFocus($focusedSortID, selectedSort, priority: .userInitiated)
-            .focusScope(sortSheetNamespace)
-            .onAppear {
-                focusedSortID = selectedSort
             }
         }
     }

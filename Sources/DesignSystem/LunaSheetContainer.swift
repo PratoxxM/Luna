@@ -133,16 +133,11 @@ private struct LunaCinemaGlassSurfaceModifier: ViewModifier {
             )
         }
         let base = clippedContent(content.background(warmGlassBackground), shape: shape)
-            .overlay(
-                shape
-                    .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
-                    .allowsHitTesting(false)
-            )
             .lunaTopLightEdge(
                 cornerRadius: cornerRadius,
                 topColor: topEdgeColor,
                 sideColor: sideEdgeColor,
-                lineWidth: LunaTokens.Layout.hairlineWidth
+                lineWidth: 1.0
             )
         if let shadowColor {
             base.shadow(color: shadowColor, radius: shadowRadius, x: 0, y: shadowY)

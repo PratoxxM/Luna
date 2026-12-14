@@ -42,6 +42,12 @@ public enum SeriesFlowEligibility: Sendable {
         if inPostCredits {
             return remaining <= 8.0 && remaining >= -5.0
         }
+        let hasUpcomingExplicitPostCredits = chapters.contains {
+            $0.kind == .postCredits && $0.startSeconds > currentTime && $0.startSeconds < authoritativeDurationSeconds
+        }
+        if hasUpcomingExplicitPostCredits {
+            return false
+        }
         if remaining <= 30.0 && remaining >= -5.0 {
             return true
         }

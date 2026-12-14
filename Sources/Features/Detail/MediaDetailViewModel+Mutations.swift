@@ -109,6 +109,9 @@ extension MediaDetailViewModel {
     ) async {
         guard let client = refreshedClient() else {
             isLoading = false
+            if detail == nil, errorMessage == nil {
+                errorMessage = "Mangler tilkobling til LunaCore."
+            }
             return
         }
         let cacheKey = detailCacheKey

@@ -170,15 +170,19 @@ public enum SubtitleOverlayLayout: Sendable {
         let fw = max(1, containerWidth)
         let fh = max(1, containerHeight)
         var nextRelocatedTopY: SubtitleLayoutScalar = max(24, placement.topInset)
+        var results = Array<BitmapRect?>(repeating: nil, count: baseRects.count)
+        var bottomZoneIndices: [(index: Int, baseRect: BitmapRect)] = []
 
-        return baseRects.map { baseRect in
+        for (index, baseRect) in baseRects.enumerated() {
             var width = max(1, min(fw, baseRect.width))
             var height = max(1, min(fh, baseRect.height))
             var midX = baseRect.midX
             var midY = baseRect.midY
 
             let isRelocatedBottomCue = placement.relocateToTop && baseRect.midY > fh * 0.48
-            let isTopZoneCue = isRelocatedBottomCue || baseRect.minY < placement.topInset
+            let overlapsNerdHUD = isNerdHUDVisible && placement.leadingInset > 120
+                && baseRect.minY < 440 && baseRect.minX < placement.leadingInset
+            let isTopZoneCue = isRelocatedBottomCue || baseRect.minY < placement.topInset || overlapsNerdHUD
 
             if isTopZoneCue {
                 if placement.leadingInset > 120 {
@@ -208,17 +212,41 @@ public enum SubtitleOverlayLayout: Sendable {
                     nextRelocatedTopY = max(nextRelocatedTopY, (midY + height * 0.5) + 8.0)
                 }
             } else if placement.bottomInset > 74 {
-                let safeBottomY = fh - placement.bottomInset
-                if baseRect.maxY > safeBottomY {
-                    let shift = baseRect.maxY - safeBottomY
-                    midY = max(height * 0.5 + 24, baseRect.midY - shift)
-                }
+                bottomZoneIndices.append((index: index, baseRect: baseRect))
+                continue
             }
 
             let safeX = min(max(0, midX - width * 0.5), max(0, fw - width))
             let safeY = min(max(0, midY - height * 0.5), max(0, fh - height))
-            return BitmapRect(x: safeX, y: safeY, width: width, height: height)
+            results[index] = BitmapRect(x: safeX, y: safeY, width: width, height: height)
         }
+
+        if !bottomZoneIndices.isEmpty {
+            var nextLiftedBottomY: SubtitleLayoutScalar = fh - placement.bottomInset
+            for entry in bottomZoneIndices.sorted(by: {
+                if $0.baseRect.maxY != $1.baseRect.maxY {
+                    return $0.baseRect.maxY > $1.baseRect.maxY
+                }
+                return $0.index > $1.index
+            }) {
+                let baseRect = entry.baseRect
+                let width = max(1, min(fw, baseRect.width))
+                let height = max(1, min(fh, baseRect.height))
+                var midY = baseRect.midY
+                if baseRect.maxY > nextLiftedBottomY {
+                    let shift = baseRect.maxY - nextLiftedBottomY
+                    midY = max(height * 0.5 + 24, baseRect.midY - shift)
+                    nextLiftedBottomY = max(24, (midY - height * 0.5) - 8.0)
+                } else {
+                    nextLiftedBottomY = min(nextLiftedBottomY, max(24, baseRect.minY - 8.0))
+                }
+                let safeX = min(max(0, baseRect.midX - width * 0.5), max(0, fw - width))
+                let safeY = min(max(0, midY - height * 0.5), max(0, fh - height))
+                results[entry.index] = BitmapRect(x: safeX, y: safeY, width: width, height: height)
+            }
+        }
+
+        return results.compactMap { $0 }
     }
 }
 

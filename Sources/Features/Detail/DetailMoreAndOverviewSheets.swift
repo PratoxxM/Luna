@@ -272,7 +272,7 @@ struct DetailOverviewSheetView: View {
                 }
             }
             .frame(height: Self.resolvedScrollHeight(contentHeight: contentHeight))
-            .optionalOverviewScrollMask(
+            .lunaVerticalScrollFadeMask(
                 enabled: isScrollable,
                 topHeight: Self.topScrollFadeHeight,
                 bottomHeight: Self.bottomScrollFadeHeight
@@ -305,38 +305,5 @@ private struct OverviewParagraphChunkView: View {
                     .fill(isMultiChunk && isFocused ? LunaTheme.surfaceRaised : Color.clear)
             )
             .lunaFocusSurface(.listRow, isFocused: isMultiChunk && isFocused, cornerRadius: LunaTokens.Radius.chip)
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func optionalOverviewScrollMask(
-        enabled: Bool,
-        topHeight: CGFloat,
-        bottomHeight: CGFloat
-    ) -> some View {
-        if enabled {
-            self.mask {
-                VStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [.clear, LunaTheme.pureBlack],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: topHeight)
-
-                    LunaTheme.pureBlack
-
-                    LinearGradient(
-                        colors: [LunaTheme.pureBlack, .clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: bottomHeight)
-                }
-            }
-        } else {
-            self
-        }
     }
 }

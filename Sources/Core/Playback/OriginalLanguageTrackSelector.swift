@@ -66,7 +66,8 @@ public enum OriginalLanguageTrackSelector: Sendable {
                 audioTracks: descriptors,
                 currentActiveAudioID: nil,
                 subtitleTracks: [],
-                smartNordicRuleEnabled: false
+                smartNordicRuleEnabled: false,
+                effectiveSpeakerLayout: effectiveSpeakerLayout
             ).selectedAudioTrackID
         } else {
             pickedID = selectPreferredAudioTrack(
@@ -134,7 +135,7 @@ public enum OriginalLanguageTrackSelector: Sendable {
         let isLosslessPCM = codecLower.contains("flac") || codecLower.contains("pcm") || codecLower.contains("lpcm")
         let isEAC3 = codecLower.contains("eac3") || codecLower.contains("eac-3") || codecLower.contains("ec-3") || codecLower.contains("ddp") || codecLower.contains("dd+")
         let isDTS = codecLower.contains("dts") || codecLower.contains("dca")
-        let isAC3 = codecLower == "ac3" || codecLower.contains("ac-3")
+        let isAC3 = !isEAC3 && (codecLower == "ac3" || codecLower.contains("ac-3"))
         let isAAC = codecLower.contains("aac")
         let isAtmos = track.isAtmos || nameLower.contains("atmos")
         let isDTSX = track.isDTSX || nameLower.contains("dts:x") || nameLower.contains("dtsx")
@@ -166,10 +167,10 @@ public enum OriginalLanguageTrackSelector: Sendable {
                 score = 500
             } else if isDTS {
                 score = 460
+            } else if isEAC3 {
+                score = 420
             } else if isAC3 {
                 score = 400
-            } else if isEAC3 {
-                score = 360
             } else if isAAC {
                 score = 300
             } else {

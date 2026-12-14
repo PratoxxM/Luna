@@ -205,7 +205,11 @@ final class PlayerQoSReporter {
     }
 
     var isProfile7FELActive: Bool {
-        effectiveOutputVideoFormat == .dolbyVision && sourceDVProfile == 7 && dolbyVisionConversion == nil
+        guard effectiveOutputVideoFormat == .dolbyVision, sourceDVProfile == 7 else {
+            return false
+        }
+        return dolbyVisionConversion == nil
+            || (dolbyVisionConversion == .profile7ToProfile81 && dolbyVisionFoldState == .active)
     }
 
     var canSwitchToHDR10BaseLayer: Bool {

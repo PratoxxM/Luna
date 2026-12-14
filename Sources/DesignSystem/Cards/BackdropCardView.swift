@@ -191,7 +191,6 @@ private struct BackdropCardFocusContentView: View {
             )
         }
         .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
-        .lunaCardLampGlow(isFocused: isFocused, cornerRadius: LunaTheme.cardRadius)
         .focused($isFocused)
         .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
         .accessibilityLabel(card.title)

@@ -11,11 +11,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
     @MainActor
     func testTouchScrubCommitOrderingPausedScrubRingHoldAndOSDOledRest() async throws {
-        let h = try PlayerVMTestHarness(
-            hostPrefix: "scrub", scopePrefix: "luna.test.scrub",
-            configured: false, bindOnInit: true,
-            transportState: .paused, transportPhase: .paused
-        )
+        let h = try PlayerVMTestHarness(hostPrefix: "scrub", scopePrefix: "luna.test.scrub", configured: false, bindOnInit: true, transportState: .paused, transportPhase: .paused)
         defer { h.cleanup() }
         let engine = h.engine
         let comfort = h.comfort
@@ -124,10 +120,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
     @MainActor
     func testServerTrickplayFallbackBucketCachingAndArchiveSpindownProtection() async throws {
-        let h = try PlayerVMTestHarness(
-            hostPrefix: "trickplay", scopePrefix: "luna.v1.test.trickplay",
-            currentTime: 100, transportState: .paused, transportPhase: .paused
-        )
+        let h = try PlayerVMTestHarness(hostPrefix: "trickplay", scopePrefix: "luna.v1.test.trickplay", currentTime: 100, transportState: .paused, transportPhase: .paused)
         let host = h.host
         defer { h.cleanup() }
 
@@ -150,9 +143,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         }
 
         let vm = h.vm
-        vm.activeSession = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-tp-1", source: "infinidysk", tier: "vfs", declaredDurationSeconds: 7200
-        )
+        vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-tp-1", source: "infinidysk", tier: "vfs", declaredDurationSeconds: 7200)
         vm.isResolving = false
         vm.durationSeconds = 7200
 
@@ -190,11 +181,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
         let token = "stream_secret_ownership_1234"
         let extSub = TvExternalSubtitle(id: "ext-nob-1", url: "/api/tv/v2/subtitles/sess-secret-1/0/nob.srt", format: "srt", language: "nob", name: "Norsk", isDefault: true)
-        let session = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-secret-1", streamToken: token, canClientPrewarmBytes: false,
-            tracks: TvSessionTracks(externalSubtitles: [extSub]),
-            preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true
-        )
+        let session = PlayerTestFixtures.makeMovieSession(sessionId: "sess-secret-1", streamToken: token, canClientPrewarmBytes: false, tracks: TvSessionTracks(externalSubtitles: [extSub]), preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true)
         let prepRespData = try JSONEncoder().encode(TvPrepareResponse(ok: true, prepareToken: "prep-secret-1", playbackSession: session))
         let resRespData = try JSONEncoder().encode(TvResolveStartResponse(ok: true, resolveId: "res-secret-1", playbackSession: session))
 
@@ -224,11 +211,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true)]
         let vm = h.vm
         vm.sessionController.start(
-            request: PlaybackLaunchRequest(
-                itemId: session.item.itemId, title: session.item.title, startPositionSeconds: 0,
-                prepareToken: handoff.prepareToken, preparedSession: handoff.preparedSession,
-                preparedStreamSecretRegistered: handoff.preparedStreamSecretRegistered
-            ),
+            request: PlaybackLaunchRequest(itemId: session.item.itemId, title: session.item.title, startPositionSeconds: 0, prepareToken: handoff.prepareToken, preparedSession: handoff.preparedSession, preparedStreamSecretRegistered: handoff.preparedStreamSecretRegistered),
             client: client
         )
         await vm.sessionController.resolveTask?.value
@@ -264,10 +247,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
         // Serialized async reloads: searchAndAttach superseded by autoAlign never deadlocks or overlaps
         let serialTransport = AsyncCancellingReloadTransport()
-        let serialVM = PlayerViewModel(
-            engine: h.engine, comfort: comfort, transport: serialTransport,
-            preferenceStore: h.prefStore, bindOnInit: false
-        )
+        let serialVM = PlayerViewModel(engine: h.engine, comfort: comfort, transport: serialTransport, preferenceStore: h.prefStore, bindOnInit: false)
         serialVM.activeClient = client; serialVM.activeSession = session; serialVM.isResolving = false
         serialVM.trackController.activeAudioTrackIndex = 0; serialVM.trackController.activeSubtitleTrackIndex = 10
         serialVM.trackController.searchAndAttachSubtitles()
@@ -304,10 +284,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         }
 
         let transport = h.transport
-        transport.subtitleTrackDescriptors = [
-            SmartTrackDescriptor(id: 0, name: "Norsk (MKV)", codec: "subrip", language: "nob", isExternal: false),
-            SmartTrackDescriptor(id: 1, name: "English PGS", codec: "hdmv_pgs_subtitle", language: "eng", isExternal: false),
-        ]
+        transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 0, name: "Norsk (MKV)", codec: "subrip", language: "nob", isExternal: false), SmartTrackDescriptor(id: 1, name: "English PGS", codec: "hdmv_pgs_subtitle", language: "eng", isExternal: false),]
         transport.activeSubtitleTrackIndex = 0
 
         let prefStore = h.prefStore
@@ -347,10 +324,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
     @MainActor
     func testSurgicalSeekSerializationClampDelayResetZeroAndHDRSubtitleCalibration() async throws {
-        let h = try PlayerVMTestHarness(
-            hostPrefix: "surgicalseek", scopePrefix: "luna.v1.test.surgicalseek",
-            currentTime: 120, configured: false
-        )
+        let h = try PlayerVMTestHarness(hostPrefix: "surgicalseek", scopePrefix: "luna.v1.test.surgicalseek", currentTime: 120, configured: false)
         defer { h.cleanup() }
 
         let seekGate = TestStepGate()
@@ -378,9 +352,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertFalse(SubtitleOverlayView.shouldSuppressCueUpdate(activeTrackID: 10, sourceTime: 3599.5, activeSeekTargetSeconds: vm.activeSeekTargetSeconds))
 
         // Two-pass subtitle styling: positive stroke-only outline pass behind clean solid fill (no negative fillStroke seams)
-        let outlinedPair = SubtitleOverlayView.makePlainStyledPair(
-            "ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr10, applyOutline: true
-        )
+        let outlinedPair = SubtitleOverlayView.makePlainStyledPair("ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr10, applyOutline: true)
         let fillAttrs = outlinedPair.fill.attributes(at: 0, effectiveRange: nil)
         XCTAssertNil(fillAttrs[.strokeWidth])
         XCTAssertNil(fillAttrs[.strokeColor])
@@ -390,9 +362,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertNotNil(outlineAttrs[.strokeColor])
         XCTAssertNotNil(outlineAttrs[.shadow])
         XCTAssertEqual(outlineAttrs[.foregroundColor] as? UIColor, .clear)
-        let boxedPair = SubtitleOverlayView.makePlainStyledPair(
-            "ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr10, applyOutline: false
-        )
+        let boxedPair = SubtitleOverlayView.makePlainStyledPair("ekmnrbpg", pointSize: 48, preset: .warm75, rangeMode: .hdr10, applyOutline: false)
         XCTAssertNil(boxedPair.outline)
         XCTAssertNil(boxedPair.fill.attributes(at: 0, effectiveRange: nil)[.strokeWidth])
 
@@ -486,27 +456,15 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
 
     @MainActor
     func testSubtitleDelayResetSyncAndAlreadySwitchedReloadDedup() async throws {
-        let h = try PlayerVMTestHarness(
-            hostPrefix: "subsync-switch", scopePrefix: "luna.v1.test.subsync",
-            currentTime: 100, configured: false
-        )
+        let h = try PlayerVMTestHarness(hostPrefix: "subsync-switch", scopePrefix: "luna.v1.test.subsync", currentTime: 100, configured: false)
         let host = h.host
         let transport = h.transport
         let vm = h.vm
         defer { vm.cancelAllSessionTasks(); h.cleanup() }
 
-        let initialSession = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-sub-1", streamToken: "tok-1-secret-1234",
-            streamURL: "/api/tv/v2/stream/sess-sub-1/tok-1/movie.mkv", candidateId: "cand-1"
-        )
-        let switchedSession = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-sub-1", streamToken: "tok-2-secret-1234",
-            streamURL: "/api/tv/v2/stream/sess-sub-1/tok-2/rev-aaaa1111__movie.mkv", candidateId: "cand-2"
-        )
-        let switchPayload = try JSONSerialization.data(withJSONObject: [
-            "ok": true, "switched": false, "alreadySwitched": true,
-            "playbackSession": try PlayerTestFixtures.sessionJSONObject(switchedSession),
-        ])
+        let initialSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-sub-1", streamToken: "tok-1-secret-1234", streamURL: "/api/tv/v2/stream/sess-sub-1/tok-1/movie.mkv", candidateId: "cand-1")
+        let switchedSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-sub-1", streamToken: "tok-2-secret-1234", streamURL: "/api/tv/v2/stream/sess-sub-1/tok-2/rev-aaaa1111__movie.mkv", candidateId: "cand-2")
+        let switchPayload = try JSONSerialization.data(withJSONObject: ["ok": true, "switched": false, "alreadySwitched": true, "playbackSession": try PlayerTestFixtures.sessionJSONObject(switchedSession),])
         let hbBodies = TestLockedBox<[Data]>([])
         MockURLProtocol.register(host: host) { req in
             let url = try XCTUnwrap(req.url)
@@ -545,10 +503,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         XCTAssertNil(vm.remoteCommandToastMessage)
         XCTAssertEqual(transport.events.filter { $0.hasPrefix("loadStream") }.count, loadsBefore)
 
-        let newerRevSession = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-sub-1", streamToken: "tok-2-secret-1234",
-            streamURL: "/api/tv/v2/stream/sess-sub-1/tok-2/rev-bbbb2222__movie.mkv", candidateId: "cand-2"
-        )
+        let newerRevSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-sub-1", streamToken: "tok-2-secret-1234", streamURL: "/api/tv/v2/stream/sess-sub-1/tok-2/rev-bbbb2222__movie.mkv", candidateId: "cand-2")
         await vm.remoteCommandHandler.handleRemoteCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: newerRevSession), expectedSessionId: vm.activeSession?.sessionId, client: h.client, currentPosition: 100, alreadyClaimed: false)
         await vm.sessionController.switchSourceTask?.value
         XCTAssertEqual(vm.remoteCommandToastMessage, "Byttet utgave fra iPhone")
@@ -573,10 +528,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         )
         let backupSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-p1", candidateId: "cand-2", startPositionSeconds: 321)
         let backup3Session = PlayerTestFixtures.makeMovieSession(sessionId: "sess-p1", candidateId: "cand-3", startPositionSeconds: 321)
-        let syntheticSession = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-syn", originalLanguage: "ja", candidateId: "cand-syn",
-            tracks: TvSessionTracks(probeConfidence: "release_parser", audio: probedSession.tracks?.audio)
-        )
+        let syntheticSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-syn", originalLanguage: "ja", candidateId: "cand-syn", tracks: TvSessionTracks(probeConfidence: "release_parser", audio: probedSession.tracks?.audio))
         let switchIdx = TestLockedBox(0), switchCalls = TestLockedBox(0), modeBox = TestLockedBox("probed")
         let p1Data = try PlayerTestFixtures.sessionPayload(probedSession, status: "ready", resolveId: "r-p1")
         let synData = try PlayerTestFixtures.sessionPayload(syntheticSession, status: "ready", resolveId: "r-syn")

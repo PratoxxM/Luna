@@ -265,7 +265,7 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
             XCTAssertEqual(sdr.r, rgb.r, accuracy: 0.0001)
             XCTAssertEqual(hdr10.r, rgb.r * 0.88, accuracy: 0.0001)
             XCTAssertEqual(dv.r, rgb.r * 0.78, accuracy: 0.0001)
-            XCTAssertEqual(preset.hdrRGB.r, hdr10.r, accuracy: 0.0001)
+            XCTAssertEqual(preset.paperWhiteComponents(for: .hdr10).r, hdr10.r, accuracy: 0.0001)
             XCTAssertTrue(dv.r < hdr10.r && hdr10.r < sdr.r)
             XCTAssertTrue(dv.g < hdr10.g && hdr10.g < sdr.g)
             XCTAssertTrue(dv.b < hdr10.b && hdr10.b < sdr.b)
@@ -615,5 +615,15 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(sdhTrack.humanLanguageTitle, "Engelsk")
         XCTAssertEqual(sdhTrack.quickPanelSingleLineTitle, "Engelsk (SDH)")
         XCTAssertEqual(sdhTrack.optionalSpecialSubtitle, "Hørselshemmede (SDH)")
+    }
+
+    func testSubtitleCodecClassifierDetectsBitmapAndTextCodecs() {
+        for codec in ["hdmv_pgs_subtitle", "PGS", "dvd_subtitle", "vobsub", "dvb_teletext"] {
+            XCTAssertTrue(SubtitleCodecClassifier.isBitmap(codec), "Expected bitmap for \(codec)")
+        }
+        for codec in ["subrip", "ass", "ssa", "webvtt", "", "   "] {
+            XCTAssertFalse(SubtitleCodecClassifier.isBitmap(codec), "Expected text for '\(codec)'")
+        }
+        XCTAssertFalse(SubtitleCodecClassifier.isBitmap(nil))
     }
 }

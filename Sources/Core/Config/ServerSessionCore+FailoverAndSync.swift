@@ -1,14 +1,55 @@
 import Foundation
 import Observation
 
+@MainActor
+internal final class FailoverProbeState {
+    let epoch: UInt64
+    var shouldReconnectSocket: Bool
+    var task: Task<Bool, Never>?
+
+    init(epoch: UInt64, shouldReconnectSocket: Bool) {
+        self.epoch = epoch
+        self.shouldReconnectSocket = shouldReconnectSocket
+    }
+}
+
 extension ServerSessionCore {
     @discardableResult
     public func probeAndFailoverServerURLIfNeeded(
         timeoutSeconds: TimeInterval = 3.0,
         reconnectDeviceSocket: Bool = true
     ) async -> Bool {
-        guard isPaired, let currentPrimary = serverBaseURL else { return false }
+        guard isPaired, serverBaseURL != nil else { return false }
         let startEpoch = pairingEpoch
+        if let existing = failoverProbeHandle, existing.epoch == startEpoch, let existingTask = existing.task {
+            if reconnectDeviceSocket {
+                existing.shouldReconnectSocket = true
+            }
+            return await existingTask.value
+        }
+
+        failoverProbeHandle?.task?.cancel()
+        let state = FailoverProbeState(epoch: startEpoch, shouldReconnectSocket: reconnectDeviceSocket)
+        let task = Task<Bool, Never> { @MainActor [weak self] in
+            guard let self else { return false }
+            defer {
+                if self.failoverProbeHandle === state {
+                    self.failoverProbeHandle = nil
+                }
+            }
+            return await self.executeFailoverProbe(timeoutSeconds: timeoutSeconds, state: state)
+        }
+        state.task = task
+        failoverProbeHandle = state
+        return await task.value
+    }
+
+    private func executeFailoverProbe(
+        timeoutSeconds: TimeInterval,
+        state: FailoverProbeState
+    ) async -> Bool {
+        guard isPaired, let currentPrimary = serverBaseURL else { return false }
+        let startEpoch = state.epoch
         let candidates = ServerFailoverPolicy.orderedFailoverCandidates(
             primary: currentPrimary,
             localHostnameURL: serverLocalHostnameURL,
@@ -39,7 +80,7 @@ extension ServerSessionCore {
                 applyEngineTLSPolicy()
                 rebuildCachedClient()
                 syncFromBootstrap(boot.device, defaultRooms: boot.defaultRooms, server: boot.server, storage: boot.storage)
-                if reconnectDeviceSocket {
+                if state.shouldReconnectSocket {
                     syncDeviceEventSocketState(forceReconnect: true)
                 }
                 if let rev = boot.resolvedServerRev, rev > 0 {
@@ -139,18 +180,8 @@ extension ServerSessionCore {
            !didSyncCapabilitiesThisLaunch,
            device.capabilities != localCaps,
            let client = makeClient() {
-            didSyncCapabilitiesThisLaunch = true
-            lastSyncedCapabilities = localCaps
-            capabilitiesSyncTask?.cancel()
-            let startEpoch = pairingEpoch
-            capabilitiesSyncTask = Task { @MainActor [weak self] in
-                guard let self, self.pairingEpoch == startEpoch else { return }
-                await self.performProfileSync(context: "capabilities") {
-                    try await client.updateDeviceProfile(capabilities: localCaps)
-                }
-                if !Task.isCancelled, self.pairingEpoch == startEpoch {
-                    self.capabilitiesSyncTask = nil
-                }
+            if capabilitiesSyncTask == nil || inFlightSyncCapabilities != localCaps {
+                scheduleCapabilitiesSync(capabilities: localCaps, context: "capabilities", client: client)
             }
         } else if device.capabilities == localCaps {
             didSyncCapabilitiesThisLaunch = true
@@ -240,25 +271,43 @@ extension ServerSessionCore {
         guard needsSync, let client = makeClient() else {
             return profileChanged
         }
+        if !forceSync, capabilitiesSyncTask != nil, inFlightSyncCapabilities == caps {
+            return profileChanged
+        }
+        scheduleCapabilitiesSync(capabilities: caps, context: "detected_capabilities", client: client)
+        return profileChanged
+    }
 
-        didSyncCapabilitiesThisLaunch = true
-        lastSyncedCapabilities = caps
+    private func scheduleCapabilitiesSync(
+        capabilities: TvDeviceCapabilities,
+        context: String,
+        client: LunaCoreClient
+    ) {
         capabilitiesSyncTask?.cancel()
+        capabilitiesSyncGeneration &+= 1
+        let gen = capabilitiesSyncGeneration
         let startEpoch = pairingEpoch
-        capabilitiesSyncTask = Task { @MainActor [weak self] in
-            guard let self, self.pairingEpoch == startEpoch else { return }
-            await self.performProfileSync(context: "detected_capabilities") {
-                try await client.updateDeviceProfile(
-                    roomName: nil,
-                    hardwareProfile: nil,
-                    capabilities: caps
-                )
+        inFlightSyncCapabilities = capabilities
+        capabilitiesSyncTask = Task<Void, Never> { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                if self.capabilitiesSyncGeneration == gen {
+                    self.capabilitiesSyncTask = nil
+                    self.inFlightSyncCapabilities = nil
+                }
             }
-            if !Task.isCancelled, self.pairingEpoch == startEpoch {
-                self.capabilitiesSyncTask = nil
+            guard self.pairingEpoch == startEpoch, self.capabilitiesSyncGeneration == gen else { return }
+            let succeeded = await self.performProfileSync(context: context) {
+                try await client.updateDeviceProfile(capabilities: capabilities)
+            }
+            if succeeded,
+               !Task.isCancelled,
+               self.pairingEpoch == startEpoch,
+               self.capabilitiesSyncGeneration == gen {
+                self.didSyncCapabilitiesThisLaunch = true
+                self.lastSyncedCapabilities = capabilities
             }
         }
-        return profileChanged
     }
 
     public func refreshProfileFromServer() async {
@@ -299,23 +348,27 @@ extension ServerSessionCore {
         }
     }
 
+    @discardableResult
     internal func performProfileSync(
         context: String,
         operation: () async throws -> Void
-    ) async {
+    ) async -> Bool {
         let startEpoch = pairingEpoch
-        guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
+        guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return false }
         do {
             try await operation()
-            guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
+            guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return false }
+            return true
         } catch where LunaCoreError.isCancellation(error) {
-            return
+            return false
         } catch LunaCoreError.unauthorized {
-            guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
+            guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return false }
             unpairDevice()
+            return false
         } catch {
-            guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return }
+            guard !Task.isCancelled, isPaired, pairingEpoch == startEpoch else { return false }
             platform.logNonFatalWarning(Self.redactedProfileSyncWarning(context: context, error: error))
+            return false
         }
     }
 

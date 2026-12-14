@@ -41,12 +41,7 @@ public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
     }
 
     public static func isBitmapCodec(_ codec: String?) -> Bool {
-        let lower = (codec ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !lower.isEmpty else { return false }
-        return lower.contains("pgs")
-            || lower.contains("dvd")
-            || lower.contains("vobsub")
-            || lower.contains("dvb")
+        SubtitleCodecClassifier.isBitmap(codec)
     }
 
     public var humanLanguageTitle: String {
@@ -68,11 +63,19 @@ public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
 
     public var compactSourceBadge: String {
         if isExternal {
-            let probe = "\(codec ?? "") \(rawTitle)".lowercased()
-            if probe.contains("ass") || probe.contains("ssa") {
+            let codecLower = (codec ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let titleTokens = Set(
+                rawTitle.lowercased()
+                    .split(whereSeparator: { !($0.isLetter || $0.isNumber) })
+                    .map(String.init)
+            )
+            if codecLower.contains("ass")
+                || codecLower.contains("ssa")
+                || titleTokens.contains("ass")
+                || titleTokens.contains("ssa") {
                 return "ASS"
             }
-            if probe.contains("vtt") {
+            if codecLower.contains("vtt") || titleTokens.contains("vtt") {
                 return "VTT"
             }
             return "SRT"
@@ -96,10 +99,6 @@ public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
             flags.append("Hørselshemmede (SDH)")
         }
         return flags.isEmpty ? nil : flags.joined(separator: "\u{00A0}· ")
-    }
-
-    public var humanSubtitleDescription: String {
-        optionalSpecialSubtitle ?? compactSourceBadge
     }
 
     private var pinnedPriority: Int? {

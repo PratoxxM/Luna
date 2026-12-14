@@ -64,6 +64,10 @@ public final class InflightTaskCoalescer<Key: Hashable & Sendable, Value: Sendab
         entries.withLock { $0.count }
     }
 
+    public func hasInflight(key: Key) -> Bool {
+        entries.withLock { $0[key] != nil }
+    }
+
     public func coalesce(
         key: Key,
         priority: TaskPriority = .userInitiated,

@@ -11,14 +11,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
             ok: true,
             roomName: roomName,
             hardwareProfile: "hdr10-512",
-            rows: [
-                TvShelfRow(
-                    rowId: "row-\(marker)",
-                    title: marker + "-" + String(repeating: "x", count: padLength),
-                    rowStyle: "poster",
-                    items: []
-                )
-            ]
+            rows: [TvShelfRow(rowId: "row-\(marker)", title: marker + "-" + String(repeating: "x", count: padLength), rowStyle: "poster", items: [])]
         )
         return try JSONEncoder().encode(payload)
     }
@@ -36,14 +29,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
                 ok: true,
                 roomName: "Kjellerstua",
                 hardwareProfile: "dv-fel-714",
-                rows: [
-                    TvShelfRow(
-                        rowId: "popular-movies",
-                        title: "Populære filmer",
-                        rowStyle: "poster",
-                        items: [TvMediaCard(itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club")]
-                    )
-                ]
+                rows: [TvShelfRow(rowId: "popular-movies", title: "Populære filmer", rowStyle: "poster", items: [TvMediaCard(itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club")])]
             )
             let homeData = try JSONEncoder().encode(homePayload)
             let moviesPayload = TvCatalogResponse(
@@ -338,22 +324,8 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib + 64 * mib - 1), 0)
         XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib + 64 * mib), Int(64 * mib))
         XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 900 * mib), 0)
-        XCTAssertEqual(
-            DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(
-                procAvailableBytes: 0,
-                physicalMemoryBytes: 8 * gib,
-                fallbackToHalfPhysicalWhenZero: false
-            ),
-            0
-        )
-        XCTAssertEqual(
-            DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(
-                procAvailableBytes: 0,
-                physicalMemoryBytes: 8 * gib,
-                fallbackToHalfPhysicalWhenZero: true
-            ),
-            4 * gib
-        )
+        XCTAssertEqual(DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(procAvailableBytes: 0, physicalMemoryBytes: 8 * gib, fallbackToHalfPhysicalWhenZero: false), 0)
+        XCTAssertEqual(DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(procAvailableBytes: 0, physicalMemoryBytes: 8 * gib, fallbackToHalfPhysicalWhenZero: true), 4 * gib)
 
         XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 2_000 * mib), 96)
         XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 900 * mib), 48)
@@ -579,20 +551,11 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         let cardURL = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920/api/tv/v2/img/card/tmdb/dune.jpg"))
         let hero4KURL = try XCTUnwrap(URL(string: "https://lunacore.example.test:8920/api/tv/v2/img/backdrop4k/tmdb/dune.jpg"))
         let tmdb780 = try XCTUnwrap(URL(string: "https://image.tmdb.org/t/p/w780/dune.jpg"))
-        XCTAssertEqual(
-            LunaCoreClient.upgradeArtworkURL(cardURL, target: .backdrop).path,
-            "/api/tv/v2/img/backdrop/tmdb/dune.jpg"
-        )
-        XCTAssertEqual(
-            LunaCoreClient.upgradeArtworkURL(hero4KURL, target: .backdrop).path,
-            "/api/tv/v2/img/backdrop/tmdb/dune.jpg"
-        )
-        XCTAssertEqual(
-            LunaCoreClient.upgradeArtworkURL(tmdb780, target: .backdrop).path,
-            "/t/p/w1280/dune.jpg"
-        )
+        XCTAssertEqual(LunaCoreClient.upgradeArtworkURL(cardURL, target: .backdrop).path, "/api/tv/v2/img/backdrop/tmdb/dune.jpg")
+        XCTAssertEqual(LunaCoreClient.upgradeArtworkURL(hero4KURL, target: .backdrop).path, "/api/tv/v2/img/backdrop/tmdb/dune.jpg")
+        XCTAssertEqual(LunaCoreClient.upgradeArtworkURL(tmdb780, target: .backdrop).path, "/t/p/w1280/dune.jpg")
 
-        try await DiskSWRTestGate.shared.withLock {
+        await DiskSWRTestGate.shared.withLock {
             await DiskSWRStore.clearAllAsync()
             let scopedHost = "swr-prefix-\(UUID().uuidString.lowercased()).local"
             let homePayload = TvHomeResponse(ok: true, roomName: "Stua", hardwareProfile: "hdr10-512", rows: [])
@@ -605,6 +568,35 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
             XCTAssertNil(DiskSWRStore.catalogMemorySnapshot(kind: "movie", serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
             XCTAssertNotNil(DiskSWRStore.memorySnapshot(serverHost: scopedHost, roomName: "Stua", hardwareProfile: "hdr10-512"))
             await DiskSWRStore.drainPendingWrites()
+            await DiskSWRStore.clearAllAsync()
+        }
+    }
+
+    func testStaleDiskLoadDoesNotOverwriteFreshRAMAndScheduleClearSerializes() async throws {
+        XCTAssertTrue(ArtworkSubjectKey.candidateCachedPixelSizes.contains(2560))
+        XCTAssertTrue(ArtworkSubjectKey.candidateCachedPixelSizes.contains(180))
+        try await DiskSWRTestGate.shared.withLock {
+            await DiskSWRStore.clearAllAsync()
+            let host = "swr-race-\(UUID().uuidString.lowercased()).local"
+            let oldHome = TvHomeResponse(ok: true, roomName: "Stua", hardwareProfile: "hdr10-512", rows: [])
+            let freshHome = TvHomeResponse(ok: true, roomName: "Stua", hardwareProfile: "hdr10-512", rows: [])
+            let rawOld = try JSONEncoder().encode(oldHome)
+            let rawFresh = try JSONEncoder().encode(freshHome)
+            DiskSWRStore.saveHomeInBackground(rawPayloadData: rawOld, etag: "\"old\"", serverHost: host, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: oldHome)
+            await DiskSWRStore.drainPendingWrites()
+            DiskSWRStore.clearMemory()
+
+            async let staleDiskRead = DiskSWRStore.loadHomeAsync(serverHost: host, roomName: "Stua", hardwareProfile: "hdr10-512")
+            DiskSWRStore.saveHomeInBackground(rawPayloadData: rawFresh, etag: "\"fresh\"", serverHost: host, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: freshHome)
+            _ = await staleDiskRead
+            XCTAssertEqual(DiskSWRStore.memorySnapshot(serverHost: host, roomName: "Stua", hardwareProfile: "hdr10-512")?.etag, "\"fresh\"")
+
+            DiskSWRStore.scheduleClearAll()
+            DiskSWRStore.saveHomeInBackground(rawPayloadData: rawFresh, etag: "\"post-clear\"", serverHost: host, roomName: "Stua", hardwareProfile: "hdr10-512", decodedPayload: freshHome)
+            await DiskSWRStore.drainPendingWrites()
+            DiskSWRStore.clearMemory()
+            let postClearDisk = await DiskSWRStore.loadHomeAsync(serverHost: host, roomName: "Stua", hardwareProfile: "hdr10-512")
+            XCTAssertEqual(postClearDisk?.etag, "\"post-clear\"")
             await DiskSWRStore.clearAllAsync()
         }
     }

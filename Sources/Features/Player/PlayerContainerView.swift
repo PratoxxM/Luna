@@ -143,13 +143,26 @@ struct PlayerContainerView: View {
 
             // 2. Opaque Resolving Curtain (locked until hasFirstFrameReadyForDisplay == true)
             if !viewModel.isPictureReadyForReveal && viewModel.fatalError == nil {
-                ResolvingCurtainView(
-                    viewModel: viewModel,
-                    initialRequest: effectiveRequest,
-                    client: client
-                )
-                .transition(.opacity)
-                .zIndex(2)
+                if osd.suspendedFatalErrorForPanel != nil {
+                    PlayerCurtainBackdropView(
+                        backdropURL: PlayerCurtainBackdropView.resolveBackdropURL(
+                            request: effectiveRequest,
+                            session: viewModel.activeSession,
+                            client: client
+                        ),
+                        client: client
+                    )
+                    .transition(.opacity)
+                    .zIndex(2)
+                } else {
+                    ResolvingCurtainView(
+                        viewModel: viewModel,
+                        initialRequest: effectiveRequest,
+                        client: client
+                    )
+                    .transition(.opacity)
+                    .zIndex(2)
+                }
             }
 
             // 3. Optional 1 Hz Isolated Nerd-HUD (top-left, also dims during 12s OLED pause rest)
@@ -175,6 +188,7 @@ struct PlayerContainerView: View {
                     isBottomBarShown: isBottomBarShown,
                     isHUDResting: isHUDResting,
                     isQuickPanelOpen: isQuickPanelOpen,
+                    isNerdHUDVisible: isNerdHUDVisible,
                     statusToast: statusToast
                 )
             }
@@ -232,6 +246,9 @@ struct PlayerContainerView: View {
                 osd.activeQuickPanel == nil && !osd.isQuickActionsModeActive {
                 osd.restoreCanvasFocusSoon()
             }
+        }
+        .onChange(of: viewModel.activeSession?.sessionId) { _, newSessionID in
+            osd.syncSeriesSessionChangeIfNeeded(sessionID: newSessionID)
         }
         .onChange(of: viewModel.playbackPhase) { oldPhase, phase in
             osd.handlePlaybackPhaseChange(

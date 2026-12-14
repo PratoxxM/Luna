@@ -120,17 +120,10 @@ extension PlayerQuickPanelView {
         LunaQuickPanelSectionHeader(title: "Diagnostikk")
 
         HStack(alignment: .center, spacing: 20) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(LunaCopy.playerDiagnosticsHUDTitle)
-                    .font(LunaTheme.Font.cardTitle)
-                    .foregroundStyle(LunaTheme.linen)
-                    .lineLimit(1)
-
-                Text("Viser teknisk strøm- og dekodingsinfo på skjermen")
-                    .font(LunaTheme.Font.subtitle)
-                    .foregroundStyle(LunaTheme.muted)
-                    .lineLimit(1)
-            }
+            Text(LunaCopy.playerDiagnosticsHUDTitle)
+                .font(LunaTheme.Font.cardTitle)
+                .foregroundStyle(LunaTheme.linen)
+                .lineLimit(1)
 
             Spacer(minLength: 16)
 
@@ -174,24 +167,17 @@ extension PlayerQuickPanelView {
             )
         }
 
+        LunaListDivider()
+            .padding(.vertical, 2)
+
         Text(qos.videoFormatSummaryLine)
             .font(LunaTheme.Font.badge.monospacedDigit())
-            .foregroundStyle(LunaTheme.moonlight)
+            .foregroundStyle(LunaTheme.muted)
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
-                    .fill(LunaTheme.canvas.opacity(0.78))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
-                    .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
-            )
             .padding(.horizontal, 12)
-            .padding(.top, 4)
+            .padding(.top, 2)
             .padding(.bottom, 2)
     }
 }

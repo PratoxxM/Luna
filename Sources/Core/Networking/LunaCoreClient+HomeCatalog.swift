@@ -142,14 +142,7 @@ extension LunaCoreClient {
         if unwatchedOnly {
             items.append(URLQueryItem(name: "unwatchedOnly", value: "1"))
         }
-        let query = items.compactMap { item -> String? in
-            guard let name = item.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-                  let val = item.value?.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
-                return nil
-            }
-            return "\(name)=\(val)"
-        }.joined(separator: "&")
-        return query.isEmpty ? "/api/tv/v2/catalog/\(endpointKind)" : "/api/tv/v2/catalog/\(endpointKind)?\(query)"
+        return buildStaticQueryPath("/api/tv/v2/catalog/\(endpointKind)", queryItems: items)
     }
 
     public func fetchRow(
@@ -207,17 +200,17 @@ extension LunaCoreClient {
             }
         }
 
-        let rowPathAllowed = CharacterSet.urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))
-        let encoded = pathOrRowId.addingPercentEncoding(withAllowedCharacters: rowPathAllowed) ?? pathOrRowId
-        var path = "/api/tv/v2/rows/\(encoded)?offset=\(clampedOffset)&limit=\(clampedLimit)"
+        let encoded = percentEncodePathSegment(pathOrRowId)
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "offset", value: String(clampedOffset)),
+            URLQueryItem(name: "limit", value: String(clampedLimit)),
+        ]
         if let sort, !sort.isEmpty {
-            let encodedSort = sort.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? sort
-            path += "&sort=\(encodedSort)"
+            items.append(URLQueryItem(name: "sort", value: sort))
         }
         if let kind, !kind.isEmpty {
-            let encodedKind = kind.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? kind
-            path += "&kind=\(encodedKind)"
+            items.append(URLQueryItem(name: "kind", value: kind))
         }
-        return path
+        return buildStaticQueryPath("/api/tv/v2/rows/\(encoded)", queryItems: items)
     }
 }

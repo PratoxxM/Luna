@@ -30,6 +30,7 @@ struct CustomRowBrowseView: View {
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
     @State private var selectedPersonKind: TvSearchKindFilter = .all
+    @State private var loadedPersonKind: TvSearchKindFilter = .all
     @State private var suppressDownMoveUntil: Date = .distantPast
     @FocusState private var isRetryButtonFocused: Bool
     @FocusState private var focusedPersonFilter: TvSearchKindFilter?
@@ -91,6 +92,7 @@ struct CustomRowBrowseView: View {
                     }
                     .scrollPosition($scrollPosition)
                     .contentMargins(.zero, for: .scrollContent)
+                    .scrollClipDisabled()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
                 .ignoresSafeArea()
@@ -159,6 +161,7 @@ struct CustomRowBrowseView: View {
             }
             loadMoreTask?.cancel()
             loadMoreTask = nil
+            isLoadingMore = false
             reloadGeneration &+= 1
             let gen = reloadGeneration
             await loadInitial(generation: gen)
@@ -190,6 +193,11 @@ struct CustomRowBrowseView: View {
                     Text(LunaCopy.titlesCount(items.count))
                         .font(LunaTheme.Font.caption.monospacedDigit())
                         .foregroundStyle(LunaTheme.muted)
+                }
+
+                if isLoading && !items.isEmpty {
+                    ProgressView()
+                        .scaleEffect(0.8)
                 }
 
                 Spacer(minLength: 0)
@@ -245,10 +253,9 @@ struct CustomRowBrowseView: View {
             LunaLoadingRow(message: "Henter innhold…")
                 .padding(.horizontal, LunaTheme.horizontalGutter)
         } else if let errorMessage, items.isEmpty {
-            LunaInlineError(message: errorMessage) {
+            LunaInlineError(message: errorMessage, focused: $isRetryButtonFocused) {
                 retryNonce &+= 1
             }
-            .focused($isRetryButtonFocused)
             .padding(.horizontal, LunaTheme.horizontalGutter)
         } else if items.isEmpty {
             if isPersonRow {
@@ -266,6 +273,12 @@ struct CustomRowBrowseView: View {
                     .padding(.horizontal, LunaTheme.horizontalGutter)
             }
         } else {
+            if let errorMessage {
+                LunaInlineError(message: errorMessage, focused: $isRetryButtonFocused) {
+                    retryNonce &+= 1
+                }
+                .padding(.horizontal, LunaTheme.horizontalGutter)
+            }
             LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
                 let prefetchThreshold = max(0, items.count - 6)
                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, card in
@@ -274,7 +287,6 @@ struct CustomRowBrowseView: View {
                         client: client,
                         width: LunaTokens.Layout.gridPosterW,
                         showStorageBadge: true,
-                        showStorageLabel: isPersonRow,
                         showRestingTitle: true,
                         focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
                         onSelect: {
@@ -309,6 +321,12 @@ struct CustomRowBrowseView: View {
                         )
                     }
                     .onAppear {
+                        ArtworkPipeline.shared.prefetchUpcomingCards(
+                            in: items,
+                            afterIndex: idx,
+                            scope: "row:\(pathOrRowId)",
+                            client: client
+                        )
                         if idx >= prefetchThreshold && hasMore && !isLoadingMore {
                             loadMoreTask?.cancel()
                             loadMoreTask = Task { @MainActor in
@@ -335,7 +353,16 @@ struct CustomRowBrowseView: View {
     }
 
     private func loadInitial(generation: UInt64) async {
-        guard let client = sessionStore.makeClient() else { return }
+        guard let client = sessionStore.makeClient() else {
+            if generation == reloadGeneration {
+                isLoading = false
+            }
+            return
+        }
+        if isPersonRow && selectedPersonKind != loadedPersonKind {
+            items = []
+            loadedPersonKind = selectedPersonKind
+        }
         isLoading = true
         errorMessage = nil
         offset = 0
@@ -370,7 +397,11 @@ struct CustomRowBrowseView: View {
         guard !isLoadingMore, hasMore, let client = sessionStore.makeClient() else { return }
         let gen = reloadGeneration
         isLoadingMore = true
-        defer { isLoadingMore = false }
+        defer {
+            if gen == reloadGeneration {
+                isLoadingMore = false
+            }
+        }
 
         do {
             let res = try await client.fetchRow(

@@ -355,6 +355,7 @@ final class MockSourcePickerClient: SourcePickerSessionClient, @unchecked Sendab
 
     struct State: Sendable {
         var cancelItemCandidates = false
+        var failAlternatives = false
     }
 
     private let candidate = TvCandidateInfo(
@@ -377,7 +378,10 @@ final class MockSourcePickerClient: SourcePickerSessionClient, @unchecked Sendab
     )
 
     func fetchAlternatives(sessionId: String) async throws -> TvAlternativesResponse {
-        TvAlternativesResponse(ok: true, sessionId: sessionId, roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", activeCandidateId: "cand-1", alternatives: [candidate])
+        if lock.withLock({ $0.failAlternatives }) {
+            throw LunaCoreError.serverMessage(404, "Session expired")
+        }
+        return TvAlternativesResponse(ok: true, sessionId: sessionId, roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", activeCandidateId: "cand-1", alternatives: [candidate])
     }
 
     func fetchItemCandidates(itemId: String, title: String, seriesTitle: String?) async throws -> TvAlternativesResponse {

@@ -24,9 +24,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
     private func applyReloadSnapshot(
         session: TvPlaybackSession, comfort: ComfortPreferences, displayCaps: DisplayCapabilities, to opts: inout LoadOptions
     ) {
-        let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
-            comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0, session: session, displayCapabilities: displayCaps
-        )
+        let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0, session: session, displayCapabilities: displayCaps)
         PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &opts)
     }
 
@@ -66,15 +64,9 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(binauralShaping.dialogueGainDB, 4.0)
 
         let client = try MockURLProtocol.makeClient(host: h.host)
-        let hdr10Session = PlayerTestFixtures.makeMovieSession(
-            sizeBytes: 64_424_509_440, declaredDurationSeconds: 9960,
-            preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true, objectAudioLayout: "5.1.2"
-        )
+        let hdr10Session = PlayerTestFixtures.makeMovieSession(sizeBytes: 64_424_509_440, declaredDurationSeconds: 9960, preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true, objectAudioLayout: "5.1.2")
         let hdr10OnlyCaps = DisplayCapabilities(supportsHDR: true, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true)
-        let optsHigh = buildOpts(
-            session: hdr10Session, client: client, comfort: comfort, delay: Double(comfort.audioDelayMs) / 1000.0,
-            displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 2_048
-        )
+        let optsHigh = buildOpts(session: hdr10Session, client: client, comfort: comfort, delay: Double(comfort.audioDelayMs) / 1000.0, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 2_048)
         XCTAssertEqual(optsHigh.audioDelaySeconds, -0.045, accuracy: 0.0001)
         XCTAssertFalse(optsHigh.preferDualLayerDolbyVision || optsHigh.foldsDolbyVisionFEL)
         XCTAssertEqual(optsHigh.untaggedVideoColor, .hdr10)
@@ -200,10 +192,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(ocrLowRAMOpts.sessionCacheByteBudget, 0)
 
         // 1080p SDR upscale .off disables all upscaling; .auto enables EWA Lanczos; HDR10+ handling follows room & forceOff
-        let sdr1080 = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-1080p-1", itemId: "movie:tmdb:603", tmdbId: 603, title: "The Matrix",
-            resolution: "1080p", videoRangeType: "SDR", videoCodec: "h264", dolbyVisionHandling: "baseLayerOnly"
-        )
+        let sdr1080 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-1080p-1", itemId: "movie:tmdb:603", tmdbId: 603, title: "The Matrix", resolution: "1080p", videoRangeType: "SDR", videoCodec: "h264", dolbyVisionHandling: "baseLayerOnly")
         comfort.lowResUpscaleMode = .off
         let optsOff = buildOpts(session: sdr1080, client: client, comfort: comfort, memoryProfile: a19Profile, availableMB: 6 * 1024)
         XCTAssertFalse(optsOff.upscalesLowResolutionVideo)
@@ -350,9 +339,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
         let prepSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-prep-1", candidateId: "cand-1")
         let promoData = try readyResolveJSON(PlayerTestFixtures.makeMovieSession(sessionId: "sess-promo-2", candidateId: "cand-2"), resolveId: "res-promo-2")
-        let switchData = try JSONSerialization.data(withJSONObject: [
-            "ok": true, "playbackSession": try PlayerTestFixtures.sessionJSONObject(PlayerTestFixtures.makeMovieSession(sessionId: "sess-switch-3", candidateId: "cand-3")),
-        ])
+        let switchData = try JSONSerialization.data(withJSONObject: ["ok": true, "playbackSession": try PlayerTestFixtures.sessionJSONObject(PlayerTestFixtures.makeMovieSession(sessionId: "sess-switch-3", candidateId: "cand-3")),])
 
         MockURLProtocol.register(host: h.host) { request in
             let url = try XCTUnwrap(request.url)
@@ -366,10 +353,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let promoClient = try MockURLProtocol.makeClient(host: h.host)
         promoVM.activeClient = promoClient
 
-        await promoVM.sessionController.runResolveAndLoad(
-            request: PlaybackLaunchRequest(itemId: prepSession.item.itemId, title: prepSession.item.title, prepareToken: "sess-prep-1", preparedSession: prepSession),
-            client: promoClient
-        )
+        await promoVM.sessionController.runResolveAndLoad(request: PlaybackLaunchRequest(itemId: prepSession.item.itemId, title: prepSession.item.title, prepareToken: "sess-prep-1", preparedSession: prepSession), client: promoClient)
         XCTAssertEqual(promoVM.activeSession?.sessionId, "sess-promo-2")
         XCTAssertTrue(promoTransport.events.contains("stop(false,false)"))
         XCTAssertFalse(promoVM.sessionController.isHoldingOutgoingPicture)
@@ -408,9 +392,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         comfort.audioDelayMs = -50
         comfort.lowResUpscaleMode = .animeLineArt
         let extSub = TvExternalSubtitle(id: "ext-nob-1", url: "/api/tv/v2/subtitles/sess-r1/0/nob.srt", format: "srt", language: "nob", name: "Norsk", isDefault: true)
-        let restoreSession = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-r1", startPositionSeconds: 120, tracks: TvSessionTracks(externalSubtitles: [extSub]), objectAudioLayout: "2.0"
-        )
+        let restoreSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-r1", startPositionSeconds: 120, tracks: TvSessionTracks(externalSubtitles: [extSub]), objectAudioLayout: "2.0")
         let client = try MockURLProtocol.makeClient(host: h.host)
         let restoreTransport = MockPlayerTransport(state: .paused, playbackPhase: .paused, currentTime: 420, needsForegroundVideoRestore: true)
         let restoreVM = PlayerViewModel(engine: engine, comfort: comfort, transport: restoreTransport, bindOnInit: false)
@@ -436,10 +418,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(restoreTransport.releaseOutgoingPictureCallCount, 1)
         XCTAssertEqual(restoreTransport.state, .playing)
 
-        let stereoOpts = PlayerEngineConfigurator.buildLoadOptions(
-            session: restoreSession, client: client, comfort: comfort,
-            audioEnhancement: .reference, audioDelaySeconds: 0, binauralAudioActive: true
-        )
+        let stereoOpts = PlayerEngineConfigurator.buildLoadOptions(session: restoreSession, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0, binauralAudioActive: true)
         XCTAssertEqual(stereoOpts.objectAudioRendering, .off)
         XCTAssertFalse(stereoOpts.audioShaping.binaural)
         XCTAssertEqual(stereoOpts.audioShaping.maxChannels, 2)

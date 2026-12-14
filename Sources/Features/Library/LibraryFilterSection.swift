@@ -2,26 +2,17 @@ import Foundation
 
 public struct LibraryBrowseSnapshot: Sendable {
     public var payload: TvLibraryResponse
-    public var localItems: [TvMediaCard]
-    public var localOffset: Int
-    public var localHasMore: Bool
     public var fetchedAt: Date
     public var refreshNonce: Int
     public var etag: String?
 
     public init(
         payload: TvLibraryResponse,
-        localItems: [TvMediaCard],
-        localOffset: Int,
-        localHasMore: Bool,
         fetchedAt: Date,
         refreshNonce: Int,
         etag: String? = nil
     ) {
         self.payload = payload
-        self.localItems = localItems
-        self.localOffset = localOffset
-        self.localHasMore = localHasMore
         self.fetchedAt = fetchedAt
         self.refreshNonce = refreshNonce
         self.etag = etag
@@ -53,8 +44,6 @@ public enum LibraryFilterSection: String, CaseIterable, Identifiable, Sendable {
     public var apiSection: String { "watchlist" }
 
     public var apiMediaType: String { "all" }
-
-    public var supportsTierFilters: Bool { false }
 
     public func countValue(from counts: TvLibraryCounts?) -> Int? {
         guard let counts else { return nil }
@@ -92,74 +81,6 @@ public enum LibraryFilterSection: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .series: return .series
         case .all, .movies: return .movies
-        }
-    }
-}
-
-public enum LibraryTierFilter: String, CaseIterable, Identifiable, Codable, Sendable {
-    case all
-    case nvme
-    case archive
-
-    public var id: String { rawValue }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let raw = (try? container.decode(String.self))?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased() ?? ""
-        switch raw {
-        case "nvme", "ssd":
-            self = .nvme
-        case "archive", "hdd":
-            self = .archive
-        case "all", "vfs", "infinidysk", "":
-            self = .all
-        default:
-            self = .all
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
-
-    public var label: String {
-        switch self {
-        case .all: return LunaCopy.libraryTierAllLabel
-        case .nvme: return LunaCopy.libraryTierNvmeLabel
-        case .archive: return LunaCopy.libraryTierArchiveLabel
-        }
-    }
-
-    public func pillTitle(count: Int?) -> String {
-        if let count {
-            return "\(label)\u{00A0}· \(count)"
-        }
-        return label
-    }
-
-    public func countValue(
-        from counts: TvLibraryCounts?,
-        for section: LibraryFilterSection
-    ) -> Int? {
-        guard let counts, section.supportsTierFilters else { return nil }
-        switch section {
-        case .movies:
-            switch self {
-            case .all: return counts.localMovies ?? counts.localTotal
-            case .nvme: return counts.localMoviesNvme ?? counts.nvme
-            case .archive: return counts.localMoviesArchive ?? counts.archive
-            }
-        case .series:
-            switch self {
-            case .all: return counts.localSeries ?? counts.localTotal
-            case .nvme: return counts.localSeriesNvme ?? counts.nvme
-            case .archive: return counts.localSeriesArchive ?? counts.archive
-            }
-        case .all:
-            return nil
         }
     }
 }

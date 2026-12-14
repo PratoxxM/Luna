@@ -12,6 +12,8 @@ public struct CatalogSortOption: Identifiable, Equatable, Sendable {
         self.subtitle = subtitle
     }
 
+    public static let defaultSortId = "popular"
+
     public static let allOptions: [CatalogSortOption] = [
         CatalogSortOption(
             id: "popular",
@@ -20,7 +22,7 @@ public struct CatalogSortOption: Identifiable, Equatable, Sendable {
         ),
         CatalogSortOption(
             id: "top_rated",
-            label: "Høyest rangert",
+            label: "Høyest vurdert",
             subtitle: "Sortert etter høyeste vurdering"
         ),
         CatalogSortOption(
@@ -91,7 +93,7 @@ public final class CatalogBrowseViewModel {
     public var unwatchedOnly: Bool = false
 
     public private(set) var availableGenres: [TvGenreChip] = []
-    public private(set) var items: [TvMediaCard] = []
+    public internal(set) var items: [TvMediaCard] = []
     public private(set) var hasMore: Bool = false
     public private(set) var isLoading: Bool = true
     public private(set) var isLoadingMore: Bool = false
@@ -216,7 +218,12 @@ public final class CatalogBrowseViewModel {
         generation: UInt64? = nil,
         didAttemptFailover: Bool = false
     ) async {
-        guard let client = session.makeCatalogClient() else { return }
+        guard let client = session.makeCatalogClient() else {
+            if isLoading {
+                isLoading = false
+            }
+            return
+        }
         let triggerKey = reloadTriggerKey(for: session)
         let currentNonce = session.catalogRefreshNonce
         let wasUnloaded = isUnloadedForMemoryWarning
@@ -497,84 +504,7 @@ public final class CatalogBrowseViewModel {
         }
     }
 
-    public func toggleWatchlist(_ card: TvMediaCard, session: any TabSessionContext) async {
-        guard let client = session.makeCatalogClient() else { return }
-        cancelPendingLoadsAndBumpGeneration()
-        let nextListed = !(card.inWatchlist ?? false)
-        let triggerKey = reloadTriggerKey(for: session)
-        if let idx = items.firstIndex(where: { $0.id == card.id }) {
-            items[idx].inWatchlist = nextListed
-            persistSnapshot(for: triggerKey)
-        }
-        do {
-            try await client.setWatchlist(
-                listed: nextListed,
-                mediaType: card.mediaType,
-                ids: card.ids,
-                title: card.title,
-                year: card.year
-            )
-            ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
-            let bumped = session.catalogRefreshNonce &+ 1
-            lastSeenRefreshNonce = bumped
-            session.notifyContentMutated()
-            persistSnapshot(for: triggerKey, refreshNonce: session.catalogRefreshNonce)
-        } catch LunaCoreError.unauthorized {
-            session.unpairDevice()
-        } catch {
-            if let idx = items.firstIndex(where: { $0.id == card.id }) {
-                items[idx].inWatchlist = card.inWatchlist
-                persistSnapshot(for: triggerKey)
-            }
-            showMutationError(error)
-        }
-    }
-
-    public func toggleWatched(_ card: TvMediaCard, session: any TabSessionContext) async {
-        guard let client = session.makeCatalogClient() else { return }
-        cancelPendingLoadsAndBumpGeneration()
-        let nextWatched = !card.isCardWatched
-        let targetedEpisode = card.targetsSeriesEpisodeForWatchedMutation(watched: nextWatched)
-        let originalCard = card
-        let triggerKey = reloadTriggerKey(for: session)
-        if !targetedEpisode, let idx = items.firstIndex(where: { $0.id == card.id }) {
-            items[idx] = card.applyingWatchedMutation(
-                TvWatchedMutationResponse(ok: true, watched: nextWatched, seriesWatched: card.mediaType == "series" ? nextWatched : nil),
-                requestedWatched: nextWatched,
-                targetedEpisode: false
-            )
-            persistSnapshot(for: triggerKey)
-        }
-        do {
-            let response = try await client.setWatchedResolvingSeriesTarget(for: card, watched: nextWatched)
-            let updatedCard = originalCard.applyingWatchedMutation(
-                response,
-                requestedWatched: nextWatched,
-                targetedEpisode: targetedEpisode
-            )
-            if let idx = items.firstIndex(where: { $0.id == card.id }) {
-                items[idx] = updatedCard
-            }
-            ItemDetailMemoryCache.invalidate(itemId: card.itemId, tmdbId: card.ids.tmdb)
-            if unwatchedOnly && updatedCard.isCardWatched {
-                items.removeAll { $0.id == card.id }
-            }
-            let bumped = session.catalogRefreshNonce &+ 1
-            lastSeenRefreshNonce = bumped
-            session.notifyContentMutated()
-            persistSnapshot(for: triggerKey, refreshNonce: session.catalogRefreshNonce)
-        } catch LunaCoreError.unauthorized {
-            session.unpairDevice()
-        } catch {
-            if let idx = items.firstIndex(where: { $0.id == card.id }) {
-                items[idx] = originalCard
-                persistSnapshot(for: triggerKey)
-            }
-            showMutationError(error)
-        }
-    }
-
-    private func cancelPendingLoadsAndBumpGeneration() {
+    internal func cancelPendingLoadsAndBumpGeneration() {
         reloadTask?.cancel()
         reloadTask = nil
         loadMoreTask?.cancel()
@@ -601,7 +531,7 @@ public final class CatalogBrowseViewModel {
         isUnloadedForMemoryWarning = true
     }
 
-    private func persistSnapshot(
+    internal func persistSnapshot(
         for triggerKey: String,
         fetchedAt: Date? = nil,
         refreshNonce: Int? = nil,
@@ -623,7 +553,7 @@ public final class CatalogBrowseViewModel {
         )
     }
 
-    private func showMutationError(_ error: Error) {
+    internal func showMutationError(_ error: Error) {
         mutationErrorBanner = "Kunne ikke lagre endringen: \(LunaCopy.friendlyErrorMessage(error))"
     }
 }

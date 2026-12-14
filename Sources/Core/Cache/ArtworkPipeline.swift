@@ -8,34 +8,58 @@ import UIKit
 
 /// Off-main-thread WebP/JPEG/PNG artwork loader, GPU-ready bitmap cache, and adaptive NVMe disk cache.
 private final class PrefetchTaskRegistry: Sendable {
-    private let tasks = Mutex<[String: (token: UUID, task: Task<Void, Never>)]>([:])
+    private struct RegistryState: Sendable {
+        var pending: [String: UUID] = [:]
+        var tasks: [String: (token: UUID, task: Task<Void, Never>)] = [:]
+    }
 
-    func replace(scope: String, token: UUID, task: Task<Void, Never>) {
-        let prev = tasks.withLock { map -> Task<Void, Never>? in
-            let existing = map[scope]?.task
-            map[scope] = (token: token, task: task)
-            return existing
+    private let state = Mutex(RegistryState())
+
+    func begin(scope: String, token: UUID) {
+        let prev = state.withLock { s -> Task<Void, Never>? in
+            s.pending[scope] = token
+            return s.tasks.removeValue(forKey: scope)?.task
         }
         prev?.cancel()
     }
 
+    func finishRegistration(scope: String, token: UUID, task: Task<Void, Never>) {
+        let shouldCancel = state.withLock { s -> Bool in
+            guard s.pending[scope] == token else {
+                return true
+            }
+            s.tasks[scope] = (token: token, task: task)
+            return false
+        }
+        if shouldCancel {
+            task.cancel()
+        }
+    }
+
     func removeIfMatching(scope: String, token: UUID) {
-        _ = tasks.withLock { map in
-            if map[scope]?.token == token {
-                map.removeValue(forKey: scope)
+        state.withLock { s in
+            if s.pending[scope] == token {
+                s.pending.removeValue(forKey: scope)
+            }
+            if s.tasks[scope]?.token == token {
+                s.tasks.removeValue(forKey: scope)
             }
         }
     }
 
     func cancel(scope: String) {
-        let task = tasks.withLock { $0.removeValue(forKey: scope)?.task }
+        let task = state.withLock { s -> Task<Void, Never>? in
+            s.pending.removeValue(forKey: scope)
+            return s.tasks.removeValue(forKey: scope)?.task
+        }
         task?.cancel()
     }
 
     func cancelAll() {
-        let running = tasks.withLock { map -> [Task<Void, Never>] in
-            let list = map.values.map(\.task)
-            map.removeAll()
+        let running = state.withLock { s -> [Task<Void, Never>] in
+            s.pending.removeAll()
+            let list = s.tasks.values.map(\.task)
+            s.tasks.removeAll()
             return list
         }
         for task in running {
@@ -58,6 +82,9 @@ actor ArtworkPipeline {
     internal nonisolated let diskTouchTracker = DiskTouchTracker()
     private nonisolated let inflightImages = InflightTaskCoalescer<String, CGImage?>()
     internal nonisolated let inflightRawFetches = InflightTaskCoalescer<String, RawDataFetchResult?>()
+    internal nonisolated func hasInflightImage(key: String) -> Bool {
+        inflightImages.hasInflight(key: key)
+    }
     private nonisolated let isPlaybackActiveFlag = Mutex(false)
     private nonisolated let isBackgroundedFlag = Mutex(false)
     private static let memoryEpochCounter = Mutex<UInt64>(0)
@@ -76,6 +103,7 @@ actor ArtworkPipeline {
     }
 
     internal nonisolated let writesSinceLastTrimCounter = Mutex<Int>(0)
+    internal nonisolated let isTrimInFlightLock = Mutex<Bool>(false)
     internal nonisolated let cacheDirInitLock = Mutex<Bool>(false)
     internal nonisolated let diskMutation = DiskMutationCoordinator()
 
@@ -289,6 +317,7 @@ actor ArtworkPipeline {
         guard !missingURLs.isEmpty else { return }
 
         let taskToken = UUID()
+        activePrefetchTasks.begin(scope: scope, token: taskToken)
         let created = Task.detached(priority: .utility) { [self] in
             defer {
                 self.activePrefetchTasks.removeIfMatching(scope: scope, token: taskToken)
@@ -337,7 +366,7 @@ actor ArtworkPipeline {
                 }
             }
         }
-        activePrefetchTasks.replace(scope: scope, token: taskToken, task: created)
+        activePrefetchTasks.finishRegistration(scope: scope, token: taskToken, task: created)
     }
 
     nonisolated func cancelPrefetch(scope: String) {
@@ -425,10 +454,24 @@ actor ArtworkPipeline {
         ramCache.removeAll()
         BlurHashDecoder.clearCache()
         diskTouchTracker.removeAll()
+        let cacheURL = Self.imageCacheDirectoryURL
+        let staleDirURL = cacheURL.deletingLastPathComponent()
+            .appendingPathComponent(".Luna-img-purge-\(UUID().uuidString)", isDirectory: true)
+        var movedDirURL: URL?
         diskMutation.reset {
             cacheDirInitLock.withLock { $0 = false }
             writesSinceLastTrimCounter.withLock { $0 = 0 }
-            try? FileManager.default.removeItem(at: Self.imageCacheDirectoryURL)
+            if FileManager.default.fileExists(atPath: cacheURL.path) {
+                do {
+                    try FileManager.default.moveItem(at: cacheURL, to: staleDirURL)
+                    movedDirURL = staleDirURL
+                } catch {
+                    try? FileManager.default.removeItem(at: cacheURL)
+                }
+            }
+        }
+        if let movedDirURL {
+            try? FileManager.default.removeItem(at: movedDirURL)
         }
     }
 

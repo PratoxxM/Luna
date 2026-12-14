@@ -266,10 +266,7 @@ struct PlayerVMTestHarness {
         self.prefStore = PlaybackPreferenceStore(suiteName: scope.suiteName)
         self.transport = MockPlayerTransport(state: transportState, playbackPhase: transportPhase, currentTime: currentTime)
         self.client = try MockURLProtocol.makeClient(host: host)
-        self.vm = PlayerViewModel(
-            engine: engineScope.engine, comfort: comfort, transport: transport,
-            preferenceStore: prefStore, streamPrewarmer: streamPrewarmer, bindOnInit: bindOnInit
-        )
+        self.vm = PlayerViewModel(engine: engineScope.engine, comfort: comfort, transport: transport, preferenceStore: prefStore, streamPrewarmer: streamPrewarmer, bindOnInit: bindOnInit)
         self.vm.activeClient = client
     }
 
@@ -322,10 +319,7 @@ enum PlayerTestFixtures {
             streamToken: streamToken,
             roomName: roomName,
             hardwareProfile: hardwareProfile,
-            item: TvPlaybackItemContext(
-                itemId: itemId, mediaType: "movie", ids: TvMediaIds(tmdb: tmdbId),
-                title: title, runtimeSeconds: runtimeSeconds, originalLanguage: originalLanguage
-            ),
+            item: TvPlaybackItemContext(itemId: itemId, mediaType: "movie", ids: TvMediaIds(tmdb: tmdbId), title: title, runtimeSeconds: runtimeSeconds, originalLanguage: originalLanguage),
             selectedCandidate: TvCandidateInfo(
                 candidateId: candidateId, displayHeadline: headline, releaseTitle: releaseTitle,
                 source: source, tier: tier, resolution: resolution, videoRangeType: videoRangeType,
@@ -380,26 +374,16 @@ enum PlayerTestFixtures {
             streamToken: streamToken,
             roomName: roomName,
             hardwareProfile: hardwareProfile,
-            item: TvPlaybackItemContext(
-                itemId: itemId, mediaType: "episode", ids: TvMediaIds(tmdb: tmdbId),
-                title: title, seriesTitle: seriesTitle, season: season, episode: episode,
-                runtimeSeconds: runtimeSeconds
-            ),
+            item: TvPlaybackItemContext(itemId: itemId, mediaType: "episode", ids: TvMediaIds(tmdb: tmdbId), title: title, seriesTitle: seriesTitle, season: season, episode: episode, runtimeSeconds: runtimeSeconds),
             selectedCandidate: TvCandidateInfo(
                 candidateId: candidateId, displayHeadline: "4K HDR10+", releaseTitle: releaseTitle,
                 source: source, tier: tier, resolution: "2160p", videoRangeType: "HDR10Plus",
                 dvProfile: nil, dvEnhancementLayer: nil, audioCodec: audioCodec, sizeBytes: nil,
                 tvScore: 1100, isActive: true, explanationChips: nil, releaseGroup: nil, isNorwegian: false
             ),
-            stream: TvStreamEndpoint(
-                url: "/api/tv/v2/stream/\(sessionId)/\(streamToken)/video.mkv",
-                canClientPrewarmBytes: canClientPrewarmBytes
-            ),
+            stream: TvStreamEndpoint(url: "/api/tv/v2/stream/\(sessionId)/\(streamToken)/video.mkv", canClientPrewarmBytes: canClientPrewarmBytes),
             tracks: tracks,
-            aetherConfig: TvAetherConfig(
-                preferDualLayerDolbyVision: false, dolbyVisionHandling: dolbyVisionHandling,
-                matchContentEnabled: true, audioBridgeMode: "lossless"
-            ),
+            aetherConfig: TvAetherConfig(preferDualLayerDolbyVision: false, dolbyVisionHandling: dolbyVisionHandling, matchContentEnabled: true, audioBridgeMode: "lossless"),
             nextEpisode: nextEpisode
         )
     }
@@ -427,12 +411,7 @@ enum PlayerTestFixtures {
         let bitmapInfo = utType == "public.jpeg"
             ? CGImageAlphaInfo.noneSkipLast.rawValue
             : CGImageAlphaInfo.premultipliedLast.rawValue
-        let ctx = try XCTUnwrap(
-            CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                space: colorSpace, bitmapInfo: bitmapInfo
-            )
-        )
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: colorSpace, bitmapInfo: bitmapInfo))
         ctx.setFillColor(CGColor(red: 0.80, green: 0.60, blue: 0.32, alpha: 1.0))
         ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
         let cgImage = try XCTUnwrap(ctx.makeImage())
@@ -507,16 +486,7 @@ final class MockURLProtocol: URLProtocol {
         config.protocolClasses = [MockURLProtocol.self]
         let session = URLSession(configuration: config)
         let baseURL = try XCTUnwrap(URL(string: "\(scheme)://\(host):\(port)"))
-        return LunaCoreClient(
-            baseURL: baseURL,
-            deviceID: "luna-test-device",
-            deviceToken: deviceToken,
-            allowSelfSignedLanTLS: true,
-            appVersion: SideloadSafeStorage.currentAppVersionString(),
-            osVersion: "tvOS 26.0",
-            session: session,
-            imageSession: session
-        )
+        return LunaCoreClient(baseURL: baseURL, deviceID: "luna-test-device", deviceToken: deviceToken, allowSelfSignedLanTLS: true, appVersion: SideloadSafeStorage.currentAppVersionString(), osVersion: "tvOS 26.0", session: session, imageSession: session)
     }
 
     static func okResponse(_ url: URL, _ data: Data = Data(#"{"ok":true}"#.utf8), status: Int = 200) throws -> (HTTPURLResponse, Data) {
@@ -590,13 +560,9 @@ final class AsyncCancellingReloadTransport: PlayerTransportControlling {
     var playbackPhase: PlaybackPhase = .playing
     var currentTime: Double = 42
     var needsForegroundVideoRestore: Bool = false
-    var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = [
-        PlaybackAudioTrackDescriptor(id: 0, name: "Japanese TrueHD", codec: "truehd", language: "jpn", channels: 8),
-    ]
+    var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = [PlaybackAudioTrackDescriptor(id: 0, name: "Japanese TrueHD", codec: "truehd", language: "jpn", channels: 8),]
     var activeAudioTrackIndex: Int? = 0
-    var subtitleTrackDescriptors: [SmartTrackDescriptor] = [
-        SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true),
-    ]
+    var subtitleTrackDescriptors: [SmartTrackDescriptor] = [SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob", isExternal: true),]
     var activeSubtitleTrackIndex: Int? = 10
     var reloadCallCount: Int = 0
     var activeReloadCount: Int = 0

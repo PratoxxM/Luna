@@ -114,7 +114,7 @@ public struct PlaybackResolveSocket: Sendable {
         baseURL: URL,
         headers: [String: String]
     ) -> [String: String] {
-        if isSameOrigin(wsURL: wsURL, baseURL: baseURL) {
+        if OriginMatcher.isSameOrigin(wsURL, baseURL) {
             return headers
         }
         return headers.filter { key, _ in
@@ -123,45 +123,22 @@ public struct PlaybackResolveSocket: Sendable {
         }
     }
 
-    private static func normalizedHTTPScheme(_ scheme: String?) -> String? {
-        switch scheme?.lowercased() {
-        case "ws", "http": return "http"
-        case "wss", "https": return "https"
-        default: return nil
-        }
-    }
-
-    private static func isSameOrigin(wsURL: URL, baseURL: URL) -> Bool {
-        guard let targetScheme = normalizedHTTPScheme(wsURL.scheme),
-              let baseScheme = normalizedHTTPScheme(baseURL.scheme),
-              let targetHost = wsURL.host?.lowercased(),
-              let baseHost = baseURL.host?.lowercased(),
-              !targetHost.isEmpty,
-              targetHost == baseHost else {
-            return false
-        }
-        let targetPort = wsURL.port ?? (targetScheme == "https" ? 443 : 80)
-        let basePort = baseURL.port ?? (baseScheme == "https" ? 443 : 80)
-        if targetScheme == baseScheme && targetPort == basePort {
-            return true
-        }
-        let isBaseCaddyOrigin = (baseScheme == "https" && basePort == 8920) || (baseScheme == "http" && basePort == 8090)
-        let isTargetCaddyOrigin = (targetScheme == "https" && targetPort == 8920) || (targetScheme == "http" && targetPort == 8090)
-        return isBaseCaddyOrigin && isTargetCaddyOrigin
-    }
-
     public static func makeWebSocketURL(baseURL: URL, wsPath: String) -> URL? {
         let trimmed = wsPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
             return nil
         }
-        if trimmed.hasPrefix("ws://") || trimmed.hasPrefix("wss://") {
-            guard let url = URL(string: trimmed), let host = url.host, !host.isEmpty else {
+        if trimmed.range(of: "ws://", options: [.anchored, .caseInsensitive]) != nil
+            || trimmed.range(of: "wss://", options: [.anchored, .caseInsensitive]) != nil {
+            guard var comps = URLComponents(string: trimmed),
+                  let host = comps.host, !host.isEmpty else {
                 return nil
             }
-            return url
+            comps.scheme = comps.scheme?.lowercased()
+            return comps.url
         }
-        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+        if trimmed.range(of: "http://", options: [.anchored, .caseInsensitive]) != nil
+            || trimmed.range(of: "https://", options: [.anchored, .caseInsensitive]) != nil {
             guard var comps = URLComponents(string: trimmed),
                   let host = comps.host, !host.isEmpty else {
                 return nil
@@ -175,7 +152,8 @@ public struct PlaybackResolveSocket: Sendable {
               let host = comps.host, !host.isEmpty else {
             return nil
         }
-        let isSecure = comps.scheme?.lowercased() == "https"
+        let schemeLower = comps.scheme?.lowercased()
+        let isSecure = (schemeLower == "https" || schemeLower == "wss")
         comps.scheme = isSecure ? "wss" : "ws"
         return comps.url
     }

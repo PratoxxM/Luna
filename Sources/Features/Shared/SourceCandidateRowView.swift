@@ -34,7 +34,7 @@ struct SourceCandidateRowView: View {
 
     var body: some View {
         let title = compactForQuickPanel
-            ? candidate.inPlayerQuickRowTitle
+            ? candidate.formattedSourceHeadline
             : candidate.quickRowTitle(isRecommended: isRecommended)
         let subtitle = candidate.richRowSubtitle(
             isRecommended: isRecommended,

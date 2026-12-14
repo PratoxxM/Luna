@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Non-focusable NAS storage capacity summary rows (`NVMe SSD` + `Arkiv HDD`)
 /// displaying cached usage numbers without triggering archive HDD disk wakeups.
-struct LibraryStorageCapacityCard: View {
+struct SettingsStorageCapacityCard: View {
     let storage: TvLibraryStorageSummary
 
     private static let trackWidth: CGFloat = 260

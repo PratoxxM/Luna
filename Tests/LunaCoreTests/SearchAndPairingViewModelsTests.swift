@@ -206,18 +206,6 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         let session = MockSearchSession(client: client)
         let vm = SearchViewModel(isRootTab: true)
 
-        vm.query = "a"
-        vm.appendCharacter(" ")
-        XCTAssertEqual(vm.query, "a ")
-        vm.appendCharacter(" ")
-        XCTAssertEqual(vm.query, "a ")
-        vm.appendCharacter("b")
-        XCTAssertEqual(vm.query, "a b")
-        vm.deleteLastCharacter()
-        vm.deleteLastCharacter()
-        vm.deleteLastCharacter()
-        XCTAssertEqual(vm.query, "")
-
         XCTAssertEqual(TvSearchKindFilter.person.rawValue, "person")
         XCTAssertEqual(TvSearchKindFilter.person.label, "Personer")
         XCTAssertEqual(TvSearchKindFilter.mediaOnlyCases, [.all, .movie, .series])

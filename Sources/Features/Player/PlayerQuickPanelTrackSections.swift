@@ -5,7 +5,7 @@ extension View {
     /// Intercepts Siri Remote Left/Right on full-width rows to switch directly between adjacent
     /// quick-panel tabs (`Tekst ↔ Lyd ↔ Utgave ↔ Bilde`), while never intercepting
     /// horizontal navigation inside inline pill stripes (`Kveldslys`, `Tekstsynk`, `Lydmodus`,
-    /// `Høyttaleroppsett`, `Lydsynk`, `Spiller-diagnostikk`).
+    /// `Høyttaleroppsett`, `Lydsynk`, `Spillerdiagnostikk`).
     @ViewBuilder
     func quickPanelRowTabSwitch(
         enabled: Bool,
@@ -221,7 +221,8 @@ extension PlayerQuickPanelView {
                     subtitle: nil,
                     isSelected: selected,
                     dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == rowID
+                    externalIsFocused: focusedItemID == rowID,
+                    compactVertical: true
                 ) {
                     track.selectAudioTrack(audio.id)
                     onClose(false)
@@ -239,7 +240,8 @@ extension PlayerQuickPanelView {
                         : LunaCopy.norwegianAudioInactiveSubtitle,
                     trailingToggleState: track.preferNorwegianAudio,
                     dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == "aud-norwegian-toggle"
+                    externalIsFocused: focusedItemID == "aud-norwegian-toggle",
+                    compactVertical: true
                 ) {
                     track.togglePreferNorwegianAudio()
                 }
@@ -381,16 +383,14 @@ extension PlayerQuickPanelView {
             Spacer(minLength: 8)
 
             HStack(spacing: 8) {
-                LunaPillButton(minusLabel, prominence: .glassPill, size: .compact, action: onMinus)
-                    .id(minusID)
-                    .focused($focusedItemID, equals: minusID)
-
                 if isNonZero {
                     LunaPillButton("Nullstill", isSelected: true, prominence: .glassPill, size: .compact) {
                         focusedItemID = plusID
                         onReset()
-                        Task { @MainActor in
+                        syncResetFocusTask?.cancel()
+                        syncResetFocusTask = Task { @MainActor in
                             await Task.yield()
+                            guard !Task.isCancelled else { return }
                             if focusedItemID != plusID && focusedItemID != minusID {
                                 focusedItemID = plusID
                             }
@@ -408,6 +408,10 @@ extension PlayerQuickPanelView {
                     .id(zeroID)
                     .focused($focusedItemID, equals: zeroID)
                 }
+
+                LunaPillButton(minusLabel, prominence: .glassPill, size: .compact, action: onMinus)
+                    .id(minusID)
+                    .focused($focusedItemID, equals: minusID)
 
                 LunaPillButton(plusLabel, prominence: .glassPill, size: .compact, action: onPlus)
                     .id(plusID)

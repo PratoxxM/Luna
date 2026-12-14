@@ -11,11 +11,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
     @MainActor
     func testChapterAdapterPGSBitmapLiftingOCRCuePlacementAndQuickPanelAnchoring() {
-        let aetherMerged = PlaybackChapter.merge(
-            probeChapters: [TvProbeChapter(index: 0, idString: "c1", title: "Prolog", startSeconds: 0, endSeconds: 90, kind: "intro")],
-            engineChapters: [],
-            mediaDuration: 1800
-        )
+        let aetherMerged = PlaybackChapter.merge(probeChapters: [TvProbeChapter(index: 0, idString: "c1", title: "Prolog", startSeconds: 0, endSeconds: 90, kind: "intro")], engineChapters: [], mediaDuration: 1800)
         XCTAssertEqual(aetherMerged.map(\.kind), [.intro])
 
         let screen = CGSize(width: 1920, height: 1080)
@@ -43,6 +39,8 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(SeriesSkipPromptPillView.resolvedLabel(for: .postCredits), LunaCopy.skipToPostCreditsTitle)
         XCTAssertEqual(NerdHUDView.cardWidth, 740)
         XCTAssertEqual(NerdHUDView.keyColumnWidth, 208)
+        XCTAssertEqual(SeriesFlowOverlays.resumeBannerAlignment(isNerdHUDVisible: false), .top)
+        XCTAssertEqual(SeriesFlowOverlays.resumeBannerAlignment(isNerdHUDVisible: true), .topTrailing)
         XCTAssertEqual(NerdHUDView.formatSessionCacheBytes(2_621_440), "+2,5 MiB RAM-buffer")
         XCTAssertEqual(NerdHUDView.localizedVideoRouteLabel(.none), "inaktiv")
         XCTAssertEqual(NerdHUDView.localizedVideoRouteLabel(.loopback), "maskinvare")
@@ -53,10 +51,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
         let bottomPos = CGRect(x: 0.25, y: 0.80, width: 0.50, height: 0.10)
         let goodLines = [SubtitleOCRLineInput(text: "Dialoglinje", confidence: 0.90)]
-        XCTAssertEqual(
-            SubtitleOverlayView.resolveOCRCuePlacement(recognizedText: "Dialoglinje", lines: goodLines, imagePosition: bottomPos, placementAlignment: nil, relocateToTop: true, useBitmapOCR: true)?.slot,
-            .top
-        )
+        XCTAssertEqual(SubtitleOverlayView.resolveOCRCuePlacement(recognizedText: "Dialoglinje", lines: goodLines, imagePosition: bottomPos, placementAlignment: nil, relocateToTop: true, useBitmapOCR: true)?.slot, .top)
         XCTAssertNil(SubtitleOverlayView.resolveOCRCuePlacement(
             recognizedText: "SKILT", lines: [SubtitleOCRLineInput(text: "SKILT", confidence: 0.98)],
             imagePosition: CGRect(x: 0.30, y: 0.42, width: 0.40, height: 0.08), placementAlignment: nil, relocateToTop: false, useBitmapOCR: true
@@ -74,17 +69,11 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         // SubtitleOverlayView & PlayerPreviewCinemaStageView with .standard vs .cinemaLow placement
         for (mode, expectedBottomInset) in [(SubtitlePlacementMode.standard, 74.0), (.cinemaLow, 28.0)] {
             comfort.subtitlePlacement = mode
-            let placement = SubtitleOverlayLayout.verticalPlacement(
-                isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false,
-                activeSeriesOverlay: .none, placementMode: comfort.subtitlePlacement
-            )
+            let placement = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .none, placementMode: comfort.subtitlePlacement)
             XCTAssertEqual(placement.bottomInset, expectedBottomInset)
             let overlayFit = UIHostingController(
                 rootView: ZStack {
-                    PlayerPreviewCinemaStageView(
-                        client: nil, backdropPath: nil, comfort: comfort,
-                        activeQuickPanel: nil, isBottomBarShown: false, isQuickPanelOpen: false
-                    )
+                    PlayerPreviewCinemaStageView(client: nil, backdropPath: nil, comfort: comfort, activeQuickPanel: nil, isBottomBarShown: false, isQuickPanelOpen: false)
                     SubtitleOverlayView(engine: engine, comfort: comfort)
                 }
             ).sizeThatFits(in: CGSize(width: 1920, height: 1080))
@@ -129,10 +118,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             PlayerDrawerSubtitleOption(id: 10, languageCode: "en", rawTitle: "English", isForced: false, isHearingImpaired: false, isExternal: false),
             PlayerDrawerSubtitleOption(id: 11, languageCode: "nob", rawTitle: "Norsk", isForced: false, isHearingImpaired: false, isExternal: true),
         ]
-        vm.trackController.subtitleTracks = [
-            TrackInfo(id: 10, name: "English", codec: "subrip", language: "eng", channels: 0, isDefault: false),
-            TrackInfo(id: 11, name: "Norsk", codec: "subrip", language: "nob", channels: 0, isDefault: false, isExternal: true),
-        ]
+        vm.trackController.subtitleTracks = [TrackInfo(id: 10, name: "English", codec: "subrip", language: "eng", channels: 0, isDefault: false), TrackInfo(id: 11, name: "Norsk", codec: "subrip", language: "nob", channels: 0, isDefault: false, isExternal: true),]
         engine.systemCaptionRequest.send(SystemCaptionRequest(language: "nb-NO"))
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 11)
         XCTAssertNil(vm.trackController.kveldslysLockReason)
@@ -259,7 +245,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     // MARK: - Next-Episode 0-RTT Prewarm Handoff & 4K Quality Formatting
 
     @MainActor
-    func testNextEpisodeZeroRTTPrewarmHandoffAndDel4RoomQualityFormatting() async throws {
+    func testNextEpisodeZeroRTTPrewarmHandoffAndRoomQualityFormatting() async throws {
         let host = "next-0rtt-\(UUID().uuidString.lowercased()).local"
         let h = try PlayerVMTestHarness(scopePrefix: "luna.v1.test.m2", currentTime: 3000)
         defer { h.cleanup(hosts: [host]) }
@@ -267,16 +253,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
         let nextEpSummary = TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s2:e4", season: 2, episode: 4, title: "Woe's Hollow")
         func makeHDRNextSession(sessionId: String, itemId: String, episode: Int, fps: Double?) -> TvPlaybackSession {
-            PlayerTestFixtures.makeEpisodeSession(
-                sessionId: sessionId, streamToken: "tok_next_0rtt_secret_1234", itemId: itemId,
-                title: "Gjensynet ved den frosne bryggen i Øygarden", seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen",
-                episode: episode, runtimeSeconds: 3200, candidateId: "cand-ep-\(episode)", releaseTitle: "Series.2160p",
-                source: "infinidysk", tier: "vfs", audioCodec: "TrueHD Atmos", canClientPrewarmBytes: false,
-                tracks: TvSessionTracks(probeConfidence: "high", video: TvSessionVideoTrack(
-                    streamIndex: 0, codec: "hevc", width: 3840, height: 2160, frameRate: fps, videoRangeType: "HDR10Plus", hdr10Plus: true
-                )),
-                dolbyVisionHandling: "baseLayerOnly"
-            )
+            PlayerTestFixtures.makeEpisodeSession(sessionId: sessionId, streamToken: "tok_next_0rtt_secret_1234", itemId: itemId, title: "Gjensynet ved den frosne bryggen i Øygarden", seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen", episode: episode, runtimeSeconds: 3200, candidateId: "cand-ep-\(episode)", releaseTitle: "Series.2160p", source: "infinidysk", tier: "vfs", audioCodec: "TrueHD Atmos", canClientPrewarmBytes: false, tracks: TvSessionTracks(probeConfidence: "high", video: TvSessionVideoTrack(streamIndex: 0, codec: "hevc", width: 3840, height: 2160, frameRate: fps, videoRangeType: "HDR10Plus", hdr10Plus: true)), dolbyVisionHandling: "baseLayerOnly")
         }
 
         let resolveGate = TestStepGate(), resolveLog = TestLockedBox<[String]>([]), resolvePrepareTokens = TestLockedBox<[String?]>([])
@@ -305,10 +282,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
         // 1. Prewarm budget uses next episode source/tier (32 MiB NVMe vs 16 MiB VFS)
         let prewarmUrl = "/api/tv/v2/stream/sess-ep4-warm/tok_next_0rtt_secret_1234/video.mkv"
-        let nvmePrewarm = TvNextEpisodePrewarmInfo(
-            itemId: nextEpSummary.itemId, sessionId: "sess-ep4-warm", streamToken: "tok_next_0rtt_secret_1234",
-            streamUrl: prewarmUrl, canClientPrewarmBytes: false, nextEpisode: nextEpSummary, source: "nvme", tier: "nvme"
-        )
+        let nvmePrewarm = TvNextEpisodePrewarmInfo(itemId: nextEpSummary.itemId, sessionId: "sess-ep4-warm", streamToken: "tok_next_0rtt_secret_1234", streamUrl: prewarmUrl, canClientPrewarmBytes: false, nextEpisode: nextEpSummary, source: "nvme", tier: "nvme")
         let vfsPrewarm = TvNextEpisodePrewarmInfo(
             itemId: nextEpSummary.itemId, sessionId: "sess-ep4-warm", streamToken: "tok_next_0rtt_secret_1234",
             streamUrl: prewarmUrl, canClientPrewarmBytes: false, nextEpisode: nextEpSummary, source: "infinidysk", tier: "vfs",
@@ -389,11 +363,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         comfort.speakerLayoutOverride = .auto
         XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K HDR10+ · 5.1.2 Atmos")
 
-        let dvFelSession = PlayerTestFixtures.makeMovieSession(
-            roomName: "Kjellerstua", hardwareProfile: "dv-fel-714",
-            headline: "4K Dolby Vision P7 FEL TrueHD Atmos", videoRangeType: "DolbyVision",
-            dvProfile: 7, dvEnhancementLayer: "FEL"
-        )
+        let dvFelSession = PlayerTestFixtures.makeMovieSession(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", headline: "4K Dolby Vision P7 FEL TrueHD Atmos", videoRangeType: "DolbyVision", dvProfile: 7, dvEnhancementLayer: "FEL")
         vm.activeSession = dvFelSession
         comfort.roomProfileLock = .kjellerstua
         XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K DV P7 FEL · 7.1.4 Atmos")
@@ -418,30 +388,13 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → HDR10")
         XCTAssertEqual(SubtitleDynamicRangeMode(dynamicRangeState: .unconfirmedSent(.dolbyVision)), .dolbyVision)
         XCTAssertEqual(SubtitleDynamicRangeMode(dynamicRangeState: .confirmed(.sdr)), .sdr)
-        XCTAssertEqual(PlayerQoSReporter.audioFormatSummary(
-            speakerLayoutOverride: .auto, configuredLayout: "2.0", isAtmos: true, isDTSX: false,
-            codec: "eac3", profile: nil, channelLayout: "5.1", audioDelivery: .bridged
-        ), "Stereo 2.0")
-        XCTAssertEqual(PlayerQoSReporter.audioFormatSummary(
-            speakerLayoutOverride: .auto, configuredLayout: "7.1.4", isAtmos: false, isDTSX: false,
-            codec: "truehd", profile: nil, channelLayout: "7.1", audioDelivery: .bridged
-        ), "TrueHD 7.1")
-        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(
-            sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .lanczos, usesEWA: true, lowResUpscaleMode: .auto
-        ), "1080p → 4K EWA Lanczos")
-        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(
-            sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .lanczos, usesEWA: false, lowResUpscaleMode: .auto
-        ), "1080p → 4K Lanczos-3")
+        XCTAssertEqual(PlayerQoSReporter.audioFormatSummary(speakerLayoutOverride: .auto, configuredLayout: "2.0", isAtmos: true, isDTSX: false, codec: "eac3", profile: nil, channelLayout: "5.1", audioDelivery: .bridged), "Stereo 2.0")
+        XCTAssertEqual(PlayerQoSReporter.audioFormatSummary(speakerLayoutOverride: .auto, configuredLayout: "7.1.4", isAtmos: false, isDTSX: false, codec: "truehd", profile: nil, channelLayout: "7.1", audioDelivery: .bridged), "TrueHD 7.1")
+        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .lanczos, usesEWA: true, lowResUpscaleMode: .auto), "1080p → 4K EWA Lanczos")
+        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .lanczos, usesEWA: false, lowResUpscaleMode: .auto), "1080p → 4K Lanczos-3")
 
-        let bottomBar = PlayerBottomBarView(viewModel: vm, fallbackRequest: PlaybackLaunchRequest(
-            itemId: currentEp.item.itemId, title: "Gjensynet ved den frosne bryggen på ytterste øy i Vesterålen om høsten",
-            seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge", season: 4, episode: 9
-        ))
-        let nextCard = SeriesNextEpisodeCardView(
-            next: TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s4:e10", season: 4, episode: 10, title: "På gjensyn i Øygarden før vinterstormen legger is på sundet", stillUrl: nil),
-            seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen", client: nil, autoPlayEnabled: true, remainingCountdownSeconds: 8,
-            focusBinding: FocusState<SeriesPromptControl?>().projectedValue, onPlayNow: {}, onDismiss: {}
-        )
+        let bottomBar = PlayerBottomBarView(viewModel: vm, fallbackRequest: PlaybackLaunchRequest(itemId: currentEp.item.itemId, title: "Gjensynet ved den frosne bryggen på ytterste øy i Vesterålen om høsten", seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge", season: 4, episode: 9))
+        let nextCard = SeriesNextEpisodeCardView(next: TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s4:e10", season: 4, episode: 10, title: "På gjensyn i Øygarden før vinterstormen legger is på sundet", stillUrl: nil), seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen", client: nil, autoPlayEnabled: true, remainingCountdownSeconds: 8, focusBinding: FocusState<SeriesPromptControl?>().projectedValue, onPlayNow: {}, onDismiss: {})
         XCTAssertEqual(bottomBar.fallbackRequest.season, 4)
         XCTAssertEqual(nextCard.next.episode, 10)
         vm.sessionController.teardownAndStop()
@@ -480,11 +433,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         vm.isResolving = false
 
         func makePrewarm(itemId: String, sessionId: String, episode: Int) -> TvNextEpisodePrewarmInfo {
-            TvNextEpisodePrewarmInfo(
-                itemId: itemId, sessionId: sessionId, streamToken: "tok_\(sessionId)_12345678",
-                streamUrl: "/api/tv/v2/stream/\(sessionId)/tok/video.mkv", canClientPrewarmBytes: false,
-                nextEpisode: TvNextEpisodeSummary(itemId: itemId, season: 2, episode: episode, title: "E\(episode)")
-            )
+            TvNextEpisodePrewarmInfo(itemId: itemId, sessionId: sessionId, streamToken: "tok_\(sessionId)_12345678", streamUrl: "/api/tv/v2/stream/\(sessionId)/tok/video.mkv", canClientPrewarmBytes: false, nextEpisode: TvNextEpisodeSummary(itemId: itemId, season: 2, episode: episode, title: "E\(episode)"))
         }
 
         // Skip 1: prewarm for ep2 discarded on mismatch when skipping to ep3
@@ -556,10 +505,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         vm.activeClient = goodClient
         vm.activeSession = dvSession
         vm.isResolving = false
-        await vm.sessionController.attemptAutomaticStreamFailover(
-            reason: PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware),
-            fallbackErrorMessage: PlaybackErrorGuidancePolicy.userMessage(category: .dolbyVisionRequiresHardware, rawMessage: "dv")
-        )
+        await vm.sessionController.attemptAutomaticStreamFailover(reason: PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware), fallbackErrorMessage: PlaybackErrorGuidancePolicy.userMessage(category: .dolbyVisionRequiresHardware, rawMessage: "dv"))
         XCTAssertEqual(switchReasons.withLock { $0.first }, "dolby_vision_requires_hardware")
         XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-hdr10")
         XCTAssertNil(vm.fatalError)
@@ -614,7 +560,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     }
 
     @MainActor
-    func testMilestone2PrewarmReadyLateSubtitlesAndRemoteCommands() async throws {
+    func testPrewarmReadyLateSubtitlesAndRemoteCommands() async throws {
         let spy = SpyNextEpisodePrewarmer()
         let h = try PlayerVMTestHarness(hostPrefix: "m2-ws", scopePrefix: "luna.v1.test.m2ws", currentTime: 400, streamPrewarmer: spy)
         MockURLProtocol.register(host: h.host) { try MockURLProtocol.okResponse(try XCTUnwrap($0.url)) }

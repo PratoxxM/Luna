@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 import AetherBridge
 
 protocol NextEpisodeStreamPrewarming: Sendable {
@@ -22,18 +21,17 @@ struct AetherNextEpisodeStreamPrewarmer: NextEpisodeStreamPrewarming {
 /// Owns next-episode 48 MiB byte prewarming (driven immediately by WS `prewarm.ready`
 /// and idempotently by the 15s HTTP heartbeat fallback) and 0-RTT prewarm handoff.
 @MainActor
-@Observable
 final class PlayerNextEpisodePrewarmer {
-    @ObservationIgnored weak var host: PlayerViewModel?
-    @ObservationIgnored private let streamPrewarmer: any NextEpisodeStreamPrewarming
+    weak var host: PlayerViewModel?
+    private let streamPrewarmer: any NextEpisodeStreamPrewarming
 
-    @ObservationIgnored var nextEpisodePrewarmTask: Task<Void, Never>?
-    @ObservationIgnored var prewarmedNextEpisodeURL: URL?
-    @ObservationIgnored var prewarmedNextEpisodeItemId: String?
-    @ObservationIgnored var prewarmedNextEpisodeSessionId: String?
-    @ObservationIgnored var prewarmedNextEpisodeStreamToken: String?
-    @ObservationIgnored var prewarmedNextEpisodeSession: TvPlaybackSession?
-    @ObservationIgnored var prewarmedNextEpisodeSecretRegistered: Bool = false
+    var nextEpisodePrewarmTask: Task<Void, Never>?
+    var prewarmedNextEpisodeURL: URL?
+    var prewarmedNextEpisodeItemId: String?
+    var prewarmedNextEpisodeSessionId: String?
+    var prewarmedNextEpisodeStreamToken: String?
+    var prewarmedNextEpisodeSession: TvPlaybackSession?
+    var prewarmedNextEpisodeSecretRegistered: Bool = false
 
     init(streamPrewarmer: any NextEpisodeStreamPrewarming = AetherNextEpisodeStreamPrewarmer()) {
         self.streamPrewarmer = streamPrewarmer

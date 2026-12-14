@@ -184,6 +184,12 @@ struct DetailSeasonsSectionView: View {
             if isLoadingEpisodes && episodes.isEmpty {
                 LunaLoadingRow(message: "Henter episoder…")
                     .padding(.horizontal, detailGutter)
+            } else if episodes.isEmpty {
+                let emptyLabel = selectedSeasonNumber == 0
+                    ? "Ingen spesialer tilgjengelig"
+                    : "Ingen episoder tilgjengelig for sesong \(selectedSeasonNumber)"
+                LunaEmptyState(headline: emptyLabel)
+                    .padding(.horizontal, detailGutter)
             } else {
                 let nextTargetID = nextEpisodeTargetID
                 let preferredEpisodeID = restoreFocusEpisodeID ?? nextTargetID
@@ -357,7 +363,7 @@ private struct DetailSeasonPickerSheetView: View {
                     scrollViewportHeight = newHeight
                 }
             }
-            .optionalSeasonScrollMask(
+            .lunaVerticalScrollFadeMask(
                 enabled: isScrollable,
                 topHeight: Self.scrollFadeHeight,
                 bottomHeight: Self.scrollFadeHeight
@@ -369,39 +375,6 @@ private struct DetailSeasonPickerSheetView: View {
             }
             .defaultFocus($focusedSeasonNumber, selectedSeasonNumber, priority: .userInitiated)
             .focusScope(seasonGridNamespace)
-        }
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func optionalSeasonScrollMask(
-        enabled: Bool,
-        topHeight: CGFloat,
-        bottomHeight: CGFloat
-    ) -> some View {
-        if enabled {
-            self.mask {
-                VStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [.clear, LunaTheme.pureBlack],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: topHeight)
-
-                    LunaTheme.pureBlack
-
-                    LinearGradient(
-                        colors: [LunaTheme.pureBlack, .clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: bottomHeight)
-                }
-            }
-        } else {
-            self
         }
     }
 }

@@ -320,9 +320,7 @@ struct TopBarTabPillButton: View {
             .lunaFocusSurface(
                 .control,
                 isFocused: isFocused,
-                cornerRadius: LunaTokens.Radius.pill,
-                glowStrengthMultiplier: isIconOnly ? 0 : 1.0,
-                glowBlurOverride: isIconOnly ? 0 : nil
+                cornerRadius: LunaTokens.Radius.pill
             )
         }
         .lunaChromelessButton(Capsule())

@@ -390,7 +390,7 @@ public enum AudioEnhancementMode: String, CaseIterable, Identifiable, Sendable {
     /// `maxChannels == nil` and `binaural == false` (TrueHD Atmos, DTS:X, and E-AC-3 JOC are rendered
     /// into the `objectAudioRendering` bed and shaped there behind the `-1 dBFS` lookahead limiter).
     /// Keep `.reference` at `dialogueGainDB: 0`, `maxChannels: nil`, `usesNightCompressor: false`,
-    /// `loudnessTargetLUFS: nil` for both `5.1.2` (Stua Sonos Arc Ultra + Sub 3) and `7.1.4` (Kjellerstua)
+    /// `loudnessTargetLUFS: nil` for both `5.1.2` (`Stua` calibrated multichannel room) and `7.1.4` (`Kjellerstua`)
     /// for untouched dynamics; `.dialogueLift` (`+4.0 dB`) and `.nightMode` keep Atmos heights active.
     public func shapingParameters(effectiveSpeakerLayout: String) -> AudioShapingParameters {
         let isStereo = (effectiveSpeakerLayout.trimmingCharacters(in: .whitespacesAndNewlines) == "2.0")

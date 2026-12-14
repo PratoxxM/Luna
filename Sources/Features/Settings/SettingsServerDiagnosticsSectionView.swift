@@ -18,6 +18,8 @@ struct SettingsServerDiagnosticsSectionView: View {
     let onRefreshCacheMetrics: () async -> Void
     @State private var isEditingFallbackURL: Bool = false
     @State private var fallbackURLDraft: String = ""
+    @State private var fallbackURLError: String? = nil
+    @State private var cacheNoticeTask: Task<Void, Never>? = nil
     @FocusState private var fallbackFocus: FallbackEditorFocus?
 
     var body: some View {
@@ -25,7 +27,7 @@ struct SettingsServerDiagnosticsSectionView: View {
             if let storage = sessionStore.serverStorageSummary,
                storage.nvme != nil || storage.archive != nil {
                 SettingsSectionPanel(title: "Lagring på NAS") {
-                    LibraryStorageCapacityCard(storage: storage)
+                    SettingsStorageCapacityCard(storage: storage)
                 }
             }
 
@@ -73,6 +75,7 @@ struct SettingsServerDiagnosticsSectionView: View {
                         closeFallbackEditorReturningFocusToRow()
                     } else {
                         fallbackURLDraft = sessionStore.fallbackServerURL?.absoluteString ?? ""
+                        fallbackURLError = nil
                         isEditingFallbackURL = true
                         Task { @MainActor in
                             await Task.yield()
@@ -96,19 +99,33 @@ struct SettingsServerDiagnosticsSectionView: View {
                             returnKeyType: .done,
                             onEditingEnded: {
                                 fallbackFocus = .textField
-                            }
+                            },
+                            onSubmit: saveFallbackURL
                         )
                         .focused($fallbackFocus, equals: .textField)
                         .frame(maxWidth: 680)
+
+                        if let fallbackURLError {
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(LunaTheme.coral)
+                                    .frame(width: 8, height: 8)
+                                Text(fallbackURLError)
+                                    .font(LunaTheme.Font.caption)
+                                    .foregroundStyle(LunaTheme.linen)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+
                         HStack(spacing: 12) {
                             LunaPillButton("Lagre", prominence: .primary, size: .compact) {
-                                sessionStore.setFallbackServerURL(fallbackURLDraft)
-                                closeFallbackEditorReturningFocusToRow()
+                                saveFallbackURL()
                             }
                             .focused($fallbackFocus, equals: .save)
 
                             if sessionStore.fallbackServerURL != nil {
                                 LunaPillButton("Fjern", prominence: .glassPill, size: .compact) {
+                                    fallbackURLError = nil
                                     sessionStore.setFallbackServerURL(nil)
                                     fallbackURLDraft = ""
                                     closeFallbackEditorReturningFocusToRow()
@@ -150,7 +167,13 @@ struct SettingsServerDiagnosticsSectionView: View {
                         AetherEngine.discardRetainedSessionCache()
                         sessionStore.notifyContentMutated()
                         await onRefreshCacheMetrics()
+                        cacheNoticeTask?.cancel()
                         cacheClearedNotice = true
+                        cacheNoticeTask = Task { @MainActor in
+                            try? await Task.sleep(for: .seconds(4))
+                            guard !Task.isCancelled else { return }
+                            cacheClearedNotice = false
+                        }
                     }
                 }
 
@@ -166,9 +189,25 @@ struct SettingsServerDiagnosticsSectionView: View {
                 }
             }
         }
+        .onDisappear {
+            cacheNoticeTask?.cancel()
+            cacheNoticeTask = nil
+        }
+    }
+
+    private func saveFallbackURL() {
+        let trimmed = fallbackURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty && ServerFailoverPolicy.normalizeServerURL(trimmed) == nil {
+            fallbackURLError = "Oppgi en gyldig http:// eller https:// adresse."
+            return
+        }
+        fallbackURLError = nil
+        sessionStore.setFallbackServerURL(trimmed.isEmpty ? nil : trimmed)
+        closeFallbackEditorReturningFocusToRow()
     }
 
     private func closeFallbackEditorReturningFocusToRow() {
+        fallbackURLError = nil
         fallbackFocus = .row
         isEditingFallbackURL = false
         Task { @MainActor in
@@ -203,10 +242,6 @@ struct SettingsServerDiagnosticsSectionView: View {
     }
 
     private static func formatMegabytes(_ bytes: Int64) -> String {
-        if bytes <= 0 {
-            return "0 MB"
-        }
-        let mb = Double(bytes) / 1_048_576.0
-        return LunaCopy.formatMegabytes(mb, decimals: 1)
+        LunaByteFormatter.formatBinaryMegabytes(bytes: bytes, decimals: 1)
     }
 }

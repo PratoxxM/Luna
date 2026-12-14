@@ -226,19 +226,7 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
     }
 
     public var formattedFileSize: String? {
-        guard let fileSizeBytes, fileSizeBytes > 0 else { return nil }
-        let gb = Double(fileSizeBytes) / 1_000_000_000.0
-        if gb >= 1000.0 {
-            return "\(LunaCopy.formatDecimal(gb / 1000.0, decimals: 1)) TB"
-        }
-        if gb >= 10.0 {
-            return "\(Int(gb.rounded())) GB"
-        }
-        if gb >= 1.0 {
-            return LunaCopy.formatGigabytes(gb, decimals: 1)
-        }
-        let mb = Double(fileSizeBytes) / 1_000_000.0
-        return "\(max(1, Int(mb.rounded()))) MB"
+        fileSizeBytes.flatMap { LunaByteFormatter.formatDecimalCompactSize(bytes: $0) }
     }
 
     public var libraryTechnicalMetaLine: String? {
@@ -324,7 +312,7 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
             )
         } else {
             copy.progress = TvWatchProgress(
-                positionSeconds: (mediaType == "series" && targetedEpisode) ? 0 : (prev?.positionSeconds ?? 0),
+                positionSeconds: (mediaType == "movie" || (mediaType == "series" && targetedEpisode)) ? 0 : (prev?.positionSeconds ?? 0),
                 durationSeconds: prev?.durationSeconds ?? 0,
                 percent: 0,
                 season: prev?.season,

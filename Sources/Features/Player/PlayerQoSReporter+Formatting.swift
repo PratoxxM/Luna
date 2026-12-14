@@ -362,7 +362,7 @@ extension PlayerQoSReporter {
             return "Stereo 2.0"
         }
         let formattedLayout = PlayerDrawerAudioOption.formatChannelLayout(channelLayout)
-        let shapingOverridesObjectAudio = (audioEnhancement != .reference && hasObjectAudioActivity != true)
+        let shapingOverridesObjectAudio = (audioEnhancement != .reference && hasObjectAudioActivity == false)
         if let codec {
             if isAtmos == true && !shapingOverridesObjectAudio { return "\(configuredLayout) Atmos" }
             if isDTSX == true && !shapingOverridesObjectAudio { return "\(configuredLayout) DTS:X" }

@@ -327,6 +327,10 @@ struct MainNavigationShell: View {
         .onAppear {
             navBarVisibility.syncActiveTab(selectedTab)
         }
+        .onDisappear {
+            capabilitySettleTask?.cancel()
+            capabilitySettleTask = nil
+        }
         .onChange(of: selectedTab) { _, newTab in
             if allowColdHomeCardFocus {
                 allowColdHomeCardFocus = false
@@ -393,9 +397,11 @@ struct MainNavigationShell: View {
                     sessionStore.setAppForegroundActive(true)
                 }
             }
-            if phase == .background {
+            if phase != .active {
                 capabilitySettleTask?.cancel()
                 capabilitySettleTask = nil
+            }
+            if phase == .background {
                 ArtworkPipeline.shared.handleSceneDidEnterBackground()
             }
             if PlayerAudioSessionCoordinator.shouldResetHeldDisplayCriteriaOnScenePhase(
@@ -414,7 +420,7 @@ struct MainNavigationShell: View {
                 capabilitySettleTask?.cancel()
                 capabilitySettleTask = Task {
                     try? await Task.sleep(nanoseconds: 250_000_000)
-                    guard !Task.isCancelled, scenePhase == .active else { return }
+                    guard !Task.isCancelled, sessionStore.isAppForegroundActive else { return }
                     sessionStore.refreshDetectedDeviceCapabilities(forceSync: true)
                 }
             }

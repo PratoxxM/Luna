@@ -223,12 +223,7 @@ internal final class SourcePickerViewModel {
                     seriesTitle: context.seriesTitle
                 )
                 if Task.isCancelled || isDismissed { return }
-                let nonEmptySid = fastAlt.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
-                resolvedPrepareToken = nonEmptySid.isEmpty ? nil : nonEmptySid
-                loadedViaFastItemCandidates = true
-                candidates = fastAlt.alternatives
-                activeCandidateId = fastAlt.activeCandidateId
-                    ?? fastAlt.alternatives.first(where: { $0.isActive == true })?.candidateId
+                applyFastItemCandidates(fastAlt)
                 isLoading = false
                 return
             }
@@ -260,10 +255,42 @@ internal final class SourcePickerViewModel {
             if usedExistingToken {
                 existingTokenFailed = true
                 resolvedPrepareToken = nil
+                do {
+                    let fastAlt = try await client.fetchItemCandidates(
+                        itemId: context.itemId,
+                        title: context.apiTitle,
+                        seriesTitle: context.seriesTitle
+                    )
+                    if Task.isCancelled || isDismissed { return }
+                    applyFastItemCandidates(fastAlt)
+                    isLoading = false
+                    return
+                } catch where LunaCoreError.isCancellation(error) {
+                    return
+                } catch LunaCoreError.unauthorized {
+                    if !Task.isCancelled && !isDismissed {
+                        onUnauthorized()
+                    }
+                    isLoading = false
+                    return
+                } catch {
+                    if Task.isCancelled || isDismissed { return }
+                    errorMessage = LunaCopy.friendlyErrorMessage(error)
+                }
+            } else {
+                errorMessage = LunaCopy.friendlyErrorMessage(error)
             }
-            errorMessage = LunaCopy.friendlyErrorMessage(error)
         }
         isLoading = false
+    }
+
+    private func applyFastItemCandidates(_ fastAlt: TvAlternativesResponse) {
+        let nonEmptySid = fastAlt.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        resolvedPrepareToken = nonEmptySid.isEmpty ? nil : nonEmptySid
+        loadedViaFastItemCandidates = true
+        candidates = fastAlt.alternatives
+        activeCandidateId = fastAlt.activeCandidateId
+            ?? fastAlt.alternatives.first(where: { $0.isActive == true })?.candidateId
     }
 
     func selectCandidate(

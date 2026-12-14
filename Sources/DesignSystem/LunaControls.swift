@@ -198,24 +198,6 @@ struct LunaToggleSwitch: View {
     }
 }
 
-/// Interactive focusable switch button for standalone row layouts.
-struct LunaToggleSwitchButton: View {
-    let isOn: Bool
-    let accessibilityLabel: String
-    let action: () -> Void
-
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        Button(action: action) {
-            LunaToggleSwitch(isOn: isOn, isFocused: isFocused)
-        }
-        .lunaChromelessButton(Capsule())
-        .focused($isFocused)
-        .accessibilityLabel(accessibilityLabel)
-    }
-}
-
 // MARK: - Underlined Text Tab & Outline Badge
 
 /// Clean text tab underlined by a warm amber bar when active (`Filmer`, `Serier`, `Huskeliste`, `Sesong 1`).
@@ -231,7 +213,7 @@ struct LunaUnderlineTabButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(title)
-                    .font(LunaTheme.Font.cardTitle.weight(isActive || isFocused ? .semibold : .medium))
+                    .font(LunaTheme.Font.cardTitle.weight(.semibold))
                     .foregroundStyle(isFocused || isActive ? LunaTheme.linen : LunaTheme.muted)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)

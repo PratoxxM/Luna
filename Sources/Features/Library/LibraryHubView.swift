@@ -25,13 +25,9 @@ struct LibraryHubView: View {
     @State private var scrollPosition = ScrollPosition(idType: String.self)
 
     @State private var selectedCard: TvMediaCard?
-    @State private var pendingDeleteTarget: TvDeleteRequestTarget?
-    @State private var modalToken = UUID()
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var cardFocusBox = LibraryCardFocusBox()
-    @State private var entryCardID: String?
-    @State private var cardFocusNonce: Int = 0
-    @State private var entryCardResetTask: Task<Void, Never>?
+    @State private var focusHandoff = CardFocusHandoffState()
     @State private var sortRestoreFocusNonce: Int = 0
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
@@ -63,7 +59,7 @@ struct LibraryHubView: View {
                 isEntryActive: isActiveTab,
                 onFocusPresenceChanged: { isFocused in
                     if isFocused {
-                        clearEntryCardHandoff()
+                        focusHandoff.clear()
                     }
                 },
                 onScrollToTop: {
@@ -84,10 +80,13 @@ struct LibraryHubView: View {
                     if viewModel.isLoading && viewModel.libraryPayload == nil {
                         LunaLoadingRow(message: "Henter huskelisten…")
                     } else if let errorMessage = viewModel.errorMessage, viewModel.libraryPayload == nil {
-                        LunaInlineError(message: errorMessage) {
+                        LunaInlineError(
+                            message: errorMessage,
+                            focused: $fallbackFocus,
+                            equals: .retry
+                        ) {
                             viewModel.scheduleReloadLibrary(forceNetwork: true, session: sessionStore)
                         }
-                        .focused($fallbackFocus, equals: .retry)
                     } else {
                         sectionGrid(client: client)
                             .focusSection()
@@ -99,6 +98,7 @@ struct LibraryHubView: View {
             }
             .scrollPosition($scrollPosition)
             .contentMargins(.zero, for: .scrollContent)
+            .scrollClipDisabled()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -116,11 +116,17 @@ struct LibraryHubView: View {
         .fullScreenCover(isPresented: $showSortSheet, onDismiss: {
             sortRestoreFocusNonce &+= 1
         }) {
-            LibrarySortPickerSheetView(
-                selectedSort: viewModel.activeSortOption,
-                onSelectSort: { nextSort in
+            LunaSortPickerSheetView(
+                subtitle: "Huskeliste",
+                options: LibrarySortOption.allCases.map {
+                    LunaSortOptionItem(id: $0.id, label: $0.label, subtitle: nil)
+                },
+                selectedID: viewModel.activeSortOption.id,
+                maxHeight: 620,
+                onSelect: { nextID in
                     showSortSheet = false
-                    if viewModel.activeSortOption != nextSort {
+                    if let nextSort = LibrarySortOption(rawValue: nextID),
+                       viewModel.activeSortOption != nextSort {
                         viewModel.activeSortOption = nextSort
                     }
                 },
@@ -138,54 +144,21 @@ struct LibraryHubView: View {
                 subpageVisibility.leaveModal(sortModalToken)
             }
         }
-        .fullScreenCover(item: $pendingDeleteTarget) { target in
-            DetailDeleteSheetView(
-                target: target,
-                onDeleted: { _ in
-                    let beforeIDs = viewModel.activeMediaCards.map(\.id)
-                    let focusedBeforeDelete = cardFocusBox.lastFocusedCardID
-                    viewModel.removeOptimisticLocalItem(itemId: target.itemId)
-                    pendingDeleteTarget = nil
-                    restoreNeighborFocusIfNeeded(removedID: target.itemId, focusedID: focusedBeforeDelete, beforeIDs: beforeIDs)
-                    Task { await viewModel.markLocalMutationAndReload(session: sessionStore) }
-                },
-                onCancel: {
-                    pendingDeleteTarget = nil
-                }
-            )
-            .environment(sessionStore)
-            .preferredColorScheme(.dark)
-            .presentationBackground(.clear)
-        }
-        .onChange(of: pendingDeleteTarget != nil) { _, isShowingModal in
-            if isShowingModal {
-                subpageVisibility.enterModal(modalToken)
-            } else {
-                subpageVisibility.leaveModal(modalToken)
-            }
-        }
-        .onChange(of: viewModel.activeSection) { _, _ in
-            clearEntryCardHandoff()
+        .onChange(of: viewModel.activeSection) { oldSection, _ in
+            ArtworkPipeline.shared.cancelPrefetch(scope: "library:\(oldSection.rawValue)")
+            focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.hideWatched) { _, _ in
-            clearEntryCardHandoff()
-            scrollPosition.scrollTo(edge: .top)
-        }
-        .onChange(of: viewModel.selectedTier) { _, _ in
-            clearEntryCardHandoff()
-            scrollPosition.scrollTo(edge: .top)
-        }
-        .onChange(of: viewModel.selectedSort) { _, _ in
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.watchlistSort) { _, _ in
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.isLoading) { _, isLoading in
-            if Self.shouldScrollToTopOnLoadCompletion(isLoading: isLoading, entryCardID: entryCardID) {
+            if Self.shouldScrollToTopOnLoadCompletion(isLoading: isLoading, entryCardID: focusHandoff.targetID) {
                 scrollPosition.scrollTo(edge: .top)
             }
         }
@@ -210,39 +183,16 @@ struct LibraryHubView: View {
         }
         .onChange(of: handoffDismissNonce) { _, _ in
             showSortSheet = false
-            pendingDeleteTarget = nil
             selectedCard = nil
-        }
-        .onChange(of: viewModel.activeSection) { oldSection, _ in
-            ArtworkPipeline.shared.cancelPrefetch(scope: "library:\(oldSection.rawValue)")
         }
         .onDisappear {
             ArtworkPipeline.shared.cancelPrefetch(scope: "library:\(viewModel.activeSection.rawValue)")
-            clearEntryCardHandoff()
+            focusHandoff.clear()
             viewModel.cancelAllTasks()
-            if pendingDeleteTarget == nil && !showSortSheet {
-                subpageVisibility.leaveModal(modalToken)
+            if !showSortSheet {
                 subpageVisibility.leaveModal(sortModalToken)
             }
         }
-    }
-
-    private func handoffFocusToCard(_ targetID: String) {
-        entryCardResetTask?.cancel()
-        entryCardID = targetID
-        cardFocusNonce &+= 1
-        entryCardResetTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 90_000_000)
-            guard !Task.isCancelled else { return }
-            entryCardID = nil
-            entryCardResetTask = nil
-        }
-    }
-
-    private func clearEntryCardHandoff() {
-        entryCardResetTask?.cancel()
-        entryCardResetTask = nil
-        entryCardID = nil
     }
 
     private func restoreNeighborFocusIfNeeded(removedID: String, focusedID: String?, beforeIDs: [String]) {
@@ -253,7 +203,7 @@ struct LibraryHubView: View {
         if let neighbor = LibraryViewModel.neighborCardID(afterRemoving: removedID, from: beforeIDs),
            afterIDs.contains(neighbor) {
             cardFocusBox.lastFocusedCardID = neighbor
-            handoffFocusToCard(neighbor)
+            focusHandoff.handoff(to: neighbor)
         }
     }
 
@@ -271,11 +221,11 @@ struct LibraryHubView: View {
                 scrollPosition.scrollTo(id: firstID, anchor: .top)
             }
             if let resolvedID = mountedTracker.resolveEntryID(orderedIDs: activeItems.map(\.id)) {
-                handoffFocusToCard(resolvedID)
+                focusHandoff.handoff(to: resolvedID)
             }
         } else if viewModel.errorMessage != nil && viewModel.libraryPayload == nil {
             fallbackFocus = .retry
-        } else if onSelectTab != nil, viewModel.activeSection.emptyActionTitle != nil {
+        } else if viewModel.hasItemsHiddenByWatchedFilter || (onSelectTab != nil && viewModel.activeSection.emptyActionTitle != nil) {
             fallbackFocus = .empty
         }
     }
@@ -288,17 +238,15 @@ struct LibraryHubView: View {
             emptyStateCard
         } else {
             LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
-                let prefetchThreshold = max(0, viewModel.localItems.count - 6)
                 ForEach(Array(activeItems.enumerated()), id: \.element.id) { idx, card in
                     PosterCardView(
                         card: card,
                         client: client,
                         width: LunaTokens.Layout.gridPosterW,
                         showStorageBadge: true,
-                        showStorageLabel: false,
                         showTechnicalMeta: false,
                         showRestingTitle: true,
-                        focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                        focusRequestNonce: focusHandoff.nonce(for: card.id),
                         onFocusChanged: { focused in
                             if focused {
                                 cardFocusBox.lastFocusedCardID = card.id
@@ -348,90 +296,40 @@ struct LibraryHubView: View {
                             scope: "library:\(viewModel.activeSection.rawValue)",
                             client: client
                         )
-                        if viewModel.supportsServerPaginatedSection,
-                           idx >= prefetchThreshold,
-                           viewModel.localHasMore,
-                           !viewModel.isLoadingMoreLocal {
-                            viewModel.scheduleLoadMoreLocalItems(session: sessionStore)
-                        }
                     }
                 }
             }
             .scrollTargetLayout()
             .padding(.top, 8)
             .focusScope(libraryGridNamespace)
-
-            if viewModel.supportsServerPaginatedSection && viewModel.isLoadingMoreLocal {
-                HStack {
-                    Spacer()
-                    ProgressView()
-                    Spacer()
-                }
-                .padding(.vertical, 24)
-            }
         }
     }
 
     @ViewBuilder
     private var emptyStateCard: some View {
-        let buttonTitle = onSelectTab != nil ? viewModel.activeSection.emptyActionTitle : nil
-        let view = LunaEmptyState(
-            headline: viewModel.activeSection.emptyHeadline,
-            actionTitle: buttonTitle,
-            actionSymbol: viewModel.activeSection.emptyActionSymbol,
-            onAction: buttonTitle == nil ? nil : {
-                onSelectTab?(viewModel.activeSection.emptyTargetTab)
+        if viewModel.hasItemsHiddenByWatchedFilter {
+            LunaEmptyState(
+                headline: "Alle titlene er markert som sett",
+                actionTitle: "Vis sette",
+                actionSymbol: "eye",
+                focused: $fallbackFocus,
+                equals: .empty
+            ) {
+                fallbackFocus = nil
+                viewModel.hideWatched = false
             }
-        )
-        if buttonTitle != nil {
-            view.focused($fallbackFocus, equals: .empty)
+        } else if let onSelectTab, let buttonTitle = viewModel.activeSection.emptyActionTitle {
+            LunaEmptyState(
+                headline: viewModel.activeSection.emptyHeadline,
+                actionTitle: buttonTitle,
+                actionSymbol: viewModel.activeSection.emptyActionSymbol,
+                focused: $fallbackFocus,
+                equals: .empty
+            ) {
+                onSelectTab(viewModel.activeSection.emptyTargetTab)
+            }
         } else {
-            view
-        }
-    }
-}
-
-private struct LibrarySortPickerSheetView: View {
-    let selectedSort: LibrarySortOption
-    let onSelectSort: (LibrarySortOption) -> Void
-    let onClose: () -> Void
-
-    @FocusState private var focusedSort: LibrarySortOption?
-    @Namespace private var sortSheetNamespace
-
-    var body: some View {
-        LunaSheetContainer(
-            title: "Sortering",
-            subtitle: "Huskeliste",
-            width: .narrow,
-            maxHeight: 620,
-            onClose: onClose
-        ) {
-            LunaListGroup(showsSurface: false) {
-                let options = LibrarySortOption.allCases
-                ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                    let isSelected = option == selectedSort
-                    LunaListRow(
-                        title: option.label,
-                        isSelected: isSelected,
-                        externalIsFocused: focusedSort == option
-                    ) {
-                        onSelectSort(option)
-                    }
-                    .focused($focusedSort, equals: option)
-                    .prefersDefaultFocus(isSelected, in: sortSheetNamespace)
-
-                    if index < options.count - 1 {
-                        LunaListDivider()
-                    }
-                }
-            }
-            .padding(.vertical, 4)
-            .defaultFocus($focusedSort, selectedSort, priority: .userInitiated)
-            .focusScope(sortSheetNamespace)
-            .onAppear {
-                focusedSort = selectedSort
-            }
+            LunaEmptyState(headline: viewModel.activeSection.emptyHeadline)
         }
     }
 }

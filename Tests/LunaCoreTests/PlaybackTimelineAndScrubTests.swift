@@ -163,7 +163,7 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
         )
     }
 
-    func testSprint3ContinuationScrubDeadzoneAndDVDSubtitles() {
+    func testContinuationScrubDeadzoneAndBitmapSubtitles() {
         XCTAssertEqual(RemoteScrubMath.pausedContinuationBreakawayPoints, 7.0)
         XCTAssertFalse(RemoteScrubMath.shouldActivateTouchScrub(dx: 8, dy: 0, isPlaying: false, isSelectPressed: false, secondsSinceDiscreteClick: nil, isContinuationSwipe: false))
         XCTAssertTrue(RemoteScrubMath.shouldActivateTouchScrub(dx: 8, dy: 0, isPlaying: false, isSelectPressed: false, secondsSinceDiscreteClick: nil, isContinuationSwipe: true))

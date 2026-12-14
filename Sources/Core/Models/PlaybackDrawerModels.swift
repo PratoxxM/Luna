@@ -61,10 +61,6 @@ public enum HDRSubtitlePreset: String, CaseIterable, Identifiable, Sendable {
         let scale = rangeMode.luminanceScale
         return (base.r * scale, base.g * scale, base.b * scale)
     }
-
-    public var hdrRGB: (r: Double, g: Double, b: Double) {
-        paperWhiteComponents(for: .hdr10)
-    }
 }
 
 public enum SubtitleDynamicRangeMode: String, CaseIterable, Equatable, Hashable, Sendable {
@@ -143,7 +139,7 @@ public enum PlayerQuickPanelTab: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// True when focus rests inside an inline horizontal pill/segmented strip (`Kveldslys`,
-    /// `Tekstsynk`, `Lydmodus`, `Høyttaleroppsett`, `Lydsynk`, `Spiller-diagnostikk`),
+    /// `Tekstsynk`, `Lydmodus`, `Høyttaleroppsett`, `Lydsynk`, `Spillerdiagnostikk`),
     /// where Left/Right navigates horizontally within the strip rather than switching tabs.
     public static func isHorizontalPillFocusID(_ focusID: String?) -> Bool {
         guard let focusID else { return false }
@@ -173,7 +169,7 @@ public extension TvCandidateInfo {
             return LunaCopy.formatGigabytes(gb, decimals: 1)
         }
         let mb = Double(sizeBytes) / 1_048_576.0
-        return "\(Int(mb.rounded())) MB"
+        return "\(max(1, Int(mb.rounded()))) MB"
     }
 
     var sourceBadgeLabel: String {
@@ -285,8 +281,12 @@ public extension TvCandidateInfo {
     }
 
     var humanAudioSummary: String? {
-        let lower = (audioCodec ?? displayHeadline).lowercased()
+        let codecTrimmed = (audioCodec ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let codecLower = codecTrimmed.lowercased()
+        let headlineLower = displayHeadline.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lower = codecLower.isEmpty ? headlineLower : "\(codecLower) \(headlineLower)"
         let chanLower = (channels ?? "").lowercased()
+        let isStereoChannels = chanLower.contains("2.0") || chanLower.trimmingCharacters(in: .whitespacesAndNewlines) == "2"
         if lower.contains("atmos") && lower.contains("truehd") {
             return "TrueHD Atmos"
         }
@@ -297,16 +297,19 @@ public extension TvCandidateInfo {
             return "DTS:X"
         }
         if lower.contains("truehd") {
+            if isStereoChannels { return "TrueHD 2.0" }
             return chanLower.contains("5.1") ? "TrueHD 5.1" : "TrueHD 7.1"
         }
         if lower.contains("dts-hd") || lower.contains("dts hd") {
+            if isStereoChannels { return "DTS-HD 2.0" }
             return chanLower.contains("7.1") ? "DTS-HD 7.1" : "DTS-HD"
         }
-        if lower.contains("eac3") || lower.contains("ddp") || lower.contains("dd+") || lower.contains("dolby digital+") {
+        if lower.contains("eac3") || lower.contains("eac-3") || lower.contains("ec-3") || lower.contains("ddp") || lower.contains("dd+") || lower.contains("dolby digital+") {
+            if isStereoChannels { return "Dolby Digital+ 2.0" }
             return (lower.contains("5.1") || chanLower.contains("5.1")) ? "Dolby Digital+ 5.1" : "Dolby Digital+"
         }
-        if lower.contains("ac3") || lower.contains("dd 5.1") {
-            return "Surround 5.1"
+        if lower.contains("ac3") || lower.contains("ac-3") || lower.contains("dd 5.1") {
+            return isStereoChannels ? "Dolby Digital 2.0" : "Surround 5.1"
         }
         return nil
     }
@@ -339,10 +342,6 @@ public extension TvCandidateInfo {
     }
 
     func quickRowTitle(isRecommended: Bool) -> String {
-        formattedSourceHeadline
-    }
-
-    var inPlayerQuickRowTitle: String {
         formattedSourceHeadline
     }
 
@@ -550,10 +549,16 @@ public struct PlayerDrawerAudioOption: Identifiable, Equatable, Sendable {
             formatName = "DTS:X"
         } else if lowerCodec.contains("truehd") {
             formatName = "TrueHD"
-        } else if lowerCodec == "eac3" || lowerCodec.contains("dd+") {
+        } else if lowerCodec == "eac3"
+            || lowerCodec == "eac-3"
+            || lowerCodec == "ec-3"
+            || lowerCodec == "ddp"
+            || lowerCodec.contains("dd+") {
             formatName = "Dolby Digital+"
-        } else if lowerCodec == "ac3" {
+        } else if lowerCodec == "ac3" || lowerCodec == "ac-3" {
             formatName = "Dolby Digital"
+        } else if lowerCodec == "dca" {
+            formatName = "DTS"
         } else if lowerCodec.contains("aac") {
             formatName = "AAC"
         } else if !lowerCodec.isEmpty && lowerCodec != "unknown" {
@@ -565,6 +570,8 @@ public struct PlayerDrawerAudioOption: Identifiable, Equatable, Sendable {
         var segments = [formatName]
         if !layout.isEmpty {
             segments.append(layout)
+        } else if channels >= 8 {
+            segments.append("7.1")
         } else if channels >= 6 {
             segments.append("5.1")
         } else if channels == 2 {

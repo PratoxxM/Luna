@@ -189,19 +189,7 @@ public struct TvStorageTierUsage: Codable, Equatable, Sendable {
     }
 
     public var formattedCapacityRange: String {
-        guard totalBytes > 0 else { return "–" }
-        if totalBytes >= 1_000_000_000_000 {
-            let usedTB = Double(max(0, usedBytes)) / 1_000_000_000_000.0
-            let totalTB = Double(totalBytes) / 1_000_000_000_000.0
-            let usedStr = LunaCopy.formatDecimal(usedTB, decimals: 1)
-            let totalStr = totalTB >= 10.0 && abs(totalTB - totalTB.rounded()) < 0.05
-                ? String(Int(totalTB.rounded()))
-                : LunaCopy.formatDecimal(totalTB, decimals: 1)
-            return "\(usedStr) / \(totalStr) TB"
-        }
-        let usedGB = Int((Double(max(0, usedBytes)) / 1_000_000_000.0).rounded())
-        let totalGB = max(1, Int((Double(totalBytes) / 1_000_000_000.0).rounded()))
-        return "\(usedGB) / \(totalGB) GB"
+        LunaByteFormatter.formatDecimalCapacityRange(usedBytes: usedBytes, totalBytes: totalBytes)
     }
 }
 
@@ -270,7 +258,56 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
         self.monitoredHasMore = try c.decodeIfPresent(Bool.self, forKey: .monitoredHasMore)
         self.watchedItems = try c.decodeIfPresent([TvMediaCard].self, forKey: .watchedItems)
         self.watchedHasMore = try c.decodeIfPresent(Bool.self, forKey: .watchedHasMore)
-        self.customLists = (try? c.decodeIfPresent([TvLibraryCustomList].self, forKey: .customLists)) ?? []
+        self.customLists = try c.decodeLossyArrayIfPresent(TvLibraryCustomList.self, forKey: .customLists)
+    }
+}
+
+private struct IgnoredLossyJSONElement: Decodable {
+    init(from decoder: Decoder) throws {
+        if var arr = try? decoder.unkeyedContainer() {
+            while !arr.isAtEnd {
+                _ = try arr.decode(IgnoredLossyJSONElement.self)
+            }
+            return
+        }
+        if let dict = try? decoder.container(keyedBy: AnyCodingKey.self) {
+            for key in dict.allKeys {
+                _ = try dict.decode(IgnoredLossyJSONElement.self, forKey: key)
+            }
+            return
+        }
+        _ = try? decoder.singleValueContainer()
+    }
+
+    private struct AnyCodingKey: CodingKey {
+        var stringValue: String
+        var intValue: Int?
+        init?(stringValue: String) { self.stringValue = stringValue; self.intValue = nil }
+        init?(intValue: Int) { self.stringValue = String(intValue); self.intValue = intValue }
+    }
+}
+
+extension KeyedDecodingContainer {
+    internal func decodeLossyArrayIfPresent<Element: Decodable>(
+        _ type: Element.Type,
+        forKey key: Key
+    ) throws -> [Element] {
+        guard contains(key) else { return [] }
+        if (try? decodeNil(forKey: key)) == true {
+            return []
+        }
+        var arrayContainer = try nestedUnkeyedContainer(forKey: key)
+        var parsed: [Element] = []
+        while !arrayContainer.isAtEnd {
+            if let item = try? arrayContainer.decode(Element.self) {
+                parsed.append(item)
+            } else {
+                guard (try? arrayContainer.decode(IgnoredLossyJSONElement.self)) != nil else {
+                    break
+                }
+            }
+        }
+        return parsed
     }
 }
 

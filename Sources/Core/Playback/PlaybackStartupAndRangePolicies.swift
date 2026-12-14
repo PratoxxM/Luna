@@ -210,6 +210,12 @@ public enum VideoDynamicRangeFormatter: Sendable {
         if rangeLower.contains("dv") || rangeLower.contains("dolby") || rangeLower.contains("dovi") {
             return "Dolby Vision"
         }
+        if rangeLower.contains("hdr10") || rangeLower.contains("pq") || rangeLower == "hdr" {
+            return "HDR10"
+        }
+        if rangeLower.contains("hlg") {
+            return "HLG"
+        }
         return plainRangeLabel(snapshot.dynamicRangeState.rangeKind, sourceVideoHeight: snapshot.sourceVideoHeight)
     }
 

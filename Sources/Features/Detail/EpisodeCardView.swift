@@ -130,7 +130,6 @@ struct EpisodeCardView: View {
             )
         }
         .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
-        .lunaCardLampGlow(isFocused: isFocused)
         .focused($isFocused)
         .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
         .onChange(of: isFocused) { _, focused in

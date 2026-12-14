@@ -102,7 +102,7 @@ extension LunaCoreClient {
     }
 
     public func fetchResolveSnapshot(resolveId: String) async throws -> TvResolveSocketEvent {
-        let encoded = resolveId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? resolveId
+        let encoded = Self.percentEncodePathSegment(resolveId)
         return try await sendJSON(method: "GET", path: "/api/tv/v2/playback/resolve/\(encoded)")
     }
 
@@ -140,7 +140,7 @@ extension LunaCoreClient {
     }
 
     public func fetchAlternatives(sessionId: String) async throws -> TvAlternativesResponse {
-        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        let encoded = Self.percentEncodePathSegment(sessionId)
         return try await sendJSON(method: "GET", path: "/api/tv/v2/playback/\(encoded)/alternatives")
     }
 
@@ -189,7 +189,7 @@ extension LunaCoreClient {
             let excludeCandidateIds: [String]?
             let reason: String?
         }
-        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        let encoded = Self.percentEncodePathSegment(sessionId)
         return try await sendJSONWithMappedError(
             method: "POST",
             path: "/api/tv/v2/playback/\(encoded)/switch",
@@ -234,7 +234,7 @@ extension LunaCoreClient {
             let forced: Bool?
             let cleanSdh: Bool?
         }
-        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        let encoded = Self.percentEncodePathSegment(sessionId)
         return try await sendJSON(
             method: "POST",
             path: "/api/tv/v2/playback/\(encoded)/subtitles/search-and-attach",
@@ -255,7 +255,7 @@ extension LunaCoreClient {
             let language: String?
             let applyToFile: Bool?
         }
-        let encoded = sessionId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? sessionId
+        let encoded = Self.percentEncodePathSegment(sessionId)
         return try await sendJSONWithMappedError(
             method: "POST",
             path: "/api/tv/v2/playback/\(encoded)/subtitles/auto-align",

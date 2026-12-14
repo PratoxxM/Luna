@@ -14,9 +14,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         defer { h.cleanup() }
         let comfort = h.comfort, transport = h.transport, vm = h.vm
 
-        let switchedSession = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-switch-1", candidateId: "cand-remux-2", headline: "4K HDR10+ TrueHD Atmos", objectAudioLayout: "7.1.4"
-        )
+        let switchedSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-switch-1", candidateId: "cand-remux-2", headline: "4K HDR10+ TrueHD Atmos", objectAudioLayout: "7.1.4")
         let switchedData = try PlayerTestFixtures.sessionPayload(switchedSession)
         let switchBodies = TestLockedBox<[Data]>([])
 
@@ -30,15 +28,9 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         }
 
         comfort.speakerLayoutOverride = .atmos512
-        transport.audioTrackDescriptors = [
-            PlaybackAudioTrackDescriptor(id: 0, name: "English 5.1", codec: "eac3", language: "eng", channels: 6),
-            PlaybackAudioTrackDescriptor(id: 1, name: "Japanese Master", codec: "dts-hd", language: "jpn", channels: 6),
-        ]
+        transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 0, name: "English 5.1", codec: "eac3", language: "eng", channels: 6), PlaybackAudioTrackDescriptor(id: 1, name: "Japanese Master", codec: "dts-hd", language: "jpn", channels: 6),]
         transport.activeAudioTrackIndex = 1
-        transport.subtitleTrackDescriptors = [
-            SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob"),
-            SmartTrackDescriptor(id: 11, name: "Norsk (Tvungen)", codec: "srt", language: "nob", isForced: true),
-        ]
+        transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob"), SmartTrackDescriptor(id: 11, name: "Norsk (Tvungen)", codec: "srt", language: "nob", isForced: true),]
         transport.activeSubtitleTrackIndex = 11
 
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-switch-1", candidateId: "cand-webdl-1", headline: "4K WEB-DL")
@@ -105,19 +97,10 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
             return try MockURLProtocol.okResponse(url)
         }
 
-        transport.audioTrackDescriptors = [
-            PlaybackAudioTrackDescriptor(id: 0, name: "Norsk 5.1", codec: "eac3", language: "nob", channels: 6),
-            PlaybackAudioTrackDescriptor(id: 1, name: "Japanese TrueHD Atmos", codec: "truehd", language: "jpn", channels: 8, isAtmos: true),
-        ]
-        transport.subtitleTrackDescriptors = [
-            SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob"),
-            SmartTrackDescriptor(id: 11, name: "Norsk (Tvungen)", codec: "srt", language: "nob", isForced: true),
-        ]
+        transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 0, name: "Norsk 5.1", codec: "eac3", language: "nob", channels: 6), PlaybackAudioTrackDescriptor(id: 1, name: "Japanese TrueHD Atmos", codec: "truehd", language: "jpn", channels: 8, isAtmos: true),]
+        transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 10, name: "Norsk", codec: "srt", language: "nob"), SmartTrackDescriptor(id: 11, name: "Norsk (Tvungen)", codec: "srt", language: "nob", isForced: true),]
 
-        let session = PlayerTestFixtures.makeMovieSession(
-            sessionId: "sess-qp-1", itemId: "movie:tmdb:129", tmdbId: 129, title: "Chihiro og heksene",
-            originalLanguage: "ja", candidateId: "cand-jp-1", preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true
-        )
+        let session = PlayerTestFixtures.makeMovieSession(sessionId: "sess-qp-1", itemId: "movie:tmdb:129", tmdbId: 129, title: "Chihiro og heksene", originalLanguage: "ja", candidateId: "cand-jp-1", preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true)
         vm.activeSession = session
         vm.isResolving = false
         vm.hasFirstFrameReadyForDisplay = true
@@ -130,11 +113,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         let osd = PlayerOSDCoordinator()
         for panel in [nil] + PlayerQuickPanelTab.allCases.map(Optional.some) {
             osd.activeQuickPanel = panel
-            XCTAssertTrue(PlayerOSDVisibilityPolicy.shouldShowSubtitleOverlay(
-                hasFatalError: vm.fatalError != nil,
-                hasSuspendedFatalError: osd.suspendedFatalErrorForPanel != nil,
-                isPictureReadyForReveal: vm.isPictureReadyForReveal
-            ))
+            XCTAssertTrue(PlayerOSDVisibilityPolicy.shouldShowSubtitleOverlay(hasFatalError: vm.fatalError != nil, hasSuspendedFatalError: osd.suspendedFatalErrorForPanel != nil, isPictureReadyForReveal: vm.isPictureReadyForReveal))
         }
         osd.openQuickPanel(.subtitles)
         osd.switchQuickPanelTab(direction: .right)
@@ -172,9 +151,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 11)
 
         // Ensure stale pendingTrackIntent (from a 0-subtitle stream after audio applied) does not hijack searchAndAttachSubtitles
-        vm.trackController.pendingTrackIntent = PlaybackTrackIntent(
-            audioIntent: .automatic, subtitleIntent: .off, subtitleDelayMs: 900, audioDelayMs: 0
-        )
+        vm.trackController.pendingTrackIntent = PlaybackTrackIntent(audioIntent: .automatic, subtitleIntent: .off, subtitleDelayMs: 900, audioDelayMs: 0)
         vm.trackController.pendingTrackIntentAppliedAudio = true
         vm.trackController.pendingTrackIntentAppliedSubtitle = false
 
@@ -296,13 +273,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         let s3 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hold-1", candidateId: "cand-3", headline: "4K DV")
         let hbCmd = TvPendingCommand(type: "reload_switched_stream", playbackSession: s3)
         vm.qosReporter.heartbeatTask = Task { @MainActor in
-            await vm.remoteCommandHandler.handleRemoteCommand(
-                hbCmd,
-                expectedSessionId: vm.activeSession?.sessionId,
-                client: client,
-                currentPosition: 260,
-                alreadyClaimed: false
-            )
+            await vm.remoteCommandHandler.handleRemoteCommand(hbCmd, expectedSessionId: vm.activeSession?.sessionId, client: client, currentPosition: 260, alreadyClaimed: false)
         }
         await vm.qosReporter.heartbeatTask?.value
         await vm.sessionController.switchSourceTask?.value
@@ -359,10 +330,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
 
         let cand2Data = try PlayerTestFixtures.sessionPayload(
             PlayerTestFixtures.makeMovieSession(sessionId: "sess-fo-1", candidateId: "cand-2", headline: "4K HDR10 Reserve"),
-            extra: ["failoverInfo": [
-                "mode": "failover", "reason": "playback_error", "failedCandidateId": "cand-1",
-                "excludedCandidateIds": ["cand-1"], "selectedCandidateId": "cand-2", "blacklistedCandidateId": "cand-1",
-            ]]
+            extra: ["failoverInfo": ["mode": "failover", "reason": "playback_error", "failedCandidateId": "cand-1", "excludedCandidateIds": ["cand-1"], "selectedCandidateId": "cand-2", "blacklistedCandidateId": "cand-1",]]
         )
 
         MockURLProtocol.registerAsync(host: h.host) { req in
@@ -382,15 +350,9 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
             return try MockURLProtocol.okResponse(url, Data(#"{"ok":true,"sessionId":"sess-fo-1","state":"playing"}"#.utf8))
         }
 
-        transport.audioTrackDescriptors = [
-            PlaybackAudioTrackDescriptor(id: 0, name: "English", codec: "eac3", language: "eng", channels: 6),
-            PlaybackAudioTrackDescriptor(id: 1, name: "Japanese", codec: "truehd", language: "jpn", channels: 8),
-        ]
+        transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 0, name: "English", codec: "eac3", language: "eng", channels: 6), PlaybackAudioTrackDescriptor(id: 1, name: "Japanese", codec: "truehd", language: "jpn", channels: 8),]
         transport.activeAudioTrackIndex = 1
-        transport.subtitleTrackDescriptors = [
-            SmartTrackDescriptor(id: 10, name: "English", codec: "srt", language: "eng"),
-            SmartTrackDescriptor(id: 11, name: "Norsk", codec: "srt", language: "nob"),
-        ]
+        transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 10, name: "English", codec: "srt", language: "eng"), SmartTrackDescriptor(id: 11, name: "Norsk", codec: "srt", language: "nob"),]
         transport.activeSubtitleTrackIndex = 11
 
         vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-fo-1", candidateId: "cand-1")
@@ -428,34 +390,19 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(foJSON["excludeCandidateIds"] as? [String], ["cand-1"])
 
         // 2. Async track publication restores pendingTrackIntent BEFORE smart rule overrides it
-        transport.audioTrackDescriptors = [
-            PlaybackAudioTrackDescriptor(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6),
-            PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6),
-        ]
-        vm.handlePublishedAudioTracks([
-            TrackInfo(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6, isDefault: true),
-            TrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: false),
-        ])
+        transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6), PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6),]
+        vm.handlePublishedAudioTracks([TrackInfo(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6, isDefault: true), TrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: false),])
         XCTAssertEqual(vm.activeAudioTrackIndex, 4)
         XCTAssertNotNil(vm.trackController.pendingTrackIntent)
 
-        transport.subtitleTrackDescriptors = [
-            SmartTrackDescriptor(id: 20, name: "English", codec: "srt", language: "eng"),
-            SmartTrackDescriptor(id: 21, name: "Norsk", codec: "srt", language: "nob"),
-        ]
-        vm.handlePublishedSubtitleTracks([
-            TrackInfo(id: 20, name: "English", codec: "srt", language: "eng", channels: 0, isDefault: false),
-            TrackInfo(id: 21, name: "Norsk", codec: "srt", language: "nob", channels: 0, isDefault: false),
-        ])
+        transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 20, name: "English", codec: "srt", language: "eng"), SmartTrackDescriptor(id: 21, name: "Norsk", codec: "srt", language: "nob"),]
+        vm.handlePublishedSubtitleTracks([TrackInfo(id: 20, name: "English", codec: "srt", language: "eng", channels: 0, isDefault: false), TrackInfo(id: 21, name: "Norsk", codec: "srt", language: "nob", channels: 0, isDefault: false),])
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 21)
         XCTAssertEqual(try XCTUnwrap(transport.lastSubtitleDelaySeconds), 0.25, accuracy: 0.0001)
         XCTAssertNil(vm.trackController.pendingTrackIntent)
 
         // 2b. 0-subtitle stream clears pendingTrackIntent regardless of audio vs empty $subtitleTracks order
-        let jpnIntent = PlaybackTrackIntent(
-            audioIntent: .matching(languageCode: "jpn", isCommentary: false, prefersObjectAudio: false, preferredChannels: 6),
-            subtitleIntent: .off, subtitleDelayMs: 100, audioDelayMs: 0
-        )
+        let jpnIntent = PlaybackTrackIntent(audioIntent: .matching(languageCode: "jpn", isCommentary: false, prefersObjectAudio: false, preferredChannels: 6), subtitleIntent: .off, subtitleDelayMs: 100, audioDelayMs: 0)
         let jpnAudioDesc = [PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6)]
         let jpnAudioTrack = [TrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: true)]
         transport.audioTrackDescriptors = []; transport.subtitleTrackDescriptors = []

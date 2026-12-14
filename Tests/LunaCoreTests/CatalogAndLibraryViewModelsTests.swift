@@ -38,11 +38,6 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         XCTAssertEqual(LibraryFilterSection.all.emptyTargetTab, .movies)
         XCTAssertEqual(LibraryFilterSection.movies.emptyTargetTab, .movies)
         XCTAssertEqual(LibraryFilterSection.series.emptyTargetTab, .series)
-        for section in LibraryFilterSection.allCases {
-            XCTAssertFalse(section.supportsTierFilters)
-        }
-        XCTAssertEqual(LibraryTierFilter.nvme.pillTitle(count: 4), "NVMe\u{00A0}· 4")
-        XCTAssertEqual(LibraryTierFilter.archive.pillTitle(count: nil), "Arkiv")
 
         let nvmeUsage = TvStorageTierUsage(usedBytes: 1_400_000_000_000, totalBytes: 2_000_000_000_000, freeBytes: 600_000_000_000, usedPct: 70.0)
         let archiveUsage = TvStorageTierUsage(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000, freeBytes: 7_200_000_000_000, usedPct: 64.0)
@@ -55,19 +50,6 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
 
         XCTAssertEqual(TabMemoryEvictionPolicy.inactiveTabsToUnload(activeTab: .home), [.movies, .series, .library, .search])
         XCTAssertEqual(TabMemoryEvictionPolicy.inactiveTabsToUnload(activeTab: .home, forceOnMemoryWarning: false), [])
-
-        XCTAssertEqual(LibraryTierFilter.allCases, [.all, .nvme, .archive])
-        XCTAssertEqual(LibraryTierFilter.allCases.map(\.label), ["Alle", "NVMe", "Arkiv"])
-        let decoder = JSONDecoder()
-        for legacyAll in ["\"all\"", "\"vfs\"", "\"infinidysk\"", "\"unknown\""] {
-            XCTAssertEqual(try? decoder.decode(LibraryTierFilter.self, from: Data(legacyAll.utf8)), .all)
-        }
-        for nvmeToken in ["\"nvme\"", "\"ssd\""] {
-            XCTAssertEqual(try? decoder.decode(LibraryTierFilter.self, from: Data(nvmeToken.utf8)), .nvme)
-        }
-        for archiveToken in ["\"archive\"", "\"hdd\""] {
-            XCTAssertEqual(try? decoder.decode(LibraryTierFilter.self, from: Data(archiveToken.utf8)), .archive)
-        }
 
         // Person row request path encoding (escapes `/` without double encoding) and kind parameter
         XCTAssertEqual(
@@ -367,10 +349,6 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
             await edgeVM.loadLibrary(forceNetwork: true, session: edgeSession)
             XCTAssertEqual(edgeVM.effectiveCounts?.watchlist, 3)
             XCTAssertTrue(edgeVM.queryKey(for: edgeSession).contains("#watchlist#all#all#recent#"))
-            XCTAssertFalse(edgeVM.supportsTierFilters)
-            XCTAssertNil(edgeVM.count(for: .all))
-            XCTAssertNil(edgeVM.count(for: .nvme))
-            XCTAssertNil(edgeVM.count(for: .archive))
 
             edgeVM.unloadForMemoryWarning()
             XCTAssertNil(edgeVM.lastKnownCounts)
@@ -455,7 +433,7 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
     }
 
     @MainActor
-    func testSprint3WatchlistFiltersSortNeighborFocusAndOptimisticMutations() async throws {
+    func testWatchlistFiltersSortNeighborFocusAndOptimisticMutations() async throws {
         await DiskSWRTestGate.shared.withLock { @MainActor in
             LibraryBrowseMemoryCache.shared.clear()
             await DiskSWRStore.clearAllAsync()
@@ -497,16 +475,14 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
             XCTAssertEqual(LibraryViewModel.neighborCardID(afterRemoving: "c", from: ["a", "b", "c"]), "b")
             XCTAssertNil(LibraryViewModel.neighborCardID(afterRemoving: "a", from: ["a"]))
 
-            // Optimistic watchlist removal keeps localItems empty on watchlist-only LibraryViewModel
             await vm.toggleWatchlist(cardA, session: session)
-            XCTAssertTrue(vm.localItems.isEmpty)
             XCTAssertEqual(vm.libraryPayload?.watchlist.contains(where: { $0.id == "movie:tmdb:1" }), false)
             XCTAssertEqual(vm.activeMediaCards.map(\.id), ["movie:tmdb:3", "series:tmdb:4", "movie:tmdb:2"])
         }
     }
 
     @MainActor
-    func testSprint3CanonicalSeriesRollupAndPaginationPreserving304() async throws {
+    func testCanonicalSeriesRollupAndPaginationPreserving304() async throws {
         try await DiskSWRTestGate.shared.withLock { @MainActor in
             CatalogBrowseMemoryCache.shared.clear()
             await DiskSWRStore.clearAllAsync()
@@ -584,5 +560,51 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
             }
             XCTAssertEqual(vm.items.map(\.id), ["series:tmdb:200"])
         }
+    }
+
+    @MainActor
+    func testBrowseLibraryPoliciesAndNilClientLoadingGuards() async {
+        XCTAssertNil(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "popular-movies", sourceKind: "system_popular_movies"))
+        XCTAssertNil(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "popular-series", sourceKind: "system_popular_series"))
+        XCTAssertNil(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "row-cat", sourceKind: "catalog"))
+        XCTAssertEqual(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "continue", sourceKind: "system_continue"), "Fjern fra pågående")
+        XCTAssertEqual(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "custom:fav", sourceKind: "custom"), "Fjern fra listen")
+
+        XCTAssertEqual(CatalogSortOption.defaultSortId, "popular")
+        XCTAssertEqual(CatalogSortOption.label(for: "top_rated"), "Høyest vurdert")
+
+        let nilSession = HomeEdgeTabSession(client: HomeEdgeMockClient())
+        nilSession.client = nil
+
+        let catalogVM = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
+        XCTAssertTrue(catalogVM.isLoading)
+        await catalogVM.loadFirstPage(session: nilSession)
+        XCTAssertFalse(catalogVM.isLoading)
+
+        let libraryVM = LibraryViewModel()
+        XCTAssertTrue(libraryVM.isLoading)
+        await libraryVM.loadLibrary(session: nilSession)
+        XCTAssertFalse(libraryVM.isLoading)
+
+        let watchedMovie = TvMediaCard(
+            itemId: "movie:tmdb:550",
+            mediaType: "movie",
+            ids: TvMediaIds(tmdb: 550),
+            title: "Fight Club",
+            progress: TvWatchProgress(watched: true)
+        )
+        libraryVM.libraryPayload = TvLibraryResponse(
+            ok: true,
+            section: "watchlist",
+            counts: TvLibraryCounts(watchlist: 1, localTotal: 0, localMovies: 0, localSeries: 0, nvme: 0, archive: 0, vfs: 0, customLists: 0, monitored: 0, watched: 1),
+            watchlist: [watchedMovie],
+            localItems: []
+        )
+        libraryVM.hideWatched = true
+        XCTAssertTrue(libraryVM.activeMediaCards.isEmpty)
+        XCTAssertTrue(libraryVM.hasItemsHiddenByWatchedFilter)
+        libraryVM.hideWatched = false
+        XCTAssertFalse(libraryVM.hasItemsHiddenByWatchedFilter)
+        XCTAssertEqual(libraryVM.activeMediaCards.map(\.id), ["movie:tmdb:550"])
     }
 }

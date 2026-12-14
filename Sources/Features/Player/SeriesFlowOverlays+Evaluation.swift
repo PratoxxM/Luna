@@ -92,8 +92,10 @@ extension SeriesFlowOverlays {
     func resetForNewSession() {
         clockBox.reset(initialTime: viewModel.previewPlayheadOverrideSeconds ?? max(0, viewModel.engine.currentTime))
         dismissedNextForSessionID = nil
+        handledResumeSessionID = nil
         dismissedStingerChapterIDs.removeAll()
         countdownState.resetForNewSession()
+        onSaveCountdownState(countdownState, viewModel.activeSession?.sessionId)
         lastOverlayKind = .none
         autoFocusTarget = nil
         isResumeAutoHideArmed = false

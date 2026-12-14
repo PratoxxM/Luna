@@ -16,7 +16,7 @@ Even with `NSAllowsArbitraryLoads = true` and `allowSelfSignedLanTLS = true`, Lu
 
 - **Host-scoped self-signed TLS trust (`ServerFailoverPolicy.shouldTrustServerHost`)**:
   - `LanURLSessionDelegate` and `EngineTLS.serverTrustEvaluator` accept self-signed certificates **only** when `allowSelfSignedLanTLS == true` **and** the target host matches the currently paired `configuredHost` or ends in `.local`. Public internet hosts and non-paired domains continue to require standard system CA trust.
-- **Same-origin credential isolation (`LunaCoreClient.isSameOrigin`)**:
+- **Same-origin credential isolation (`OriginMatcher.isSameOrigin` / `LunaCoreClient.isSameOrigin`)**:
   - `Authorization: Bearer ...` and `X-Device-Id` headers are attached exclusively to requests targeting the paired server's host and expected `:8090` / `:8920` origin, never leaked to external artwork CDNs or third-party hosts.
 - **Sideload-safe secret storage & log redaction (`SideloadSafeStorage`, `EngineLog`)**:
   - Device pairing tokens are stored under static Keychain service `"luna.v1.credentials"` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) and registered with `EngineLog.registerSecret(_:)` so stream URLs and playback logs never expose bearer or stream credentials.

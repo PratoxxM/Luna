@@ -63,7 +63,7 @@ public struct LunaCoreClient: Equatable, Sendable {
     public let profileScope: String
 
     private let session: URLSession
-    private let imageSession: URLSession
+    private let imageSession: URLSession?
     private let externalImageSession: URLSession
     private let hasInjectedSession: Bool
     private let injectedMutationEpoch: ClientMutationEpochBox?
@@ -106,10 +106,7 @@ public struct LunaCoreClient: Equatable, Sendable {
             for: baseURL,
             allowSelfSignedLanTLS: allowSelfSignedLanTLS
         )
-        self.imageSession = LunaCoreSessionPool.shared.artworkSession(
-            for: baseURL,
-            allowSelfSignedLanTLS: allowSelfSignedLanTLS
-        )
+        self.imageSession = nil
         self.externalImageSession = LunaCoreSessionPool.shared.externalArtworkSession()
     }
 
@@ -173,122 +170,6 @@ public struct LunaCoreClient: Equatable, Sendable {
 
     // MARK: - URL, Header & Same-Origin Helpers
 
-    public enum ArtworkTargetWidth: Sendable {
-        case preserve
-        case poster2x
-        case landscape2x
-        case backdrop
-        case hero4K
-
-        public var targetPixels: Int {
-            switch self {
-            case .preserve: return 0
-            case .poster2x: return 780
-            case .landscape2x: return 1280
-            case .backdrop: return 2560
-            case .hero4K: return 3840
-            }
-        }
-
-        public var tmdbSizeSegment: String {
-            switch self {
-            case .preserve: return ""
-            case .poster2x: return "w780"
-            case .landscape2x: return "w1280"
-            case .backdrop: return "w1280"
-            case .hero4K: return "original"
-            }
-        }
-    }
-
-    private static func hasHTTPOrHTTPSScheme(_ value: String) -> Bool {
-        value.range(of: "http://", options: [.anchored, .caseInsensitive]) != nil
-            || value.range(of: "https://", options: [.anchored, .caseInsensitive]) != nil
-    }
-
-    public func resolveArtworkURL(
-        _ rawPathOrURL: String?,
-        target: ArtworkTargetWidth = .preserve
-    ) -> URL? {
-        guard let raw = rawPathOrURL?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !raw.isEmpty else {
-            return nil
-        }
-        let baseResolved = Self.hasHTTPOrHTTPSScheme(raw)
-            ? URL(string: raw)
-            : buildAbsoluteURL(raw)
-        guard let url = baseResolved, target != .preserve else {
-            return baseResolved
-        }
-        return Self.upgradeArtworkURL(url, target: target)
-    }
-
-    public static func upgradeArtworkURL(_ url: URL, target: ArtworkTargetWidth) -> URL {
-        guard target != .preserve else {
-            return url
-        }
-
-        guard var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
-            return url
-        }
-
-        let imgPrefix = "/api/tv/v2/img/"
-        if comps.path.hasPrefix(imgPrefix) {
-            let suffix = comps.path.dropFirst(imgPrefix.count)
-            if target == .hero4K {
-                for variant in ["card/", "still/", "backdrop/"] where suffix.hasPrefix(variant) {
-                    comps.path = imgPrefix + "backdrop4k/" + suffix.dropFirst(variant.count)
-                    return comps.url ?? url
-                }
-            } else if target == .backdrop {
-                for variant in ["card/", "still/", "backdrop4k/"] where suffix.hasPrefix(variant) {
-                    comps.path = imgPrefix + "backdrop/" + suffix.dropFirst(variant.count)
-                    return comps.url ?? url
-                }
-            }
-            return url
-        }
-        var changed = false
-
-        var segments = comps.path.components(separatedBy: "/")
-        if let pIdx = segments.firstIndex(of: "p"),
-           pIdx >= 1,
-           segments[pIdx - 1] == "t",
-           pIdx + 1 < segments.count {
-            let sizeSegment = segments[pIdx + 1]
-            if sizeSegment.hasPrefix("w"),
-               let existingW = Int(sizeSegment.dropFirst()),
-               existingW > 0,
-               existingW < target.targetPixels {
-                segments[pIdx + 1] = target.tmdbSizeSegment
-                comps.path = segments.joined(separator: "/")
-                changed = true
-            }
-        }
-
-        if let queryItems = comps.queryItems, !queryItems.isEmpty {
-            var updatedItems = queryItems
-            var queryChanged = false
-            for idx in updatedItems.indices {
-                let lowerName = updatedItems[idx].name.lowercased()
-                if (lowerName == "w" || lowerName == "width"),
-                   let rawVal = updatedItems[idx].value,
-                   let existingW = Int(rawVal),
-                   existingW > 0,
-                   existingW < target.targetPixels {
-                    updatedItems[idx].value = String(target.targetPixels)
-                    queryChanged = true
-                }
-            }
-            if queryChanged {
-                comps.queryItems = updatedItems
-                changed = true
-            }
-        }
-
-        return changed ? (comps.url ?? url) : url
-    }
-
     public func buildAbsoluteURL(_ pathOrURL: String) -> URL? {
         if Self.hasHTTPOrHTTPSScheme(pathOrURL) {
             return URL(string: pathOrURL)
@@ -323,22 +204,7 @@ public struct LunaCoreClient: Equatable, Sendable {
     }
 
     public func isSameOrigin(_ url: URL) -> Bool {
-        guard let targetScheme = url.scheme?.lowercased(),
-              (targetScheme == "http" || targetScheme == "https"),
-              let targetHost = url.host?.lowercased(),
-              let baseHost = baseURL.host?.lowercased(),
-              targetHost == baseHost else {
-            return false
-        }
-        let baseScheme = baseURL.scheme?.lowercased() ?? "http"
-        let targetPort = url.port ?? (targetScheme == "https" ? 443 : 80)
-        let basePort = baseURL.port ?? (baseScheme == "https" ? 443 : 80)
-        if targetScheme == baseScheme && targetPort == basePort {
-            return true
-        }
-        let isBaseCaddyOrigin = (baseScheme == "https" && basePort == 8920) || (baseScheme == "http" && basePort == 8090)
-        let isTargetCaddyOrigin = (targetScheme == "https" && targetPort == 8920) || (targetScheme == "http" && targetPort == 8090)
-        return isBaseCaddyOrigin && isTargetCaddyOrigin
+        OriginMatcher.isSameOrigin(url, baseURL)
     }
 
     public func probeReachability(timeoutSeconds: TimeInterval = 3.0) async throws -> TvBootstrapResponse {
@@ -357,7 +223,11 @@ public struct LunaCoreClient: Equatable, Sendable {
         let (data, rawResp) = try await targetSession.data(for: req)
         let status = (rawResp as? HTTPURLResponse)?.statusCode ?? 500
         try validateHTTPStatus(status, data: data)
-        return try await Self.decodeJSONAsync(TvBootstrapResponse.self, from: data)
+        do {
+            return try await Self.decodeJSONAsync(TvBootstrapResponse.self, from: data)
+        } catch {
+            throw LunaCoreError.decodingFailed(error.localizedDescription)
+        }
     }
 
     public func fetchRawImageData(from url: URL) async throws -> (Data, HTTPURLResponse?) {
@@ -374,7 +244,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         let targetSession: URLSession
         if sameOrigin {
             targetSession = hasInjectedSession
-                ? imageSession
+                ? (imageSession ?? session)
                 : LunaCoreSessionPool.shared.artworkSession(for: url, allowSelfSignedLanTLS: allowSelfSignedLanTLS)
         } else {
             targetSession = externalImageSession
@@ -388,6 +258,41 @@ public struct LunaCoreClient: Equatable, Sendable {
     }
 
     // MARK: - Transport Primitives, GET Coalescing & Unified Error / ETag Handling
+
+    internal static func percentEncodePathSegment(_ segment: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/?;#")
+        return segment.addingPercentEncoding(withAllowedCharacters: allowed) ?? segment
+    }
+
+    internal static func buildStaticQueryPath(_ basePath: String, queryItems: [URLQueryItem]) -> String {
+        var components = URLComponents()
+        components.queryItems = queryItems.isEmpty ? nil : queryItems
+        guard let encodedQuery = components.percentEncodedQuery, !encodedQuery.isEmpty else {
+            return basePath
+        }
+        return "\(basePath)?\(encodedQuery)"
+    }
+
+    private static func stableFNV1aHex(_ value: String) -> String {
+        var hash: UInt64 = 0xcbf29ce484222325
+        for byte in value.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x100000001b3
+        }
+        return String(hash, radix: 16)
+    }
+
+    private var normalizedOriginKey: String {
+        let scheme = baseURL.scheme?.lowercased() ?? "http"
+        let port = baseURL.port ?? (scheme == "https" ? 443 : 80)
+        return "\(scheme)://\(baseURL.host?.lowercased() ?? ""):\(port)"
+    }
+
+    private func authScopeToken(includeAuth: Bool) -> String {
+        guard includeAuth else { return "anon" }
+        return Self.stableFNV1aHex("\(deviceID)|\(deviceToken ?? "")")
+    }
 
     internal func buildQueryPath(_ basePath: String, queryItems: [URLQueryItem]) -> String {
         var components = URLComponents()
@@ -450,7 +355,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         let targetSession: URLSession
         if useImageSession {
             targetSession = hasInjectedSession
-                ? imageSession
+                ? (imageSession ?? session)
                 : LunaCoreSessionPool.shared.artworkSession(for: url, allowSelfSignedLanTLS: allowSelfSignedLanTLS)
         } else {
             targetSession = session
@@ -476,8 +381,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         }
 
         let immutableReq = req
-        let originKey = "\(baseURL.scheme?.lowercased() ?? "http")://\(baseURL.host?.lowercased() ?? ""):\(baseURL.port ?? -1)"
-        let coalesceKey = "CONDGET|\(originKey)|ep:\(currentMutationEpoch)|prof:\(profileScope)|\(String(describing: Payload.self))|\(etagHeader ?? "")|\(path)"
+        let coalesceKey = "CONDGET|\(normalizedOriginKey)|ep:\(currentMutationEpoch)|prof:\(profileScope)|auth:\(authScopeToken(includeAuth: true))|\(String(describing: Payload.self))|\(etagHeader ?? "")|\(path)"
         let outcome = try await inflightGETRequests.coalesce(key: coalesceKey) { [self] () -> any Sendable in
             let (data, rawResp) = try await self.session.data(for: immutableReq)
             let http = rawResp as? HTTPURLResponse
@@ -519,8 +423,7 @@ public struct LunaCoreClient: Equatable, Sendable {
             defer { bumpMutationEpoch() }
             return try await executeAndDecode(req).response
         }
-        let originKey = "\(baseURL.scheme?.lowercased() ?? "http")://\(baseURL.host?.lowercased() ?? ""):\(baseURL.port ?? -1)"
-        let coalesceKey = "GET|\(originKey)|ep:\(currentMutationEpoch)|prof:\(profileScope)|\(String(describing: Response.self))|auth:\(includeAuth)|\(path)"
+        let coalesceKey = "GET|\(normalizedOriginKey)|ep:\(currentMutationEpoch)|prof:\(profileScope)|auth:\(authScopeToken(includeAuth: includeAuth))|\(String(describing: Response.self))|\(path)"
         let outcome = try await inflightGETRequests.coalesce(key: coalesceKey) { [self] () -> any Sendable in
             let (_, decoded): (Int, Response) = try await self.executeAndDecode(req)
             return decoded

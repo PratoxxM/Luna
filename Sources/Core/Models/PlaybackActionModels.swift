@@ -340,7 +340,7 @@ public struct TvSubtitleSearchAttachResponse: Codable, Equatable, Sendable {
         self.alignedNorwegian = try c.decodeIfPresent(Bool.self, forKey: .alignedNorwegian)
         self.downloadedCount = try c.decodeIfPresent(Int.self, forKey: .downloadedCount)
         self.subtitle = try c.decodeIfPresent(TvExternalSubtitle.self, forKey: .subtitle)
-        self.externalSubtitles = (try? c.decodeIfPresent([TvExternalSubtitle].self, forKey: .externalSubtitles)) ?? []
+        self.externalSubtitles = try c.decodeLossyArrayIfPresent(TvExternalSubtitle.self, forKey: .externalSubtitles)
         self.subtitleDelayMs = try c.decodeIfPresent(Int.self, forKey: .subtitleDelayMs)
     }
 }
@@ -452,12 +452,12 @@ public struct TvAlternativesResponse: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.ok = (try? c.decodeIfPresent(Bool.self, forKey: .ok)) ?? true
-        self.sessionId = (try? c.decodeIfPresent(String.self, forKey: .sessionId)) ?? ""
-        self.roomName = (try? c.decodeIfPresent(String.self, forKey: .roomName)) ?? ""
-        self.hardwareProfile = (try? c.decodeIfPresent(String.self, forKey: .hardwareProfile)) ?? ""
-        self.activeCandidateId = try? c.decodeIfPresent(String.self, forKey: .activeCandidateId)
-        self.alternatives = (try? c.decodeIfPresent([TvCandidateInfo].self, forKey: .alternatives)) ?? []
+        self.ok = (try c.decodeIfPresent(Bool.self, forKey: .ok)) ?? true
+        self.sessionId = (try c.decodeIfPresent(String.self, forKey: .sessionId)) ?? ""
+        self.roomName = (try c.decodeIfPresent(String.self, forKey: .roomName)) ?? ""
+        self.hardwareProfile = (try c.decodeIfPresent(String.self, forKey: .hardwareProfile)) ?? ""
+        self.activeCandidateId = try c.decodeIfPresent(String.self, forKey: .activeCandidateId)
+        self.alternatives = (try c.decodeIfPresent([TvCandidateInfo].self, forKey: .alternatives)) ?? []
     }
 }
 

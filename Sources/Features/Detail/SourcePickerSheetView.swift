@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct SourcePickerSheetView: View {
+    private enum FallbackFocus: Hashable {
+        case retry
+        case close
+    }
+
     @Environment(AppSessionStore.self) private var sessionStore
 
     let context: SourcePickerContext
@@ -13,6 +18,7 @@ struct SourcePickerSheetView: View {
     @State private var scrollViewportHeight: CGFloat = 0
     @State private var scrollContentHeight: CGFloat = 0
     @FocusState private var focusedCandidateID: String?
+    @FocusState private var fallbackFocus: FallbackFocus?
     @Namespace private var sourcePickerFocusNamespace
 
     private static let scrollFadeHeight: CGFloat = 36
@@ -65,11 +71,35 @@ struct SourcePickerSheetView: View {
             if viewModel.isLoading {
                 LunaLoadingRow(message: "Henter tilgjengelige utgaver…")
             } else if let errorMessage = viewModel.errorMessage {
-                LunaInlineError(message: errorMessage) {
-                    reloadAttempt &+= 1
+                VStack(alignment: .leading, spacing: 16) {
+                    LunaInlineError(
+                        message: errorMessage,
+                        focused: $fallbackFocus,
+                        equals: .retry,
+                        defaultFocusNamespace: sourcePickerFocusNamespace
+                    ) {
+                        reloadAttempt &+= 1
+                    }
+
+                    LunaPillButton("Lukk", prominence: .subtleChip) {
+                        onCancel()
+                    }
+                    .focused($fallbackFocus, equals: .close)
                 }
+                .defaultFocus($fallbackFocus, .retry, priority: .userInitiated)
+                .focusScope(sourcePickerFocusNamespace)
             } else if viewModel.candidates.isEmpty {
-                LunaEmptyState(headline: "Fant ingen tilgjengelige utgaver for denne tittelen.")
+                LunaEmptyState(
+                    headline: "Fant ingen tilgjengelige utgaver for denne tittelen.",
+                    actionTitle: "Lukk",
+                    actionSymbol: "xmark",
+                    focused: $fallbackFocus,
+                    equals: .close,
+                    defaultFocusNamespace: sourcePickerFocusNamespace,
+                    onAction: onCancel
+                )
+                .defaultFocus($fallbackFocus, .close, priority: .userInitiated)
+                .focusScope(sourcePickerFocusNamespace)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     LunaListGroup(showsSurface: false) {
@@ -115,7 +145,7 @@ struct SourcePickerSheetView: View {
                         scrollViewportHeight = newHeight
                     }
                 }
-                .optionalSourceScrollMask(
+                .lunaVerticalScrollFadeMask(
                     enabled: isScrollable,
                     topHeight: Self.scrollFadeHeight,
                     bottomHeight: Self.scrollFadeHeight
@@ -140,6 +170,11 @@ struct SourcePickerSheetView: View {
         .onChange(of: viewModel.isLoading) { wasLoading, isLoading in
             if isLoading {
                 focusedCandidateID = nil
+                fallbackFocus = nil
+            } else if viewModel.errorMessage != nil {
+                fallbackFocus = .retry
+            } else if viewModel.candidates.isEmpty {
+                fallbackFocus = .close
             } else if Self.shouldTriggerDefaultFocus(
                 wasLoading: wasLoading,
                 isLoading: isLoading,
@@ -171,38 +206,5 @@ struct SourcePickerSheetView: View {
                 onCancel()
             }
         )
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func optionalSourceScrollMask(
-        enabled: Bool,
-        topHeight: CGFloat,
-        bottomHeight: CGFloat
-    ) -> some View {
-        if enabled {
-            self.mask {
-                VStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [.clear, LunaTheme.pureBlack],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: topHeight)
-
-                    LunaTheme.pureBlack
-
-                    LinearGradient(
-                        colors: [LunaTheme.pureBlack, .clear],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: bottomHeight)
-                }
-            }
-        } else {
-            self
-        }
     }
 }

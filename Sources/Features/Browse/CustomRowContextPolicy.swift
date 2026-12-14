@@ -45,9 +45,12 @@ public enum CustomRowContextPolicy: Sendable {
         }
         if isPersonRow(rowId)
             || rowId.hasPrefix("genre:")
+            || rowId.hasPrefix("popular-")
             || sourceKind == "genre"
             || sourceKind == "local_library"
-            || sourceKind == "person" {
+            || sourceKind == "person"
+            || sourceKind == "catalog"
+            || (sourceKind?.hasPrefix("system_") ?? false) {
             return nil
         }
         return "Fjern fra listen"

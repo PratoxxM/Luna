@@ -89,6 +89,11 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
                     stallStartedAtSeconds = nowSeconds
                     return nil
                 }
+                if clockSeconds < lastClock - 0.5 {
+                    lastObservedClockSeconds = clockSeconds
+                    stallStartedAtSeconds = nowSeconds
+                    return nil
+                }
             } else {
                 lastObservedClockSeconds = clockSeconds
             }
@@ -185,6 +190,9 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
         ffmpegErrorCode: Int? = nil,
         rawMessage: String = ""
     ) -> Bool {
+        if let code = underlyingCode, fatalStatusAndURLCodes.contains(code) {
+            return false
+        }
         switch category {
         case .sourceOpenFailed,
              .sourceRefused,
@@ -199,13 +207,8 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
              .storageExhausted:
             return false
         case .unknown:
-            if let code = underlyingCode {
-                if fatalStatusAndURLCodes.contains(code) {
-                    return false
-                }
-                if recoverableStatusAndURLCodes.contains(code) {
-                    return true
-                }
+            if let code = underlyingCode, recoverableStatusAndURLCodes.contains(code) {
+                return true
             }
             let tokens = normalizedMessageTokens(from: rawMessage)
             if fatalMessageTokenSequences.contains(where: { containsTokenSequence(tokens, sequence: $0) }) {

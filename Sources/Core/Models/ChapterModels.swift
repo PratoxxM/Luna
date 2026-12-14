@@ -406,7 +406,7 @@ public struct PlaybackChapter: Identifiable, Equatable, Sendable {
             }
 
             let semanticKinds: Set<TvChapterKind> = [.intro, .recap, .credits, .postCredits]
-            for probe in probeChapters {
+            for (probeOffset, probe) in probeChapters.enumerated() {
                 let start = max(0, probe.startSeconds)
                 let resolvedKind = TvChapterKind.resolve(
                     rawKind: probe.kind,
@@ -424,7 +424,7 @@ public struct PlaybackChapter: Identifiable, Equatable, Sendable {
                 let end = mediaDuration > start ? min(rawEnd, mediaDuration) : rawEnd
                 combined.append(
                     PlaybackChapter(
-                        id: "probe-\(probe.idString)",
+                        id: "probe-\(probe.idString)-\(probeOffset)",
                         index: 0,
                         title: probe.title,
                         startSeconds: start,
@@ -470,7 +470,7 @@ public struct PlaybackChapter: Identifiable, Equatable, Sendable {
             )
             return PlaybackChapter(
                 id: "prb-\(ch.idString)-\(idx)",
-                index: ch.index ?? idx,
+                index: idx,
                 title: ch.title,
                 startSeconds: start,
                 endSeconds: end,

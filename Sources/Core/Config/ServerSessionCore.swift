@@ -21,38 +21,9 @@ public protocol SessionPlatformAdapting: Sendable {
         deviceToken: String?,
         allowSelfSignedLanTLS: Bool,
         appVersion: String,
-        osVersion: String
-    ) -> LunaCoreClient
-    func makeClient(
-        baseURL: URL,
-        deviceID: String,
-        deviceToken: String?,
-        allowSelfSignedLanTLS: Bool,
-        appVersion: String,
         osVersion: String,
         profileScope: String
     ) -> LunaCoreClient
-}
-
-public extension SessionPlatformAdapting {
-    func makeClient(
-        baseURL: URL,
-        deviceID: String,
-        deviceToken: String?,
-        allowSelfSignedLanTLS: Bool,
-        appVersion: String,
-        osVersion: String,
-        profileScope: String
-    ) -> LunaCoreClient {
-        makeClient(
-            baseURL: baseURL,
-            deviceID: deviceID,
-            deviceToken: deviceToken,
-            allowSelfSignedLanTLS: allowSelfSignedLanTLS,
-            appVersion: appVersion,
-            osVersion: osVersion
-        )
-    }
 }
 
 public struct NoopSessionPlatformAdapter: SessionPlatformAdapting {
@@ -68,24 +39,6 @@ public struct NoopSessionPlatformAdapter: SessionPlatformAdapting {
     public func hardwareModelString() -> String { "AppleTV" }
     @MainActor public func currentDeviceCapabilities() -> TvDeviceCapabilities { DeviceHardwareCapabilities.asTvCapabilities }
     public func logNonFatalWarning(_ message: String) {}
-
-    public func makeClient(
-        baseURL: URL,
-        deviceID: String,
-        deviceToken: String?,
-        allowSelfSignedLanTLS: Bool,
-        appVersion: String,
-        osVersion: String
-    ) -> LunaCoreClient {
-        LunaCoreClient(
-            baseURL: baseURL,
-            deviceID: deviceID,
-            deviceToken: deviceToken,
-            allowSelfSignedLanTLS: allowSelfSignedLanTLS,
-            appVersion: appVersion,
-            osVersion: osVersion
-        )
-    }
 
     public func makeClient(
         baseURL: URL,
@@ -138,7 +91,6 @@ public final class ServerSessionCore {
                 return
             }
             defaults.set(true, forKey: SideloadSafeStorage.allowSelfSignedLanTLSKey)
-            guard oldValue else { return }
         }
     }
 
@@ -158,6 +110,11 @@ public final class ServerSessionCore {
     @ObservationIgnored internal var cachedClient: LunaCoreClient?
     @ObservationIgnored internal var overrideSyncTask: Task<Void, Never>?
     @ObservationIgnored internal var capabilitiesSyncTask: Task<Void, Never>?
+    @ObservationIgnored internal var overrideSyncGeneration: UInt64 = 0
+    @ObservationIgnored internal var capabilitiesSyncGeneration: UInt64 = 0
+    @ObservationIgnored internal var inFlightSyncCapabilities: TvDeviceCapabilities?
+    @ObservationIgnored internal var failoverProbeHandle: FailoverProbeState?
+    @ObservationIgnored internal var diskCacheClearTask: Task<Void, Never>?
     @ObservationIgnored internal var overrideSyncDebounceNs: UInt64 = 350_000_000
     @ObservationIgnored internal var didSyncCapabilitiesThisLaunch: Bool = false
     @ObservationIgnored internal var lastSyncedCapabilities: TvDeviceCapabilities?
@@ -386,26 +343,31 @@ public final class ServerSessionCore {
             detectedDeviceCapabilities = caps
         }
         _ = applyEffectiveRoomProfile(with: caps)
-        let syncCaps = (Self.isTransientDisplayRevocation(caps) ? lastSyncedCapabilities : caps) ?? caps
+        let syncCaps: TvDeviceCapabilities? = Self.isTransientDisplayRevocation(caps) ? lastSyncedCapabilities : caps
         overrideSyncTask?.cancel()
+        overrideSyncGeneration &+= 1
+        let gen = overrideSyncGeneration
         let debounceNs = overrideSyncDebounceNs
         let startEpoch = pairingEpoch
-        overrideSyncTask = Task { @MainActor [weak self] in
+        overrideSyncTask = Task<Void, Never> { @MainActor [weak self] in
+            defer {
+                if let self, self.overrideSyncGeneration == gen {
+                    self.overrideSyncTask = nil
+                }
+            }
             try? await Task.sleep(nanoseconds: debounceNs)
             guard !Task.isCancelled,
                   let self,
                   self.pairingEpoch == startEpoch,
+                  self.overrideSyncGeneration == gen,
                   let client = self.makeClient() else { return }
-            await self.performProfileSync(context: "overrides") {
+            _ = await self.performProfileSync(context: "overrides") {
                 try await client.updateDeviceProfile(
                     roomName: nil,
                     hardwareProfile: nil,
                     overrides: overrides,
                     capabilities: syncCaps
                 )
-            }
-            if !Task.isCancelled, self.pairingEpoch == startEpoch {
-                self.overrideSyncTask = nil
             }
         }
     }
@@ -478,10 +440,15 @@ public final class ServerSessionCore {
         localHostnameURL: URL? = nil
     ) {
         pairingEpoch &+= 1
+        overrideSyncGeneration &+= 1
+        capabilitiesSyncGeneration &+= 1
         overrideSyncTask?.cancel()
         overrideSyncTask = nil
         capabilitiesSyncTask?.cancel()
         capabilitiesSyncTask = nil
+        inFlightSyncCapabilities = nil
+        failoverProbeHandle?.task?.cancel()
+        failoverProbeHandle = nil
 
         let previousToken = deviceToken
         if let old = previousToken, old != token, old.count >= 8 {
@@ -492,13 +459,18 @@ public final class ServerSessionCore {
         }
         SideloadSafeStorage.saveDeviceToken(token, defaults: defaults)
 
+        let previousBaseHost = self.serverBaseURL?.host?.lowercased()
+        let newBaseHost = baseURL.host?.lowercased()
         self.serverBaseURL = baseURL
         if let localHostnameURL {
             self.serverLocalHostnameURL = localHostnameURL
             defaults.set(localHostnameURL.absoluteString, forKey: SideloadSafeStorage.serverLocalHostnameURLKey)
-        } else if baseURL.host?.lowercased().hasSuffix(".local") == true {
+        } else if newBaseHost?.hasSuffix(".local") == true {
             self.serverLocalHostnameURL = baseURL
             defaults.set(baseURL.absoluteString, forKey: SideloadSafeStorage.serverLocalHostnameURLKey)
+        } else if previousBaseHost != newBaseHost {
+            self.serverLocalHostnameURL = nil
+            defaults.removeObject(forKey: SideloadSafeStorage.serverLocalHostnameURLKey)
         }
         self.deviceToken = token
         self.deviceName = pairedDevice.deviceName
@@ -519,28 +491,14 @@ public final class ServerSessionCore {
         self.comfort.adoptServerOverrides(pairedDevice.overrides)
         let localCaps = platform.currentDeviceCapabilities()
         self.detectedDeviceCapabilities = localCaps
-        let resolved = self.comfort.roomProfileLock.resolveEffectiveRoomProfile(
-            capabilities: localCaps,
-            pairedRoomName: pairedRoom,
-            pairedHardwareProfile: pairedProfile
-        )
-        self.roomName = resolved.roomName
-        self.hardwareProfile = resolved.hardwareProfile
-        let usingPaired = (resolved.roomName == pairedRoom && resolved.hardwareProfile == pairedProfile)
-        let matchedRoom = usingPaired ? nil : matchedRoomDefinition()
-        self.serverAtmosphere = usingPaired ? self.pairedAtmosphere : (matchedRoom?.atmosphere ?? self.pairedAtmosphere)
-        self.serverEquipmentLabel = usingPaired ? self.pairedEquipmentLabel : (matchedRoom?.equipmentLabel ?? LunaCopy.roomEquipmentLabel(hardwareProfile: resolved.hardwareProfile, roomName: resolved.roomName))
-        self.serverSpeakerLayout = usingPaired ? self.pairedSpeakerLayout : (matchedRoom?.speakerLayout ?? resolved.speakerLayout)
+        _ = applyEffectiveRoomProfile(with: localCaps, bumpRefreshNonce: false)
         self.didSyncCapabilitiesThisLaunch = pairedDevice.capabilities == localCaps
         self.lastSyncedCapabilities = self.didSyncCapabilitiesThisLaunch ? localCaps : nil
 
         defaults.set(baseURL.absoluteString, forKey: SideloadSafeStorage.serverURLKey)
         defaults.set(pairedDevice.deviceName, forKey: SideloadSafeStorage.deviceNameKey)
-        defaults.set(pairedRoom, forKey: SideloadSafeStorage.roomNameKey)
-        defaults.set(pairedProfile, forKey: SideloadSafeStorage.hardwareProfileKey)
         applyEngineTLSPolicy()
         rebuildCachedClient()
-        syncComfortRoomSpeakerLayout()
         pendingHandoffPlaybackTarget = nil
         commandDeduplicator.reset()
         lastKnownServerRev = nil
@@ -553,11 +511,18 @@ public final class ServerSessionCore {
 
     public func unpairDevice() {
         pairingEpoch &+= 1
+        overrideSyncGeneration &+= 1
+        capabilitiesSyncGeneration &+= 1
         overrideSyncTask?.cancel()
         overrideSyncTask = nil
         capabilitiesSyncTask?.cancel()
         capabilitiesSyncTask = nil
+        inFlightSyncCapabilities = nil
+        failoverProbeHandle?.task?.cancel()
+        failoverProbeHandle = nil
         deviceEventSocket?.stop()
+        serverLocalHostnameURL = nil
+        defaults.removeObject(forKey: SideloadSafeStorage.serverLocalHostnameURLKey)
         activePlayerEventToken = nil
         activePlayerEventHandler = nil
         pendingHandoffPlaybackTarget = nil
@@ -577,8 +542,7 @@ public final class ServerSessionCore {
         CatalogBrowseMemoryCache.shared.clear()
         LibraryBrowseMemoryCache.shared.clear()
         ItemDetailMemoryCache.shared.clear()
-        DiskSWRStore.clearMemory()
-        Task { await DiskSWRStore.clearAllAsync() }
+        diskCacheClearTask = DiskSWRStore.scheduleClearAll()
         deviceToken = nil
         didSyncCapabilitiesThisLaunch = false
         lastSyncedCapabilities = nil

@@ -28,8 +28,9 @@ extension LunaCoreClient {
     }
 
     public func fetchItemDetail(mediaType: String, itemId: String, seasonNumber: Int? = nil) async throws -> TvItemDetail {
-        let encodedId = itemId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? itemId
-        var path = "/api/tv/v2/items/\(mediaType)/\(encodedId)"
+        let encodedMediaType = Self.percentEncodePathSegment(mediaType)
+        let encodedId = Self.percentEncodePathSegment(itemId)
+        var path = "/api/tv/v2/items/\(encodedMediaType)/\(encodedId)"
         if let seasonNumber, seasonNumber >= 0 {
             path += "?season=\(seasonNumber)"
         }
@@ -98,7 +99,7 @@ extension LunaCoreClient {
             let title: String?
         }
         let cleanId = rowId.split(separator: "/").last.map(String.init) ?? rowId
-        let encodedRowId = cleanId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cleanId
+        let encodedRowId = Self.percentEncodePathSegment(cleanId)
         let res: TvMutationAckResponse = try await sendJSON(
             method: "POST",
             path: "/api/tv/v2/rows/\(encodedRowId)/remove",

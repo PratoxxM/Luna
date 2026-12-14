@@ -6,7 +6,7 @@ import FoundationNetworking
 /// Canonical Norwegian copy, pluralization, decimal formatting & glossary helpers (`LunaCopy`).
 public enum LunaCopy: Sendable {
     private static let posixLocale = Locale(identifier: "en_US_POSIX")
-    private static let norwegianLocale = Locale(identifier: "nb")
+    internal static let norwegianLocale = Locale(identifier: "nb")
 
     #if canImport(Darwin)
     private nonisolated static func localizedCount(
@@ -106,7 +106,7 @@ public enum LunaCopy: Sendable {
     }
     public nonisolated static func markSeasonWatched(_ season: Int) -> String {
         if season == 0 {
-            return "Marker Spesialer som sett"
+            return "Marker spesialer som sett"
         }
         return localized(
             "mark_season_watched \(Int64(season))",
@@ -116,7 +116,7 @@ public enum LunaCopy: Sendable {
     }
     public nonisolated static func markSeasonUnwatched(_ season: Int) -> String {
         if season == 0 {
-            return "Marker Spesialer som usett"
+            return "Marker spesialer som usett"
         }
         return localized(
             "mark_season_unwatched \(Int64(season))",
@@ -124,9 +124,6 @@ public enum LunaCopy: Sendable {
             fallback: "Marker sesong \(season) som usett"
         )
     }
-    public static let libraryTierAllLabel = "Alle"
-    public static let libraryTierNvmeLabel = "NVMe"
-    public static let libraryTierArchiveLabel = "Arkiv"
     public static let storageCompactNvmeLabel = "NVMe"
     public static let storageCompactArchiveLabel = "Arkiv"
     public static let storageCompactSplitLabel = "NVMe/Arkiv"
@@ -150,13 +147,13 @@ public enum LunaCopy: Sendable {
     public static let skipStepTenTitle = "10 sek"
     public static let skipStepFifteenTitle = "15 sek"
     public static let skipStepThirtyTitle = "30 sek"
-    public static let hideEpisodeSpoilersTitle = "Skjul episode-spoilere"
+    public static let hideEpisodeSpoilersTitle = "Skjul episodespoilere"
     public static let hideEpisodeSpoilersSubtitle = "Skjuler episodebilde og handling for usette episoder"
     public static let subtitlePlacementTitle = "Tekstplassering"
     public static let subtitlePlacementSubtitle = "Plassering av undertekster når spillerkontrollene er skjult"
     public static let subtitlePlacementStandardTitle = "Standard"
     public static let subtitlePlacementCinemaLowTitle = "Lavt i kinofelt"
-    public static let playerDiagnosticsHUDTitle = "Spiller-diagnostikk (HUD)"
+    public static let playerDiagnosticsHUDTitle = "Spillerdiagnostikk (HUD)"
     public static let audioSyncResetTitle = "Nullstill"
     public static let inlineKeyClear = "Tøm"
     public static let norwegianAudioTitle = "Norsk tale"
@@ -213,108 +210,6 @@ public enum LunaCopy: Sendable {
             return trimmed
         }
         return seasonNumber > 0 ? "Sesong \(seasonNumber)" : "Spesialer"
-    }
-
-    private static let norwegianLanguageNamesByCode: [String: String] = [
-        "nob": "Norsk",
-        "nor": "Norsk",
-        "no": "Norsk",
-        "nb": "Norsk",
-        "nno": "Norsk nynorsk",
-        "nn": "Norsk nynorsk",
-        "swe": "Svensk",
-        "sv": "Svensk",
-        "dan": "Dansk",
-        "da": "Dansk",
-        "eng": "Engelsk",
-        "en": "Engelsk",
-        "ara": "Arabisk",
-        "ar": "Arabisk",
-        "bul": "Bulgarsk",
-        "bg": "Bulgarsk",
-        "fin": "Finsk",
-        "fi": "Finsk",
-        "isl": "Islandsk",
-        "ice": "Islandsk",
-        "is": "Islandsk",
-        "deu": "Tysk",
-        "ger": "Tysk",
-        "de": "Tysk",
-        "fra": "Fransk",
-        "fre": "Fransk",
-        "fr": "Fransk",
-        "spa": "Spansk",
-        "es": "Spansk",
-        "ita": "Italiensk",
-        "it": "Italiensk",
-        "por": "Portugisisk",
-        "pt": "Portugisisk",
-        "nld": "Nederlandsk",
-        "dut": "Nederlandsk",
-        "nl": "Nederlandsk",
-        "pol": "Polsk",
-        "pl": "Polsk",
-        "rus": "Russisk",
-        "ru": "Russisk",
-        "ukr": "Ukrainsk",
-        "uk": "Ukrainsk",
-        "tur": "Tyrkisk",
-        "tr": "Tyrkisk",
-        "jpn": "Japansk",
-        "ja": "Japansk",
-        "kor": "Koreansk",
-        "ko": "Koreansk",
-        "zho": "Kinesisk",
-        "chi": "Kinesisk",
-        "zh": "Kinesisk",
-        "hin": "Hindi",
-        "hi": "Hindi",
-        "tha": "Thai",
-        "th": "Thai",
-        "vie": "Vietnamesisk",
-        "vi": "Vietnamesisk",
-        "ell": "Gresk",
-        "gre": "Gresk",
-        "el": "Gresk",
-        "ces": "Tsjekkisk",
-        "cze": "Tsjekkisk",
-        "cs": "Tsjekkisk",
-        "hun": "Ungarsk",
-        "hu": "Ungarsk",
-        "ron": "Rumensk",
-        "rum": "Rumensk",
-        "ro": "Rumensk",
-        "hrv": "Kroatisk",
-        "hr": "Kroatisk",
-        "lav": "Latvisk",
-        "lv": "Latvisk",
-        "lit": "Litauisk",
-        "lt": "Litauisk",
-        "srp": "Serbisk",
-        "sr": "Serbisk",
-        "heb": "Hebraisk",
-        "he": "Hebraisk",
-        "und": "Original",
-    ]
-
-    public nonisolated static func localizedLanguageName(_ rawCode: String?) -> String? {
-        guard let rawCode else { return nil }
-        let cleaned = rawCode
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .replacingOccurrences(of: "_", with: "-")
-        guard !cleaned.isEmpty else { return nil }
-        let primary = cleaned.split(separator: "-").first.map(String.init) ?? cleaned
-        if let mapped = norwegianLanguageNamesByCode[primary] {
-            return mapped
-        }
-        if let localized = norwegianLocale.localizedString(forLanguageCode: primary) {
-            let trimmed = localized.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return trimmed.prefix(1).uppercased() + trimmed.dropFirst()
-            }
-        }
-        return rawCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
     }
 
     public nonisolated static func formatListEpisodeCode(season: Int?, episode: Int?) -> String? {
@@ -389,269 +284,5 @@ public enum LunaCopy: Sendable {
             }
         }
         return basePart
-    }
-
-    private static let norwegianGenreTranslations: [String: String] = [
-        "action": "Action",
-        "adventure": "Eventyr",
-        "animation": "Animasjon",
-        "comedy": "Komedie",
-        "crime": "Krim",
-        "documentary": "Dokumentar",
-        "drama": "Drama",
-        "family": "Familie",
-        "kids": "Barn og familie",
-        "fantasy": "Fantasy",
-        "history": "Historie",
-        "horror": "Skrekk",
-        "music": "Musikk",
-        "mystery": "Mystikk",
-        "news": "Nyheter",
-        "reality": "Reality",
-        "romance": "Romantikk",
-        "science fiction": "Sci-Fi",
-        "sci-fi": "Sci-Fi",
-        "soap": "Såpe",
-        "talk": "Underholdning",
-        "talk show": "Underholdning",
-        "game show": "Underholdning",
-        "thriller": "Spenning",
-        "tv movie": "TV-film",
-        "war": "Krig",
-        "western": "Western",
-        "action & adventure": "Action og eventyr",
-        "action & eventyr": "Action og eventyr",
-        "action og eventyr": "Action og eventyr",
-        "sci-fi & fantasy": "Sci-Fi og fantasy",
-        "science fiction & fantasy": "Sci-Fi og fantasy",
-        "sci-fi og fantasy": "Sci-Fi og fantasy",
-        "crime & thriller": "Krim og spenning",
-        "krim & spenning": "Krim og spenning",
-        "krim og spenning": "Krim og spenning",
-        "crime & mystery": "Krim og mysterier",
-        "krim & mysterier": "Krim og mysterier",
-        "krim og mysterier": "Krim og mysterier",
-        "thriller & spenning": "Thriller og spenning",
-        "thriller og spenning": "Thriller og spenning",
-        "thriller & mysterium": "Thriller og spenning",
-        "war & politics": "Krig og politikk",
-        "war & politikk": "Krig og politikk",
-        "krig og politikk": "Krig og politikk",
-        "history & war": "Historie og krig",
-        "historie & krig": "Historie og krig",
-        "historie og krig": "Historie og krig",
-        "family & animation": "Familie og animasjon",
-        "familie & animasjon": "Familie og animasjon",
-        "familie og animasjon": "Familie og animasjon",
-        "reality & lifestyle": "Reality og livsstil",
-        "reality & livsstil": "Reality og livsstil",
-        "reality og livsstil": "Reality og livsstil",
-        "kids & family": "Barn og familie",
-        "barn & familie": "Barn og familie",
-        "barn og familie": "Barn og familie",
-        "home & garden": "Oppussing og hjem",
-        "home and garden": "Oppussing og hjem",
-        "oppussing og hjem": "Oppussing og hjem",
-    ]
-
-    public nonisolated static func localizedGenreLabel(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "" }
-        let key = trimmed.lowercased()
-        if let mapped = norwegianGenreTranslations[key] {
-            return mapped
-        }
-        if let range = trimmed.range(of: " & ") {
-            let lhs = trimmed[..<range.lowerBound].trimmingCharacters(in: .whitespaces)
-            let rhs = trimmed[range.upperBound...].trimmingCharacters(in: .whitespaces)
-            let normalizedRhs: String = {
-                guard let first = rhs.first else { return "" }
-                if rhs == rhs.uppercased() && rhs.count <= 3 {
-                    return rhs
-                }
-                return first.lowercased() + rhs.dropFirst()
-            }()
-            return "\(lhs) og \(normalizedRhs)"
-        }
-        return trimmed
-    }
-
-    public nonisolated static func localizedGenres(_ rawGenres: [String]) -> [String] {
-        var seen = Set<String>()
-        var result: [String] = []
-        for raw in rawGenres {
-            let label = localizedGenreLabel(raw)
-            let dedupKey = label.lowercased()
-            guard !label.isEmpty, seen.insert(dedupKey).inserted else { continue }
-            result.append(label)
-        }
-        return result
-    }
-
-    public nonisolated static func tierBenefitLabel(tier: String?, state: String? = nil) -> String {
-        if state == "upcoming" { return "Kommer" }
-        let norm = (tier ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if norm == "ssd" || norm == "nvme" || norm == "ssd_archive" || norm == "nvme_archive" || norm == "split" {
-            return "Starter umiddelbart"
-        }
-        if norm == "archive" { return "Fra arkivet" }
-        if norm == "local" { return "Lokalt" }
-        return "Strømmes ved start"
-    }
-
-    public nonisolated static func friendlyEngineErrorMessage(_ raw: String) -> String {
-        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else {
-            return "Avspillingsfeil i strømmen."
-        }
-        let lower = cleaned.lowercased()
-        if lower.contains("401") || lower.contains("credentials") || lower.contains("unauthorized") {
-            return "Strømmen utløp eller ble avvist (HTTP 401). Prøv på nytt eller velg en annen utgave."
-        }
-        if lower.contains("403") || lower.contains("forbidden") {
-            return "Ingen tilgang til videostrømmen (HTTP 403). Prøv på nytt."
-        }
-        if lower.contains("404") || lower.contains("not found") {
-            return "Fant ikke videostrømmen på serveren (HTTP 404). Prøv en annen utgave."
-        }
-        if lower.contains("timed out") || lower.contains("timeout") {
-            return "Tidsavbrudd mot videokilden. Prøv på nytt eller velg en annen utgave."
-        }
-        if lower.contains("connection") && (lower.contains("lost") || lower.contains("refused") || lower.contains("reset")) {
-            return "Mistet forbindelsen til videostrømmen på lokalnettet. Prøv på nytt."
-        }
-        return cleaned
-    }
-
-    public nonisolated static func friendlyErrorMessage(
-        _ error: Error,
-        fallback: String = "Kunne ikke nå LunaCore akkurat nå. Prøv igjen om litt."
-    ) -> String {
-        if let lcError = error as? LunaCoreError {
-            switch lcError {
-            case .unauthorized:
-                return "TV-paringen er utløpt. Par på nytt i LunaCore."
-            case .serverMessage(_, let msg):
-                let trimmed = msg.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? fallback : trimmed
-            case .decodingFailed:
-                return "Kunne ikke lese svaret fra LunaCore akkurat nå."
-            case .invalidURL:
-                return "Ugyldig serveradresse. Sjekk tilkoblingen under Innstillinger."
-            }
-        }
-        if let urlErr = error as? URLError {
-            switch urlErr.code {
-            case .timedOut:
-                return "LunaCore svarte ikke i tide. Prøv igjen om et øyeblikk."
-            case .notConnectedToInternet, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
-                return "Får ikke kontakt med LunaCore på lokalnettet."
-            case .serverCertificateUntrusted, .secureConnectionFailed, .clientCertificateRejected:
-                return "Sikker tilkobling feilet. Sjekk sertifikatvalget under Innstillinger."
-            default:
-                return fallback
-            }
-        }
-        return fallback
-    }
-
-    public nonisolated static func roomEquipmentLabel(hardwareProfile: String) -> String {
-        roomEquipmentLabel(hardwareProfile: hardwareProfile, roomName: nil, serverLabel: nil)
-    }
-
-    public nonisolated static func roomEquipmentLabel(
-        hardwareProfile: String,
-        roomName: String? = nil,
-        serverLabel: String? = nil
-    ) -> String {
-        if let serverLabel {
-            let trimmed = serverLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return trimmed
-            }
-        }
-        let clean = hardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if clean == "hdr10-512" || clean == "stua" {
-            return "Samsung Frame Pro · HDR10+ · Sonos 5.1.2"
-        }
-        if clean == "dv-fel-714" || clean == "kjellerstua" {
-            return "LG OLED · Dolby Vision · Sonos 7.1.4"
-        }
-        let roomClean = (roomName ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if roomClean.contains("stua") && !roomClean.contains("kjeller") {
-            return "Samsung Frame Pro · HDR10+ · Sonos 5.1.2"
-        }
-        if roomClean.contains("kjeller") || roomClean.contains("kino") {
-            return "LG OLED · Dolby Vision · Sonos 7.1.4"
-        }
-        return "Apple TV 4K · Direkte avspilling"
-    }
-
-    public nonisolated static func roomProfileStatusSubtitle(
-        lockMode: RoomProfileLockMode,
-        supportsDolbyVision: Bool,
-        supportsHDR10: Bool,
-        supportsHLG: Bool,
-        activeRoomName: String,
-        speakerLayout: String
-    ) -> String {
-        let hdmiLabel: String = {
-            if supportsDolbyVision {
-                return "Dolby Vision"
-            }
-            if supportsHDR10 {
-                return "HDR10+ / HDR10"
-            }
-            if supportsHLG {
-                return "HLG"
-            }
-            return "SDR"
-        }()
-        let room = activeRoomName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let roomLabel = room.isEmpty ? "Standard" : room
-        let layout = speakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
-        let layoutLabel = layout.isEmpty ? "Auto" : layout
-        switch lockMode {
-        case .auto:
-            return "HDMI: \(hdmiLabel) · Aktiv: \(roomLabel) (\(layoutLabel))"
-        case .stua, .kjellerstua:
-            return "Låst til \(lockMode.displayTitle) · HDMI: \(hdmiLabel) · Aktiv: \(roomLabel) (\(layoutLabel))"
-        }
-    }
-
-    public nonisolated static func a19HardwareSummary(
-        physicalMemoryGB: Int,
-        supportsHardwareAV1: Bool
-    ) -> String {
-        let av1 = supportsHardwareAV1 ? "Maskinvare-AV1" : "Programvare-AV1"
-        return "Apple TV 4K (A19) · \(physicalMemoryGB) GB RAM · \(av1)"
-    }
-
-    public nonisolated static func activeAVChainSummary(
-        roomName: String,
-        hardwareProfile: String,
-        speakerLayout: String,
-        supportsDolbyVision: Bool,
-        supportsHDR10: Bool,
-        supportsHLG: Bool = false,
-        supportsAtmos: Bool?,
-        maxAudioChannels: Int?
-    ) -> String {
-        let videoLabel = supportsDolbyVision
-            ? "Dolby Vision"
-            : (supportsHDR10 ? "HDR10+" : (supportsHLG ? "HLG" : "SDR"))
-        let audioLabel: String = {
-            if supportsAtmos == true {
-                if let maxAudioChannels, maxAudioChannels > 0 {
-                    return "Atmos (\(maxAudioChannels) kan.)"
-                }
-                return "Atmos"
-            }
-            if let maxAudioChannels, maxAudioChannels > 0 {
-                return "\(maxAudioChannels) kan."
-            }
-            return "Auto lyd"
-        }()
-        return "\(roomName) (\(hardwareProfile)) · \(speakerLayout) · \(videoLabel) · \(audioLabel)"
     }
 }

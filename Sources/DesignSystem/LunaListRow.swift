@@ -215,22 +215,12 @@ extension LunaControlRow where SubtitleContent == EmptyView {
     }
 }
 
-struct LunaToggleStatusPill: View {
-    let isOn: Bool
-    let isFocused: Bool
-
-    var body: some View {
-        LunaToggleSwitch(isOn: isOn, isFocused: isFocused)
-    }
-}
-
 struct LunaQuickPanelSectionHeader: View {
     let title: String
 
     var body: some View {
-        Text(title.uppercased(with: Locale(identifier: "nb_NO")))
-            .font(LunaTheme.Font.badge.weight(.semibold))
-            .tracking(1.2)
+        Text(title)
+            .font(LunaTheme.Font.caption.weight(.semibold))
             .foregroundStyle(LunaTheme.muted)
             .lineLimit(1)
             .padding(.horizontal, 12)
@@ -395,7 +385,7 @@ private struct LunaListRowLabel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let trailingToggleState {
-                LunaToggleStatusPill(isOn: trailingToggleState, isFocused: effectiveFocused)
+                LunaToggleSwitch(isOn: trailingToggleState, isFocused: effectiveFocused)
             } else {
                 let hasTrailingText = (trailingText?.isEmpty == false)
                 if hasTrailingText || isSelected {

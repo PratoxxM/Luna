@@ -121,7 +121,7 @@ struct MediaDetailView: View {
                         DetailHeroHeaderView(
                             item: detail,
                             client: viewModel.client,
-                            primaryPlayTitle: viewModel.heroPrimaryPlayTitle(detail),
+                            primaryPlayTitle: viewModel.primaryPlayLabel(detail),
                             horizontalGutter: detailGutter,
                             focusNamespace: detailFocusNamespace,
                             prefersDefaultPlayFocus: !preserveEpisodeFocusAfterAction,
@@ -368,23 +368,24 @@ struct MediaDetailView: View {
                 .presentationBackground(.clear)
             }
         }
-        .confirmationDialog(
-            viewModel.pendingSeriesWatchedItem?.watched == true
-                ? "Marker hele serien som usett?"
-                : "Marker hele serien som sett?",
+        .fullScreenCover(
             isPresented: Binding(
                 get: { viewModel.pendingSeriesWatchedItem != nil },
                 set: { if !$0 { viewModel.pendingSeriesWatchedItem = nil } }
-            ),
-            titleVisibility: .visible
+            )
         ) {
             if let item = viewModel.pendingSeriesWatchedItem {
-                Button(item.watched ? "Marker hele serien som usett" : "Marker hele serien som sett") {
-                    Task { await viewModel.confirmSeriesWatched(item) }
-                }
-                Button("Avbryt", role: .cancel) {
-                    viewModel.pendingSeriesWatchedItem = nil
-                }
+                SeriesWatchedConfirmationSheetView(
+                    item: item,
+                    onConfirm: {
+                        Task { await viewModel.confirmSeriesWatched(item) }
+                    },
+                    onCancel: {
+                        viewModel.pendingSeriesWatchedItem = nil
+                    }
+                )
+                .preferredColorScheme(.dark)
+                .presentationBackground(.clear)
             }
         }
         .onAppear {
@@ -477,8 +478,76 @@ struct MediaDetailView: View {
             return "Marker som usett"
         }
         if detail.mediaType == "series", let next = detail.nextUp {
-            return "Marker S\(next.season)E\(next.episode) som sett"
+            let code = LunaCopy.formatCompactEpisodeCode(
+                season: next.season,
+                episode: next.episode
+            ) ?? "S\(next.season)E\(next.episode)"
+            return "Marker \(code) som sett"
         }
         return "Marker som sett"
+    }
+}
+
+private struct SeriesWatchedConfirmationSheetView: View {
+    private enum ConfirmationFocus: Hashable {
+        case cancel
+        case confirm
+    }
+
+    let item: TvItemDetail
+    let onConfirm: () -> Void
+    let onCancel: () -> Void
+
+    @FocusState private var focusedControl: ConfirmationFocus?
+    @Namespace private var confirmationNamespace
+
+    var body: some View {
+        let heading = item.watched
+            ? "Marker hele serien som usett?"
+            : "Marker hele serien som sett?"
+        let actionLabel = item.watched
+            ? "Marker hele serien som usett"
+            : "Marker hele serien som sett"
+
+        LunaSheetContainer(
+            title: heading,
+            subtitle: item.title,
+            width: .narrow,
+            onClose: onCancel
+        ) {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(
+                    item.watched
+                        ? "Alle episoder i «\(item.title)» blir tilbakestilt som usette."
+                        : "Alle tilgjengelige episoder i «\(item.title)» blir markert som sett."
+                )
+                .font(LunaTheme.Font.body)
+                .foregroundStyle(LunaTheme.moonlight)
+                .fixedSize(horizontal: false, vertical: true)
+
+                HStack(spacing: 16) {
+                    LunaPillButton("Avbryt", prominence: .glassPill) {
+                        onCancel()
+                    }
+                    .focused($focusedControl, equals: .cancel)
+                    .prefersDefaultFocus(true, in: confirmationNamespace)
+
+                    LunaPillButton(
+                        actionLabel,
+                        systemImage: item.watched ? "eye.slash" : "checkmark.circle",
+                        prominence: .primary
+                    ) {
+                        onConfirm()
+                    }
+                    .focused($focusedControl, equals: .confirm)
+                }
+                .padding(.top, 4)
+            }
+            .defaultFocus($focusedControl, .cancel, priority: .userInitiated)
+            .focusScope(confirmationNamespace)
+            .onAppear {
+                focusedControl = .cancel
+            }
+        }
     }
 }

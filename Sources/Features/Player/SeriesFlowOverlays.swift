@@ -17,13 +17,18 @@ struct SeriesFlowOverlays: View {
     var isQuickPanelOpen: Bool = false
     var isQuickActionsModeActive: Bool = false
     var hasTopStatusToast: Bool = false
+    var isNerdHUDVisible: Bool = false
     @Binding var activeOverlayKind: ActiveSeriesOverlayKind
     @Binding var hasActivePrompt: Bool
     @Binding var isPromptFocused: Bool
     @Binding var dismissedNextForSessionID: String?
+    @Binding var dismissedStingerChapterIDs: Set<String>
+    @Binding var handledResumeSessionID: String?
     let dismissNonce: Int
     var focusPromptNonce: Int = 0
     var clearFocusNonce: Int = 0
+    var onLoadCountdownState: (String?) -> NextEpisodeCountdownState = { _ in NextEpisodeCountdownState() }
+    var onSaveCountdownState: (NextEpisodeCountdownState, String?) -> Void = { _, _ in }
     var onReturnFocusToCanvas: () -> Void = {}
     var onSilentReturnFocusToCanvas: () -> Void = {}
     var onFocusQuickActions: () -> Void = {}
@@ -38,8 +43,6 @@ struct SeriesFlowOverlays: View {
     @State var lastOverlayKind: ActiveSeriesOverlayKind = .none
     @State var autoFocusTarget: SeriesPromptControl?
     @State var autoFocusNonce: Int = 0
-    @State var dismissedStingerChapterIDs: Set<String> = []
-    @State var handledResumeSessionID: String?
     @State var activeResumeStartSeconds: Double?
     @State var isResumeAutoHideArmed: Bool = false
     @State var resumeAutoHideNonce: Int = 0
@@ -49,6 +52,10 @@ struct SeriesFlowOverlays: View {
         withLifecycleObservers(
             withPromptObservers(overlayCanvas)
         )
+    }
+
+    nonisolated static func resumeBannerAlignment(isNerdHUDVisible: Bool) -> Alignment {
+        isNerdHUDVisible ? .topTrailing : .top
     }
 
     @ViewBuilder
@@ -72,11 +79,13 @@ struct SeriesFlowOverlays: View {
                         viewModel.seekToPosition(0, exact: true)
                     }
                     .padding(.top, resumeTopPad)
+                    .padding(.horizontal, LunaTheme.horizontalGutter)
                     .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: hasTopStatusToast)
+                    .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: isNerdHUDVisible)
                     .transition(cardTransition)
                     Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity, alignment: Self.resumeBannerAlignment(isNerdHUDVisible: isNerdHUDVisible))
             }
 
             VStack {
@@ -224,8 +233,12 @@ struct SeriesFlowOverlays: View {
 
     private func withLifecycleObservers<Content: View>(_ content: Content) -> some View {
         content
+            .onChange(of: countdownState) { _, updatedCountdown in
+                onSaveCountdownState(updatedCountdown, viewModel.activeSession?.sessionId)
+            }
             .onAppear {
                 clockBox.currentTime = viewModel.previewPlayheadOverrideSeconds ?? max(0, viewModel.engine.currentTime)
+                countdownState = onLoadCountdownState(viewModel.activeSession?.sessionId)
                 armResumeBannerIfEligible()
                 evaluateContinuityState(at: clockBox.currentTime)
             }
@@ -265,6 +278,7 @@ struct SeriesFlowOverlays: View {
             }
             .onReceive(viewModel.engine.clock.$currentTime, perform: handleClockTick)
             .onDisappear {
+                onSaveCountdownState(countdownState, viewModel.activeSession?.sessionId)
                 isResumeAutoHideArmed = false
                 activeResumeStartSeconds = nil
                 autoFocusTarget = nil

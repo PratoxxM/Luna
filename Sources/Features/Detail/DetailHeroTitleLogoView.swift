@@ -1,13 +1,31 @@
 import CoreGraphics
 import SwiftUI
+import Synchronization
 
 enum HeroLogoLuminancePolicy {
     static let darkLuminanceThreshold: Double = 0.15
+    private static let tintDecisionCache = Mutex<[String: Bool]>([:])
+
+    nonisolated static func cachedTintDecision(for cacheKey: String) -> Bool? {
+        tintDecisionCache.withLock { $0[cacheKey] }
+    }
+
+    private nonisolated static func storeTintDecision(_ value: Bool, for cacheKey: String) {
+        tintDecisionCache.withLock { cache in
+            if cache.count >= 128 {
+                cache.removeAll(keepingCapacity: true)
+            }
+            cache[cacheKey] = value
+        }
+    }
 
     /// Computes average relative luminance across visible (`alpha > 20`) pixels in a compact
     /// `32×32` `RGBA8` downsample. Pure-black or very dark transparent logos (`< 0.15`) are
     /// tinted to `LunaTheme.linen` so they remain legible against dark hero backdrops.
-    static func shouldTintToLinen(cgImage: CGImage) -> Bool {
+    nonisolated static func shouldTintToLinen(cgImage: CGImage, cacheKey: String? = nil) -> Bool {
+        if let cacheKey, let cached = cachedTintDecision(for: cacheKey) {
+            return cached
+        }
         let sampleWidth = 32
         let sampleHeight = 32
         let bytesPerRow = sampleWidth * 4
@@ -46,8 +64,17 @@ enum HeroLogoLuminancePolicy {
             luminanceSum += (0.2126 * r + 0.7152 * g + 0.0722 * b)
             visiblePixels += 1
         }
-        guard visiblePixels > 0 else { return false }
-        return (luminanceSum / Double(visiblePixels)) < darkLuminanceThreshold
+        guard visiblePixels > 0 else {
+            if let cacheKey {
+                storeTintDecision(false, for: cacheKey)
+            }
+            return false
+        }
+        let result = (luminanceSum / Double(visiblePixels)) < darkLuminanceThreshold
+        if let cacheKey {
+            storeTintDecision(result, for: cacheKey)
+        }
+        return result
     }
 }
 
@@ -91,12 +118,13 @@ struct DetailHeroTitleLogoView: View {
            let cached = ArtworkPipeline.shared.anyMemoryCachedImage(
                for: logoURL,
                preferredMaxPixelSize: Self.decodeMaxPixelSize
-           ) {
+           ),
+           let cachedTint = HeroLogoLuminancePolicy.cachedTintDecision(for: logoURL.absoluteString) {
             _loadedLogo = State(
                 initialValue: LoadedLogo(
                     url: logoURL,
                     image: cached.image,
-                    tintToLinen: HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: cached.image)
+                    tintToLinen: cachedTint
                 )
             )
         } else {
@@ -112,11 +140,12 @@ struct DetailHeroTitleLogoView: View {
         if let cached = ArtworkPipeline.shared.anyMemoryCachedImage(
             for: logoURL,
             preferredMaxPixelSize: Self.decodeMaxPixelSize
-        ) {
+        ),
+           let cachedTint = HeroLogoLuminancePolicy.cachedTintDecision(for: logoURL.absoluteString) {
             return LoadedLogo(
                 url: logoURL,
                 image: cached.image,
-                tintToLinen: HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: cached.image)
+                tintToLinen: cachedTint
             )
         }
         return nil
@@ -170,14 +199,25 @@ struct DetailHeroTitleLogoView: View {
             if loadedLogo?.url == logoURL {
                 return
             }
+            let cacheKey = logoURL.absoluteString
             if let cached = ArtworkPipeline.shared.anyMemoryCachedImage(
                 for: logoURL,
                 preferredMaxPixelSize: Self.decodeMaxPixelSize
             ) {
+                let tint: Bool
+                if let cachedTint = HeroLogoLuminancePolicy.cachedTintDecision(for: cacheKey) {
+                    tint = cachedTint
+                } else {
+                    let cachedImage = cached.image
+                    tint = await Task.detached(priority: .userInitiated) {
+                        HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: cachedImage, cacheKey: cacheKey)
+                    }.value
+                }
+                guard !Task.isCancelled else { return }
                 loadedLogo = LoadedLogo(
                     url: logoURL,
                     image: cached.image,
-                    tintToLinen: HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: cached.image)
+                    tintToLinen: tint
                 )
                 return
             }
@@ -187,7 +227,10 @@ struct DetailHeroTitleLogoView: View {
                 client: client
             )
             guard !Task.isCancelled, let fetched else { return }
-            let tint = HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: fetched)
+            let tint = await Task.detached(priority: .userInitiated) {
+                HeroLogoLuminancePolicy.shouldTintToLinen(cgImage: fetched, cacheKey: cacheKey)
+            }.value
+            guard !Task.isCancelled else { return }
             loadedLogo = LoadedLogo(url: logoURL, image: fetched, tintToLinen: tint)
         }
     }

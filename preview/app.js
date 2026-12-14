@@ -15,8 +15,8 @@
   fitViewport();
 
   let currentScreen = params.get('screen') || 'home';
-  let currentLibraryFilter = 'movies';
-  let currentLibraryTier = 'all';
+  let currentLibraryFilter = 'all';
+  let currentLibraryHideWatched = false;
   let currentLibrarySort = 'recent';
   let currentSearchKind = 'all';
   let searchQuery = params.has('q') ? params.get('q') : 'Dune';
@@ -59,30 +59,23 @@
 
   const LIBRARY_ITEMS = {
     movies: [
-      { title: 'Dune: Part Two', year: '2024 · ★ 8,5', art: 'art-ochre', tier: 'nvme', rating: 8.5 },
-      { title: 'Nosferatu', year: '2024 · ★ 7,7', art: 'art-aubergine', tier: 'nvme', rating: 7.7 },
-      { title: 'Blade Runner 2049', year: '2017 · ★ 8,0', art: 'art-teal', tier: 'archive', rating: 8.0 },
-      { title: 'Oppenheimer', year: '2023 · ★ 8,3', art: 'art-ochre', tier: 'nvme', rating: 8.3 },
-      { title: 'Verdens verste menneske', year: '2021 · ★ 7,8', art: 'art-navy', tier: 'archive', rating: 7.8 },
-      { title: 'Interstellar', year: '2014 · ★ 8,7', art: 'art-navy', tier: 'nvme', rating: 8.7 },
-      { title: 'Kon-Tiki', year: '2012 · ★ 7,2', art: 'art-ochre', tier: 'archive', rating: 7.2 },
-      { title: 'Bølgen', year: '2015 · ★ 6,7', art: 'art-teal', tier: 'nvme', rating: 6.7 }
+      { title: 'Dune: Part Two', year: '2024 · ★ 8,5', art: 'art-ochre', tier: 'nvme', rating: 8.5, watched: false },
+      { title: 'Nosferatu', year: '2024 · ★ 7,7', art: 'art-aubergine', tier: 'nvme', rating: 7.7, watched: false },
+      { title: 'Blade Runner 2049', year: '2017 · ★ 8,0', art: 'art-teal', tier: 'archive', rating: 8.0, watched: true },
+      { title: 'Oppenheimer', year: '2023 · ★ 8,3', art: 'art-ochre', tier: 'nvme', rating: 8.3, watched: true },
+      { title: 'Verdens verste menneske', year: '2021 · ★ 7,8', art: 'art-navy', tier: 'archive', rating: 7.8, watched: false },
+      { title: 'Interstellar', year: '2014 · ★ 8,7', art: 'art-navy', tier: 'nvme', rating: 8.7, watched: false },
+      { title: 'Kon-Tiki', year: '2012 · ★ 7,2', art: 'art-ochre', tier: 'archive', rating: 7.2, watched: false },
+      { title: 'Bølgen', year: '2015 · ★ 6,7', art: 'art-teal', tier: 'nvme', rating: 6.7, watched: false }
     ],
     series: [
-      { title: 'Lykkeland', year: '2018 · ★ 8,1', art: 'art-ochre', tier: 'nvme', rating: 8.1 },
-      { title: 'Severance', year: '2022 · ★ 8,7', art: 'art-navy', tier: 'nvme', rating: 8.7 },
-      { title: 'Luksusfellen', year: '2008 · ★ 7,8', art: 'art-teal', tier: 'ssd_archive', rating: 7.8 },
-      { title: 'Andor', year: '2022 · ★ 8,4', art: 'art-teal', tier: 'nvme', rating: 8.4 }
-    ],
-    watchlist: [
-      { title: 'Dune: Part Two', year: '2024 · ★ 8,5', art: 'art-ochre', tier: 'nvme', rating: 8.5 },
-      { title: 'Lykkeland', year: '2018 · ★ 8,1', art: 'art-ochre', tier: 'nvme', rating: 8.1 }
-    ],
-    lists: [
-      { title: 'Nordisk spenning', subtitle: 'Serier', countText: '4 titler' },
-      { title: 'Helgefilm · Sci-Fi', subtitle: 'Filmer', countText: '6 titler' }
+      { title: 'Lykkeland', year: '2018 · ★ 8,1', art: 'art-ochre', tier: 'nvme', rating: 8.1, watched: false },
+      { title: 'Severance', year: '2022 · ★ 8,7', art: 'art-navy', tier: 'nvme', rating: 8.7, watched: false },
+      { title: 'Luksusfellen', year: '2008 · ★ 7,8', art: 'art-teal', tier: 'ssd_archive', rating: 7.8, watched: false },
+      { title: 'Andor', year: '2022 · ★ 8,4', art: 'art-teal', tier: 'nvme', rating: 8.4, watched: true }
     ]
   };
+  LIBRARY_ITEMS.all = [...LIBRARY_ITEMS.movies, ...LIBRARY_ITEMS.series];
 
   const SEARCH_ITEMS = [
     ...LIBRARY_ITEMS.movies.map((m) => ({ title: m.title, meta: m.year, kind: 'movie', art: m.art, tier: m.tier, kw: m.title.includes('Dune') ? 'denis villeneuve timothee chalamet' : (m.title.includes('Blade') ? 'denis villeneuve ryan gosling' : (m.title.includes('Oppenheimer') || m.title.includes('Interstellar') ? 'christopher nolan' : '')) })),
@@ -127,14 +120,6 @@
         { id: 's2', title: '4K Dolby Vision Dolby Atmos', sub: 'Strømmes ved start · HEVC · 21,6 GB · FLUX · DDP Atmos', active: false },
         { id: 's3', title: '1080p Dolby Digital+ 5.1', sub: 'I Arkiv · HEVC · 6,2 GB · CtrlHD · Tapsfri lyd', active: false }
       ]
-    },
-    chapters: {
-      title: 'Kapitler', wide: false,
-      rows: [
-        { id: 'c1', title: 'Prolog', sub: '', trailing: '00:00', active: false },
-        { id: 'c2', title: 'Introduksjon', sub: 'Spilles nå', trailing: '04:00', active: true },
-        { id: 'c3', title: 'Hjemreise', sub: '', trailing: '05:20', active: false }
-      ]
     }
   };
 
@@ -175,8 +160,8 @@
   }
 
   function formatStorageMeta(tier, suffix) {
-    if (tier === 'ssd_archive') return `<span class="tier-dot split"></span>SSD/Arkiv · ${suffix}`;
-    if (tier === 'nvme') return `<span class="tier-dot nvme"></span>SSD · ${suffix}`;
+    if (tier === 'ssd_archive') return `<span class="tier-dot split"></span>NVMe/Arkiv · ${suffix}`;
+    if (tier === 'nvme') return `<span class="tier-dot nvme"></span>NVMe · ${suffix}`;
     if (tier === 'archive') return `<span class="tier-dot archive"></span>Arkiv · ${suffix}`;
     return suffix;
   }
@@ -188,35 +173,20 @@
   function renderLibraryGrid() {
     const container = document.getElementById('library-grid-container');
     if (!container) return;
-    const baseItems = (LIBRARY_ITEMS[currentLibraryFilter] || []).slice();
-    const supportsTierSort = currentLibraryFilter === 'movies' || currentLibraryFilter === 'series';
-    let items = baseItems;
-    if (supportsTierSort && currentLibraryTier === 'nvme') {
-      items = items.filter((item) => item.tier === 'nvme' || item.tier === 'ssd_archive');
-    } else if (supportsTierSort && currentLibraryTier === 'archive') {
-      items = items.filter((item) => item.tier === 'archive' || item.tier === 'ssd_archive');
+    let items = (LIBRARY_ITEMS[currentLibraryFilter] || LIBRARY_ITEMS.all).slice();
+    if (currentLibraryHideWatched) {
+      items = items.filter((item) => !item.watched);
     }
-    if (supportsTierSort && currentLibrarySort === 'title') {
+    if (currentLibrarySort === 'title') {
       items.sort((a, b) => a.title.localeCompare(b.title, 'nb'));
-    } else if (supportsTierSort && currentLibrarySort === 'rating') {
+    } else if (currentLibrarySort === 'rating') {
       items.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     }
-    if (currentLibraryFilter === 'lists') {
-      container.className = 'library-lists-wrap';
-      container.innerHTML = `<div class="list-group">${items.map((list, idx) => `<button class="quick-row" data-focusable="true" data-action="open-catalog" data-label="${list.title}"><div><div class="quick-row-title">${list.title}</div>${list.subtitle ? `<div class="quick-row-sub">${list.subtitle}</div>` : ''}</div><div style="display:flex;align-items:center;gap:14px;"><span class="section-sub">${list.countText}</span><span class="section-sub">›</span></div></button>${idx < items.length - 1 ? '<div class="settings-divider"></div>' : ''}`).join('')}</div>`;
-    } else {
-      container.className = 'library-grid';
-      container.innerHTML = items.map((item) => renderPosterCardHTML(item, item.year)).join('');
-    }
+    container.className = 'library-grid';
+    container.innerHTML = items.map((item) => renderPosterCardHTML(item, item.year)).join('');
     document.querySelectorAll('[data-lib-filter]').forEach((b) => b.classList.toggle('is-selected', b.dataset.libFilter === currentLibraryFilter));
-    const tierSortStrip = document.getElementById('library-tier-sort-strip');
-    if (tierSortStrip) tierSortStrip.style.display = supportsTierSort ? '' : 'none';
-    if (supportsTierSort) {
-      setTextById('lib-count-all', String(baseItems.length));
-      setTextById('lib-count-nvme', String(baseItems.filter((i) => i.tier === 'nvme' || i.tier === 'ssd_archive').length));
-      setTextById('lib-count-archive', String(baseItems.filter((i) => i.tier === 'archive' || i.tier === 'ssd_archive').length));
-    }
-    document.querySelectorAll('[data-lib-tier]').forEach((b) => b.classList.toggle('is-selected', b.dataset.libTier === currentLibraryTier));
+    setTextById('lib-count-all', String(LIBRARY_ITEMS.all.length));
+    document.querySelectorAll('[data-lib-hide-watched]').forEach((b) => b.classList.toggle('is-selected', currentLibraryHideWatched));
     document.querySelectorAll('[data-lib-sort]').forEach((b) => {
       b.textContent = LIBRARY_SORT_LABELS[currentLibrarySort] || LIBRARY_SORT_LABELS.recent;
       b.classList.toggle('is-selected', currentLibrarySort !== 'recent');
@@ -555,7 +525,7 @@
     if (ds.upscaleMode) { comfortState.lowResUpscaleMode = ds.upscaleMode; syncSettingsComfortUI(); return setFocus(focusedEl); }
     if (ds.settingToggle === 'lanczos') { comfortState.upscalesFullHDVideo = !comfortState.upscalesFullHDVideo; syncSettingsComfortUI(); return setFocus(focusedEl); }
     if (ds.libFilter) { currentLibraryFilter = ds.libFilter; renderLibraryGrid(); return setFocus(focusedEl); }
-    if (ds.libTier) { currentLibraryTier = ds.libTier; renderLibraryGrid(); return setFocus(focusedEl); }
+    if (ds.libHideWatched) { currentLibraryHideWatched = !currentLibraryHideWatched; renderLibraryGrid(); return setFocus(focusedEl); }
     if (ds.libSort) {
       const order = ['recent', 'rating', 'title'];
       currentLibrarySort = order[(order.indexOf(currentLibrarySort) + 1) % order.length];

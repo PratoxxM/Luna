@@ -529,4 +529,70 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         )
         XCTAssertEqual(merged.map(\.name), ["New", "English"])
     }
+
+    func testTrackScoringIntentFallbackSyncGuardsFailoverOfflineAndHDRBadge() {
+        // 1. 5.1.2 layout ranks eac3 (420) strictly ahead of ac3 (400) for stereo/unspecified fallback
+        let eac3 = PlaybackAudioTrackDescriptor(id: 0, name: "DD+", codec: "eac-3", language: "eng", channels: 2)
+        let ac3 = PlaybackAudioTrackDescriptor(id: 1, name: "DD", codec: "ac-3", language: "eng", channels: 2)
+        XCTAssertGreaterThan(
+            OriginalLanguageTrackSelector.qualityScore(eac3, effectiveSpeakerLayout: "5.1.2"),
+            OriginalLanguageTrackSelector.qualityScore(ac3, effectiveSpeakerLayout: "5.1.2")
+        )
+        XCTAssertTrue(PlayerDrawerSubtitleOption.isBitmapCodec("vobsub"))
+
+        // 2. PlaybackTrackIntent picks best quality non-commentary track when requested audio language is absent
+        let intent = PlaybackTrackIntent(
+            audioIntent: .matching(languageCode: "jpn", isCommentary: false, prefersObjectAudio: false, preferredChannels: 6),
+            subtitleIntent: .off
+        )
+        let resolved = intent.resolve(
+            audioTracks: [
+                PlaybackAudioTrackDescriptor(id: 0, name: "English AAC", codec: "aac", language: "eng", channels: 2),
+                PlaybackAudioTrackDescriptor(id: 1, name: "Commentary", codec: "truehd", language: "eng", channels: 8, isCommentary: true),
+                PlaybackAudioTrackDescriptor(id: 2, name: "English TrueHD", codec: "truehd", language: "eng", channels: 8),
+            ],
+            currentActiveAudioID: nil, subtitleTracks: [], smartNordicRuleEnabled: false
+        )
+        XCTAssertEqual(resolved.selectedAudioTrackID, 2)
+
+        // 3. Empty track.name does not blindly match empty ext.name; primary subtitle deduplicates on URL; non-finite clamp
+        let emptyNamed = SmartTrackDescriptor(id: 0, name: "", codec: "srt", language: "nob", isExternal: true)
+        let matched = PlaybackSubtitleSyncActionPolicy.matchingExternalSubtitle(
+            for: emptyNamed,
+            in: [
+                TvExternalSubtitle(id: "eng", url: "/s/eng.srt", language: "eng", name: ""),
+                TvExternalSubtitle(id: "nob", url: "/s/nob.srt", language: "nob", name: "Norsk"),
+            ]
+        )
+        XCTAssertEqual(matched?.id, "nob")
+        let attachResp = TvSubtitleSearchAttachResponse(
+            sessionId: "s1", attached: true, status: "ok", provider: nil, written: nil,
+            alignedNorwegian: nil, downloadedCount: nil,
+            subtitle: TvExternalSubtitle(id: "primary-id", url: "/s/same.srt", language: "nob", name: "Primary"),
+            externalSubtitles: [TvExternalSubtitle(id: "other-id", url: "/s/same.srt", language: "nob", name: "Same")]
+        )
+        XCTAssertEqual(PlaybackSubtitleSyncActionPolicy.mergedExternalSubtitles(existing: [], response: attachResp).count, 1)
+        XCTAssertEqual(PlaybackSubtitleSyncActionPolicy.formatAlignedOffsetMs(offsetMs: .infinity, resultingDelayMs: 250), "+250 ms")
+
+        // 4. Offline code (-1009) is non-recoverable even for sourceOpenFailed, and backward seek re-anchors stall clock
+        XCTAssertFalse(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: .sourceOpenFailed, underlyingCode: -1009))
+        var policy = PlaybackFailoverPolicy()
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 100, nowSeconds: 10, isBlocked: false))
+        XCTAssertNil(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 40, nowSeconds: 21, isBlocked: false))
+        XCTAssertEqual(policy.stallStartedAtSeconds, 21)
+
+        // 5. Source HDR10/HLG preserved when output falls back to SDR
+        XCTAssertEqual(
+            VideoDynamicRangeFormatter.sourceProfileBadge(for: .init(
+                sourceDVProfile: nil, sourceVideoRangeType: "HDR10", dynamicRangeState: .confirmed(.sdr)
+            )),
+            "HDR10"
+        )
+        XCTAssertEqual(
+            VideoDynamicRangeFormatter.sourceProfileBadge(for: .init(
+                sourceDVProfile: nil, sourceVideoRangeType: "HLG", dynamicRangeState: .confirmed(.sdr)
+            )),
+            "HLG"
+        )
+    }
 }

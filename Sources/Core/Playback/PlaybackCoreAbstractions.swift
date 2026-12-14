@@ -141,29 +141,29 @@ public enum PlaybackErrorGuidancePolicy: Sendable {
         switch category {
         case .sourceOpenFailed:
             if underlyingCode == 401 {
-                return "Strømmen utløp eller ble avvist (HTTP 401). Prøv på nytt eller velg en annen utgave."
+                return "Strømmen utløp eller ble avvist (HTTP 401). Prøv igjen eller velg en annen utgave."
             }
             if underlyingCode == 403 {
-                return "Ingen tilgang til videostrømmen (HTTP 403). Prøv på nytt."
+                return "Ingen tilgang til videostrømmen (HTTP 403). Prøv igjen."
             }
             if underlyingCode == 404 {
                 return "Fant ikke videostrømmen på serveren (HTTP 404). Prøv en annen utgave."
             }
             if let underlyingCode, underlyingCode != 0 {
-                return "Kunne ikke åpne videostrømmen (kode \(underlyingCode)). Prøv på nytt eller velg en annen utgave."
+                return "Kunne ikke åpne videostrømmen (kode \(underlyingCode)). Prøv igjen eller velg en annen utgave."
             }
             if let ffmpegErrorCode, ffmpegErrorCode != 0 {
-                return "Kunne ikke åpne videostrømmen (kode \(ffmpegErrorCode)). Prøv på nytt eller velg en annen utgave."
+                return "Kunne ikke åpne videostrømmen (kode \(ffmpegErrorCode)). Prøv igjen eller velg en annen utgave."
             }
-            return "Kunne ikke åpne videostrømmen. Prøv på nytt eller velg en annen utgave."
+            return "Kunne ikke åpne videostrømmen. Prøv igjen eller velg en annen utgave."
         case .sourceRefused:
             if underlyingCode == 401 {
-                return "Strømmen utløp eller ble avvist (HTTP 401). Prøv på nytt eller velg en annen utgave."
+                return "Strømmen utløp eller ble avvist (HTTP 401). Prøv igjen eller velg en annen utgave."
             }
             if underlyingCode == 403 {
-                return "Ingen tilgang til videostrømmen (HTTP 403). Prøv på nytt."
+                return "Ingen tilgang til videostrømmen (HTTP 403). Prøv igjen."
             }
-            return "Videokilden avviste tilkoblingen. Prøv på nytt eller velg en annen utgave."
+            return "Videokilden avviste tilkoblingen. Prøv igjen eller velg en annen utgave."
         case .sourceCertificateRejected:
             return "TLS-sertifikatet for videostrømmen ble avvist. Sjekk sertifikatvalget under Innstillinger."
         case .sourceFabricatesRanges:
@@ -171,7 +171,7 @@ public enum PlaybackErrorGuidancePolicy: Sendable {
         case .noPlayableTrackWithinBudget:
             return "Ingen spillbart video- eller lydspor ble funnet innenfor strømmebudsjettet. Velg en annen utgave."
         case .vodSourceFailed:
-            return "Videostrømmen fra serveren feilet under avspilling. Prøv på nytt eller velg en annen utgave."
+            return "Videostrømmen fra serveren feilet under avspilling. Prøv igjen eller velg en annen utgave."
         case .sourceRateLimited:
             return "Videokilden begrenser forespørsler midlertidig (rate-limit). Vent litt eller velg en annen utgave."
         case .audioBridgeProducedNoOutput:

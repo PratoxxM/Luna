@@ -551,4 +551,74 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
         XCTAssertFalse(LanURLSessionDelegate.shouldTrustServer(host: "nas-box.local", trustedHost: "nas-box.local", allowSelfSignedTLS: false))
         XCTAssertFalse(LanURLSessionDelegate.shouldTrustServer(host: "", trustedHost: "", allowSelfSignedTLS: true))
     }
+
+    func testQueryAndPathSegmentEncodingUpgradeArtworkDecodeReachabilityWebSocketAndProbeLRU() async throws {
+        let host = "enc-\(UUID().uuidString.lowercased()).local"
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            if url.path.hasPrefix("/api/tv/v2/bootstrap") {
+                return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data("{corrupt-json".utf8))
+            }
+            let json = #"{"ok":true,"mediaType":"movie","title":"Filmer","sort":"popular","localOnly":false,"unwatchedOnly":false,"page":1,"limit":24,"hasMore":false,"items":[]}"#
+            return (try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data(json.utf8))
+        }
+        let client = LunaCoreMockURLProtocol.makeClient(host: host)
+        _ = try await client.fetchCatalogConditional(
+            kind: "movie", genre: "Sci&Fi=1", sort: "a&b=c",
+            localOnly: false, unwatchedOnly: false, page: 1, limit: 24, ifNoneMatch: nil
+        )
+        let catQuery = try XCTUnwrap(LunaCoreMockURLProtocol.requests(for: host).last?.url?.query)
+        XCTAssertTrue(catQuery.contains("genre=Sci%26Fi%3D1"))
+        XCTAssertTrue(catQuery.contains("sort=a%26b%3Dc"))
+
+        let rowPath = LunaCoreClient.buildRowRequestPath(pathOrRowId: "list/sub?x=1", offset: 0, limit: 10, sort: "a=b&c", kind: "movie")
+        XCTAssertTrue(rowPath.hasPrefix("/api/tv/v2/rows/list%2Fsub%3Fx=1?"))
+        XCTAssertTrue(rowPath.contains("sort=a%3Db%26c"))
+        XCTAssertEqual(LunaCoreClient.percentEncodePathSegment("a/b?c"), "a%2Fb%3Fc")
+        let scrubPath = PlaybackTrickplayPolicy.buildScrubFramePath(sessionId: "s/1?a=1", bucketSeconds: 5)
+        XCTAssertTrue(scrubPath.hasPrefix("/api/tv/v2/playback/s%2F1%3F"))
+
+        let tmdb1920 = URL(string: "https://image.tmdb.org/t/p/w1920/poster.jpg")!
+        XCTAssertTrue(LunaCoreClient.upgradeArtworkURL(tmdb1920, target: .backdrop).absoluteString.contains("/w1920/"))
+        let tmdb780 = URL(string: "https://image.tmdb.org/t/p/w780/poster.jpg")!
+        XCTAssertTrue(LunaCoreClient.upgradeArtworkURL(tmdb780, target: .backdrop).absoluteString.contains("/w1280/"))
+
+        XCTAssertEqual(PlaybackResolveSocket.makeWebSocketURL(baseURL: URL(string: "wss://demo.local:8920")!, wsPath: "/api/tv/v2/ws/r1")?.scheme, "wss")
+        XCTAssertEqual(PlaybackResolveSocket.makeWebSocketURL(baseURL: URL(string: "http://demo.local:8090")!, wsPath: "WSS://demo.local:8920/ws")?.scheme, "wss")
+        XCTAssertEqual(PlaybackResolveSocket.makeWebSocketURL(baseURL: URL(string: "http://demo.local:8090")!, wsPath: "HTTPS://demo.local:8920/ws")?.scheme, "wss")
+
+        do {
+            _ = try await client.probeReachability()
+            XCTFail("Expected decodingFailed")
+        } catch LunaCoreError.decodingFailed {
+            // Expected
+        }
+
+        let pool = LunaCoreSessionPool.shared
+        defer { pool.invalidateAll() }
+        let lruURL = URL(string: "http://lru-\(UUID().uuidString.lowercased()).local:8090")!
+        let s1 = pool.probeSession(for: lruURL, allowSelfSignedLanTLS: false, timeoutSeconds: 1.1)
+        var s9: URLSession?
+        for step in 2...9 {
+            s9 = pool.probeSession(for: lruURL, allowSelfSignedLanTLS: false, timeoutSeconds: 1.0 + Double(step) * 0.1)
+        }
+        XCTAssertTrue(pool.probeSession(for: lruURL, allowSelfSignedLanTLS: false, timeoutSeconds: 1.9) === s9)
+        XCTAssertFalse(pool.probeSession(for: lruURL, allowSelfSignedLanTLS: false, timeoutSeconds: 1.1) === s1)
+    }
+
+    func testOriginMatcherTreatsCaddyLocalHttpAndHttpsPortsAsSameOrigin() throws {
+        let http8090 = try XCTUnwrap(URL(string: "http://nas.local:8090"))
+        let https8920 = try XCTUnwrap(URL(string: "https://nas.local:8920"))
+        let ws8090 = try XCTUnwrap(URL(string: "ws://nas.local:8090"))
+        let wss8920 = try XCTUnwrap(URL(string: "wss://nas.local:8920"))
+        let altHost = try XCTUnwrap(URL(string: "https://other.local:8920"))
+        let altPort = try XCTUnwrap(URL(string: "https://nas.local:9443"))
+
+        XCTAssertTrue(OriginMatcher.isSameOrigin(https8920, http8090))
+        XCTAssertTrue(OriginMatcher.isSameOrigin(ws8090, http8090))
+        XCTAssertTrue(OriginMatcher.isSameOrigin(wss8920, https8920))
+        XCTAssertFalse(OriginMatcher.isSameOrigin(altHost, https8920))
+        XCTAssertFalse(OriginMatcher.isSameOrigin(altPort, https8920))
+    }
 }

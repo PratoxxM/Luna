@@ -14,6 +14,7 @@ struct LunaTextField: View {
     let minHeight: CGFloat
     let showsCursorWhenFocused: Bool
     let onEditingEnded: (@MainActor () -> Void)?
+    let onSubmit: (@MainActor () -> Void)?
 
     @FocusState private var isDirectFocused: Bool
     @State private var activationNonce: Int = 0
@@ -28,7 +29,8 @@ struct LunaTextField: View {
         font: SwiftUI.Font = LunaTheme.Font.body,
         minHeight: CGFloat = LunaTokens.Layout.controlH,
         showsCursorWhenFocused: Bool = false,
-        onEditingEnded: (@MainActor () -> Void)? = nil
+        onEditingEnded: (@MainActor () -> Void)? = nil,
+        onSubmit: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
         self._text = text
@@ -39,6 +41,7 @@ struct LunaTextField: View {
         self.minHeight = minHeight
         self.showsCursorWhenFocused = showsCursorWhenFocused
         self.onEditingEnded = onEditingEnded
+        self.onSubmit = onSubmit
     }
 
     nonisolated static func resolveSurfaceColor(isFocused: Bool) -> Color {
@@ -76,6 +79,9 @@ struct LunaTextField: View {
                         isKeyboardPresented = false
                         isDirectFocused = true
                         onEditingEnded?()
+                    },
+                    onSubmit: {
+                        onSubmit?()
                     }
                 )
                 .frame(width: 2, height: 2)
@@ -174,6 +180,7 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
     let returnKeyType: UIReturnKeyType
     let onBeginEditing: @MainActor () -> Void
     let onEndEditing: @MainActor () -> Void
+    let onSubmit: @MainActor () -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -260,6 +267,7 @@ private struct HiddenTVKeyboardHost: UIViewRepresentable {
                 parent.text = next
             }
             textField.resignFirstResponder()
+            parent.onSubmit()
             return true
         }
     }

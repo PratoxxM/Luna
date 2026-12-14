@@ -5,9 +5,6 @@ extension LibraryViewModel {
         guard isActiveTab else { return }
         reloadTask?.cancel()
         reloadTask = nil
-        loadMoreTask?.cancel()
-        loadMoreTask = nil
-        if isLoadingMoreLocal { isLoadingMoreLocal = false }
         reloadGeneration &+= 1
         let gen = reloadGeneration
         lastSeenRefreshNonce = session.libraryRefreshNonce
@@ -26,9 +23,6 @@ extension LibraryViewModel {
 
     public func scheduleReloadLibrary(forceNetwork: Bool, session: any TabSessionContext) {
         reloadTask?.cancel()
-        loadMoreTask?.cancel()
-        loadMoreTask = nil
-        if isLoadingMoreLocal { isLoadingMoreLocal = false }
         reloadGeneration &+= 1
         let gen = reloadGeneration
         reloadTask = Task { @MainActor [weak self] in
@@ -40,90 +34,9 @@ extension LibraryViewModel {
         }
     }
 
-    public func scheduleLoadMoreLocalItems(session: any TabSessionContext) {
-        guard supportsServerPaginatedSection,
-              !isLoadingMoreLocal,
-              localHasMore else {
-            return
-        }
-        loadMoreTask?.cancel()
-        loadMoreTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.loadMoreLocalItems(session: session)
-        }
-    }
-
-    public func loadMoreLocalItems(session: any TabSessionContext) async {
-        guard supportsServerPaginatedSection,
-              !isLoadingMoreLocal,
-              localHasMore,
-              let client = session.makeLibraryClient() else {
-            return
-        }
-        let targetKey = queryKey(for: session)
-        let gen = reloadGeneration
-        isLoadingMoreLocal = true
-        defer {
-            if gen == reloadGeneration {
-                isLoadingMoreLocal = false
-            }
-        }
-
-        do {
-            let result = try await client.fetchLibrary(
-                section: activeSection.apiSection,
-                tier: effectiveTierRawValue,
-                mediaType: effectiveMediaTypeRawValue,
-                sort: effectiveSortRawValue,
-                offset: localOffset,
-                limit: pageSize,
-                ifNoneMatch: nil
-            )
-            guard !Task.isCancelled, gen == reloadGeneration, queryKey(for: session) == targetKey else {
-                return
-            }
-            guard case .updated(let res, _, _) = result else {
-                return
-            }
-            let page = extractPaginatedItems(from: res)
-            let existing = Set(localItems.map(\.id))
-            let fresh = page.items.filter { !existing.contains($0.id) }
-            localItems.append(contentsOf: fresh)
-            localOffset += page.items.count
-            localHasMore = page.hasMore
-            if let payload = libraryPayload {
-                persistLibrarySnapshot(for: targetKey, payload: payload, refreshNonce: session.libraryRefreshNonce)
-            }
-        } catch where LunaCoreError.isCancellation(error) {
-            return
-        } catch LunaCoreError.unauthorized {
-            LibraryBrowseMemoryCache.shared.clear()
-            session.unpairDevice()
-        } catch {
-            guard !Task.isCancelled, gen == reloadGeneration else { return }
-            showMutationError(error)
-        }
-    }
-
-    public func removeOptimisticLocalItem(itemId: String) {
-        localItems.removeAll { $0.itemId == itemId }
-        if var payload = libraryPayload {
-            payload.localItems.removeAll { $0.itemId == itemId }
-            payload.monitoredItems?.removeAll { $0.itemId == itemId }
-            payload.watchedItems?.removeAll { $0.itemId == itemId }
-            libraryPayload = payload
-            if let key = loadedQueryKey {
-                persistLibrarySnapshot(for: key, payload: payload, refreshNonce: lastSeenRefreshNonce)
-            }
-        }
-    }
-
     public func markLocalMutationAndReload(session: any TabSessionContext) async {
         reloadTask?.cancel()
         reloadTask = nil
-        loadMoreTask?.cancel()
-        loadMoreTask = nil
-        if isLoadingMoreLocal { isLoadingMoreLocal = false }
         reloadGeneration &+= 1
         let gen = reloadGeneration
         LibraryBrowseMemoryCache.shared.clear()
@@ -137,13 +50,9 @@ extension LibraryViewModel {
         guard let client = session.makeLibraryClient() else { return }
         cancelPendingLoadsForOptimisticMutation()
         let nextListed = !(card.inWatchlist ?? false)
-        let originalLocal = localItems
         let originalPayload = libraryPayload
         let triggerKey = loadedQueryKey ?? queryKey(for: session)
 
-        if let idx = localItems.firstIndex(where: { $0.id == card.id }) {
-            localItems[idx].inWatchlist = nextListed
-        }
         if var payload = libraryPayload {
             if let idx = payload.localItems.firstIndex(where: { $0.id == card.id }) {
                 payload.localItems[idx].inWatchlist = nextListed
@@ -189,11 +98,9 @@ extension LibraryViewModel {
                 persistLibrarySnapshot(for: triggerKey, payload: payload, refreshNonce: session.libraryRefreshNonce)
             }
         } catch LunaCoreError.unauthorized {
-            localItems = originalLocal
             libraryPayload = originalPayload
             session.unpairDevice()
         } catch {
-            localItems = originalLocal
             libraryPayload = originalPayload
             if let payload = originalPayload {
                 persistLibrarySnapshot(for: triggerKey, payload: payload, refreshNonce: session.libraryRefreshNonce)
@@ -207,7 +114,6 @@ extension LibraryViewModel {
         cancelPendingLoadsForOptimisticMutation()
         let nextWatched = !card.isCardWatched
         let targetedEpisode = card.targetsSeriesEpisodeForWatchedMutation(watched: nextWatched)
-        let originalLocal = localItems
         let originalPayload = libraryPayload
         let triggerKey = loadedQueryKey ?? queryKey(for: session)
 
@@ -238,11 +144,9 @@ extension LibraryViewModel {
                 persistLibrarySnapshot(for: triggerKey, payload: payload, refreshNonce: session.libraryRefreshNonce)
             }
         } catch LunaCoreError.unauthorized {
-            localItems = originalLocal
             libraryPayload = originalPayload
             session.unpairDevice()
         } catch {
-            localItems = originalLocal
             libraryPayload = originalPayload
             if let payload = originalPayload {
                 persistLibrarySnapshot(for: triggerKey, payload: payload, refreshNonce: session.libraryRefreshNonce)
@@ -256,21 +160,13 @@ extension LibraryViewModel {
         if libraryPayload != nil { libraryPayload = nil }
         if lastKnownCounts != nil { lastKnownCounts = nil }
         if lastKnownStorage != nil { lastKnownStorage = nil }
-        if !localItems.isEmpty { localItems = [] }
-        localOffset = 0
-        if localHasMore { localHasMore = false }
         cachedEtag = nil
         loadedQueryKey = nil
         if isLoading { isLoading = false }
-        if isLoadingMoreLocal { isLoadingMoreLocal = false }
         isUnloadedForMemoryWarning = true
     }
 
     internal func applyWatchedCardUpdate(_ updatedCard: TvMediaCard, nextWatched: Bool) {
-        if let idx = localItems.firstIndex(where: { $0.id == updatedCard.id }) {
-            localItems[idx] = updatedCard
-        }
-
         guard var payload = libraryPayload else { return }
         if let idx = payload.localItems.firstIndex(where: { $0.id == updatedCard.id }) {
             payload.localItems[idx] = updatedCard

@@ -52,7 +52,7 @@ public enum BonjourServiceParser: Sendable {
         let effectivePort: Int
         if let rawHttps = txt["https_port"] ?? txt["tls_port"],
            let httpsPort = Int(rawHttps.trimmingCharacters(in: .whitespacesAndNewlines)),
-           httpsPort > 0 {
+           (1...65535).contains(httpsPort) {
             scheme = "https"
             effectivePort = httpsPort
         } else {
@@ -60,7 +60,7 @@ public enum BonjourServiceParser: Sendable {
             effectivePort = port
         }
 
-        guard effectivePort > 0, let url = URL(string: "\(scheme)://\(cleanHost):\(effectivePort)") else {
+        guard (1...65535).contains(effectivePort), let url = URL(string: "\(scheme)://\(cleanHost):\(effectivePort)") else {
             return nil
         }
 

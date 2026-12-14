@@ -54,14 +54,9 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
     }
 
     func hardwareModelString() -> String {
-        var sysinfo = utsname()
-        uname(&sysinfo)
-        let machine = withUnsafePointer(to: &sysinfo.machine) {
-            $0.withMemoryRebound(to: CChar.self, capacity: 1) {
-                String(validatingCString: $0)
-            }
+        MainActor.assumeIsolated {
+            AppSessionStore.currentHardwareModelString()
         }
-        return machine ?? MainActor.assumeIsolated { UIDevice.current.model }
     }
 
     @MainActor
@@ -87,24 +82,6 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
 
     func logNonFatalWarning(_ message: String) {
         Self.logger.warning("\(message, privacy: .public)")
-    }
-
-    func makeClient(
-        baseURL: URL,
-        deviceID: String,
-        deviceToken: String?,
-        allowSelfSignedLanTLS: Bool,
-        appVersion: String,
-        osVersion: String
-    ) -> LunaCoreClient {
-        LunaCoreClient(
-            baseURL: baseURL,
-            deviceID: deviceID,
-            deviceToken: deviceToken,
-            allowSelfSignedLanTLS: allowSelfSignedLanTLS,
-            appVersion: appVersion,
-            osVersion: osVersion
-        )
     }
 
     func makeClient(
@@ -271,6 +248,8 @@ final class AppSessionStore {
         )
     }
 
+    var isAppForegroundActive: Bool { core.isAppForegroundActive }
+
     func setAppForegroundActive(_ active: Bool) {
         core.setAppForegroundActive(active)
     }
@@ -327,8 +306,9 @@ final class AppSessionStore {
     static func currentHardwareModelString() -> String {
         var sysinfo = utsname()
         uname(&sysinfo)
-        let machine = withUnsafePointer(to: &sysinfo.machine) {
-            $0.withMemoryRebound(to: CChar.self, capacity: 1) {
+        let machineCapacity = MemoryLayout.size(ofValue: sysinfo.machine)
+        let machine = withUnsafePointer(to: sysinfo.machine) {
+            $0.withMemoryRebound(to: CChar.self, capacity: machineCapacity) {
                 String(validatingCString: $0)
             }
         }

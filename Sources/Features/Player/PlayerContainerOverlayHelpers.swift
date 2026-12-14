@@ -93,6 +93,7 @@ extension PlayerContainerView {
         isBottomBarShown: Bool,
         isHUDResting: Bool,
         isQuickPanelOpen: Bool,
+        isNerdHUDVisible: Bool,
         statusToast: (message: String, tone: LunaToastTone, showsSpinner: Bool)?
     ) -> some View {
         @Bindable var osd = osd
@@ -104,13 +105,22 @@ extension PlayerContainerView {
             isQuickPanelOpen: isQuickPanelOpen,
             isQuickActionsModeActive: osd.isQuickActionsModeActive,
             hasTopStatusToast: statusToast != nil,
+            isNerdHUDVisible: isNerdHUDVisible,
             activeOverlayKind: $osd.activeSeriesOverlay,
             hasActivePrompt: $osd.hasSeriesPrompt,
             isPromptFocused: $osd.isSeriesPromptFocused,
             dismissedNextForSessionID: $osd.dismissedNextForSessionID,
+            dismissedStingerChapterIDs: $osd.dismissedStingerChapterIDs,
+            handledResumeSessionID: $osd.handledResumeSessionID,
             dismissNonce: osd.seriesPromptDismissNonce,
             focusPromptNonce: osd.seriesPromptFocusNonce,
             clearFocusNonce: osd.seriesPromptClearFocusNonce,
+            onLoadCountdownState: { sessionID in
+                osd.loadSeriesCountdownState(for: sessionID)
+            },
+            onSaveCountdownState: { state, sessionID in
+                osd.saveSeriesCountdownState(state, for: sessionID)
+            },
             onReturnFocusToCanvas: {
                 osd.revealBottomBarTemporarily(viewModel: viewModel)
                 osd.restoreCanvasFocusSoon()
@@ -216,6 +226,7 @@ extension PlayerContainerView {
         PlayerFatalErrorOverlayView(
             message: err,
             canPickSource: viewModel.activeSession != nil,
+            isMidStreamFailure: viewModel.isPictureReadyForReveal,
             showsCurtainBackdrop: !viewModel.isPictureReadyForReveal,
             backdropURL: PlayerCurtainBackdropView.resolveBackdropURL(
                 request: effectiveRequest,
@@ -226,13 +237,17 @@ extension PlayerContainerView {
             onRetry: {
                 osd.suspendedFatalErrorForPanel = nil
                 let base = viewModel.currentRequest ?? initialRequest
+                let livePos = viewModel.transport.currentTime
+                let retryStartPosition = (viewModel.activeSession != nil && livePos.isFinite && livePos > 0.5)
+                    ? livePos
+                    : base.startPositionSeconds
                 let retryRequest = PlaybackLaunchRequest(
                     itemId: base.itemId,
                     title: base.title,
                     seriesTitle: base.seriesTitle,
                     season: base.season,
                     episode: base.episode,
-                    startPositionSeconds: base.startPositionSeconds,
+                    startPositionSeconds: retryStartPosition,
                     candidateId: base.candidateId,
                     prepareToken: nil,
                     backdropUrl: base.backdropUrl,

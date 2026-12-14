@@ -554,7 +554,7 @@ public final class AetherStillView: UIView {
     public var videoGravity: AVLayerVideoGravity
 }
 
-// Still Extraction, Picture Area Detection & Aspect-Fill Framing (7.77.0–7.78.0)
+// Still Extraction, Picture Area Detection & Aspect-Fill Framing (7.77.0+)
 public enum StillOutcome: @unchecked Sendable {
     case image(CGImage)
     case yielded

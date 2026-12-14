@@ -193,9 +193,19 @@ extension PlayerSessionController {
             if skipDisplaySwitchWaitForContinuousNextEpisode && isAwaitingDisplaySwitch { isAwaitingDisplaySwitch = false }
             completeMountVisualHandoff(host: host)
 
-            if let (status, startRes) = try? await withTaskCancellationHandler(
-                operation: { try await promoteTask.value }, onCancel: { promoteTask.cancel() }
-            ) {
+            let promotedTuple: (Int, TvResolveStartResponse)?
+            do {
+                promotedTuple = try await withTaskCancellationHandler(
+                    operation: { try await promoteTask.value }, onCancel: { promoteTask.cancel() }
+                )
+            } catch LunaCoreError.unauthorized {
+                throw LunaCoreError.unauthorized
+            } catch where LunaCoreError.isCancellation(error) {
+                throw error
+            } catch {
+                promotedTuple = nil
+            }
+            if let (status, startRes) = promotedTuple {
                 let stopClient = activeClient ?? client
                 if status == 200, let immediatePromoted = startRes.playbackSession,
                    (Task.isCancelled || isTeardownCompleted || isDismissing ||
@@ -204,7 +214,17 @@ extension PlayerSessionController {
                     return
                 }
                 guard !Task.isCancelled, !isTeardownCompleted, !isDismissing else { return }
-                if let promoted = try? await extractResolvedSession(status: status, startRes: startRes, client: client) {
+                let promoted: TvPlaybackSession?
+                do {
+                    promoted = try await extractResolvedSession(status: status, startRes: startRes, client: client)
+                } catch LunaCoreError.unauthorized {
+                    throw LunaCoreError.unauthorized
+                } catch where LunaCoreError.isCancellation(error) {
+                    throw error
+                } catch {
+                    promoted = nil
+                }
+                if let promoted {
                     guard !Task.isCancelled, !isTeardownCompleted, !isDismissing,
                           activeSwitchGeneration == warmSwitchGeneration, activeSession?.sessionId == prepSession.sessionId else {
                         cleanupOrphanedPromotedSession(promoted, preservingSessionId: prepSession.sessionId, stopClient: stopClient)
@@ -214,6 +234,9 @@ extension PlayerSessionController {
                         activeSession = promoted
                         host.trackController.rebuildMergedChapters()
                     } else {
+                        if !prepSession.sessionId.isEmpty {
+                            PlayerResolvePipeline.stopSessionDetached(sessionId: prepSession.sessionId, client: stopClient)
+                        }
                         skipDisplaySwitchWaitForContinuousNextEpisode = false
                         let promotedIntent = host.trackController.captureCurrentTrackIntent()
                         isSwitchingSource = true; isAutomaticFailoverInProgress = false
@@ -234,6 +257,10 @@ extension PlayerSessionController {
         } catch where LunaCoreError.isCancellation(error) {
             isSpeculativeWarmMountInFlight = false; skipDisplaySwitchWaitForContinuousNextEpisode = false
             promoteTask.cancel()
+        } catch LunaCoreError.unauthorized {
+            isSpeculativeWarmMountInFlight = false; skipDisplaySwitchWaitForContinuousNextEpisode = false
+            releaseOutgoingPictureIfHeld()
+            throw LunaCoreError.unauthorized
         } catch {
             isSpeculativeWarmMountInFlight = false; skipDisplaySwitchWaitForContinuousNextEpisode = false
             releaseOutgoingPictureIfHeld()

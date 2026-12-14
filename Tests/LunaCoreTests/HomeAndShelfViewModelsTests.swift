@@ -334,10 +334,7 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
             withObservationTracking {
                 _ = libVM.libraryPayload
                 _ = libVM.lastKnownCounts
-                _ = libVM.localItems
-                _ = libVM.localHasMore
                 _ = libVM.isLoading
-                _ = libVM.isLoadingMoreLocal
                 _ = libVM.errorMessage
             } onChange: {
                 libCacheHitInvalidated.set(true)
@@ -349,10 +346,7 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
             withObservationTracking {
                 _ = libVM.libraryPayload
                 _ = libVM.lastKnownCounts
-                _ = libVM.localItems
-                _ = libVM.localHasMore
                 _ = libVM.isLoading
-                _ = libVM.isLoadingMoreLocal
                 _ = libVM.errorMessage
             } onChange: {
                 lib304Invalidated.set(true)
@@ -360,5 +354,58 @@ final class HomeAndShelfViewModelsTests: XCTestCase {
             await libVM.loadLibrary(forceNetwork: true, session: session)
             XCTAssertFalse(lib304Invalidated.get(), "HTTP 304 on warm LibraryViewModel must not trigger UI invalidation")
         }
+    }
+
+    func testPreparedFromPhoneUnconditionalFirstSlotAndEpisodeSeriesDeduplication() {
+        let phoneCard = TvMediaCard(
+            itemId: "episode:tmdb:1399:s1e1", mediaType: "episode", ids: TvMediaIds(tmdb: 1399),
+            title: "Severance", origin: "phone_prepare"
+        )
+        let continueExisting = TvMediaCard(
+            itemId: "movie:tmdb:550", mediaType: "movie", ids: TvMediaIds(tmdb: 550), title: "Fight Club"
+        )
+        let activeSameSeries = TvMediaCard(
+            itemId: "series:tmdb:1399", mediaType: "series", ids: TvMediaIds(tmdb: 1399), title: "Severance"
+        )
+        let activeOtherSeries = TvMediaCard(
+            itemId: "series:tmdb:95396", mediaType: "series", ids: TvMediaIds(tmdb: 95396), title: "The Bear"
+        )
+        let response = TvHomeResponse(
+            ok: true, roomName: "Stua", hardwareProfile: "hdr10-512",
+            tonight: TvTonightPayload(preparedFromPhone: phoneCard),
+            rows: [
+                TvShelfRow(rowId: "medialogg-active", title: "Nye episoder", rowStyle: "backdrop", sourceKind: "active_series", items: [activeSameSeries, activeOtherSeries]),
+                TvShelfRow(rowId: "medialogg-continue", title: "Fortsett å se", rowStyle: "continue_backdrop", sourceKind: "system_continue", items: [continueExisting]),
+            ]
+        )
+        let rows = CatalogShelfIndexer.prepareVisibleRows(from: response)
+        XCTAssertEqual(rows.first?.rowId, "medialogg-continue")
+        XCTAssertEqual(rows.first?.items.first?.itemId, phoneCard.itemId)
+        let activeRow = rows.first { $0.rowId == "medialogg-active" }
+        XCTAssertEqual(activeRow?.items.map(\.itemId), ["series:tmdb:95396"])
+    }
+
+    @MainActor
+    func testSourcePickerPrepareFallbackAndDetailNilClientError() async {
+        let pickerClient = MockSourcePickerClient()
+        pickerClient.lock.withLock { $0.failAlternatives = true }
+        let pickerVM = SourcePickerViewModel()
+        let pickerCtx = SourcePickerContext(
+            itemId: "movie:tmdb:550",
+            title: "Fight Club",
+            existingPrepareToken: "expired-prep-token"
+        )
+        await pickerVM.loadCandidates(context: pickerCtx, client: pickerClient, onUnauthorized: {})
+        XCTAssertNil(pickerVM.errorMessage)
+        XCTAssertEqual(pickerVM.candidates.count, 1)
+        XCTAssertTrue(pickerVM.existingTokenFailed)
+        XCTAssertTrue(pickerVM.loadedViaFastItemCandidates)
+
+        let detailCtx = LinuxDetailSessionContext()
+        detailCtx.client = nil
+        let detailVM = MediaDetailViewModel(mediaType: "movie", itemId: "movie:tmdb:550", initialTitle: "Fight Club")
+        await detailVM.handleTaskAppearance(scopeKey: "movie#movie:tmdb:550#Kjellerstua#dv-fel-714", sessionContext: detailCtx)
+        XCTAssertFalse(detailVM.isLoading)
+        XCTAssertNotNil(detailVM.errorMessage)
     }
 }

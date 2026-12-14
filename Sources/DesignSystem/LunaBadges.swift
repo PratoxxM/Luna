@@ -35,10 +35,10 @@ struct LunaArtBadge: View {
                 .font(LunaTheme.Font.badge.weight(.semibold))
                 .foregroundStyle(iconColor)
                 .frame(width: 32, height: 32)
-                .background(LunaTokens.Surface.badgeScrim, in: Circle())
+                .background(LunaTheme.badgeDarkGlass, in: Circle())
                 .overlay(
                     Circle()
-                        .strokeBorder(LunaTokens.Edge.badgeOutline, lineWidth: 1.0)
+                        .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
                 )
                 .shadow(color: LunaTheme.pureBlack.opacity(0.45), radius: 4, x: 0, y: 1)
         } else if let label {

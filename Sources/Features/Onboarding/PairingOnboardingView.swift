@@ -90,6 +90,7 @@ struct PairingOnboardingView: View {
                                 session: sessionStore
                             )
                         }
+                        .disabled(viewModel.isRequestingCode)
                     }
                 }
             }
@@ -101,19 +102,32 @@ struct PairingOnboardingView: View {
                         text: $viewModel.manualURLInput,
                         leadingSystemImage: "server.rack",
                         keyboardType: .URL,
-                        returnKeyType: .go
+                        returnKeyType: .go,
+                        onSubmit: {
+                            guard !viewModel.isRequestingCode else { return }
+                            viewModel.submitManualURL(session: sessionStore)
+                        }
                     )
                     .frame(width: 760)
 
                     HStack(spacing: 20) {
-                        LunaPillButton("Start paring", systemImage: "link", prominence: .primary) {
+                        LunaPillButton(
+                            viewModel.isRequestingCode ? "Kobler til…" : "Start paring",
+                            systemImage: "link",
+                            prominence: .primary
+                        ) {
+                            guard !viewModel.isRequestingCode else { return }
                             viewModel.submitManualURL(session: sessionStore)
                         }
+                        .disabled(viewModel.isRequestingCode)
 
                         LunaPillButton("Skjul manuell adresse", prominence: .subtleChip) {
                             viewModel.showManualInput = false
                         }
                     }
+                }
+                .onExitCommand {
+                    viewModel.showManualInput = false
                 }
             } else {
                 LunaPillButton("Skriv inn serveradresse manuelt", systemImage: "keyboard", prominence: .subtleChip) {
@@ -156,18 +170,27 @@ struct PairingOnboardingView: View {
             .multilineTextAlignment(.center)
 
             HStack(spacing: 24) {
-                LunaPillButton("Ny kode", systemImage: "arrow.clockwise", prominence: .primary) {
+                LunaPillButton(
+                    viewModel.isRequestingCode ? "Henter ny kode…" : "Ny kode",
+                    systemImage: "arrow.clockwise",
+                    prominence: .primary
+                ) {
+                    guard !viewModel.isRequestingCode else { return }
                     viewModel.startPairing(
                         against: baseURL,
                         localHostnameURL: viewModel.selectedLocalHostnameURL,
                         session: sessionStore
                     )
                 }
+                .disabled(viewModel.isRequestingCode)
 
                 LunaPillButton("Bytt server", systemImage: "network", prominence: .subtleChip) {
                     viewModel.resetServerSelection()
                 }
             }
+        }
+        .onExitCommand {
+            viewModel.resetServerSelection()
         }
     }
 }

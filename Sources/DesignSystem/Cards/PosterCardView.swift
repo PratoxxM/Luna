@@ -8,7 +8,6 @@ struct PosterCardView: View {
     let client: LunaCoreClient?
     let width: CGFloat
     let showStorageBadge: Bool
-    let showStorageLabel: Bool
     let showTechnicalMeta: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
@@ -28,7 +27,6 @@ struct PosterCardView: View {
         client: LunaCoreClient?,
         width: CGFloat = LunaTokens.Layout.posterW,
         showStorageBadge: Bool = false,
-        showStorageLabel: Bool = false,
         showTechnicalMeta: Bool = false,
         showRestingTitle: Bool = false,
         focusRequestNonce: Int = 0,
@@ -40,7 +38,6 @@ struct PosterCardView: View {
         self.client = client
         self.width = width
         self.showStorageBadge = showStorageBadge
-        self.showStorageLabel = showStorageLabel
         self.showTechnicalMeta = showTechnicalMeta
         self.showRestingTitle = showRestingTitle
         self.focusRequestNonce = focusRequestNonce
@@ -148,7 +145,6 @@ private struct PosterCardFocusContentView: View {
                 )
             }
             .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.posterRadius, style: .continuous))
-            .lunaCardLampGlow(isFocused: isFocused, cornerRadius: LunaTheme.posterRadius)
             .focused($isFocused)
             .onChange(of: isFocused) { _, focused in
                 onFocusChanged?(focused)

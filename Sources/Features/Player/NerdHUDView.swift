@@ -121,7 +121,7 @@ struct NerdHUDView: View {
         let qos = viewModel.qosReporter
         let vDec = qos.activeVideoDecoder ?? (qos.videoRoute == .software ? "FFmpeg SW" : "VideoToolbox HW")
         let dropped = telemetry?.droppedFrameCount ?? 0
-        return "\(vDec) · \(dropped) mistet"
+        return "\(vDec) · \(dropped) tapte bilder"
     }
 
     private static func safeRoundedInt(_ value: Double) -> Int? {
@@ -279,7 +279,8 @@ struct NerdHUDView: View {
             Text(value)
                 .font(LunaTheme.Font.badge.monospacedDigit())
                 .foregroundStyle(LunaTheme.moonlight)
-                .lineLimit(1)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
         }

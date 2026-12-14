@@ -274,7 +274,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
     }
 
     @MainActor
-    func testSprint3CompositorScrubViewIdentitySafeDetachAndBubbleState() async throws {
+    func testCompositorScrubViewIdentitySafeDetachAndBubbleState() async throws {
         let h = try PlayerVMTestHarness(hostPrefix: "comp-scrub", scopePrefix: "luna.v1.test.cs", currentTime: 120)
         defer { h.cleanup() }
 
@@ -299,5 +299,89 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         )
         XCTAssertFalse(hiddenCompositorBubble.hasVisualFrame)
         XCTAssertEqual(hiddenCompositorBubble.preferredWidth, ScrubPreviewBubbleView.compactWidth)
+    }
+
+    @MainActor
+    func testProfile7FELActiveAudioSummaryPreTelemetryMountAndOSDContinuityState() throws {
+        let h = try PlayerVMTestHarness(scopePrefix: "luna.v1.test.etappe1")
+        defer { h.cleanup() }
+
+        // 1. isProfile7FELActive recognizes active P7 -> P8.1 fold and stops when paused
+        h.vm.qosReporter.dynamicRangeState = .confirmed(.dolbyVision)
+        h.vm.qosReporter.sourceDVProfile = 7
+        h.vm.qosReporter.dolbyVisionConversion = .profile7ToProfile81
+        h.vm.qosReporter.dolbyVisionFoldState = .active
+        XCTAssertTrue(h.vm.qosReporter.isProfile7FELActive)
+        h.vm.qosReporter.dolbyVisionFoldState = .paused
+        XCTAssertFalse(h.vm.qosReporter.isProfile7FELActive)
+
+        // 2. Audio format badge keeps Atmos under Dialogue Lift until live telemetry proves object audio absent
+        XCTAssertEqual(
+            PlayerQoSReporter.audioFormatSummary(
+                speakerLayoutOverride: .auto,
+                configuredLayout: "7.1.4",
+                isAtmos: true,
+                isDTSX: false,
+                codec: "truehd",
+                profile: nil,
+                channelLayout: "7.1",
+                audioDelivery: .bridged,
+                audioEnhancement: .dialogueLift,
+                hasObjectAudioActivity: nil
+            ),
+            "7.1.4 Atmos"
+        )
+        XCTAssertEqual(
+            PlayerQoSReporter.audioFormatSummary(
+                speakerLayoutOverride: .auto,
+                configuredLayout: "7.1.4",
+                isAtmos: true,
+                isDTSX: false,
+                codec: "truehd",
+                profile: nil,
+                channelLayout: "7.1",
+                audioDelivery: .bridged,
+                audioEnhancement: .dialogueLift,
+                hasObjectAudioActivity: false
+            ),
+            "LPCM 7.1"
+        )
+
+        // 3. completeEngineMount syncs engine chapters & applies audio shaping on mid-load binaural change
+        let session = PlayerTestFixtures.makeMovieSession()
+        h.vm.trackController.completeEngineMount(
+            session: session,
+            initialAudioDelayMs: 0,
+            initialWirelessRoute: false,
+            initialBinauralRoute: !PlayerAudioSessionCoordinator.currentOutputUsesBinauralAudio(),
+            trackIntent: nil
+        )
+        XCTAssertEqual(h.vm.trackController.engineChapters, h.engine.mediaChapters)
+        XCTAssertTrue(h.transport.events.contains(where: { $0.hasPrefix("audioShaping(") }))
+
+        // 4. Cancelling pending HDR base-layer switch restores dualLayerOverride
+        h.comfort.dualLayerOverride = .auto
+        h.vm.trackController.hdrBaseLayerPreSwitchOverride = .auto
+        h.comfort.dualLayerOverride = .forceOff
+        h.vm.trackController.hdrBaseLayerSwitchTask = Task {}
+        _ = h.vm.trackController.takeAndCancelPendingHDRSwitchTask(clearPreSwitchOverride: true)
+        XCTAssertEqual(h.comfort.dualLayerOverride, .auto)
+
+        // 5. PlayerOSDCoordinator preserves series continuity state across SeriesFlowOverlays unmount/remount
+        let coordinator = PlayerOSDCoordinator()
+        coordinator.syncSeriesSessionChangeIfNeeded(sessionID: "s1")
+        coordinator.handledResumeSessionID = "s1"
+        coordinator.dismissedStingerChapterIDs.insert("pc-1")
+        var countdown = coordinator.loadSeriesCountdownState(for: "s1")
+        countdown.beginIfNeeded(autoPlayEnabled: true, startSeconds: 4)
+        coordinator.saveSeriesCountdownState(countdown, for: "s1")
+        coordinator.syncSeriesSessionChangeIfNeeded(sessionID: "s1")
+        XCTAssertEqual(coordinator.handledResumeSessionID, "s1")
+        XCTAssertEqual(coordinator.dismissedStingerChapterIDs, ["pc-1"])
+        XCTAssertEqual(coordinator.loadSeriesCountdownState(for: "s1").remainingSeconds, 4)
+        coordinator.syncSeriesSessionChangeIfNeeded(sessionID: "s2")
+        XCTAssertNil(coordinator.handledResumeSessionID)
+        XCTAssertTrue(coordinator.dismissedStingerChapterIDs.isEmpty)
+        XCTAssertNil(coordinator.loadSeriesCountdownState(for: "s2").remainingSeconds)
     }
 }

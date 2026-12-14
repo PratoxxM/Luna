@@ -26,6 +26,11 @@ final class PlayerOSDCoordinator {
     var seriesPromptFocusNonce: Int = 0
     var seriesPromptClearFocusNonce: Int = 0
     var dismissedNextForSessionID: String? = nil
+    var handledResumeSessionID: String? = nil
+    var dismissedStingerChapterIDs: Set<String> = []
+    @ObservationIgnored private var persistedCountdownSessionID: String? = nil
+    @ObservationIgnored private var persistedCountdownState = NextEpisodeCountdownState()
+    @ObservationIgnored private var lastObservedSeriesSessionID: String? = nil
     var isAutoHideArmed: Bool = false
     var autoHideNonce: Int = 0
     var isPauseRestArmed: Bool = false
@@ -395,5 +400,43 @@ final class PlayerOSDCoordinator {
     func disarmAllTimers() {
         isAutoHideArmed = false
         isPauseRestArmed = false
+    }
+
+    func syncSeriesSessionChangeIfNeeded(sessionID: String?) {
+        guard sessionID != lastObservedSeriesSessionID else { return }
+        let previous = lastObservedSeriesSessionID
+        lastObservedSeriesSessionID = sessionID
+        if let sessionID {
+            if previous != nil || (persistedCountdownSessionID != nil && persistedCountdownSessionID != sessionID) {
+                dismissedNextForSessionID = nil
+                handledResumeSessionID = nil
+                dismissedStingerChapterIDs.removeAll()
+                persistedCountdownState.resetForNewSession()
+            }
+            persistedCountdownSessionID = sessionID
+        } else if previous != nil {
+            dismissedNextForSessionID = nil
+            handledResumeSessionID = nil
+            dismissedStingerChapterIDs.removeAll()
+            persistedCountdownSessionID = nil
+            persistedCountdownState.resetForNewSession()
+        }
+    }
+
+    func loadSeriesCountdownState(for sessionID: String?) -> NextEpisodeCountdownState {
+        if let sessionID, persistedCountdownSessionID != sessionID {
+            persistedCountdownSessionID = sessionID
+            persistedCountdownState.resetForNewSession()
+        }
+        return persistedCountdownState
+    }
+
+    func saveSeriesCountdownState(_ state: NextEpisodeCountdownState, for sessionID: String?) {
+        if let sessionID {
+            if persistedCountdownSessionID != sessionID {
+                persistedCountdownSessionID = sessionID
+            }
+            persistedCountdownState = state
+        }
     }
 }

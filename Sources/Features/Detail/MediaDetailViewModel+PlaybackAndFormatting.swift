@@ -206,10 +206,6 @@ extension MediaDetailViewModel {
 
     // MARK: - Formatting Helpers
 
-    func heroPrimaryPlayTitle(_ item: TvItemDetail) -> String {
-        primaryPlayLabel(item)
-    }
-
     private func fallbackTargetSeason(for item: TvItemDetail) -> Int {
         item.seasons?.first(where: { $0.seasonNumber > 0 })?.seasonNumber
             ?? item.seasons?.first?.seasonNumber
@@ -219,7 +215,10 @@ extension MediaDetailViewModel {
     func primaryPlayLabel(_ item: TvItemDetail) -> String {
         if item.mediaType == "series" {
             if let next = item.nextUp {
-                let code = "S\(next.season):E\(next.episode)"
+                let code = LunaCopy.formatCompactEpisodeCode(
+                    season: next.season,
+                    episode: next.episode
+                ) ?? "S\(next.season)E\(next.episode)"
                 let epProgress = episodes.first(where: {
                     $0.seasonNumber == next.season && $0.episodeNumber == next.episode
                 })?.progress
@@ -232,7 +231,10 @@ extension MediaDetailViewModel {
                 return (hasItemProg || hasEpProg) ? "Fortsett \(code)" : "Spill \(code)"
             }
             let fallbackSeason = fallbackTargetSeason(for: item)
-            let fallbackCode = "S\(fallbackSeason):E1"
+            let fallbackCode = LunaCopy.formatCompactEpisodeCode(
+                season: fallbackSeason,
+                episode: 1
+            ) ?? "S\(fallbackSeason)E1"
             return item.watched ? "Spill på nytt \(fallbackCode)" : "Spill \(fallbackCode)"
         }
         let inProgress = (item.progress?.positionSeconds ?? 0) > 30 && (item.progress?.percent ?? 0) < 90

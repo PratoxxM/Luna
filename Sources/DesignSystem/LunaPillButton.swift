@@ -90,10 +90,10 @@ struct LunaPillButton: View {
         self.action = action
     }
 
-    nonisolated static func resolveIconForeground(
+    private nonisolated static func resolveContentForeground(
         isFocused: Bool,
         isSelected: Bool,
-        emphasizedSelection: Bool = false,
+        emphasizedSelection: Bool,
         prominence: LunaButtonProminence,
         accent: LunaButtonAccent
     ) -> Color {
@@ -118,6 +118,22 @@ struct LunaPillButton: View {
         }
     }
 
+    nonisolated static func resolveIconForeground(
+        isFocused: Bool,
+        isSelected: Bool,
+        emphasizedSelection: Bool = false,
+        prominence: LunaButtonProminence,
+        accent: LunaButtonAccent
+    ) -> Color {
+        resolveContentForeground(
+            isFocused: isFocused,
+            isSelected: isSelected,
+            emphasizedSelection: emphasizedSelection,
+            prominence: prominence,
+            accent: accent
+        )
+    }
+
     nonisolated static func resolveLabelForeground(
         isFocused: Bool,
         isSelected: Bool,
@@ -125,25 +141,13 @@ struct LunaPillButton: View {
         prominence: LunaButtonProminence,
         accent: LunaButtonAccent
     ) -> Color {
-        if isFocused {
-            if accent == .coral && prominence != .primary {
-                return LunaTheme.coral
-            }
-            return LunaTokens.Text.onAccent
-        }
-        switch prominence {
-        case .primary:
-            return LunaTokens.Text.onAccent
-        case .glassPill, .subtleChip:
-            if accent == .coral { return LunaTheme.coral }
-            if emphasizedSelection && isSelected {
-                return LunaTokens.Text.onAccent
-            }
-            if isSelected {
-                return LunaTheme.amber
-            }
-            return LunaTheme.moonlight
-        }
+        resolveContentForeground(
+            isFocused: isFocused,
+            isSelected: isSelected,
+            emphasizedSelection: emphasizedSelection,
+            prominence: prominence,
+            accent: accent
+        )
     }
 
     nonisolated static func resolveBorderColor(

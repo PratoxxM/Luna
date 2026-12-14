@@ -210,40 +210,10 @@ public struct PlaybackTrackIntent: Equatable, Sendable {
         self.audioDelayMs = PlaybackSyncTimingPolicy.clampAudioDelayMs(audioDelayMs)
     }
 
-    private static let canonicalISO639Aliases: [String: String] = [
-        "ja": "jpn", "jpn": "jpn",
-        "fr": "fra", "fra": "fra", "fre": "fra",
-        "de": "deu", "deu": "deu", "ger": "deu",
-        "es": "spa", "spa": "spa",
-        "it": "ita", "ita": "ita",
-        "pt": "por", "por": "por",
-        "ko": "kor", "kor": "kor",
-        "zh": "zho", "zho": "zho", "chi": "zho",
-        "fi": "fin", "fin": "fin",
-        "is": "isl", "isl": "isl", "ice": "isl",
-        "nl": "nld", "nld": "nld", "dut": "nld",
-        "pl": "pol", "pol": "pol",
-        "ru": "rus", "rus": "rus",
-        "uk": "ukr", "ukr": "ukr",
-        "ar": "ara", "ara": "ara",
-        "hi": "hin", "hin": "hin",
-        "tr": "tur", "tur": "tur",
-        "el": "ell", "ell": "ell", "gre": "ell",
-        "cs": "ces", "ces": "ces", "cze": "ces",
-        "hu": "hun", "hun": "hun",
-        "ro": "ron", "ron": "ron", "rum": "ron",
-        "he": "heb", "heb": "heb",
-        "th": "tha", "tha": "tha",
-        "vi": "vie", "vie": "vie",
-    ]
-
     /// Normalizes BCP-47 (`ja-JP`, `en-US`, `nb-NO`), ISO 639-1 (`ja`, `fr`, `de`), and
     /// ISO 639-2B/T (`jpn`, `fre`/`fra`, `ger`/`deu`) codes to a single canonical key.
     public static func canonicalLanguageKey(_ rawCode: String?, fallbackName: String = "") -> String? {
-        guard let norm = SmartTrackRuleEngine.normalizeLanguage(rawCode, fallbackName: fallbackName) else {
-            return nil
-        }
-        return canonicalISO639Aliases[norm] ?? norm
+        SmartTrackRuleEngine.normalizeLanguage(rawCode, fallbackName: fallbackName)
     }
 
     public static func capture(
@@ -306,11 +276,13 @@ public struct PlaybackTrackIntent: Equatable, Sendable {
         audioTracks: [PlaybackAudioTrackDescriptor],
         currentActiveAudioID: Int?,
         subtitleTracks: [SmartTrackDescriptor],
-        smartNordicRuleEnabled: Bool
+        smartNordicRuleEnabled: Bool,
+        effectiveSpeakerLayout: String? = nil
     ) -> Resolution {
         let pickedAudioID = resolveAudioTrackID(
             in: audioTracks,
-            currentActiveAudioID: currentActiveAudioID
+            currentActiveAudioID: currentActiveAudioID,
+            effectiveSpeakerLayout: effectiveSpeakerLayout
         )
         let activeAudioForRules = audioTracks.first(where: { $0.id == pickedAudioID })
             ?? audioTracks.first(where: { $0.id == currentActiveAudioID })
@@ -365,7 +337,8 @@ public struct PlaybackTrackIntent: Equatable, Sendable {
 
     private func resolveAudioTrackID(
         in tracks: [PlaybackAudioTrackDescriptor],
-        currentActiveAudioID: Int?
+        currentActiveAudioID: Int?,
+        effectiveSpeakerLayout: String? = nil
     ) -> Int? {
         guard !tracks.isEmpty else { return nil }
         guard case let .matching(lang, isCommentary, prefersObject, prefChannels) = audioIntent else {
@@ -378,9 +351,15 @@ public struct PlaybackTrackIntent: Equatable, Sendable {
             return Self.canonicalLanguageKey(cand.language, fallbackName: cand.name) == lang
         }
         guard !matching.isEmpty else {
-            return currentActiveAudioID
-                ?? tracks.first(where: { !$0.isCommentary })?.id
-                ?? tracks.first?.id
+            if let currentActiveAudioID {
+                return currentActiveAudioID
+            }
+            let nonCommentary = tracks.filter { !$0.isCommentary }
+            let pool = nonCommentary.isEmpty ? tracks : nonCommentary
+            return pool.max {
+                OriginalLanguageTrackSelector.qualityScore($0, effectiveSpeakerLayout: effectiveSpeakerLayout)
+                    < OriginalLanguageTrackSelector.qualityScore($1, effectiveSpeakerLayout: effectiveSpeakerLayout)
+            }?.id ?? tracks.first?.id
         }
 
         let winner = matching.max { a, b in
@@ -455,9 +434,7 @@ public struct PlaybackTrackIntent: Equatable, Sendable {
         if sdh == wantsHI {
             score += 45
         }
-        let codecLower = track.codec.lowercased()
-        let isBitmap = codecLower.contains("pgs") || codecLower.contains("dvd") || codecLower.contains("dvb")
-        if !isBitmap {
+        if !SubtitleCodecClassifier.isBitmap(track.codec) {
             score += 18
         }
         if track.isExternal {

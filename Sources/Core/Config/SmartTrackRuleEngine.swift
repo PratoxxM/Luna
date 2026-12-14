@@ -255,9 +255,7 @@ public enum SmartTrackRuleEngine {
             score += 40
         }
         // Crisp scalable text subtitles (.srt / ASS) slightly beat bitmap PGS when both exist
-        let codecLower = track.codec.lowercased()
-        let isBitmap = codecLower.contains("pgs") || codecLower.contains("dvd") || codecLower.contains("dvb")
-        if !isBitmap {
+        if !SubtitleCodecClassifier.isBitmap(track.codec) {
             score += 18
         }
         if track.isExternal {

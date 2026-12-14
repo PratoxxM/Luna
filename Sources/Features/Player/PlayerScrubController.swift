@@ -123,7 +123,7 @@ final class PlayerScrubController {
             scrubState.targetSeconds = origin
             scrubState.previewImage = nil
             isScrubbing = true
-            UIApplication.shared.isIdleTimerDisabled = true
+            host.restoreController.updateIdleTimer(for: host.qosReporter.playbackPhase)
             enqueueScrubPreview(at: origin)
         }
     }
@@ -205,6 +205,7 @@ final class PlayerScrubController {
         let origin = scrubState.originSeconds
         let target = scrubState.targetSeconds
         resetScrubStateOnSessionChange()
+        host?.restoreController.updateIdleTimer(for: host?.qosReporter.playbackPhase ?? .paused)
         guard abs(target - origin) >= 0.25 else { return }
         performScrubSeekCommit(target: target, exact: true, shouldPlayAfterSeek: false)
     }
@@ -218,6 +219,7 @@ final class PlayerScrubController {
         let shouldResume = wasPlayingBeforeScrub
         scrubState.targetSeconds = origin
         resetScrubStateOnSessionChange()
+        host?.restoreController.updateIdleTimer(for: host?.qosReporter.playbackPhase ?? .paused)
         if abs(transport.currentTime - origin) > 0.25 {
             performScrubSeekCommit(target: origin, exact: true, shouldPlayAfterSeek: shouldResume)
         } else if shouldResume {
@@ -270,6 +272,7 @@ final class PlayerScrubController {
                     )
                 }
             }
+            host.restoreController.updateIdleTimer(for: host.qosReporter.playbackPhase)
         }
     }
 
