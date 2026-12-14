@@ -540,7 +540,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
     func testManualSwitchErrorFallbackAndColdStartLoadLoaderFailurePaths() async throws {
         let h = try PlayerVMTestHarness(hostPrefix: "sw-err-cs", scopePrefix: "luna.v1.test.swerr", currentTime: 333)
         defer { h.cleanup() }
-        let transport = h.transport, client = h.client, vm = h.vm
+        let transport = h.transport, vm = h.vm
         MockURLProtocol.register(host: h.host) { req in
             let url = try XCTUnwrap(req.url)
             if url.path.hasSuffix("/switch") {

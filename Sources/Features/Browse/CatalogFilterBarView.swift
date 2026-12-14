@@ -4,7 +4,7 @@ import SwiftUI
 /// - Left zone: `[Sjanger: Alle ▾]` sheet trigger + hairline divider + 3–4 compact quick genre chips.
 /// - Right zone (anchored): `[● Lokalt]`, `[Skjul sette]`, and `[↑↓ Sortering]`.
 struct CatalogFilterBarView: View {
-    private static let priorityQuickSlugs = ["norsk", "drama", "krim", "sci-fi"]
+    private nonisolated static let priorityQuickSlugs = ["norsk", "drama", "krim", "sci-fi"]
 
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce

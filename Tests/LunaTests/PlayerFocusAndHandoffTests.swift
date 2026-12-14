@@ -306,13 +306,13 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         let h = try PlayerVMTestHarness(scopePrefix: "luna.v1.test.etappe1")
         defer { h.cleanup() }
 
-        // 1. isProfile7FELActive recognizes active P7 -> P8.1 fold and stops when paused
+        // 1. isProfile7FELActive recognizes active P7 -> P8.1 fold and stops when fold is inactive
         h.vm.qosReporter.dynamicRangeState = .confirmed(.dolbyVision)
         h.vm.qosReporter.sourceDVProfile = 7
         h.vm.qosReporter.dolbyVisionConversion = .profile7ToProfile81
         h.vm.qosReporter.dolbyVisionFoldState = .active
         XCTAssertTrue(h.vm.qosReporter.isProfile7FELActive)
-        h.vm.qosReporter.dolbyVisionFoldState = .paused
+        h.vm.qosReporter.dolbyVisionFoldState = .notApplicable
         XCTAssertFalse(h.vm.qosReporter.isProfile7FELActive)
 
         // 2. Audio format badge keeps Atmos under Dialogue Lift until live telemetry proves object audio absent
