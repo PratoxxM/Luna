@@ -124,8 +124,8 @@ private struct LunaSegmentedSegmentLabel: View {
                     Color.clear
                 }
             }
-            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
             .transaction { $0.animation = nil }
+            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
     }
 }
 

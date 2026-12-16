@@ -80,7 +80,9 @@ struct CustomRowBrowseView: View {
             sourceKind: rowSourceKind
         )
 
-        Group {
+        ZStack(alignment: .topLeading) {
+            walnutTopGlow
+
             if isPersonRow {
                 VStack(alignment: .leading, spacing: 0) {
                     personFixedHeader
@@ -88,7 +90,7 @@ struct CustomRowBrowseView: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         gridOrStateContent(client: client, removeTitle: removeTitle)
                             .padding(.top, 8)
-                            .padding(.bottom, 72)
+                            .padding(.bottom, 108)
                     }
                     .scrollPosition($scrollPosition)
                     .contentMargins(.zero, for: .scrollContent)
@@ -98,16 +100,16 @@ struct CustomRowBrowseView: View {
                 .ignoresSafeArea()
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: LunaTokens.Layout.blockGap) {
+                    VStack(alignment: .leading, spacing: 16) {
                         Text(title)
-                            .font(LunaTheme.Font.pageTitle)
-                            .foregroundStyle(LunaTheme.linen)
+                            .font(LunaTheme.Font.titleSerif)
+                            .foregroundStyle(LunaTheme.linenPrimary)
                             .padding(.horizontal, LunaTheme.horizontalGutter)
 
                         gridOrStateContent(client: client, removeTitle: removeTitle)
                     }
-                    .padding(.top, LunaTokens.Layout.subpageTop)
-                    .padding(.bottom, 72)
+                    .padding(.top, 52)
+                    .padding(.bottom, 120)
                 }
                 .scrollPosition($scrollPosition)
                 .contentMargins(.zero, for: .scrollContent)
@@ -181,18 +183,32 @@ struct CustomRowBrowseView: View {
         }
     }
 
+    private var walnutTopGlow: some View {
+        LinearGradient(
+            stops: [
+                .init(color: LunaTheme.walnutGlow.opacity(0.68), location: 0.0),
+                .init(color: LunaTheme.walnutGlow.opacity(0.22), location: 0.45),
+                .init(color: .clear, location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 380)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+
     private var personFixedHeader: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 Text(title)
-                    .font(LunaTheme.Font.pageTitle)
-                    .foregroundStyle(LunaTheme.linen)
+                    .font(LunaTheme.Font.titleSerif)
+                    .foregroundStyle(LunaTheme.linenPrimary)
                     .lineLimit(1)
 
                 if !items.isEmpty {
-                    Text(LunaCopy.titlesCount(items.count))
-                        .font(LunaTheme.Font.caption.monospacedDigit())
-                        .foregroundStyle(LunaTheme.muted)
+                    LunaCounterCapsule(text: LunaCopy.titlesCount(items.count))
                 }
 
                 if isLoading && !items.isEmpty {
@@ -206,20 +222,22 @@ struct CustomRowBrowseView: View {
             HStack(spacing: 12) {
                 ForEach(TvSearchKindFilter.mediaOnlyCases) { kind in
                     let isSelected = selectedPersonKind == kind
-                    LunaPillButton(
-                        Self.personFilterLabel(for: kind),
-                        isSelected: isSelected,
-                        prominence: .glassPill,
-                        size: .compact
-                    ) {
+                    Button {
                         if selectedPersonKind != kind {
                             entryCardID = nil
                             selectedPersonKind = kind
                             scrollPosition.scrollTo(edge: .top)
                         }
+                    } label: {
+                        Text(Self.personFilterLabel(for: kind))
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
                     }
+                    .buttonStyle(LunaFilterPillButtonStyle(isSelected: isSelected))
+                    .focusEffectDisabled(true)
                     .focused($focusedPersonFilter, equals: kind)
                     .prefersDefaultFocus(isSelected, in: personFilterNamespace)
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 }
 
                 Spacer(minLength: 0)
@@ -242,9 +260,9 @@ struct CustomRowBrowseView: View {
                 }
             }
         }
-        .padding(.top, LunaTokens.Layout.subpageTop)
+        .padding(.top, 52)
         .padding(.horizontal, LunaTheme.horizontalGutter)
-        .padding(.bottom, LunaTokens.Layout.blockGap)
+        .padding(.bottom, 16)
     }
 
     @ViewBuilder
@@ -279,7 +297,7 @@ struct CustomRowBrowseView: View {
                 }
                 .padding(.horizontal, LunaTheme.horizontalGutter)
             }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
                 let prefetchThreshold = max(0, items.count - 6)
                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, card in
                     PosterCardView(

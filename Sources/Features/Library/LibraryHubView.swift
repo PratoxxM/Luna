@@ -28,6 +28,7 @@ struct LibraryHubView: View {
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var cardFocusBox = LibraryCardFocusBox()
     @State private var focusHandoff = CardFocusHandoffState()
+    @State private var focusedArtworkURL: URL?
     @State private var sortRestoreFocusNonce: Int = 0
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
@@ -102,6 +103,12 @@ struct LibraryHubView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background {
+            LunaFocusAmbientGlowView(
+                focusedArtworkURL: sessionStore.activePlaybackTarget == nil ? focusedArtworkURL : nil,
+                client: client
+            )
+        }
         .ignoresSafeArea()
         .onChange(of: scrollToTopNonce) { _, _ in
             guard isActiveTab else { return }
@@ -250,6 +257,10 @@ struct LibraryHubView: View {
                         onFocusChanged: { focused in
                             if focused {
                                 cardFocusBox.lastFocusedCardID = card.id
+                                focusedArtworkURL = client?.resolveArtworkURL(
+                                    card.preferredPosterPath,
+                                    target: .poster2x
+                                )
                             }
                         },
                         onSelect: {

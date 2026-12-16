@@ -14,8 +14,12 @@ struct SettingsStorageCapacityCard: View {
                     tierRow(
                         label: "NVMe SSD",
                         usage: nvme,
-                        labelColor: LunaTheme.linen,
-                        fillColor: LunaTheme.amber
+                        labelColor: LunaTheme.linenPrimary,
+                        fillGradient: LinearGradient(
+                            colors: [LunaTheme.champagneLight, LunaTheme.champagneDeep],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
                     )
                 }
 
@@ -27,8 +31,12 @@ struct SettingsStorageCapacityCard: View {
                     tierRow(
                         label: "Arkiv HDD",
                         usage: archive,
-                        labelColor: LunaTheme.muted,
-                        fillColor: LunaTheme.muted.opacity(0.85)
+                        labelColor: LunaTheme.sandMuted,
+                        fillGradient: LinearGradient(
+                            colors: [LunaTheme.champagneDeep.opacity(0.82), LunaTheme.sandMuted.opacity(0.68)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
                     )
                 }
             }
@@ -40,7 +48,7 @@ struct SettingsStorageCapacityCard: View {
         label: String,
         usage: TvStorageTierUsage,
         labelColor: Color,
-        fillColor: Color
+        fillGradient: LinearGradient
     ) -> some View {
         HStack(spacing: 18) {
             Text(label)
@@ -52,15 +60,15 @@ struct SettingsStorageCapacityCard: View {
 
             Text(usage.formattedCapacityRange)
                 .font(LunaTheme.Font.subtitle.monospacedDigit())
-                .foregroundStyle(LunaTheme.moonlight)
+                .foregroundStyle(LunaTheme.sandMuted)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(LunaTheme.warmBorder)
+                    .fill(LunaTheme.warmSpecular.opacity(0.10))
                 Capsule()
-                    .fill(fillColor)
+                    .fill(fillGradient)
                     .frame(width: Self.trackWidth * CGFloat(usage.clampedUsedFraction))
             }
             .frame(width: Self.trackWidth, height: 8)

@@ -1,10 +1,8 @@
 import SwiftUI
 
 /// Compact horizontal circular-portrait pill (`64×64` avatar + stacked name & role)
-/// shared between `DetailCastSectionView` and `SearchView`.
+/// styled with frameless Tier 2 smoked glass for `DetailCastSectionView` and `SearchView`.
 struct PersonPillButton: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     let member: TvCastMember
     let client: LunaCoreClient?
     var avatarSize: CGFloat = 64
@@ -36,20 +34,21 @@ struct PersonPillButton: View {
                 .clipShape(Circle())
                 .overlay(
                     Circle()
-                        .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
+                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .allowsHitTesting(false)
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(member.name)
                         .font(LunaTheme.Font.subtitle.weight(.semibold))
-                        .foregroundStyle(LunaTheme.linen)
+                        .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
 
                     if let role, !role.isEmpty {
                         Text(role)
                             .font(LunaTheme.Font.badge)
-                            .foregroundStyle(isFocused ? LunaTheme.moonlight : LunaTheme.muted)
+                            .foregroundStyle(isFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.72))
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -60,19 +59,22 @@ struct PersonPillButton: View {
             .padding(.vertical, 12)
             .frame(minHeight: 88)
             .frame(maxWidth: 440, alignment: .leading)
-            .background(
-                Capsule().fill(isFocused ? LunaTheme.surfaceSelected : LunaTheme.surface)
+            .lunaSmokedSurface(
+                isCapsule: true,
+                baseOpacity: isFocused ? 0.86 : LunaSmokedBadge.defaultBaseOpacity,
+                specularOpacity: isFocused ? 0.09 : LunaSmokedBadge.defaultSpecularOpacity
             )
-            .overlay(
-                Capsule()
-                    .strokeBorder(
-                        isFocused ? LunaTheme.amber : LunaTheme.warmBorderStrong,
-                        lineWidth: isFocused ? LunaFocusStyle.borderWidth : 1.0
-                    )
-                    .allowsHitTesting(false)
-            )
-            .scaleEffect(reduceMotion ? 1.0 : LunaFocusStyle.scaleEffect(for: .card, isFocused: isFocused))
-            .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
+            .overlay {
+                if isFocused {
+                    Capsule()
+                        .fill(LunaTheme.champagneLight.opacity(0.16))
+                        .allowsHitTesting(false)
+                    Capsule()
+                        .strokeBorder(LunaTheme.champagneLight.opacity(0.42), lineWidth: 1.0)
+                        .allowsHitTesting(false)
+                }
+            }
+            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.cardScale)
         }
         .lunaChromelessButton(Capsule())
         .focused($isFocused)

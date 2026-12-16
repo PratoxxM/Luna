@@ -7,12 +7,15 @@ enum BackdropCardVariant: Sendable {
 }
 
 struct BackdropCardView: View {
+    static let captionSpacing: CGFloat = 8
+
     let card: TvMediaCard
     let client: LunaCoreClient?
     let variant: BackdropCardVariant
     let width: CGFloat
     let showStorageBadge: Bool
     let focusRequestNonce: Int
+    var onFocusChanged: ((Bool) -> Void)? = nil
     let onPrimaryAction: () -> Void
     let onPlayShortcut: (() -> Void)?
 
@@ -25,6 +28,7 @@ struct BackdropCardView: View {
         width: CGFloat = LunaTokens.Layout.backdropW,
         showStorageBadge: Bool = false,
         focusRequestNonce: Int = 0,
+        onFocusChanged: ((Bool) -> Void)? = nil,
         onPrimaryAction: @escaping () -> Void,
         onPlayShortcut: (() -> Void)? = nil
     ) {
@@ -34,8 +38,20 @@ struct BackdropCardView: View {
         self.width = width
         self.showStorageBadge = showStorageBadge
         self.focusRequestNonce = focusRequestNonce
+        self.onFocusChanged = onFocusChanged
         self.onPrimaryAction = onPrimaryAction
         self.onPlayShortcut = onPlayShortcut
+    }
+
+    nonisolated static func resolvedContinueTopBadge(
+        for card: TvMediaCard
+    ) -> (label: String, showsAmberDot: Bool)? {
+        guard let badge = card.continueTopBadge else { return nil }
+        if badge.label.caseInsensitiveCompare("Neste episode") == .orderedSame,
+           card.cleanContinueSubtitle.localizedCaseInsensitiveContains("Neste episode") {
+            return nil
+        }
+        return badge
     }
 
     private var height: CGFloat {
@@ -58,6 +74,7 @@ struct BackdropCardView: View {
             height: height,
             showStorageBadge: showStorageBadge,
             focusRequestNonce: focusRequestNonce,
+            onFocusChanged: onFocusChanged,
             onPrimaryAction: onPrimaryAction,
             onPlayShortcut: onPlayShortcut
         )
@@ -73,6 +90,7 @@ private struct BackdropCardFocusContentView: View {
     let height: CGFloat
     let showStorageBadge: Bool
     let focusRequestNonce: Int
+    let onFocusChanged: ((Bool) -> Void)?
     let onPrimaryAction: () -> Void
     let onPlayShortcut: (() -> Void)?
 
@@ -80,127 +98,143 @@ private struct BackdropCardFocusContentView: View {
 
     var body: some View {
         let effectivePercent: Double? = variant == .upcomingEpisode ? nil : card.progress?.percent
-        let progressBar = LunaCardProgressBar(percent: effectivePercent, trackWidth: width - 44)
+        let progressBar = LunaCardProgressBar(percent: effectivePercent, trackWidth: width - 32)
+        let isCompactWidth = width < 400
 
-        Button(action: onPrimaryAction) {
-            ZStack {
-                LunaTheme.surface
+        VStack(alignment: .leading, spacing: BackdropCardView.captionSpacing) {
+            Button(action: onPrimaryAction) {
+                ZStack {
+                    LunaTheme.surface
 
-                CachedArtworkView(
-                    url: artworkURL,
-                    client: client,
-                    maxPixelSize: ArtworkDecodeTargets.backdropCardMaxPixelSize,
-                    blurHash: card.blurHash,
-                    dominantColor: card.dominantColor,
-                    placeholderSymbol: variant == .upcomingEpisode ? "calendar.badge.clock" : "play.tv",
-                    contentMode: .fill
-                )
-                .equatable()
-                .frame(width: width, height: height)
-                .opacity(isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness)
-                .clipped()
+                    CachedArtworkView(
+                        url: artworkURL,
+                        client: client,
+                        maxPixelSize: ArtworkDecodeTargets.backdropCardMaxPixelSize,
+                        blurHash: card.blurHash,
+                        dominantColor: card.dominantColor,
+                        placeholderSymbol: variant == .upcomingEpisode ? "calendar.badge.clock" : "play.tv",
+                        contentMode: .fill
+                    )
+                    .equatable()
+                    .frame(width: width, height: height)
+                    .opacity(isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness)
+                    .clipped()
 
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.20),
-                        .init(color: LunaTheme.pureBlack.opacity(0.42), location: 0.48),
-                        .init(color: LunaTheme.pureBlack.opacity(0.82), location: 0.72),
-                        .init(color: LunaTheme.pureBlack.opacity(0.95), location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        if variant == .continueWatching,
-                           let badge = card.continueTopBadge {
-                            LunaArtBadge(
-                                label: badge.label,
-                                dotColor: badge.showsAmberDot ? LunaTheme.amber : nil
-                            )
-                        } else if variant == .upcomingEpisode {
-                            LunaArtBadge(label: card.upcomingPillText)
-                        }
-
-                        Spacer(minLength: 4)
-
-                        if variant != .upcomingEpisode && (showStorageBadge || variant == .continueWatching),
-                           let avail = card.availability,
-                           avail.isPhysicalLocal {
-                            LunaStorageCornerBadge(availability: avail)
-                        }
+                    if variant == .continueWatching {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.50),
+                                .init(color: LunaTheme.espressoBase.opacity(0.62), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    } else {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.68),
+                                .init(color: LunaTheme.espressoBase.opacity(0.28), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     }
-                    .padding(14)
 
-                    Spacer(minLength: 0)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 8) {
+                            if variant == .continueWatching,
+                               let badge = BackdropCardView.resolvedContinueTopBadge(for: card) {
+                                LunaArtBadge(
+                                    label: badge.label,
+                                    dotColor: badge.showsAmberDot ? LunaTheme.champagneLight : nil
+                                )
+                            } else if variant == .upcomingEpisode {
+                                LunaArtBadge(label: card.upcomingPillText)
+                            }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .bottom, spacing: 14) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(card.title)
-                                    .font(LunaTheme.Font.cardTitle)
-                                    .foregroundStyle(LunaTheme.linen)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
-                                    .shadow(color: LunaTheme.pureBlack.opacity(0.55), radius: 4, x: 0, y: 1)
+                            Spacer(minLength: 4)
 
-                                if variant == .standard {
-                                    LunaCardMetaTextView(
-                                        year: card.year,
-                                        rating: card.imdbRating,
-                                        fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",
-                                        textColor: LunaTheme.moonlight,
-                                        font: LunaTheme.Font.subtitle
-                                    )
-                                    .shadow(color: LunaTheme.pureBlack.opacity(0.55), radius: 4, x: 0, y: 1)
-                                } else {
-                                    Text(subtitleLine)
-                                        .font(LunaTheme.Font.subtitle.monospacedDigit())
-                                        .foregroundStyle(LunaTheme.moonlight)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                        .shadow(color: LunaTheme.pureBlack.opacity(0.55), radius: 4, x: 0, y: 1)
+                            if variant != .upcomingEpisode && (showStorageBadge || variant == .continueWatching),
+                               let avail = card.availability,
+                               avail.isPhysicalLocal {
+                                LunaStorageCornerBadge(availability: avail)
+                            }
+                        }
+                        .padding(14)
+
+                        Spacer(minLength: 0)
+
+                        if variant == .continueWatching {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Spacer(minLength: 0)
+
+                                    Image(systemName: "play.fill")
+                                        .font(LunaTheme.Font.pillIcon)
+                                        .foregroundStyle(LunaTheme.espressoInk)
+                                        .frame(
+                                            width: LunaTokens.Layout.playBadgeSize,
+                                            height: LunaTokens.Layout.playBadgeSize
+                                        )
+                                        .background(LunaTheme.champagneGradient, in: Circle())
+                                        .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                                        .opacity(isFocused ? 1.0 : 0.0)
                                 }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
 
-                            if variant != .upcomingEpisode {
-                                Image(systemName: "play.fill")
-                                    .font(LunaTheme.Font.pillIcon)
-                                    .foregroundStyle(LunaTokens.Text.onAccent)
-                                    .frame(
-                                        width: LunaTokens.Layout.playBadgeSize,
-                                        height: LunaTokens.Layout.playBadgeSize
-                                    )
-                                    .background(LunaTheme.amber, in: Circle())
-                                    .opacity(isFocused ? 1.0 : 0.0)
+                                progressBar
                             }
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, progressBar.isVisible ? 12 : 14)
                         }
-
-                        progressBar
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.bottom, progressBar.isVisible ? 14 : 20)
+                }
+                .frame(width: width, height: height)
+                .lunaCardFocusFrame(
+                    cornerRadius: LunaTheme.cardRadius,
+                    isFocused: isFocused
+                )
+            }
+            .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
+            .focused($isFocused)
+            .onChange(of: isFocused) { _, focused in
+                onFocusChanged?(focused)
+            }
+            .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
+            .zIndex(isFocused ? 1 : 0)
+            .accessibilityLabel(card.title)
+            .onPlayPauseCommand {
+                switch variant {
+                case .continueWatching, .upcomingEpisode:
+                    onPrimaryAction()
+                case .standard:
+                    onPlayShortcut?()
                 }
             }
-            .frame(width: width, height: height)
-            .lunaCardFocusFrame(
-                cornerRadius: LunaTheme.cardRadius,
-                isFocused: isFocused
-            )
-        }
-        .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
-        .focused($isFocused)
-        .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
-        .accessibilityLabel(card.title)
-        .onPlayPauseCommand {
-            switch variant {
-            case .continueWatching, .upcomingEpisode:
-                onPrimaryAction()
-            case .standard:
-                onPlayShortcut?()
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(card.title)
+                    .font(isCompactWidth ? LunaTheme.Font.subtitle.weight(.semibold) : LunaTheme.Font.cardTitle)
+                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.linenPrimary.opacity(0.90))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                if variant == .standard {
+                    LunaCardMetaTextView(
+                        year: card.year,
+                        rating: card.imdbRating,
+                        fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",
+                        isFocused: isFocused,
+                        font: isCompactWidth ? LunaTheme.Font.caption : LunaTheme.Font.subtitle
+                    )
+                } else {
+                    Text(subtitleLine)
+                        .font(LunaTheme.Font.subtitle.monospacedDigit())
+                        .foregroundStyle(LunaTheme.cardSubtitleColor(isFocused: isFocused))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
+            .frame(width: width, alignment: .leading)
         }
     }
 

@@ -1,6 +1,7 @@
 name: Luna
 options:
   bundleIdPrefix: local.lunacore
+  developmentLanguage: nb
   deploymentTarget:
     tvOS: "26.0"
   createIntermediateGroups: true

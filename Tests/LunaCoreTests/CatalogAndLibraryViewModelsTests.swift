@@ -607,4 +607,69 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         XCTAssertFalse(libraryVM.hasItemsHiddenByWatchedFilter)
         XCTAssertEqual(libraryVM.activeMediaCards.map(\.id), ["movie:tmdb:550"])
     }
+
+    @MainActor
+    func testCatalogNorskAndLogicAutoPaginationAndGenreModalCounts() async throws {
+        let baseURL = try XCTUnwrap(URL(string: "http://norsk-and.local:8090"))
+        let baseKey = CatalogBrowseViewModel.makeCacheKey(serverBaseURL: baseURL, mediaType: "movie", roomName: "Stua", hardwareProfile: "hdr10-512")
+        XCTAssertEqual(baseKey, "http://norsk-and.local:8090#movie#all#popular#false#false#Stua#hdr10-512")
+        XCTAssertEqual(CatalogBrowseViewModel.makeCacheKey(serverBaseURL: baseURL, mediaType: "movie", norskOnly: true, roomName: "Stua", hardwareProfile: "hdr10-512"), "\(baseKey)#norsk")
+
+        let norsk1 = TvMediaCard(itemId: "movie:tmdb:10", mediaType: "movie", ids: TvMediaIds(tmdb: 10), title: "Norsk 1")
+        let norsk2 = TvMediaCard(itemId: "movie:tmdb:11", mediaType: "movie", ids: TvMediaIds(tmdb: 11), title: "Norsk 2")
+        let foreign = TvMediaCard(itemId: "movie:tmdb:12", mediaType: "movie", ids: TvMediaIds(tmdb: 12), title: "Foreign")
+        let host = "norsk-and-\(UUID().uuidString.lowercased()).invalid"
+        defer { LunaCoreMockURLProtocol.unregister(host: host); CatalogBrowseMemoryCache.shared.clear() }
+        CatalogBrowseMemoryCache.shared.clear()
+
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let genre = q.first(where: { $0.name == "genre" })?.value
+            let page = Int(q.first(where: { $0.name == "page" })?.value ?? "1") ?? 1
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            let (items, hasMore): ([TvMediaCard], Bool) = switch (genre, page) {
+            case ("norsk", 1): ([norsk1], true)
+            case ("norsk", 2): ([norsk2], false)
+            case ("drama", 1): ([foreign], true)
+            case ("drama", 2): ([norsk1, norsk2], false)
+            default: ([norsk1, foreign], false)
+            }
+            let payload = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: page, limit: 60, hasMore: hasMore, items: items)
+            return (resp, try JSONEncoder().encode(payload))
+        }
+
+        let session = HomeEdgeTabSession(wireHost: host)
+        let vm = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
+        vm.norskOnly = true
+        vm.selectedGenreSlug = "drama"
+        vm.selectedGenreLabel = "Drama"
+        XCTAssertTrue(vm.hasActiveFilters)
+        XCTAssertEqual(vm.headerTitle, "Norsk · Drama · Filmer")
+        await vm.loadFirstPage(forceNetwork: true, session: session)
+        XCTAssertEqual(vm.items.map(\.id), ["movie:tmdb:10", "movie:tmdb:11"])
+        XCTAssertFalse(vm.hasMore)
+        vm.resetFilters()
+        XCTAssertFalse(vm.norskOnly || vm.hasActiveFilters)
+
+        XCTAssertEqual(CatalogBrowseViewModel.extractExplicitTotalCount(from: Data(#"{"total":42}"#.utf8)), 42)
+        XCTAssertNil(CatalogBrowseViewModel.extractExplicitTotalCount(from: Data("{}".utf8)))
+
+        let opts = CatalogBrowseViewModel.buildGenreModalOptions(
+            from: PreviewMockFixtures.genreChips,
+            counts: ["norsk": .init(count: 9, hasMore: false), "drama": .init(count: 4, hasMore: false), "krim": .init(count: 0, hasMore: false), "sci-fi": .init(count: 6, hasMore: true)]
+        )
+        XCTAssertEqual(opts.map(\.chip.slug), ["sci-fi", "drama", "action", "komedie", "thriller"])
+        XCTAssertEqual(opts.first?.countSubtitle, "6+ titler")
+        XCTAssertEqual(opts.dropFirst().first?.countSubtitle, "4 titler")
+
+        let previewSession = HomeEdgeTabSession(wireHost: host)
+        previewSession.client = PreviewMockFixtures.makeClient()
+        let seriesVM = CatalogBrowseViewModel(mediaType: "series", isRootTab: true)
+        await seriesVM.handleActivation(session: previewSession, isActive: true)
+        await seriesVM.loadGenreCountsIfNeeded(session: previewSession)
+        let seriesOpts = CatalogBrowseViewModel.buildGenreModalOptions(from: seriesVM.availableGenres, counts: seriesVM.genreCounts)
+        XCTAssertFalse(seriesOpts.contains { $0.chip.slug == "norsk" || $0.chip.slug == "krim" })
+        XCTAssertEqual(seriesOpts.first?.chip.slug, "drama")
+    }
 }

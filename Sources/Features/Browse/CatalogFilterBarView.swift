@@ -1,11 +1,9 @@
 import SwiftUI
 
-/// Focus-isolated single-row two-zone catalog filter & genre bar (`1740 pt` max content width):
-/// - Left zone: `[Sjanger: Alle ▾]` sheet trigger + hairline divider + 3–4 compact quick genre chips.
-/// - Right zone (anchored): `[● Lokalt]`, `[Skjul sette]`, and `[↑↓ Sortering]`.
+/// Focus-isolated single-row two-zone catalog filter bar (`80 pt` margin, zero vertical dividers):
+/// - Left zone: `[Sjanger: Alle ⌄]` + independent `[Norsk]` AND-toggle + dynamic `[× Nullstill]`.
+/// - Right zone (anchored): `[• Lokalt]`, `[Skjul sette]`, and `[⇅ Sortering]`.
 struct CatalogFilterBarView: View {
-    private nonisolated static let priorityQuickSlugs = ["norsk", "drama", "krim", "sci-fi"]
-
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
@@ -14,13 +12,18 @@ struct CatalogFilterBarView: View {
     @Binding var selectedSort: String
     @Binding var localOnly: Bool
     @Binding var unwatchedOnly: Bool
+    @Binding var norskOnly: Bool
     @Binding var selectedGenreSlug: String?
     @Binding var selectedGenreLabel: String?
+    var genreCounts: [String: CatalogGenreCount] = [:]
+    var allGenresTitleCount: CatalogGenreCount? = nil
     let entryFocusNonce: Int
     let isEntryActive: Bool
     let onScrollToTop: @MainActor () -> Void
     let onMoveDown: @MainActor () -> Void
     var onFocusPresenceChanged: @MainActor (Bool) -> Void = { _ in }
+    var onLoadGenreCounts: @MainActor () async -> Void = {}
+    var onResetFilters: @MainActor () -> Void = {}
     var filterRestoreFocusNonce: Int = 0
     var isFilterRestoreActive: Bool = true
 
@@ -33,27 +36,6 @@ struct CatalogFilterBarView: View {
     @State private var suppressDownMoveUntil: Date = .distantPast
     @FocusState private var focusedFilterId: String?
     @Namespace private var filterBarFocusNamespace
-
-    nonisolated static func quickGenreChips(
-        from availableGenres: [TvGenreChip],
-        maxCount: Int = 4
-    ) -> [TvGenreChip] {
-        guard maxCount > 0, !availableGenres.isEmpty else { return [] }
-        var picked: [TvGenreChip] = []
-        var usedSlugs: Set<String> = []
-        for prioritySlug in priorityQuickSlugs {
-            if let match = availableGenres.first(where: { $0.slug.lowercased() == prioritySlug }),
-               usedSlugs.insert(match.slug).inserted {
-                picked.append(match)
-                if picked.count >= maxCount { return picked }
-            }
-        }
-        for chip in availableGenres where usedSlugs.insert(chip.slug).inserted {
-            picked.append(chip)
-            if picked.count >= maxCount { break }
-        }
-        return picked
-    }
 
     nonisolated static func compactGenreLabel(_ rawLabel: String, slug: String) -> String {
         switch slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
@@ -86,110 +68,150 @@ struct CatalogFilterBarView: View {
         return "Sjanger: \(compactGenreLabel(slug, slug: slug))"
     }
 
+    nonisolated static func hasActiveFilters(
+        selectedGenreSlug: String?,
+        norskOnly: Bool,
+        localOnly: Bool,
+        unwatchedOnly: Bool
+    ) -> Bool {
+        selectedGenreSlug != nil || norskOnly || localOnly || unwatchedOnly
+    }
+
+    private var realGenres: [TvGenreChip] {
+        availableGenres.filter { !CatalogBrowseViewModel.isNorwegianGenreChip($0) }
+    }
+
     private var defaultEntryFocusID: String {
-        availableGenres.isEmpty ? "local-only" : "genre-trigger"
+        realGenres.isEmpty ? "norsk-only" : "genre-trigger"
     }
 
     var body: some View {
-        let quickGenres = Self.quickGenreChips(from: availableGenres)
+        let isAnyFilterActive = Self.hasActiveFilters(
+            selectedGenreSlug: selectedGenreSlug,
+            norskOnly: norskOnly,
+            localOnly: localOnly,
+            unwatchedOnly: unwatchedOnly
+        )
 
         HStack(spacing: 12) {
-            if !availableGenres.isEmpty {
-                HStack(spacing: 10) {
-                    LunaPillButton(
-                        Self.genreTriggerTitle(
-                            selectedGenreSlug: selectedGenreSlug,
-                            selectedGenreLabel: selectedGenreLabel,
-                            availableGenres: availableGenres
-                        ),
-                        isSelected: selectedGenreSlug != nil,
-                        prominence: .glassPill,
-                        size: .compact,
-                        trailingSystemImage: "chevron.down"
-                    ) {
+            HStack(spacing: 10) {
+                if !realGenres.isEmpty {
+                    Button {
                         showGenreSheet = true
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(
+                                Self.genreTriggerTitle(
+                                    selectedGenreSlug: selectedGenreSlug,
+                                    selectedGenreLabel: selectedGenreLabel,
+                                    availableGenres: realGenres
+                                )
+                            )
+                            .font(LunaTheme.Font.compactPillLabel.monospacedDigit())
+                            .lineLimit(1)
+
+                            Image(systemName: "chevron.down")
+                                .font(LunaTheme.Font.pillIcon)
+                        }
                     }
+                    .buttonStyle(LunaFilterPillButtonStyle(isSelected: selectedGenreSlug != nil))
+                    .focusEffectDisabled(true)
                     .focused($focusedFilterId, equals: "genre-trigger")
                     .prefersDefaultFocus(
                         (lastFocusedFilterId ?? defaultEntryFocusID) == "genre-trigger",
                         in: filterBarFocusNamespace
                     )
+                    .accessibilityAddTraits(selectedGenreSlug != nil ? [.isSelected] : [])
+                }
 
-                    if !quickGenres.isEmpty {
-                        Rectangle()
-                            .fill(LunaTheme.warmBorderStrong)
-                            .frame(width: 1, height: 22)
-                            .padding(.horizontal, 4)
-                            .allowsHitTesting(false)
+                Button {
+                    norskOnly.toggle()
+                } label: {
+                    Text("Norsk")
+                        .font(LunaTheme.Font.compactPillLabel)
+                        .lineLimit(1)
+                }
+                .buttonStyle(LunaFilterPillButtonStyle(isSelected: norskOnly))
+                .focusEffectDisabled(true)
+                .focused($focusedFilterId, equals: "norsk-only")
+                .prefersDefaultFocus(
+                    (lastFocusedFilterId ?? defaultEntryFocusID) == "norsk-only",
+                    in: filterBarFocusNamespace
+                )
+                .accessibilityAddTraits(norskOnly ? [.isSelected] : [])
 
-                        ForEach(quickGenres) { chip in
-                            let active = selectedGenreSlug == chip.slug
-                            let chipFocusID = "genre-\(chip.slug)"
-                            let localizedFull = LunaCopy.localizedGenreLabel(chip.label)
-                            LunaPillButton(
-                                Self.compactGenreLabel(chip.label, slug: chip.slug),
-                                isSelected: active,
-                                prominence: .glassPill,
-                                size: .compact
-                            ) {
-                                if active {
-                                    selectedGenreSlug = nil
-                                    selectedGenreLabel = nil
-                                } else {
-                                    selectedGenreSlug = chip.slug
-                                    selectedGenreLabel = localizedFull
-                                }
-                            }
-                            .focused($focusedFilterId, equals: chipFocusID)
-                            .prefersDefaultFocus(
-                                lastFocusedFilterId == chipFocusID,
-                                in: filterBarFocusNamespace
-                            )
+                if isAnyFilterActive {
+                    Button {
+                        lastFocusedFilterId = defaultEntryFocusID
+                        focusedFilterId = defaultEntryFocusID
+                        onResetFilters()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "xmark")
+                                .font(LunaTheme.Font.pillIcon)
+                            Text("Nullstill")
+                                .font(LunaTheme.Font.compactPillLabel)
+                                .lineLimit(1)
                         }
                     }
+                    .buttonStyle(LunaFilterPillButtonStyle(isSelected: false))
+                    .focusEffectDisabled(true)
+                    .focused($focusedFilterId, equals: "reset-filters")
                 }
-                .fixedSize(horizontal: true, vertical: false)
             }
+            .fixedSize(horizontal: true, vertical: false)
 
             Spacer(minLength: 16)
 
             HStack(spacing: 10) {
-                LunaPillButton(
-                    "Lokalt",
-                    isSelected: localOnly,
-                    prominence: .glassPill,
-                    size: .compact,
-                    leadingDotColor: localOnly ? LunaTheme.amber : LunaTheme.muted
-                ) {
+                Button {
                     localOnly.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        FilterBarAccentDot(isActive: localOnly)
+                        Text("Lokalt")
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
+                    }
                 }
+                .buttonStyle(LunaFilterPillButtonStyle(isSelected: localOnly))
+                .focusEffectDisabled(true)
                 .focused($focusedFilterId, equals: "local-only")
-                .prefersDefaultFocus(
-                    (lastFocusedFilterId ?? defaultEntryFocusID) == "local-only",
-                    in: filterBarFocusNamespace
-                )
+                .prefersDefaultFocus(lastFocusedFilterId == "local-only", in: filterBarFocusNamespace)
+                .accessibilityAddTraits(localOnly ? [.isSelected] : [])
 
-                LunaPillButton(
-                    LunaCopy.libraryHideWatchedLabel,
-                    systemImage: unwatchedOnly ? "checkmark" : nil,
-                    isSelected: unwatchedOnly,
-                    prominence: .glassPill,
-                    size: .compact
-                ) {
+                Button {
                     unwatchedOnly.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        if unwatchedOnly {
+                            Image(systemName: "checkmark")
+                                .font(LunaTheme.Font.pillIcon)
+                        }
+                        Text(LunaCopy.libraryHideWatchedLabel)
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
+                    }
                 }
+                .buttonStyle(LunaFilterPillButtonStyle(isSelected: unwatchedOnly))
+                .focusEffectDisabled(true)
                 .focused($focusedFilterId, equals: "unwatched")
                 .prefersDefaultFocus(lastFocusedFilterId == "unwatched", in: filterBarFocusNamespace)
+                .accessibilityAddTraits(unwatchedOnly ? [.isSelected] : [])
 
-                LunaPillButton(
-                    CatalogSortOption.label(for: selectedSort),
-                    systemImage: "arrow.up.arrow.down",
-                    isSelected: selectedSort != CatalogSortOption.defaultSortId,
-                    prominence: .glassPill,
-                    size: .compact
-                ) {
+                Button {
                     showSortSheet = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(LunaTheme.Font.pillIcon)
+                        Text(CatalogSortOption.label(for: selectedSort))
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
+                    }
                 }
+                .buttonStyle(LunaFilterPillButtonStyle(isSelected: selectedSort != CatalogSortOption.defaultSortId))
+                .focusEffectDisabled(true)
                 .focused($focusedFilterId, equals: "sort-trigger")
                 .prefersDefaultFocus(lastFocusedFilterId == "sort-trigger", in: filterBarFocusNamespace)
             }
@@ -252,8 +274,11 @@ struct CatalogFilterBarView: View {
         }) {
             CatalogGenrePickerSheetView(
                 categoryTitle: categoryTitle,
-                availableGenres: availableGenres,
+                availableGenres: realGenres,
+                genreCounts: genreCounts,
+                allGenresTitleCount: allGenresTitleCount,
                 selectedGenreSlug: selectedGenreSlug,
+                onLoadCounts: onLoadGenreCounts,
                 onSelectGenre: { nextSlug, nextLabel in
                     showGenreSheet = false
                     selectedGenreSlug = nextSlug
@@ -331,5 +356,16 @@ struct CatalogFilterBarView: View {
                 focusedFilterId = targetID
             }
         }
+    }
+}
+
+private struct FilterBarAccentDot: View {
+    @Environment(\.isFocused) private var isFocused
+    let isActive: Bool
+
+    var body: some View {
+        Circle()
+            .fill(isFocused ? LunaTheme.espressoInk : (isActive ? LunaTheme.champagneLight : LunaTheme.muted))
+            .frame(width: 8, height: 8)
     }
 }

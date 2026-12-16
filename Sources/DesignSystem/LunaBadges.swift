@@ -51,14 +51,16 @@ struct LunaArtBadge: View {
     }
 }
 
-/// Top-right Tier 2 smoked glass storage pill (`[NVMe]` or `[Arkiv]`) with `.tracking(0.5)`.
+/// Top-right Tier 2 smoked glass storage pill (`[NVMe]`, `[Arkiv]`, or `[✓ · Arkiv]` on compact shelves) with `.tracking(0.5)`.
 struct LunaStorageCornerBadge: View {
     let availability: TvAvailabilityInfo
+    var showsWatchedPrefix: Bool = false
 
     var body: some View {
         let style = LunaTierDotView.resolveIndicatorStyle(for: availability)
         if style != .none {
-            let label = style == .archive ? LunaCopy.storageCompactArchiveLabel : LunaCopy.storageCompactNvmeLabel
+            let baseLabel = style == .archive ? LunaCopy.storageCompactArchiveLabel : LunaCopy.storageCompactNvmeLabel
+            let label = showsWatchedPrefix ? "✓ · \(baseLabel)" : baseLabel
 
             LunaSmokedBadge(
                 text: label,
@@ -88,14 +90,16 @@ struct LunaNewEpisodeCornerBadge: View {
     }
 }
 
-/// Calm metadata row rendering `★` alongside `.monospacedDigit()` year/tech prefix & score.
+/// Calm metadata row rendering `★` alongside `.monospacedDigit()` year/tech prefix, score & muted watched mark.
 struct LunaCardMetaTextView: View {
     let leadingMetaPrefix: String?
     let year: Int?
     let rating: Double?
     let fallbackTypeLabel: String?
+    let showsWatchedCheckmark: Bool
     let textColor: Color
     let starColor: Color
+    let watchedCheckmarkColor: Color
     let font: SwiftUI.Font
 
     init(
@@ -103,6 +107,7 @@ struct LunaCardMetaTextView: View {
         year: Int?,
         rating: Double?,
         fallbackTypeLabel: String? = nil,
+        showsWatchedCheckmark: Bool = false,
         isFocused: Bool,
         font: SwiftUI.Font = LunaTheme.Font.caption
     ) {
@@ -110,8 +115,10 @@ struct LunaCardMetaTextView: View {
         self.year = year
         self.rating = rating
         self.fallbackTypeLabel = fallbackTypeLabel
+        self.showsWatchedCheckmark = showsWatchedCheckmark
         self.textColor = LunaTheme.cardSubtitleColor(isFocused: isFocused)
         self.starColor = isFocused ? LunaTheme.champagneLight : LunaTheme.sandMuted
+        self.watchedCheckmarkColor = LunaTheme.champagneLight.opacity(isFocused ? 0.95 : 0.72)
         self.font = font
     }
 
@@ -120,16 +127,20 @@ struct LunaCardMetaTextView: View {
         year: Int?,
         rating: Double?,
         fallbackTypeLabel: String? = nil,
+        showsWatchedCheckmark: Bool = false,
         textColor: Color,
-        starColor: Color = LunaTheme.champagneLight,
+        starColor: Color = LunaTheme.sandMuted,
+        watchedCheckmarkColor: Color = LunaTheme.champagneLight.opacity(0.72),
         font: SwiftUI.Font = LunaTheme.Font.subtitle
     ) {
         self.leadingMetaPrefix = leadingMetaPrefix
         self.year = year
         self.rating = rating
         self.fallbackTypeLabel = fallbackTypeLabel
+        self.showsWatchedCheckmark = showsWatchedCheckmark
         self.textColor = textColor
         self.starColor = starColor
+        self.watchedCheckmarkColor = watchedCheckmarkColor
         self.font = font
     }
 
@@ -143,6 +154,7 @@ struct LunaCardMetaTextView: View {
         }()
         let hasPrefix = prefixText != nil
         let hasRating = (rating ?? 0) > 0
+        let hasFallback = !hasPrefix && !hasRating && !(fallbackTypeLabel?.isEmpty ?? true)
         HStack(spacing: 0) {
             if let prefixText {
                 Text(prefixText)
@@ -158,9 +170,17 @@ struct LunaCardMetaTextView: View {
                 Text(" \(LunaCopy.formatDecimal(rating, decimals: 1))")
                     .foregroundStyle(textColor)
             }
-            if !hasPrefix && !hasRating, let fallbackTypeLabel, !fallbackTypeLabel.isEmpty {
+            if hasFallback, let fallbackTypeLabel {
                 Text(fallbackTypeLabel)
                     .foregroundStyle(textColor)
+            }
+            if showsWatchedCheckmark {
+                if hasPrefix || hasRating || hasFallback {
+                    Text("\u{00A0}· ")
+                        .foregroundStyle(textColor)
+                }
+                Text("✓")
+                    .foregroundStyle(watchedCheckmarkColor)
             }
         }
         .font(font.monospacedDigit())
@@ -169,14 +189,16 @@ struct LunaCardMetaTextView: View {
     }
 }
 
-/// Shared `6 pt` Lampelys playback progress capsule (`2% < pct < 95%`) across poster, backdrop & episode cards.
+/// Shared thin `champagneLight` playback progress capsule (`2% < pct < 95%`) across poster, backdrop & episode cards.
 struct LunaCardProgressBar: View {
     let percent: Double
     let trackWidth: CGFloat
+    let height: CGFloat
 
-    init(percent: Double?, trackWidth: CGFloat) {
+    init(percent: Double?, trackWidth: CGFloat, height: CGFloat = 5) {
         self.percent = min(100.0, max(0.0, percent ?? 0))
         self.trackWidth = max(0, trackWidth)
+        self.height = max(2, height)
     }
 
     var isVisible: Bool {
@@ -197,7 +219,7 @@ struct LunaCardProgressBar: View {
                     .fill(LunaTheme.champagneLight)
                     .frame(width: Self.filledWidth(percent: percent, trackWidth: trackWidth))
             }
-            .frame(width: trackWidth, height: 6)
+            .frame(width: trackWidth, height: height)
         }
     }
 }

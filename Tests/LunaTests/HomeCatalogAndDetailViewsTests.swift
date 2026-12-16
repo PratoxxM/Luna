@@ -68,12 +68,13 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         )
         let filterBar = CatalogFilterBarView(
             categoryTitle: "Filmer", availableGenres: [chip],
-            selectedSort: .constant("popular"), localOnly: .constant(false), unwatchedOnly: .constant(false),
+            selectedSort: .constant("popular"), localOnly: .constant(false), unwatchedOnly: .constant(false), norskOnly: .constant(false),
             selectedGenreSlug: .constant(nil), selectedGenreLabel: .constant(nil),
             entryFocusNonce: 0, isEntryActive: true, onScrollToTop: {}, onMoveDown: {}
         )
         XCTAssertEqual(filterBar.categoryTitle, "Filmer")
-        XCTAssertEqual(CatalogFilterBarView.quickGenreChips(from: [chip]).map(\.slug), ["drama"])
+        XCTAssertFalse(CatalogFilterBarView.hasActiveFilters(selectedGenreSlug: nil, norskOnly: false, localOnly: false, unwatchedOnly: false))
+        XCTAssertTrue(CatalogFilterBarView.hasActiveFilters(selectedGenreSlug: nil, norskOnly: true, localOnly: false, unwatchedOnly: false))
 
         let scope = try IsolatedDefaultsScope(prefix: "luna.test.mutator")
         defer { scope.cleanup() }
@@ -445,11 +446,15 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             TvGenreChip.self,
             from: Data(#"{"slug":"komedie","label":"Komedie","browsePath":"/api/tv/v2/catalog/movie?genre=komedie"}"#.utf8)
         )
-        let quickPicks = CatalogFilterBarView.quickGenreChips(from: PreviewMockFixtures.genreChips)
-        XCTAssertEqual(quickPicks.map(\.slug), ["norsk", "drama", "krim", "sci-fi"])
+        let norskChip = try XCTUnwrap(PreviewMockFixtures.genreChips.first(where: { $0.slug == "norsk" }))
+        XCTAssertTrue(CatalogBrowseViewModel.isNorwegianGenreChip(norskChip))
+        XCTAssertFalse(CatalogBrowseViewModel.isNorwegianGenreChip(genreChip))
         XCTAssertEqual(CatalogFilterBarView.compactGenreLabel("Sci-Fi og fantasy", slug: "sci-fi"), "Sci-Fi")
         XCTAssertEqual(CatalogFilterBarView.genreTriggerTitle(selectedGenreSlug: nil, selectedGenreLabel: nil, availableGenres: [genreChip]), "Sjanger: Alle")
         XCTAssertEqual(CatalogFilterBarView.genreTriggerTitle(selectedGenreSlug: "komedie", selectedGenreLabel: "Komedie", availableGenres: [genreChip]), "Sjanger: Komedie")
+        XCTAssertNil(BackdropCardView.resolvedContinueTopBadge(for: PreviewMockFixtures.luksusfellenCard))
+        XCTAssertEqual(BackdropCardView.resolvedContinueTopBadge(for: PreviewMockFixtures.lykkelandCard)?.label, "Fra iPhone")
+        XCTAssertEqual(BackdropCardView.resolvedContinueTopBadge(for: PreviewMockFixtures.severanceCard)?.label, "I kveld")
         let ssdPoster = PosterCardView(card: ssdCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
         let archivePoster = PosterCardView(card: archiveCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
         let splitPoster = PosterCardView(card: splitCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
@@ -476,7 +481,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         var moveDownCount = 0
         let emptyGenresBar = CatalogFilterBarView(
             categoryTitle: "Filmer", availableGenres: [],
-            selectedSort: .constant("popular"), localOnly: .constant(false), unwatchedOnly: .constant(false),
+            selectedSort: .constant("popular"), localOnly: .constant(false), unwatchedOnly: .constant(false), norskOnly: .constant(false),
             selectedGenreSlug: .constant(nil), selectedGenreLabel: .constant(nil),
             entryFocusNonce: 0, isEntryActive: true,
             onScrollToTop: { scrollTopCount += 1 },
@@ -485,7 +490,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         )
         let withGenresBar = CatalogFilterBarView(
             categoryTitle: "Filmer", availableGenres: [chip],
-            selectedSort: .constant("popular"), localOnly: .constant(false), unwatchedOnly: .constant(false),
+            selectedSort: .constant("popular"), localOnly: .constant(false), unwatchedOnly: .constant(false), norskOnly: .constant(false),
             selectedGenreSlug: .constant(nil), selectedGenreLabel: .constant(nil),
             entryFocusNonce: 0, isEntryActive: true,
             onScrollToTop: {}, onMoveDown: {}

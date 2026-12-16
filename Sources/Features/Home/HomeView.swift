@@ -23,6 +23,7 @@ struct HomeView: View {
 
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var focusHandoff = CardFocusHandoffState()
+    @State private var focusedArtworkURL: URL?
     @FocusState private var isRetryButtonFocused: Bool
     @Namespace private var homeFocusNamespace
 
@@ -87,7 +88,7 @@ struct HomeView: View {
         let isPreviewMode = PreviewLaunchConfiguration.current != nil
 
         ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
+            LazyVStack(alignment: .leading, spacing: 34) {
                 if rows.isEmpty && viewModel.isInitialColdFetch {
                     LunaLoadingRow(message: "Henter innhold…")
                         .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -123,6 +124,9 @@ struct HomeView: View {
                         entryFocusNonce: focusHandoff.focusNonce,
                         focusNamespace: homeFocusNamespace,
                         client: client,
+                        onFocusArtworkURL: { url in
+                            focusedArtworkURL = url
+                        },
                         onSelectCard: { card in
                             selectedCard = card
                         },
@@ -152,13 +156,19 @@ struct HomeView: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.top, LunaTopBarView.contentTopPadding)
+            .padding(.top, 150)
             .padding(.bottom, 96)
         }
         .scrollPosition($scrollPosition)
         .contentMargins(.zero, for: .scrollContent)
         .scrollClipDisabled()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background {
+            LunaFocusAmbientGlowView(
+                focusedArtworkURL: sessionStore.activePlaybackTarget == nil ? focusedArtworkURL : nil,
+                client: client
+            )
+        }
         .ignoresSafeArea()
         .lunaRootScrollTopBarTracking(tab: .home)
         .onAppear {

@@ -63,13 +63,11 @@ struct SettingsAudioVideoSectionView: View {
                     HStack(spacing: 10) {
                         LunaOutlineBadge(
                             text: badges.hdmi,
-                            textColor: LunaTheme.moonlight,
-                            borderColor: LunaTheme.warmBorder
+                            textColor: LunaTheme.sandMuted
                         )
                         LunaOutlineBadge(
                             text: badges.active,
-                            textColor: LunaTheme.linen,
-                            borderColor: LunaTheme.warmBorderStrong
+                            textColor: LunaTheme.linenPrimary
                         )
                     }
                     .padding(.top, 2)

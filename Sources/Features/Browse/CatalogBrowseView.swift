@@ -73,8 +73,11 @@ struct CatalogBrowseView: View {
                     selectedSort: $viewModel.selectedSort,
                     localOnly: $viewModel.localOnly,
                     unwatchedOnly: $viewModel.unwatchedOnly,
+                    norskOnly: $viewModel.norskOnly,
                     selectedGenreSlug: $viewModel.selectedGenreSlug,
                     selectedGenreLabel: $viewModel.selectedGenreLabel,
+                    genreCounts: viewModel.genreCounts,
+                    allGenresTitleCount: viewModel.allGenresTitleCount,
                     entryFocusNonce: contentEntryFocusNonce,
                     isEntryActive: isRootTab && isActiveTab,
                     onScrollToTop: {
@@ -99,6 +102,12 @@ struct CatalogBrowseView: View {
                         if isFocused {
                             focusHandoff.clear()
                         }
+                    },
+                    onLoadGenreCounts: {
+                        await viewModel.loadGenreCountsIfNeeded(session: sessionStore)
+                    },
+                    onResetFilters: {
+                        viewModel.resetFilters()
                     },
                     filterRestoreFocusNonce: filterRestoreFocusNonce,
                     isFilterRestoreActive: isActiveTab || !isRootTab
@@ -260,6 +269,10 @@ struct CatalogBrowseView: View {
             scrollPosition.scrollTo(edge: .top)
         }
         .onChange(of: viewModel.unwatchedOnly) { _, _ in
+            focusHandoff.clear()
+            scrollPosition.scrollTo(edge: .top)
+        }
+        .onChange(of: viewModel.norskOnly) { _, _ in
             focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
         }

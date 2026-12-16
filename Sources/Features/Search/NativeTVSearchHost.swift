@@ -20,9 +20,14 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
     }
 
     func makeUIViewController(context: Context) -> ObsidianSearchContainerViewController {
-        let resultsHost = UIHostingController(rootView: AnyView(resultsContent()))
+        let localizedResults = resultsContent()
+            .environment(\.locale, Locale(identifier: "nb_NO"))
+        let resultsHost = UIHostingController(rootView: AnyView(localizedResults))
         resultsHost.overrideUserInterfaceStyle = .dark
         resultsHost.view.backgroundColor = .clear
+        resultsHost.safeAreaRegions = []
+        resultsHost.viewRespectsSystemMinimumLayoutMargins = false
+        resultsHost.view.insetsLayoutMarginsFromSafeArea = false
         resultsHost.additionalSafeAreaInsets = .zero
 
         let searchController = UISearchController(searchResultsController: resultsHost)
@@ -61,7 +66,13 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
             coordinator.isApplyingProgrammaticQuery = false
         }
 
-        uiViewController.resultsHostingController.rootView = AnyView(resultsContent())
+        let localizedResults = resultsContent()
+            .environment(\.locale, Locale(identifier: "nb_NO"))
+        uiViewController.resultsHostingController.rootView = AnyView(localizedResults)
+        uiViewController.resultsHostingController.safeAreaRegions = []
+        uiViewController.resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
+        uiViewController.resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
+        uiViewController.resultsHostingController.additionalSafeAreaInsets = .zero
         uiViewController.stripSystemChromeAndDividers()
 
         let triggerFocus = isActiveTab && (
@@ -163,6 +174,9 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         viewRespectsSystemMinimumLayoutMargins = false
         view.insetsLayoutMarginsFromSafeArea = false
         additionalSafeAreaInsets = .zero
+        resultsHostingController.safeAreaRegions = []
+        resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
+        resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
         resultsHostingController.additionalSafeAreaInsets = .zero
         installTopFocusEscapeBridge()
         configureSearchChrome()
@@ -170,6 +184,9 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
+        resultsHostingController.safeAreaRegions = []
+        resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
+        resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
         resultsHostingController.additionalSafeAreaInsets = .zero
         configureSearchChrome()
     }
@@ -201,7 +218,11 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             return
         }
         if let nextView = context.nextFocusedView {
-            topEscapeSentinel.isEscapeArmed = isViewInSearchHeader(nextView)
+            let inHeader = isViewInSearchHeader(nextView)
+            topEscapeSentinel.isEscapeArmed = inHeader
+            if inHeader {
+                stripSystemChromeAndDividers(force: true)
+            }
         } else {
             topEscapeSentinel.isEscapeArmed = false
         }
@@ -250,7 +271,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         view.backgroundColor = .clear
         resultsHostingController.view.backgroundColor = .clear
         let containerWidth = max(view.bounds.width, 1200)
-        let signatureCount = view.subviews.count + (searchController.viewIfLoaded?.subviews.count ?? 0)
+        let signatureCount = nestedSubviewCount(in: view, depth: 0, maxDepth: 4)
+            + (searchController.viewIfLoaded.map { nestedSubviewCount(in: $0, depth: 0, maxDepth: 4) } ?? 0)
         guard force || abs(containerWidth - lastStrippedWidth) > 0.5 || signatureCount != lastStrippedSubviewCount else {
             return
         }
@@ -261,6 +283,15 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             excluding: resultsHostingController.view,
             containerWidth: containerWidth
         )
+    }
+
+    private func nestedSubviewCount(in target: UIView, depth: Int, maxDepth: Int) -> Int {
+        guard depth < maxDepth else { return 0 }
+        var total = target.subviews.count
+        for subview in target.subviews where subview !== resultsHostingController.view {
+            total += nestedSubviewCount(in: subview, depth: depth + 1, maxDepth: maxDepth)
+        }
+        return total
     }
 
     private func installTopFocusEscapeBridge() {
@@ -313,15 +344,42 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             if let textField = subview as? UITextField {
                 textField.overrideUserInterfaceStyle = .dark
                 textField.keyboardAppearance = .dark
-                textField.backgroundColor = UIColor(LunaTheme.surface)
-                textField.textColor = UIColor(LunaTheme.linen)
-                textField.tintColor = UIColor(LunaTheme.amber)
+                textField.borderStyle = .none
+                textField.backgroundColor = UIColor(
+                    red: 33.0 / 255.0,
+                    green: 25.0 / 255.0,
+                    blue: 20.0 / 255.0,
+                    alpha: 0.86
+                )
+                textField.layer.cornerRadius = 18
+                textField.layer.cornerCurve = .continuous
+                textField.layer.masksToBounds = true
+                textField.layer.borderWidth = LunaTheme.topLitBorderWidth
+                textField.layer.borderColor = UIColor(LunaTheme.warmSpecular.opacity(0.14)).cgColor
+                textField.textColor = UIColor(LunaTheme.linenPrimary)
+                textField.tintColor = UIColor(LunaTheme.champagneLight)
                 textField.attributedPlaceholder = NSAttributedString(
                     string: placeholderText,
-                    attributes: [.foregroundColor: UIColor(LunaTheme.muted)]
+                    attributes: [.foregroundColor: UIColor(LunaTheme.sandMuted.opacity(0.68))]
                 )
+                stripTextFieldColdMaterial(in: textField)
             }
             styleSearchTextFields(in: subview, depth: depth + 1)
+        }
+    }
+
+    private func stripTextFieldColdMaterial(in textField: UITextField) {
+        for child in textField.subviews {
+            let className = String(describing: type(of: child))
+            if let visualEffect = child as? UIVisualEffectView {
+                visualEffect.effect = nil
+                visualEffect.backgroundColor = .clear
+                visualEffect.contentView.backgroundColor = .clear
+                visualEffect.isHidden = true
+            } else if className.contains("Background") {
+                child.backgroundColor = .clear
+                child.isHidden = true
+            }
         }
     }
 
@@ -354,7 +412,12 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             let width = target.bounds.width
             let height = target.bounds.height
 
-            if height > 0 && height <= 4.0 && width >= 300 {
+            if width >= containerWidth * 0.5, target.layer.borderWidth > 0 {
+                target.layer.borderWidth = 0
+                target.layer.borderColor = nil
+            }
+
+            if height > 0 && height <= 6.0 && width >= 160 && !isDescendantOfTextFieldOrCell(target) {
                 target.isHidden = true
                 target.alpha = 0
                 target.backgroundColor = .clear
@@ -363,7 +426,11 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
 
             if className.contains("UISearchBarBackground")
                 || className.contains("Separator")
-                || className.contains("Hairline") {
+                || className.contains("Hairline")
+                || className.contains("Divider")
+                || className.contains("BarBackground")
+                || className.contains("Rule")
+                || className.contains("LineView") {
                 target.isHidden = true
                 target.alpha = 0
                 return

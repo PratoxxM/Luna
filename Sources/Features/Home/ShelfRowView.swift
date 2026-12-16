@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct ShelfRowView: View {
+    static let homeBackdropWidth: CGFloat = 432
+    static let homeBackdropHeight: CGFloat = 243
+
     let row: TvShelfRow
     var tonightReasonLabel: String? = nil
     let isDefaultFocusRow: Bool
@@ -9,6 +12,7 @@ struct ShelfRowView: View {
     let entryFocusNonce: Int
     let focusNamespace: Namespace.ID
     let client: LunaCoreClient?
+    var onFocusArtworkURL: ((URL?) -> Void)? = nil
 
     let onSelectCard: (TvMediaCard) -> Void
     let onPlayContinueCard: (TvMediaCard) -> Void
@@ -74,7 +78,7 @@ struct ShelfRowView: View {
             || row.sourceKind == "upcoming"
         )
         let isBackdrop = isContinue || isUpcoming || row.rowStyle == "backdrop"
-        let seeAllHeight = isBackdrop ? LunaTokens.Layout.backdropH : LunaTokens.Layout.posterH
+        let seeAllHeight = isBackdrop ? Self.homeBackdropHeight : LunaTokens.Layout.posterH
         let seeAllRadius = isBackdrop ? LunaTheme.cardRadius : LunaTheme.posterRadius
         let removeTitle = rowRemoveActionTitle
         let headerMetaText = Self.resolvedHeaderMetaText(
@@ -83,7 +87,7 @@ struct ShelfRowView: View {
             tonightReasonLabel: tonightReasonLabel
         )
 
-        VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
+        VStack(alignment: .leading, spacing: 12) {
             LunaSectionHeader(
                 title: row.title,
                 metaText: headerMetaText
@@ -102,8 +106,15 @@ struct ShelfRowView: View {
                                     card: card,
                                     client: client,
                                     variant: .continueWatching,
-                                    width: LunaTokens.Layout.backdropW,
+                                    width: Self.homeBackdropWidth,
                                     focusRequestNonce: directNonce,
+                                    onFocusChanged: { focused in
+                                        if focused {
+                                            onFocusArtworkURL?(
+                                                client?.resolveArtworkURL(card.preferredLandscapePath, target: .landscape2x)
+                                            )
+                                        }
+                                    },
                                     onPrimaryAction: { onPlayContinueCard(card) }
                                 )
                                 .contextMenu {
@@ -114,8 +125,15 @@ struct ShelfRowView: View {
                                     card: card,
                                     client: client,
                                     variant: .upcomingEpisode,
-                                    width: LunaTokens.Layout.backdropW,
+                                    width: Self.homeBackdropWidth,
                                     focusRequestNonce: directNonce,
+                                    onFocusChanged: { focused in
+                                        if focused {
+                                            onFocusArtworkURL?(
+                                                client?.resolveArtworkURL(card.preferredLandscapePath, target: .landscape2x)
+                                            )
+                                        }
+                                    },
                                     onPrimaryAction: { onSelectCard(card) }
                                 )
                                 .contextMenu {
@@ -126,9 +144,16 @@ struct ShelfRowView: View {
                                     card: card,
                                     client: client,
                                     variant: .standard,
-                                    width: LunaTokens.Layout.backdropW,
+                                    width: Self.homeBackdropWidth,
                                     showStorageBadge: true,
                                     focusRequestNonce: directNonce,
+                                    onFocusChanged: { focused in
+                                        if focused {
+                                            onFocusArtworkURL?(
+                                                client?.resolveArtworkURL(card.preferredLandscapePath, target: .landscape2x)
+                                            )
+                                        }
+                                    },
                                     onPrimaryAction: { onSelectCard(card) },
                                     onPlayShortcut: { onPlayContinueCard(card) }
                                 )
@@ -143,6 +168,13 @@ struct ShelfRowView: View {
                                     showStorageBadge: true,
                                     showRestingTitle: false,
                                     focusRequestNonce: directNonce,
+                                    onFocusChanged: { focused in
+                                        if focused {
+                                            onFocusArtworkURL?(
+                                                client?.resolveArtworkURL(card.preferredPosterPath, target: .poster2x)
+                                            )
+                                        }
+                                    },
                                     onSelect: { onSelectCard(card) },
                                     onPlayShortcut: { onPlayContinueCard(card) }
                                 )
@@ -176,7 +208,7 @@ struct ShelfRowView: View {
                     }
                 }
                 .padding(.horizontal, LunaTheme.horizontalGutter)
-                .padding(.vertical, 10)
+                .padding(.vertical, 6)
             }
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()

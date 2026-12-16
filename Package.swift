@@ -146,6 +146,7 @@ let package = Package(
                 "DesignSystem/LunaCopy+ErrorsAndHardware.swift",
                 "DesignSystem/LunaCopy+LocalizationMaps.swift",
                 "DesignSystem/LunaCopy.swift",
+                "Features/Browse/CatalogBrowseViewModel+GenresAndNorsk.swift",
                 "Features/Browse/CatalogBrowseViewModel+Mutations.swift",
                 "Features/Browse/CatalogBrowseViewModel.swift",
                 "Features/Browse/CustomRowContextPolicy.swift",

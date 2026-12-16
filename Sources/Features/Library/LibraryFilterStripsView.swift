@@ -23,64 +23,70 @@ struct LibraryFilterStripsView: View {
     @Namespace private var headerFocusNamespace
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .bottom, spacing: 24) {
-                HStack(spacing: 24) {
-                    ForEach(LibraryFilterSection.allCases) { section in
-                        LunaUnderlineTabButton(
-                            title: section.label,
-                            isActive: viewModel.activeSection == section
-                        ) {
-                            viewModel.didApplyInitialSectionFallback = true
-                            guard viewModel.activeSection != section else { return }
-                            viewModel.activeSection = section
-                        }
-                        .focused($focusedControl, equals: .section(section))
-                        .prefersDefaultFocus(lastFocusedControl == .section(section), in: headerFocusNamespace)
+        HStack(alignment: .center, spacing: 24) {
+            HStack(spacing: 12) {
+                ForEach(LibraryFilterSection.allCases) { section in
+                    let isSelected = viewModel.activeSection == section
+                    Button {
+                        viewModel.didApplyInitialSectionFallback = true
+                        guard viewModel.activeSection != section else { return }
+                        viewModel.activeSection = section
+                    } label: {
+                        Text(section.label)
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
                     }
+                    .buttonStyle(LunaFilterPillButtonStyle(isSelected: isSelected))
+                    .focusEffectDisabled(true)
+                    .focused($focusedControl, equals: .section(section))
+                    .prefersDefaultFocus(lastFocusedControl == .section(section), in: headerFocusNamespace)
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 }
-                .fixedSize(horizontal: true, vertical: false)
-
-                Spacer(minLength: 24)
-
-                HStack(spacing: 12) {
-                    LunaPillButton(
-                        LunaCopy.libraryHideWatchedLabel,
-                        systemImage: viewModel.hideWatched ? "eye.slash.fill" : "eye.slash",
-                        isSelected: viewModel.hideWatched,
-                        emphasizedSelection: true,
-                        prominence: .glassPill,
-                        size: .compact
-                    ) {
-                        viewModel.hideWatched.toggle()
-                    }
-                    .focused($focusedControl, equals: .hideWatched)
-                    .prefersDefaultFocus(lastFocusedControl == .hideWatched, in: headerFocusNamespace)
-
-                    LunaPillButton(
-                        viewModel.activeSortOption.label,
-                        systemImage: "arrow.up.arrow.down",
-                        isSelected: viewModel.activeSortOption != .recent,
-                        prominence: .glassPill,
-                        size: .compact
-                    ) {
-                        onOpenSortSheet()
-                    }
-                    .focused($focusedControl, equals: .sort)
-                    .prefersDefaultFocus(lastFocusedControl == .sort, in: headerFocusNamespace)
-                }
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.bottom, 8)
             }
-            .padding(.horizontal, LunaTheme.horizontalGutter)
-            .focusScope(headerFocusNamespace)
-            .focusSection()
+            .fixedSize(horizontal: true, vertical: false)
 
-            Rectangle()
-                .fill(LunaTheme.warmBorderSubtle)
-                .frame(height: 1)
-                .padding(.horizontal, LunaTheme.horizontalGutter)
+            Spacer(minLength: 24)
+
+            HStack(spacing: 12) {
+                Button {
+                    viewModel.hideWatched.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: viewModel.hideWatched ? "eye.slash.fill" : "eye.slash")
+                            .font(LunaTheme.Font.pillIcon)
+                        Text(LunaCopy.libraryHideWatchedLabel)
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(LunaFilterPillButtonStyle(isSelected: viewModel.hideWatched))
+                .focusEffectDisabled(true)
+                .focused($focusedControl, equals: .hideWatched)
+                .prefersDefaultFocus(lastFocusedControl == .hideWatched, in: headerFocusNamespace)
+                .accessibilityAddTraits(viewModel.hideWatched ? [.isSelected] : [])
+
+                Button {
+                    onOpenSortSheet()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.up.arrow.down")
+                            .font(LunaTheme.Font.pillIcon)
+                        Text(viewModel.activeSortOption.label)
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
+                    }
+                }
+                .buttonStyle(LunaFilterPillButtonStyle(isSelected: viewModel.activeSortOption != .recent))
+                .focusEffectDisabled(true)
+                .focused($focusedControl, equals: .sort)
+                .prefersDefaultFocus(lastFocusedControl == .sort, in: headerFocusNamespace)
+            }
+            .fixedSize(horizontal: true, vertical: false)
         }
+        .padding(.horizontal, LunaTheme.horizontalGutter)
+        .padding(.vertical, 8)
+        .focusScope(headerFocusNamespace)
+        .focusSection()
         .onAppear {
             if focusedControl == nil {
                 lastFocusedControl = .section(viewModel.activeSection)

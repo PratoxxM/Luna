@@ -15,10 +15,11 @@ struct PosterCardView: View {
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
 
-    static let shelfCaptionSpacing: CGFloat = 18
+    static let minimumCaptionHeight: CGFloat = 46
+    static let shelfCaptionSpacing: CGFloat = 14
     static let shelfCaptionHeight: CGFloat = 52
-    static let gridCaptionSpacing: CGFloat = 18
-    static let gridCaptionHeight: CGFloat = 60
+    static let gridCaptionSpacing: CGFloat = 12
+    static let gridCaptionHeight: CGFloat = 58
 
     @State private var urlMemo = ArtworkURLMemoBox()
 
@@ -116,16 +117,25 @@ private struct PosterCardFocusContentView: View {
 
                     VStack {
                         HStack(alignment: .top, spacing: 6) {
-                            if card.progress?.watched == true {
-                                LunaArtBadge.watchedCheckmark()
-                            }
                             Spacer(minLength: 4)
                             if !showTechnicalMeta && card.hasNewEpisode == true {
                                 LunaNewEpisodeCornerBadge()
                             } else if showStorageBadge,
                                let avail = card.availability,
                                avail.isPhysicalLocal {
-                                LunaStorageCornerBadge(availability: avail)
+                                LunaStorageCornerBadge(
+                                    availability: avail,
+                                    showsWatchedPrefix: !showRestingTitle && card.isCardWatched
+                                )
+                            } else if !showRestingTitle && card.isCardWatched {
+                                LunaSmokedBadge(
+                                    text: "✓",
+                                    textColor: LunaTheme.champagneLight,
+                                    cornerRadius: 8,
+                                    horizontalPadding: 10,
+                                    verticalPadding: 4,
+                                    tracking: 0
+                                )
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -133,9 +143,13 @@ private struct PosterCardFocusContentView: View {
 
                         Spacer()
 
-                        LunaCardProgressBar(percent: card.progress?.percent, trackWidth: width - 28)
-                            .padding(.horizontal, 14)
-                            .padding(.bottom, 12)
+                        LunaCardProgressBar(
+                            percent: card.progress?.percent,
+                            trackWidth: width - 28,
+                            height: 5
+                        )
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 12)
                     }
                 }
                 .frame(width: width, height: height)
@@ -158,7 +172,7 @@ private struct PosterCardFocusContentView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.title)
                     .font(showRestingTitle ? LunaTheme.Font.subtitle : LunaTheme.Font.cardTitle)
-                    .foregroundStyle(isFocused ? LunaTheme.linen : (showRestingTitle ? LunaTheme.moonlight : LunaTheme.linen))
+                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : (showRestingTitle ? LunaTheme.linenPrimary.opacity(0.88) : LunaTheme.linenPrimary))
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -167,12 +181,20 @@ private struct PosterCardFocusContentView: View {
                     year: card.year,
                     rating: card.imdbRating,
                     fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",
+                    showsWatchedCheckmark: card.isCardWatched,
                     isFocused: isFocused,
                     font: showTechnicalMeta ? LunaTheme.Font.badge : LunaTheme.Font.caption
                 )
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(minWidth: width, idealWidth: width, maxWidth: width, minHeight: captionHeight, maxHeight: captionHeight, alignment: .topLeading)
+            .frame(
+                minWidth: width,
+                idealWidth: width,
+                maxWidth: width,
+                minHeight: max(PosterCardView.minimumCaptionHeight, captionHeight),
+                maxHeight: captionHeight,
+                alignment: .topLeading
+            )
             .lunaFocusCaptionReveal(isVisible: showCaption, isFocused: isFocused, animate: !showRestingTitle)
         }
     }

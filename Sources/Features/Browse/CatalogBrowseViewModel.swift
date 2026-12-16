@@ -88,28 +88,33 @@ public final class CatalogBrowseViewModel {
 
     public var selectedGenreSlug: String?
     public var selectedGenreLabel: String?
+    public var norskOnly: Bool = false
     public var selectedSort: String = "popular"
     public var localOnly: Bool = false
     public var unwatchedOnly: Bool = false
 
-    public private(set) var availableGenres: [TvGenreChip] = []
+    public internal(set) var availableGenres: [TvGenreChip] = []
     public internal(set) var items: [TvMediaCard] = []
-    public private(set) var hasMore: Bool = false
-    public private(set) var isLoading: Bool = true
+    public internal(set) var genreCounts: [String: CatalogGenreCount] = [:]
+    public internal(set) var allGenresTitleCount: CatalogGenreCount?
+    public internal(set) var hasMore: Bool = false
+    public internal(set) var isLoading: Bool = true
     public private(set) var isLoadingMore: Bool = false
     public private(set) var errorMessage: String?
     public var mutationErrorBanner: String?
 
-    @ObservationIgnored public private(set) var currentPage: Int = 1
-    @ObservationIgnored public private(set) var cachedEtag: String?
+    @ObservationIgnored public internal(set) var currentPage: Int = 1
+    @ObservationIgnored public internal(set) var cachedEtag: String?
     @ObservationIgnored public var lastSeenRefreshNonce: Int = -1
-    @ObservationIgnored public private(set) var isUnloadedForMemoryWarning: Bool = false
+    @ObservationIgnored public internal(set) var isUnloadedForMemoryWarning: Bool = false
+    @ObservationIgnored internal var genreCountsScopeKey: String?
+    @ObservationIgnored internal var norskItemIDsByScope: [String: Set<String>] = [:]
 
-    @ObservationIgnored private var reloadTask: Task<Void, Never>?
-    @ObservationIgnored private var loadMoreTask: Task<Void, Never>?
-    @ObservationIgnored private var reloadGeneration: UInt64 = 0
+    @ObservationIgnored internal var reloadTask: Task<Void, Never>?
+    @ObservationIgnored internal var loadMoreTask: Task<Void, Never>?
+    @ObservationIgnored internal var reloadGeneration: UInt64 = 0
     @ObservationIgnored private var loadedTriggerKey: String?
-    @ObservationIgnored private let pageSize: Int
+    @ObservationIgnored internal let pageSize: Int
 
     public init(
         mediaType: String,
@@ -119,8 +124,14 @@ public final class CatalogBrowseViewModel {
     ) {
         self.mediaType = mediaType
         self.isRootTab = isRootTab
-        self.selectedGenreSlug = initialGenre?.slug
-        self.selectedGenreLabel = initialGenre?.label
+        if let initialGenre, Self.isNorwegianGenreChip(initialGenre) {
+            self.norskOnly = true
+            self.selectedGenreSlug = nil
+            self.selectedGenreLabel = nil
+        } else {
+            self.selectedGenreSlug = initialGenre?.slug
+            self.selectedGenreLabel = initialGenre?.label
+        }
         self.pageSize = max(1, pageSize)
     }
 
@@ -131,26 +142,33 @@ public final class CatalogBrowseViewModel {
         sort: String = "popular",
         localOnly: Bool = false,
         unwatchedOnly: Bool = false,
+        norskOnly: Bool = false,
         roomName: String,
         hardwareProfile: String
     ) -> String {
-        "\(serverBaseURL?.absoluteString ?? "")#\(mediaType)#\(genreSlug ?? "all")#\(sort)#\(localOnly)#\(unwatchedOnly)#\(roomName)#\(hardwareProfile)"
+        let base = "\(serverBaseURL?.absoluteString ?? "")#\(mediaType)#\(genreSlug ?? "all")#\(sort)#\(localOnly)#\(unwatchedOnly)#\(roomName)#\(hardwareProfile)"
+        return norskOnly ? "\(base)#norsk" : base
     }
 
     public var headerTitle: String {
         let kindLabel = (mediaType == "series" || mediaType == "tv") ? "Serier" : "Filmer"
-        if let label = selectedGenreLabel, !label.isEmpty {
-            return "\(label) · \(kindLabel)"
+        var parts: [String] = []
+        if norskOnly {
+            parts.append("Norsk")
         }
-        return kindLabel
+        if let label = selectedGenreLabel, !label.isEmpty {
+            parts.append(label)
+        }
+        parts.append(kindLabel)
+        return parts.joined(separator: " · ")
     }
 
     public var hasActiveFilters: Bool {
-        localOnly || unwatchedOnly || selectedGenreSlug != nil
+        localOnly || unwatchedOnly || norskOnly || selectedGenreSlug != nil
     }
 
     public var isDefaultUnfilteredQuery: Bool {
-        selectedGenreSlug == nil && selectedSort == "popular" && !localOnly && !unwatchedOnly
+        selectedGenreSlug == nil && !norskOnly && selectedSort == "popular" && !localOnly && !unwatchedOnly
     }
 
     public func reloadTriggerKey(for session: any TabSessionContext) -> String {
@@ -161,6 +179,7 @@ public final class CatalogBrowseViewModel {
             sort: selectedSort,
             localOnly: localOnly,
             unwatchedOnly: unwatchedOnly,
+            norskOnly: norskOnly,
             roomName: session.roomName,
             hardwareProfile: session.hardwareProfile
         )
@@ -169,6 +188,7 @@ public final class CatalogBrowseViewModel {
     public func resetFilters() {
         localOnly = false
         unwatchedOnly = false
+        norskOnly = false
         selectedGenreSlug = nil
         selectedGenreLabel = nil
     }
@@ -353,70 +373,84 @@ public final class CatalogBrowseViewModel {
         }
 
         do {
-            let result = try await client.fetchCatalogConditional(
-                kind: mediaType,
-                genre: selectedGenreSlug,
-                sort: selectedSort,
-                localOnly: localOnly,
-                unwatchedOnly: unwatchedOnly,
-                page: 1,
-                limit: pageSize,
-                ifNoneMatch: (forceNetwork || items.isEmpty) ? nil : cachedEtag
-            )
-            guard !Task.isCancelled,
-                  (generation == nil || generation == reloadGeneration),
-                  reloadTriggerKey(for: session) == triggerKey else {
-                if generation == nil || generation == reloadGeneration {
-                    if isLoading {
-                        isLoading = false
-                    }
-                }
-                return
-            }
-            switch result {
-            case .notModified:
-                if isUnloadedForMemoryWarning {
-                    isUnloadedForMemoryWarning = false
-                }
-                persistSnapshot(for: triggerKey, fetchedAt: Date(), refreshNonce: session.catalogRefreshNonce)
-            case .updated(let res, let newEtag, let rawData):
-                if currentPage != 1 {
-                    currentPage = 1
-                }
-                if items != res.items {
-                    items = res.items
-                }
-                if hasMore != res.hasMore {
-                    hasMore = res.hasMore
-                }
-                if cachedEtag != newEtag {
-                    cachedEtag = newEtag
-                }
-                if isUnloadedForMemoryWarning {
-                    isUnloadedForMemoryWarning = false
-                }
-                if let genres = res.availableGenres, !genres.isEmpty, availableGenres != genres {
-                    availableGenres = genres
-                }
-                if let serverGenre = res.genre, selectedGenreLabel != serverGenre.label {
-                    selectedGenreLabel = serverGenre.label
-                }
-                persistSnapshot(
-                    for: triggerKey,
-                    fetchedAt: Date(),
-                    refreshNonce: session.catalogRefreshNonce,
-                    preserveExistingEtag: false
+            if norskOnly && selectedGenreSlug != nil {
+                try await loadCombinedNorskGenreFirstPage(
+                    client: client,
+                    session: session,
+                    triggerKey: triggerKey,
+                    generation: generation,
+                    forceNetwork: forceNetwork
                 )
-                if isDefaultUnfilteredQuery {
-                    DiskSWRStore.saveCatalogInBackground(
-                        rawPayloadData: rawData,
-                        etag: newEtag,
-                        kind: mediaType,
-                        serverHost: session.serverBaseURL?.host,
-                        roomName: session.roomName,
-                        hardwareProfile: session.hardwareProfile,
-                        decodedPayload: res
+            } else {
+                let effectiveGenre = norskOnly ? "norsk" : selectedGenreSlug
+                let result = try await client.fetchCatalogConditional(
+                    kind: mediaType,
+                    genre: effectiveGenre,
+                    sort: selectedSort,
+                    localOnly: localOnly,
+                    unwatchedOnly: unwatchedOnly,
+                    page: 1,
+                    limit: pageSize,
+                    ifNoneMatch: (forceNetwork || items.isEmpty) ? nil : cachedEtag
+                )
+                guard !Task.isCancelled,
+                      (generation == nil || generation == reloadGeneration),
+                      reloadTriggerKey(for: session) == triggerKey else {
+                    if generation == nil || generation == reloadGeneration {
+                        if isLoading {
+                            isLoading = false
+                        }
+                    }
+                    return
+                }
+                switch result {
+                case .notModified:
+                    if isUnloadedForMemoryWarning {
+                        isUnloadedForMemoryWarning = false
+                    }
+                    persistSnapshot(for: triggerKey, fetchedAt: Date(), refreshNonce: session.catalogRefreshNonce)
+                case .updated(let res, let newEtag, let rawData):
+                    if currentPage != 1 {
+                        currentPage = 1
+                    }
+                    if items != res.items {
+                        items = res.items
+                    }
+                    if hasMore != res.hasMore {
+                        hasMore = res.hasMore
+                    }
+                    if cachedEtag != newEtag {
+                        cachedEtag = newEtag
+                    }
+                    if isUnloadedForMemoryWarning {
+                        isUnloadedForMemoryWarning = false
+                    }
+                    if let genres = res.availableGenres, !genres.isEmpty, availableGenres != genres {
+                        availableGenres = genres
+                    }
+                    if !norskOnly, let serverGenre = res.genre, selectedGenreLabel != serverGenre.label {
+                        selectedGenreLabel = serverGenre.label
+                    }
+                    if norskOnly && !res.hasMore {
+                        norskItemIDsByScope[norskScopeKey()] = Set(res.items.map(\.id))
+                    }
+                    persistSnapshot(
+                        for: triggerKey,
+                        fetchedAt: Date(),
+                        refreshNonce: session.catalogRefreshNonce,
+                        preserveExistingEtag: false
                     )
+                    if isDefaultUnfilteredQuery {
+                        DiskSWRStore.saveCatalogInBackground(
+                            rawPayloadData: rawData,
+                            etag: newEtag,
+                            kind: mediaType,
+                            serverHost: session.serverBaseURL?.host,
+                            roomName: session.roomName,
+                            hardwareProfile: session.hardwareProfile,
+                            decodedPayload: res
+                        )
+                    }
                 }
             }
         } catch where LunaCoreError.isCancellation(error) {
@@ -471,28 +505,39 @@ public final class CatalogBrowseViewModel {
         }
 
         do {
-            let result = try await client.fetchCatalogConditional(
-                kind: mediaType,
-                genre: selectedGenreSlug,
-                sort: selectedSort,
-                localOnly: localOnly,
-                unwatchedOnly: unwatchedOnly,
-                page: nextPage,
-                limit: pageSize,
-                ifNoneMatch: nil
-            )
-            guard !Task.isCancelled, gen == reloadGeneration, reloadTriggerKey(for: session) == triggerKey else {
-                return
+            if norskOnly && selectedGenreSlug != nil {
+                try await loadCombinedNorskGenreNextPage(
+                    client: client,
+                    session: session,
+                    triggerKey: triggerKey,
+                    generation: gen,
+                    nextPage: nextPage
+                )
+            } else {
+                let effectiveGenre = norskOnly ? "norsk" : selectedGenreSlug
+                let result = try await client.fetchCatalogConditional(
+                    kind: mediaType,
+                    genre: effectiveGenre,
+                    sort: selectedSort,
+                    localOnly: localOnly,
+                    unwatchedOnly: unwatchedOnly,
+                    page: nextPage,
+                    limit: pageSize,
+                    ifNoneMatch: nil
+                )
+                guard !Task.isCancelled, gen == reloadGeneration, reloadTriggerKey(for: session) == triggerKey else {
+                    return
+                }
+                guard case .updated(let res, _, _) = result else {
+                    return
+                }
+                currentPage = nextPage
+                hasMore = res.hasMore
+                let existingIDs = Set(items.map(\.id))
+                let fresh = res.items.filter { !existingIDs.contains($0.id) }
+                items.append(contentsOf: fresh)
+                persistSnapshot(for: triggerKey)
             }
-            guard case .updated(let res, _, _) = result else {
-                return
-            }
-            currentPage = nextPage
-            hasMore = res.hasMore
-            let existingIDs = Set(items.map(\.id))
-            let fresh = res.items.filter { !existingIDs.contains($0.id) }
-            items.append(contentsOf: fresh)
-            persistSnapshot(for: triggerKey)
         } catch where LunaCoreError.isCancellation(error) {
             return
         } catch LunaCoreError.unauthorized {
@@ -522,6 +567,10 @@ public final class CatalogBrowseViewModel {
         cancelAllTasks()
         items = []
         availableGenres = []
+        genreCounts = [:]
+        allGenresTitleCount = nil
+        genreCountsScopeKey = nil
+        norskItemIDsByScope = [:]
         currentPage = 1
         hasMore = false
         cachedEtag = nil

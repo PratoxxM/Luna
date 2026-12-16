@@ -84,6 +84,7 @@ struct SearchView: View {
             topPadding: topPadding,
             tvSearchHostTopInset: tvSearchHostTopInset
         )
+        .environment(\.locale, Locale(identifier: "nb_NO"))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
             .onChange(of: controlFocus) { _, newFocus in
@@ -276,6 +277,7 @@ struct SearchView: View {
         .scrollPosition($scrollPosition)
         .contentMargins(.zero, for: .scrollContent)
         .scrollClipDisabled()
+        .ignoresSafeArea(edges: [.horizontal, .bottom])
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
             #if !os(tvOS)
@@ -289,28 +291,34 @@ struct SearchView: View {
         HStack(spacing: 12) {
             ForEach(TvSearchKindFilter.allCases) { kind in
                 let isSelected = viewModel.selectedKind == kind
-                LunaPillButton(
-                    kind.label,
-                    isSelected: isSelected,
-                    emphasizedSelection: true,
-                    prominence: .glassPill,
-                    size: .compact
-                ) {
+                Button {
                     guard viewModel.selectedKind != kind else { return }
                     viewModel.selectedKind = kind
+                } label: {
+                    Text(kind.label)
+                        .font(LunaTheme.Font.compactPillLabel)
+                        .lineLimit(1)
                 }
+                .buttonStyle(LunaFilterPillButtonStyle(isSelected: isSelected))
+                .focusEffectDisabled(true)
                 .focused($controlFocus, equals: .kindFilter(kind))
                 .prefersDefaultFocus(isSelected, in: searchKindFocusNamespace)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
             if !trimmedQuery.isEmpty {
-                LunaPillButton(
-                    LunaCopy.searchClearActionTitle,
-                    systemImage: "xmark.circle",
-                    prominence: .subtleChip,
-                    size: .compact
-                ) {
+                Button {
                     clearSearchKeepingFieldFocus()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "xmark.circle")
+                            .font(LunaTheme.Font.pillIcon)
+                        Text(LunaCopy.searchClearActionTitle)
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
+                    }
                 }
+                .buttonStyle(LunaFilterPillButtonStyle(isSelected: false))
+                .focusEffectDisabled(true)
                 .focused($controlFocus, equals: .clearQuery)
             }
             Spacer(minLength: 0)
