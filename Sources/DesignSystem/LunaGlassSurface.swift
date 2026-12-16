@@ -1,14 +1,16 @@
 import SwiftUI
 
+enum LunaGlassStyle {
+    nonisolated static let cardBaseOpacity: Double = 0.66
+    nonisolated static let modalBaseOpacity: Double = 0.90
+    nonisolated static let defaultSpecularOpacity: Double = 0.055
+}
+
 /// Tier 1 warm top-lit glass surface (`LunaGlassSurface`) reserved strictly for modals,
 /// popovers, settings cards, onboarding code panels, and OSD overlays.
 /// Places `.ultraThinMaterial` at the bottom blur layer and paints `espressoBase` + `warmSpecular`
 /// on top so system material never casts a cold gray tint.
 struct LunaGlassSurface<Content: View>: View {
-    nonisolated static let cardBaseOpacity: Double = 0.66
-    nonisolated static let modalBaseOpacity: Double = 0.90
-    nonisolated static let defaultSpecularOpacity: Double = 0.055
-
     let cornerRadius: CGFloat
     let opaqueBaseOpacity: Double
     let specularOpacity: Double
@@ -18,8 +20,8 @@ struct LunaGlassSurface<Content: View>: View {
 
     init(
         cornerRadius: CGFloat = LunaTokens.Radius.panel,
-        opaqueBaseOpacity: Double = LunaGlassSurface.cardBaseOpacity,
-        specularOpacity: Double = LunaGlassSurface.defaultSpecularOpacity,
+        opaqueBaseOpacity: Double = LunaGlassStyle.cardBaseOpacity,
+        specularOpacity: Double = LunaGlassStyle.defaultSpecularOpacity,
         showsShadow: Bool = true,
         clipsContent: Bool = true,
         @ViewBuilder content: @escaping () -> Content
@@ -94,8 +96,8 @@ extension View {
     /// Applies the Tier 1 top-lit warm glass surface (`espressoBase` over `.ultraThinMaterial` + `warmSpecular` + `0.8 pt` top edge).
     func lunaGlassSurface(
         cornerRadius: CGFloat = LunaTokens.Radius.panel,
-        opaqueBaseOpacity: Double = LunaGlassSurface.modalBaseOpacity,
-        specularOpacity: Double = LunaGlassSurface.defaultSpecularOpacity,
+        opaqueBaseOpacity: Double = LunaGlassStyle.modalBaseOpacity,
+        specularOpacity: Double = LunaGlassStyle.defaultSpecularOpacity,
         showsShadow: Bool = true,
         clipsContent: Bool = true
     ) -> some View {

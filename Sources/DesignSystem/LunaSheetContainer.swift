@@ -91,7 +91,7 @@ struct LunaSheetContainer<Content: View>: View {
             .frame(maxWidth: width.maxWidth, maxHeight: maxHeight, alignment: .topLeading)
             .lunaGlassSurface(
                 cornerRadius: LunaTokens.Radius.panel,
-                opaqueBaseOpacity: LunaGlassSurface.modalBaseOpacity,
+                opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
                 showsShadow: true,
                 clipsContent: true
             )
@@ -120,7 +120,7 @@ extension View {
     ) -> some View {
         lunaGlassSurface(
             cornerRadius: cornerRadius,
-            opaqueBaseOpacity: LunaGlassSurface.modalBaseOpacity,
+            opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
             showsShadow: shadowColor != nil,
             clipsContent: clipsContent
         )

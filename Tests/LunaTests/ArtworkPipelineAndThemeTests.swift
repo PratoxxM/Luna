@@ -332,8 +332,8 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertEqual(LunaListRow.resolveLeadingIconColor(isDestructive: true, isFocused: false), LunaTheme.terracottaAlert)
         XCTAssertEqual(LunaListRow.resolveTitleColor(isDestructive: false, dimUnfocusedTitle: true, isFocused: true, isSelected: false), LunaTheme.linenPrimary)
 
-        XCTAssertEqual(LunaGlassSurface<EmptyView>.cardBaseOpacity, 0.66, accuracy: 0.001)
-        XCTAssertEqual(LunaGlassSurface<EmptyView>.modalBaseOpacity, 0.90, accuracy: 0.001)
+        XCTAssertEqual(LunaGlassStyle.cardBaseOpacity, 0.66, accuracy: 0.001)
+        XCTAssertEqual(LunaGlassStyle.modalBaseOpacity, 0.90, accuracy: 0.001)
         XCTAssertEqual(LunaSmokedBadge.defaultBaseOpacity, 0.78, accuracy: 0.001)
         XCTAssertEqual(LunaSelectableRow.focusedScale, 1.015, accuracy: 0.001)
         XCTAssertEqual(

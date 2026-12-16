@@ -77,7 +77,7 @@ struct LunaListGroup<Content: View>: View {
         if showsSurface {
             stack.lunaGlassSurface(
                 cornerRadius: LunaTokens.Radius.card,
-                opaqueBaseOpacity: LunaGlassSurface.cardBaseOpacity,
+                opaqueBaseOpacity: LunaGlassStyle.cardBaseOpacity,
                 showsShadow: true
             )
         } else {

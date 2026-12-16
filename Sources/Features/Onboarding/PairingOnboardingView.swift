@@ -160,7 +160,7 @@ struct PairingOnboardingView: View {
 
             LunaGlassSurface(
                 cornerRadius: LunaTokens.Radius.panel,
-                opaqueBaseOpacity: LunaGlassSurface.cardBaseOpacity
+                opaqueBaseOpacity: LunaGlassStyle.cardBaseOpacity
             ) {
                 Text(isCodeExpired ? "------" : pairingInfo.displayCode)
                     .font(LunaTheme.Font.pairingCode.monospacedDigit())
