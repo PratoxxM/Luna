@@ -12,8 +12,8 @@ enum LunaSheetWidth: Sendable {
     }
 }
 
-/// Canonical Lampelys modal sheet container (`880 pt` narrow / `1240 pt` wide, `48 pt` padding,
-/// `r24` `Surface.sheet` + `0.5 pt` top light edge, zero internal header dividers).
+/// Canonical Warm Boutique Cinema modal sheet container (`880 pt` narrow / `1240 pt` wide, `48 pt` padding,
+/// Tier 1 `LunaGlassSurface` with `0.90` espresso base over `.ultraThinMaterial`, zero flat borders or dividers).
 struct LunaSheetContainer<Content: View>: View {
     let title: String
     let titleUsesSerif: Bool
@@ -45,25 +45,25 @@ struct LunaSheetContainer<Content: View>: View {
     }
 
     nonisolated static func resolveTitleFont(usesSerif: Bool) -> SwiftUI.Font {
-        usesSerif ? LunaTheme.Font.titleSerif : LunaTheme.Font.pageTitle
+        usesSerif ? LunaTheme.Font.modalTitleSerif : LunaTheme.Font.pageTitle
     }
 
     var body: some View {
         ZStack {
-            LunaTheme.canvas.opacity(0.78).ignoresSafeArea()
+            LunaTheme.espressoBase.opacity(0.78).ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(title)
                             .font(Self.resolveTitleFont(usesSerif: titleUsesSerif))
-                            .foregroundStyle(LunaTheme.linen)
+                            .foregroundStyle(LunaTheme.linenPrimary)
                             .lineLimit(2)
 
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(LunaTheme.Font.subtitle)
-                                .foregroundStyle(LunaTheme.muted)
+                                .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
@@ -74,7 +74,7 @@ struct LunaSheetContainer<Content: View>: View {
                     if let trailingMeta, !trailingMeta.isEmpty {
                         Text(trailingMeta)
                             .font(LunaTheme.Font.caption.monospacedDigit())
-                            .foregroundStyle(LunaTheme.muted)
+                            .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
                             .lineLimit(1)
                     }
                 }
@@ -89,13 +89,10 @@ struct LunaSheetContainer<Content: View>: View {
                     .clipped()
             }
             .frame(maxWidth: width.maxWidth, maxHeight: maxHeight, alignment: .topLeading)
-            .lunaCinemaGlassSurface(
-                fill: LunaTheme.cinemaGlass,
-                topEdgeColor: LunaTheme.warmBorderStrong,
-                sideEdgeColor: LunaTheme.warmBorder,
-                shadowColor: LunaTheme.pureBlack.opacity(0.55),
-                shadowRadius: 24,
-                shadowY: 12,
+            .lunaGlassSurface(
+                cornerRadius: LunaTokens.Radius.panel,
+                opaqueBaseOpacity: LunaGlassSurface.modalBaseOpacity,
+                showsShadow: true,
                 clipsContent: true
             )
             .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -108,76 +105,24 @@ struct LunaSheetContainer<Content: View>: View {
     }
 }
 
-private struct LunaCinemaGlassSurfaceModifier: ViewModifier {
-    @Environment(\.lunaRoomAtmosphere) private var room
-
-    let fill: Color
-    let cornerRadius: CGFloat
-    let topEdgeColor: Color
-    let sideEdgeColor: Color
-    let shadowColor: Color?
-    let shadowRadius: CGFloat
-    let shadowY: CGFloat
-    let clipsContent: Bool
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let warmGlassBackground = ZStack {
-            shape.fill(fill)
-            shape.fill(
-                LinearGradient(
-                    colors: [room.tintColor.opacity(0.14), .clear],
-                    startPoint: .top,
-                    endPoint: .center
-                )
-            )
-        }
-        let base = clippedContent(content.background(warmGlassBackground), shape: shape)
-            .lunaTopLightEdge(
-                cornerRadius: cornerRadius,
-                topColor: topEdgeColor,
-                sideColor: sideEdgeColor,
-                lineWidth: 1.0
-            )
-        if let shadowColor {
-            base.shadow(color: shadowColor, radius: shadowRadius, x: 0, y: shadowY)
-        } else {
-            base
-        }
-    }
-
-    @ViewBuilder
-    private func clippedContent<V: View>(_ view: V, shape: RoundedRectangle) -> some View {
-        if clipsContent {
-            view.clipShape(shape)
-        } else {
-            view
-        }
-    }
-}
-
 extension View {
+    /// Backward-compatible wrapper routing legacy `.lunaCinemaGlassSurface(...)` callers
+    /// directly onto the Tier 1 `LunaGlassSurface` pipeline.
     func lunaCinemaGlassSurface(
         fill: Color = LunaTheme.cinemaGlass,
         cornerRadius: CGFloat = LunaTokens.Radius.panel,
-        topEdgeColor: Color = LunaTokens.Edge.top3,
-        sideEdgeColor: Color = LunaTokens.Edge.top1,
+        topEdgeColor: Color = LunaTheme.warmSpecular.opacity(0.15),
+        sideEdgeColor: Color = LunaTheme.warmSpecular.opacity(0.02),
         shadowColor: Color? = nil,
         shadowRadius: CGFloat = 0,
         shadowY: CGFloat = 0,
         clipsContent: Bool = false
     ) -> some View {
-        modifier(
-            LunaCinemaGlassSurfaceModifier(
-                fill: fill,
-                cornerRadius: cornerRadius,
-                topEdgeColor: topEdgeColor,
-                sideEdgeColor: sideEdgeColor,
-                shadowColor: shadowColor,
-                shadowRadius: shadowRadius,
-                shadowY: shadowY,
-                clipsContent: clipsContent
-            )
+        lunaGlassSurface(
+            cornerRadius: cornerRadius,
+            opaqueBaseOpacity: LunaGlassSurface.modalBaseOpacity,
+            showsShadow: shadowColor != nil,
+            clipsContent: clipsContent
         )
     }
 }

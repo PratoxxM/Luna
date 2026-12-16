@@ -31,30 +31,24 @@ enum LunaSegmentedControlState: Equatable, Sendable {
 
     var textColor: Color {
         switch self {
-        case .selectedFocused, .selectedUnfocused:
-            return LunaTokens.Text.onAccent
-        case .unselectedFocused:
-            return LunaTheme.linen
+        case .selectedFocused, .unselectedFocused:
+            return LunaTheme.espressoInk
+        case .selectedUnfocused:
+            return LunaTheme.champagneLight
         case .unselectedUnfocused:
-            return LunaTheme.moonlight
+            return LunaTheme.sandMuted
         }
     }
 
     var borderColor: Color {
-        switch self {
-        case .selectedFocused:
-            return LunaTheme.focusOuterContour
-        case .unselectedFocused:
-            return LunaTheme.amber
-        case .selectedUnfocused, .unselectedUnfocused:
-            return .clear
-        }
+        // Section 2C.2: no harsh rectangular border rings on focused or selected segments.
+        .clear
     }
 }
 
-/// Horizontal tvOS segmented control inside a shared rounded dark frame.
-/// Active selection renders in warm amber with dark text, while an unselected focused segment
-/// displays a raised charcoal surface + crisp `2.5 pt` amber focus border for Left/Right navigation.
+/// Horizontal tvOS segmented control inside a smoked top-lit frame (`Section 2C.2`).
+/// Selected unfocused uses calm `champagneLight @ 18%` + `champagneLight` text;
+/// focused segments lift with brushed `champagneGradient`, `espressoInk` text, and two-layer focus lift.
 struct LunaSegmentedControl<Value: Hashable & Sendable>: View {
     let options: [LunaSegmentedOption<Value>]
     let selection: Value
@@ -64,7 +58,7 @@ struct LunaSegmentedControl<Value: Hashable & Sendable>: View {
     @FocusState private var focusedValue: Value?
 
     var body: some View {
-        let outerShape = RoundedRectangle(cornerRadius: LunaTokens.Radius.chip + 2, style: .continuous)
+        let outerRadius = LunaTokens.Radius.chip + 2
 
         HStack(spacing: 4) {
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
@@ -90,18 +84,13 @@ struct LunaSegmentedControl<Value: Hashable & Sendable>: View {
                     let nextFocused = focusedValue == options[index + 1].value
                     let hideDivider = isSelected || isFocused || nextSelected || nextFocused
                     Rectangle()
-                        .fill(LunaTheme.warmBorderSubtle.opacity(hideDivider ? 0 : 1))
+                        .fill(LunaTheme.rowSeparator.opacity(hideDivider ? 0 : 1))
                         .frame(width: 1, height: compact ? 22 : 26)
                 }
             }
         }
         .padding(4)
-        .background(outerShape.fill(LunaTheme.surface))
-        .overlay(
-            outerShape
-                .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
-                .allowsHitTesting(false)
-        )
+        .lunaSmokedSurface(cornerRadius: outerRadius, baseOpacity: 0.68, specularOpacity: 0.05)
         .focusSection()
     }
 }
@@ -113,6 +102,7 @@ private struct LunaSegmentedSegmentLabel: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.chip - 2, style: .continuous)
+        let isFocused = (state == .selectedFocused || state == .unselectedFocused)
         let font: SwiftUI.Font = compact
             ? LunaTheme.Font.badge.weight(.semibold)
             : LunaTheme.Font.compactPillLabel.weight(.semibold)
@@ -126,161 +116,164 @@ private struct LunaSegmentedSegmentLabel: View {
             .frame(minHeight: compact ? 42 : 48)
             .background {
                 switch state {
-                case .selectedFocused:
-                    shape.fill(LunaTheme.playFocusGradient)
+                case .selectedFocused, .unselectedFocused:
+                    shape.fill(LunaTheme.champagneGradient)
                 case .selectedUnfocused:
-                    shape.fill(LunaTheme.amber)
-                case .unselectedFocused:
-                    shape.fill(LunaTheme.surfaceElevated)
+                    shape.fill(LunaTheme.champagneLight.opacity(0.18))
                 case .unselectedUnfocused:
                     Color.clear
                 }
             }
-            .overlay {
-                if state == .selectedFocused {
-                    shape
-                        .stroke(state.borderColor, lineWidth: LunaFocusStyle.borderWidth)
-                        .padding(-2.5)
-                        .allowsHitTesting(false)
-                } else if state == .unselectedFocused {
-                    shape
-                        .strokeBorder(state.borderColor, lineWidth: LunaFocusStyle.borderWidth)
-                        .allowsHitTesting(false)
-                }
-            }
+            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
             .transaction { $0.animation = nil }
     }
 }
 
 // MARK: - Toggle Switch
 
-/// Warm amber pill toggle switch (`78×42 pt`) matching Lampelys 4K v2 settings & player toggles.
+/// Warm champagne pill toggle switch (`78×42 pt`) without white outer focus rings.
 struct LunaToggleSwitch: View {
     let isOn: Bool
     let isFocused: Bool
 
     nonisolated static func resolveTrackFill(isOn: Bool, isFocused: Bool) -> Color {
         if isOn {
-            return isFocused ? LunaTheme.playFocusTop : LunaTheme.amber
+            return isFocused ? LunaTheme.champagneLight : LunaTheme.champagneDeep
         }
-        return isFocused ? LunaTheme.surfaceSelected : LunaTheme.surfaceElevated
+        return isFocused ? LunaTheme.champagneLight.opacity(0.20) : LunaTheme.surfaceElevated
     }
 
     var body: some View {
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
-                .fill(Self.resolveTrackFill(isOn: isOn, isFocused: isFocused))
+                .fill(
+                    isOn
+                        ? AnyShapeStyle(LunaTheme.champagneGradient)
+                        : AnyShapeStyle(Self.resolveTrackFill(isOn: isOn, isFocused: isFocused))
+                )
                 .overlay(
                     Capsule()
                         .strokeBorder(
-                            isOn ? Color.clear : (isFocused ? LunaTheme.amber : LunaTheme.warmBorderStrong),
-                            lineWidth: isFocused && !isOn ? LunaFocusStyle.borderWidth : 1.0
+                            LunaTheme.topLitBorderGradient,
+                            lineWidth: isOn ? 0 : LunaTheme.topLitBorderWidth
                         )
+                        .allowsHitTesting(false)
                 )
 
             Circle()
-                .fill(LunaTheme.linen.opacity(isOn ? 1.0 : 0.90))
+                .fill(isOn ? LunaTheme.espressoInk : LunaTheme.linenPrimary.opacity(0.90))
                 .frame(width: 34, height: 34)
                 .padding(4)
-                .shadow(color: LunaTheme.pureBlack.opacity(0.32), radius: 2, x: 0, y: 1)
+                .shadow(color: Color.black.opacity(0.32), radius: 2, x: 0, y: 1)
         }
         .frame(width: 78, height: 42)
-        .overlay {
-            if isFocused && isOn {
-                Capsule()
-                    .stroke(LunaTheme.focusOuterContour, lineWidth: LunaFocusStyle.borderWidth)
-                    .padding(-3)
-                    .allowsHitTesting(false)
-            }
-        }
+        .lunaTwoLayerFocusLift(isFocused: isFocused, scale: 1.04)
         .accessibilityValue(isOn ? "På" : "Av")
         .transaction { $0.animation = nil }
     }
 }
 
-// MARK: - Underlined Text Tab & Outline Badge
+// MARK: - Underlined Text Tab & Smoked Badge
 
-/// Clean text tab underlined by a warm amber bar when active (`Filmer`, `Serier`, `Huskeliste`, `Sesong 1`).
+/// Soft glass tab underlined by a brushed champagne bar when active (`Sesong 1`, etc.), zero harsh borders.
 struct LunaUnderlineTabButton: View {
     let title: String
     var trailingSystemImage: String? = nil
     let isActive: Bool
     let action: () -> Void
 
-    @FocusState private var isFocused: Bool
-
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(title)
                     .font(LunaTheme.Font.cardTitle.weight(.semibold))
-                    .foregroundStyle(isFocused || isActive ? LunaTheme.linen : LunaTheme.muted)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
 
                 if let trailingSystemImage {
                     Image(systemName: trailingSystemImage)
                         .font(LunaTheme.Font.pillIcon)
-                        .foregroundStyle(isFocused || isActive ? LunaTheme.amber : LunaTheme.muted)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 6)
-            .padding(.bottom, 13)
-            .overlay(alignment: .bottom) {
-                Capsule()
-                    .fill(isActive ? LunaTheme.amber : Color.clear)
-                    .frame(height: 3)
-            }
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(isFocused ? LunaTheme.surfaceRaised.opacity(0.90) : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        isFocused ? LunaTheme.amber : .clear,
-                        lineWidth: LunaFocusStyle.borderWidth
-                    )
-                    .allowsHitTesting(false)
-            )
-            .transaction { $0.animation = nil }
         }
-        .lunaChromelessButton(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .focused($isFocused)
+        .buttonStyle(LunaUnderlineTabButtonStyle(isActive: isActive))
+        .focusEffectDisabled(true)
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
 }
 
-/// Compact dark framed outline badge (`[● På NVMe]`, `[4K UHD]`, `[Dolby Vision]`, `[Atmos]`).
+private struct LunaUnderlineTabButtonStyle: ButtonStyle {
+    let isActive: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        LunaUnderlineTabBody(configuration: configuration, isActive: isActive)
+    }
+}
+
+private struct LunaUnderlineTabBody: View {
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let configuration: ButtonStyle.Configuration
+    let isActive: Bool
+
+    var body: some View {
+        let shape = Capsule()
+        let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
+        let textColor = (isFocused || isActive) ? LunaTheme.linenPrimary : LunaTheme.sandMuted.opacity(0.75)
+
+        configuration.label
+            .foregroundStyle(textColor)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 13)
+            .background {
+                if isFocused {
+                    shape.fill(LunaTheme.champagneLight.opacity(0.16))
+                } else if isActive {
+                    shape.fill(LunaTheme.warmSpecular.opacity(0.09))
+                }
+            }
+            .overlay {
+                if isFocused || isActive {
+                    shape
+                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .allowsHitTesting(false)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if isActive || isFocused {
+                    Capsule()
+                        .fill(LunaTheme.champagneGradient)
+                        .frame(width: 26, height: 3)
+                        .padding(.bottom, 4)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(shape)
+            .scaleEffect(pressScale)
+            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
+            .focusEffectDisabled(true)
+    }
+}
+
+/// Compact frameless Tier 2 smoked glass badge (`[● På NVMe]`, `[4K UHD]`, `[Dolby Vision]`, `[Atmos]`).
 struct LunaOutlineBadge: View {
     let text: String
     var dotColor: Color? = nil
-    var textColor: Color = LunaTheme.linen
-    var borderColor: Color = LunaTheme.warmBorder
-    var fillColor: Color = LunaTheme.badgeDarkGlass.opacity(0.75)
+    var textColor: Color = LunaTheme.linenPrimary
+    var borderColor: Color = .clear
+    var fillColor: Color = .clear
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-
-        HStack(spacing: 7) {
-            if let dotColor {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 8, height: 8)
-            }
-            Text(text)
-                .font(LunaTheme.Font.badge.weight(.semibold))
-                .foregroundStyle(textColor)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .background(shape.fill(fillColor))
-        .overlay(
-            shape
-                .strokeBorder(borderColor, lineWidth: 0.85)
-                .allowsHitTesting(false)
+        LunaSmokedBadge(
+            text: text,
+            dotColor: dotColor,
+            textColor: textColor,
+            cornerRadius: 8,
+            horizontalPadding: 12,
+            verticalPadding: 5,
+            tracking: LunaTheme.techBadgeTracking
         )
     }
 }

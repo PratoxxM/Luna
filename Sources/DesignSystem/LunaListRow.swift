@@ -6,16 +6,12 @@ struct LunaCounterCapsule: View {
     var body: some View {
         Text(text)
             .font(LunaTheme.Font.badge.monospacedDigit())
-            .foregroundStyle(LunaTheme.moonlight)
+            .foregroundStyle(LunaTheme.sandMuted)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 14)
             .padding(.vertical, 5)
-            .background(Capsule().fill(LunaTheme.surfaceRaised))
-            .overlay(
-                Capsule()
-                    .strokeBorder(LunaTheme.warmBorder, lineWidth: LunaTokens.Layout.hairlineWidth)
-            )
+            .lunaSmokedSurface(isCapsule: true)
     }
 }
 
@@ -39,7 +35,7 @@ struct LunaSectionHeader<Trailing: View>: View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(title)
                 .font(LunaTheme.Font.sectionTitle)
-                .foregroundStyle(LunaTheme.linen)
+                .foregroundStyle(LunaTheme.linenPrimary)
                 .lineLimit(1)
 
             Spacer(minLength: 16)
@@ -61,8 +57,8 @@ extension LunaSectionHeader where Trailing == EmptyView {
     }
 }
 
-/// Single-frame container (`r18` `Surface.lv1` + `0.5 pt` top light edge) for grouped rows,
-/// or a frameless vertical stack (`showsSurface: false`) when placed directly inside a sheet/popover.
+/// Tier 1 warm glass card container for grouped Settings panels, or a frameless vertical stack
+/// (`showsSurface: false`) when embedded inside a sheet/popover.
 struct LunaListGroup<Content: View>: View {
     let showsSurface: Bool
     @ViewBuilder let content: () -> Content
@@ -73,35 +69,31 @@ struct LunaListGroup<Content: View>: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
         let stack = VStack(alignment: .leading, spacing: 0) {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
 
         if showsSurface {
-            stack
-                .background(shape.fill(LunaTheme.surface))
-                .clipShape(shape)
-                .overlay(
-                    shape
-                        .strokeBorder(LunaTheme.warmBorder, lineWidth: 1.0)
-                        .allowsHitTesting(false)
-                )
+            stack.lunaGlassSurface(
+                cornerRadius: LunaTokens.Radius.card,
+                opaqueBaseOpacity: LunaGlassSurface.cardBaseOpacity,
+                showsShadow: true
+            )
         } else {
             stack
         }
     }
 }
 
-/// Inset `0.5 pt` divider matching `@2x` 1-pixel physical hairlines between rows inside `LunaListGroup`.
+/// Subtle `1 pt` warm specular divider (`warmSpecular @ 4.5%`) between rows inside `LunaListGroup`.
 struct LunaListDivider: View {
     init() {}
 
     var body: some View {
         Rectangle()
-            .fill(LunaTokens.Edge.divider)
-            .frame(height: LunaTokens.Layout.hairlineWidth)
+            .fill(LunaTheme.rowSeparator)
+            .frame(height: 1)
             .padding(.horizontal, LunaTokens.Layout.listRowPadX)
     }
 }
@@ -120,11 +112,11 @@ struct LunaInfoRow: View {
         HStack(spacing: 16) {
             Text(title)
                 .font(LunaTheme.Font.subtitle)
-                .foregroundStyle(LunaTheme.muted)
+                .foregroundStyle(LunaTheme.sandMuted.opacity(0.75))
             Spacer(minLength: 16)
             Text(value)
                 .font(LunaTheme.Font.subtitle.monospacedDigit())
-                .foregroundStyle(LunaTheme.moonlight)
+                .foregroundStyle(LunaTheme.linenPrimary.opacity(0.86))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -160,13 +152,13 @@ struct LunaControlRow<Controls: View, SubtitleContent: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(LunaTheme.Font.cardTitle)
-                .foregroundStyle(LunaTheme.linen)
+                .foregroundStyle(LunaTheme.linenPrimary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(LunaTheme.Font.subtitle)
-                    .foregroundStyle(LunaTheme.muted)
+                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -221,7 +213,7 @@ struct LunaQuickPanelSectionHeader: View {
     var body: some View {
         Text(title)
             .font(LunaTheme.Font.caption.weight(.semibold))
-            .foregroundStyle(LunaTheme.muted)
+            .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
             .lineLimit(1)
             .padding(.horizontal, 12)
             .padding(.top, 6)
@@ -229,7 +221,8 @@ struct LunaQuickPanelSectionHeader: View {
     }
 }
 
-/// Canonical interactive row (`minH 72`, `1.0x` scale, `surfaceSelected` + `3 pt` leading amber bar on focus).
+/// Canonical interactive row (`minH 72`, `1.015×` lift, `champagneLight @ 16%` + `3 pt` leading champagne bar on focus,
+/// zero orange 1px rectangular focus rings; `champagneLight @ 7%` + `✓` when selected unfocused).
 struct LunaListRow: View {
     let title: String
     let subtitle: String?
@@ -281,8 +274,8 @@ struct LunaListRow: View {
         isDestructive: Bool,
         isFocused: Bool
     ) -> Color {
-        if isDestructive { return LunaTheme.coral }
-        return isFocused ? LunaTheme.linen : LunaTheme.moonlight
+        if isDestructive { return LunaTheme.terracottaAlert }
+        return isFocused ? LunaTheme.linenPrimary : LunaTheme.sandMuted
     }
 
     nonisolated static func resolveTitleColor(
@@ -291,11 +284,11 @@ struct LunaListRow: View {
         isFocused: Bool,
         isSelected: Bool
     ) -> Color {
-        if isDestructive { return LunaTheme.coral }
+        if isDestructive { return LunaTheme.terracottaAlert }
         if dimUnfocusedTitle && !isFocused && !isSelected {
-            return LunaTheme.moonlight
+            return LunaTheme.sandMuted
         }
-        return LunaTheme.linen
+        return LunaTheme.linenPrimary
     }
 
     nonisolated static func resolveTrailingColor(
@@ -304,9 +297,9 @@ struct LunaListRow: View {
         isFocused: Bool
     ) -> Color {
         if trailingTextProminent {
-            return isDestructive ? LunaTheme.coral : LunaTheme.linen
+            return isDestructive ? LunaTheme.terracottaAlert : LunaTheme.linenPrimary
         }
-        return isFocused ? LunaTheme.moonlight : LunaTheme.muted
+        return isFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.72)
     }
 
     var body: some View {
@@ -334,6 +327,7 @@ struct LunaListRow: View {
 
 private struct LunaListRowLabel: View {
     @Environment(\.isFocused) private var envFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let title: String
     let subtitle: String?
@@ -354,6 +348,9 @@ private struct LunaListRowLabel: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
+        let accentColor = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
+
         HStack(spacing: 16) {
             if let leadingSystemImage {
                 Image(systemName: leadingSystemImage)
@@ -377,7 +374,7 @@ private struct LunaListRowLabel: View {
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
                         .font(LunaTheme.Font.subtitle)
-                        .foregroundStyle(effectiveFocused ? LunaTheme.moonlight : LunaTheme.muted)
+                        .foregroundStyle(effectiveFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.70))
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -404,7 +401,7 @@ private struct LunaListRowLabel: View {
                         if isSelected {
                             Image(systemName: "checkmark")
                                 .font(LunaTheme.Font.listRowIcon)
-                                .foregroundStyle(LunaTheme.amber)
+                                .foregroundStyle(accentColor)
                                 .fixedSize()
                         }
                     }
@@ -416,8 +413,8 @@ private struct LunaListRowLabel: View {
                     .font(LunaTheme.Font.microChevron)
                     .foregroundStyle(
                         effectiveFocused
-                            ? (isDestructive ? LunaTheme.coral : LunaTheme.linen)
-                            : LunaTheme.muted
+                            ? (isDestructive ? LunaTheme.terracottaAlert : LunaTheme.linenPrimary)
+                            : LunaTheme.sandMuted.opacity(0.65)
                     )
                     .fixedSize()
             }
@@ -426,40 +423,33 @@ private struct LunaListRowLabel: View {
         .padding(.horizontal, LunaTokens.Layout.listRowPadX)
         .padding(.vertical, compactVertical ? 10 : LunaTokens.Layout.listRowPadY)
         .frame(minHeight: compactVertical ? 58 : LunaTokens.Layout.listRowMinH)
-        .background(
-            RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-                .fill(rowBackgroundColor)
-                .transaction { $0.animation = nil }
-        )
+        .background(shape.fill(rowBackgroundColor))
         .overlay(alignment: .leading) {
-            if isSelected {
+            if effectiveFocused {
                 Capsule()
-                    .fill(isDestructive ? LunaTheme.coral : LunaTheme.amber)
+                    .fill(accentColor)
                     .frame(width: 3)
                     .padding(.vertical, 10)
                     .padding(.leading, 6)
                     .allowsHitTesting(false)
-                    .transaction { $0.animation = nil }
             }
         }
-        .overlay {
-            if effectiveFocused {
-                RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-                    .strokeBorder(
-                        isDestructive ? LunaTheme.coral : LunaTheme.amber,
-                        lineWidth: LunaFocusStyle.borderWidth
-                    )
-                    .allowsHitTesting(false)
-                    .transaction { $0.animation = nil }
-            }
-        }
+        .shadow(
+            color: effectiveFocused ? accentColor.opacity(0.20) : .clear,
+            radius: 16,
+            x: 0,
+            y: 4
+        )
+        .scaleEffect(reduceMotion ? 1.0 : (effectiveFocused ? LunaFocusStyle.listRowScale : 1.0))
+        .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: effectiveFocused)
     }
 
     private var rowBackgroundColor: Color {
-        if effectiveFocused {
-            return isDestructive ? LunaTokens.Status.dangerBg : LunaTheme.surfaceSelected
-        }
-        return isSelected ? LunaTheme.surfaceElevated : Color.clear
+        LunaSelectableRow.resolveBackgroundColor(
+            isFocused: effectiveFocused,
+            isSelected: isSelected,
+            isDestructive: isDestructive
+        )
     }
 
     private var titleColor: Color {

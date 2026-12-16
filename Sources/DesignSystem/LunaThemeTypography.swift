@@ -32,6 +32,8 @@ extension LunaTheme {
             ("cardPlaceholderIcon", 36.0),
             ("largeStatusIcon", 52.0),
             ("pairingCode", 88.0),
+            ("modalTitleSerif", LunaTokens.Typography.titleSerif),
+            ("roundedTimeBadge", LunaTokens.Typography.badge),
         ]
 
         // MARK: - 9 Canonical Text Roles
@@ -196,6 +198,23 @@ extension LunaTheme {
             )
         }
 
+        static var modalTitleSerif: SwiftUI.Font {
+            .system(
+                size: LunaTokens.Typography.titleSerif,
+                weight: .semibold,
+                design: .serif
+            )
+        }
+
+        static var roundedTimeBadge: SwiftUI.Font {
+            .system(
+                size: LunaTokens.Typography.badge,
+                weight: .semibold,
+                design: .rounded
+            )
+            .monospacedDigit()
+        }
+
         static func subtitleCueCTFont(
             descriptor: CTFontDescriptor,
             size pointSize: CGFloat,
@@ -248,5 +267,20 @@ extension LunaTheme {
             }
             return base
         }
+    }
+}
+
+extension View {
+    func lunaEditorialBodyStyle(opacity: Double = 0.86) -> some View {
+        self
+            .font(LunaTheme.Font.body)
+            .lineSpacing(LunaTheme.bodyLineSpacing)
+            .foregroundStyle(LunaTheme.linenPrimary.opacity(opacity))
+    }
+
+    func lunaTechBadgeStyle() -> some View {
+        self
+            .font(LunaTheme.Font.badge)
+            .tracking(LunaTheme.techBadgeTracking)
     }
 }

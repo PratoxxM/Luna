@@ -257,9 +257,9 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         let resolved = try XCTUnwrap(color, file: file, line: line).resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         XCTAssertTrue(resolved.getRed(&r, green: &g, blue: &b, alpha: &a), file: file, line: line)
-        XCTAssertEqual(Double(r), 14.0 / 255.0, accuracy: 0.01, file: file, line: line)
-        XCTAssertEqual(Double(g), 14.0 / 255.0, accuracy: 0.01, file: file, line: line)
-        XCTAssertEqual(Double(b), 13.0 / 255.0, accuracy: 0.01, file: file, line: line)
+        XCTAssertEqual(Double(r), 15.0 / 255.0, accuracy: 0.01, file: file, line: line)
+        XCTAssertEqual(Double(g), 11.0 / 255.0, accuracy: 0.01, file: file, line: line)
+        XCTAssertEqual(Double(b), 9.0 / 255.0, accuracy: 0.01, file: file, line: line)
         XCTAssertEqual(Double(a), 1.0, accuracy: 0.01, file: file, line: line)
     }
 
@@ -392,7 +392,11 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertFalse(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, isOnTopSearchField: false))
         XCTAssertEqual(
             TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: false, isBarFocused: false, isIconOnly: true),
-            LunaTokens.Text.onAccent
+            LunaTheme.champagneLight
+        )
+        XCTAssertEqual(
+            TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: true, isBarFocused: true, isIconOnly: true),
+            LunaTheme.espressoInk
         )
         let badges = SettingsAudioVideoSectionView.roomProfileBadgeLabels(
             lockMode: .auto,

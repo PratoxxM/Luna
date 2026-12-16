@@ -1,0 +1,249 @@
+import SwiftUI
+
+/// Subtle `1 pt` warm specular divider between `LunaSelectableRow` items (`warmSpecular @ 4.5%`).
+struct LunaSelectableRowDivider: View {
+    init() {}
+
+    var body: some View {
+        Rectangle()
+            .fill(LunaTheme.rowSeparator)
+            .frame(height: 1)
+            .padding(.horizontal, LunaTokens.Layout.listRowPadX)
+    }
+}
+
+/// Canonical Section 2B selectable row/grid cell used in modals, source pickers, and player popovers.
+/// Focused state uses soft `champagneLight @ 16%` fill, a `3 pt` leading rounded bar, `linenPrimary` text,
+/// warm champagne glow, and `1.015×` scale — zero sharp orange rectangular frames.
+struct LunaSelectableRow: View {
+    nonisolated static let focusedScale: CGFloat = 1.015
+    nonisolated static let focusedFillOpacity: Double = 0.16
+    nonisolated static let selectedUnfocusedFillOpacity: Double = 0.07
+
+    let title: String
+    let subtitle: String?
+    let leadingSystemImage: String?
+    let trailingText: String?
+    let isSelected: Bool
+    let isDestructive: Bool
+    let showsChevron: Bool
+    let compact: Bool
+    let externalIsFocused: Bool?
+    let cornerRadius: CGFloat
+    let action: () -> Void
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        leadingSystemImage: String? = nil,
+        trailingText: String? = nil,
+        isSelected: Bool = false,
+        isDestructive: Bool = false,
+        showsChevron: Bool = false,
+        compact: Bool = false,
+        externalIsFocused: Bool? = nil,
+        cornerRadius: CGFloat = LunaTokens.Radius.card,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.leadingSystemImage = leadingSystemImage
+        self.trailingText = trailingText
+        self.isSelected = isSelected
+        self.isDestructive = isDestructive
+        self.showsChevron = showsChevron
+        self.compact = compact
+        self.externalIsFocused = externalIsFocused
+        self.cornerRadius = cornerRadius
+        self.action = action
+    }
+
+    nonisolated static func resolveBackgroundColor(
+        isFocused: Bool,
+        isSelected: Bool,
+        isDestructive: Bool
+    ) -> Color {
+        if isFocused {
+            return (isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight)
+                .opacity(focusedFillOpacity)
+        }
+        if isSelected {
+            return (isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight)
+                .opacity(selectedUnfocusedFillOpacity)
+        }
+        return .clear
+    }
+
+    nonisolated static func resolveTitleColor(
+        isFocused: Bool,
+        isSelected: Bool,
+        isDestructive: Bool
+    ) -> Color {
+        if isDestructive { return LunaTheme.terracottaAlert }
+        if isFocused || isSelected { return LunaTheme.linenPrimary }
+        return LunaTheme.linenPrimary.opacity(0.88)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            LunaSelectableRowContent(
+                title: title,
+                subtitle: subtitle,
+                leadingSystemImage: leadingSystemImage,
+                trailingText: trailingText,
+                isSelected: isSelected,
+                isDestructive: isDestructive,
+                showsChevron: showsChevron,
+                compact: compact
+            )
+        }
+        .buttonStyle(
+            LunaSelectableRowButtonStyle(
+                isSelected: isSelected,
+                isDestructive: isDestructive,
+                externalIsFocused: externalIsFocused,
+                cornerRadius: cornerRadius
+            )
+        )
+        .focusEffectDisabled(true)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
+private struct LunaSelectableRowContent: View {
+    let title: String
+    let subtitle: String?
+    let leadingSystemImage: String?
+    let trailingText: String?
+    let isSelected: Bool
+    let isDestructive: Bool
+    let showsChevron: Bool
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: 16) {
+            if let leadingSystemImage {
+                Image(systemName: leadingSystemImage)
+                    .font(LunaTheme.Font.listRowIcon)
+                    .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.sandMuted)
+                    .frame(width: 28, alignment: .center)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(LunaTheme.Font.cardTitle)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(LunaTheme.Font.subtitle.monospacedDigit())
+                        .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let trailingText, !trailingText.isEmpty {
+                Text(trailingText)
+                    .font(LunaTheme.Font.subtitle.monospacedDigit())
+                    .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.sandMuted.opacity(0.72))
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(LunaTheme.Font.listRowIcon)
+                    .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight)
+                    .fixedSize()
+            } else if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(LunaTheme.Font.microChevron)
+                    .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.sandMuted.opacity(0.65))
+                    .fixedSize()
+            }
+        }
+        .padding(.horizontal, LunaTokens.Layout.listRowPadX)
+        .padding(.vertical, compact ? 10 : LunaTokens.Layout.listRowPadY)
+        .frame(minHeight: compact ? 58 : LunaTokens.Layout.listRowMinH)
+    }
+}
+
+private struct LunaSelectableRowButtonStyle: ButtonStyle {
+    let isSelected: Bool
+    let isDestructive: Bool
+    let externalIsFocused: Bool?
+    let cornerRadius: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        LunaSelectableRowStyledBody(
+            configuration: configuration,
+            isSelected: isSelected,
+            isDestructive: isDestructive,
+            externalIsFocused: externalIsFocused,
+            cornerRadius: cornerRadius
+        )
+    }
+}
+
+private struct LunaSelectableRowStyledBody: View {
+    @Environment(\.isFocused) private var envFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let configuration: ButtonStyle.Configuration
+    let isSelected: Bool
+    let isDestructive: Bool
+    let externalIsFocused: Bool?
+    let cornerRadius: CGFloat
+
+    private var effectiveFocused: Bool {
+        externalIsFocused ?? envFocused
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let accentColor = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
+        let bgColor = LunaSelectableRow.resolveBackgroundColor(
+            isFocused: effectiveFocused,
+            isSelected: isSelected,
+            isDestructive: isDestructive
+        )
+        let titleColor = LunaSelectableRow.resolveTitleColor(
+            isFocused: effectiveFocused,
+            isSelected: isSelected,
+            isDestructive: isDestructive
+        )
+        let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.98 : 1.0
+        let focusScale: CGFloat = (effectiveFocused && !reduceMotion) ? LunaSelectableRow.focusedScale : 1.0
+
+        configuration.label
+            .foregroundStyle(titleColor)
+            .background(shape.fill(bgColor))
+            .overlay(alignment: .leading) {
+                if effectiveFocused {
+                    Capsule()
+                        .fill(accentColor)
+                        .frame(width: 3)
+                        .padding(.vertical, 10)
+                        .padding(.leading, 6)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(shape)
+            .shadow(
+                color: effectiveFocused ? accentColor.opacity(0.20) : .clear,
+                radius: 16,
+                x: 0,
+                y: 4
+            )
+            .scaleEffect(focusScale * pressScale)
+            .focusEffectDisabled(true)
+            .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: effectiveFocused)
+            .animation(
+                reduceMotion ? nil : .easeOut(duration: LunaTokens.Motion.pressDuration),
+                value: configuration.isPressed
+            )
+    }
+}

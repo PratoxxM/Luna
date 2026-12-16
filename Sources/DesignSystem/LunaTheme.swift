@@ -58,8 +58,8 @@ enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
 
     var tintColor: Color {
         switch self {
-        case .cinema: return Color(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 22.0 / 255.0)
-        case .living: return Color(red: 22.0 / 255.0, green: 22.0 / 255.0, blue: 21.0 / 255.0)
+        case .cinema: return LunaTheme.walnutGlow
+        case .living: return Color(red: 34.0 / 255.0, green: 24.0 / 255.0, blue: 18.0 / 255.0)
         case .neutral: return LunaTheme.surface
         }
     }
@@ -77,62 +77,93 @@ extension EnvironmentValues {
 }
 
 enum LunaTheme {
-    /// Deep neutral-warm obsidian canvas (`#0E0E0D`) — zero slate-blue cast and zero brown fog.
-    static let canvas = Color(red: 14.0 / 255.0, green: 14.0 / 255.0, blue: 13.0 / 255.0)
-    /// Pure black (`#000000`) reserved for OLED video surface & startup curtain.
-    static let pureBlack = LunaTokens.Surface.pureBlack
-    /// Charcoal obsidian surface (`#1A1A19`) for cards, panels, and grouped blocks.
-    static let surface = Color(red: 26.0 / 255.0, green: 26.0 / 255.0, blue: 25.0 / 255.0)
-    /// Elevated charcoal (`#222221`) for resting secondary buttons & grouped Settings rows.
-    static let surfaceRaised = Color(red: 34.0 / 255.0, green: 34.0 / 255.0, blue: 33.0 / 255.0)
-    /// Highlighted charcoal (`#302F2D`) for focused/selected list rows & controls.
-    static let surfaceSelected = Color(red: 48.0 / 255.0, green: 47.0 / 255.0, blue: 45.0 / 255.0)
-    /// Elevated neutral-warm charcoal (`#2A2928`) for active controls, wide settings, drawer, and source-picker rows.
-    static let surfaceElevated = Color(red: 42.0 / 255.0, green: 41.0 / 255.0, blue: 40.0 / 255.0)
-    /// HDR/Dolby Vision-safe deep charcoal glass (`#181817` @ 95%) — avoids cold tvOS system blur 203-nit washout.
-    static let cinemaGlass = Color(red: 24.0 / 255.0, green: 24.0 / 255.0, blue: 23.0 / 255.0).opacity(0.95)
-    /// Framed dark charcoal pill surface (`#1E1E1D` @ 92%) for resting secondary action pills & HUD buttons.
-    static let pillSurface = Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 29.0 / 255.0).opacity(0.92)
-    /// Dark artwork scrim glass (`#121211` @ 88%) for poster corner pills & metadata badges.
-    static let badgeDarkGlass = Color(red: 18.0 / 255.0, green: 18.0 / 255.0, blue: 17.0 / 255.0).opacity(0.88)
-    /// Crisp outer ring highlight reserved for focused always-amber `.primary` CTA & active segmented tabs.
-    static let focusOuterContour = LunaTokens.Text.primary.opacity(0.92)
+    // MARK: - Canonical "Warm Boutique Cinema" Palette
 
-    /// Warm linen (`#F5F0E8`) for crisp, non-glaring primary titles & headings.
-    static let linen = LunaTokens.Text.primary
-    /// Warm parchment (`#C8BFB6`) for secondary labels and resting button copy.
-    static let moonlight = LunaTokens.Text.secondary
-    /// Daylight-calibrated warm taupe (`#A0968C`) — readable in bright rooms (Frame Pro) while gentle in dark OLED rooms.
-    static let muted = LunaTokens.Text.muted
-    /// Non-glaring warm-white cinema pause timeline fill (`#DDD6CC`).
-    static let pauseWarmLine = LunaTokens.Text.pauseLine
+    /// Pure OLED black (`#000000`) — reserved exclusively for `player-curtain`.
+    static let oledBlack = Color(red: 0.0, green: 0.0, blue: 0.0)
+    /// Primary warm espresso base (`#0F0B09`) across all app screens.
+    static let espressoBase = Color(red: 15.0 / 255.0, green: 11.0 / 255.0, blue: 9.0 / 255.0)
+    /// Warm radial room glow (`#261911`) in background canvas & onboarding backdrop.
+    static let walnutGlow = Color(red: 38.0 / 255.0, green: 25.0 / 255.0, blue: 17.0 / 255.0)
+    /// Brushed champagne light stop (`#E8CFA6`) for primary accents, active stars & focus lift.
+    static let champagneLight = Color(red: 232.0 / 255.0, green: 207.0 / 255.0, blue: 166.0 / 255.0)
+    /// Brushed bronze/champagne deep stop (`#C69E68`) for primary accent gradients.
+    static let champagneDeep = Color(red: 198.0 / 255.0, green: 158.0 / 255.0, blue: 104.0 / 255.0)
+    /// Deep espresso ink (`#1A1109`) for text & icons over primary champagne buttons.
+    static let espressoInk = Color(red: 26.0 / 255.0, green: 17.0 / 255.0, blue: 9.0 / 255.0)
+    /// Warm linen primary text (`#F4EFEA`; capped at 85–86% opacity for body copy & HDR player).
+    static let linenPrimary = Color(red: 244.0 / 255.0, green: 239.0 / 255.0, blue: 234.0 / 255.0)
+    /// Muted warm sand (`#CFC3B8`) for secondary copy, metadata & resting controls.
+    static let sandMuted = Color(red: 207.0 / 255.0, green: 195.0 / 255.0, blue: 184.0 / 255.0)
+    /// Warm specular highlight (`#FFF4E8`) for top-lit glass surfaces & edge refraction.
+    static let warmSpecular = Color(red: 255.0 / 255.0, green: 244.0 / 255.0, blue: 232.0 / 255.0)
+    /// Warm copper/terracotta (`#D97757`) for destructive actions, maintenance & error indicators.
+    static let terracottaAlert = Color(red: 217.0 / 255.0, green: 119.0 / 255.0, blue: 87.0 / 255.0)
 
-    /// Muted antique bronze-brass (`#C48C3A`) — primary accent reserved for Siri Remote focus & «Spill av» (`6.78:1` vs `#0A0908`).
-    static let amber = LunaTokens.Accent.primary
-    /// Deeper warm bronze (`#9E6E27`) for subtle primary gradient depth.
-    static let amberDeep = LunaTokens.Accent.deep
-    /// Calm sage-emerald (`#5EBF8E`) reserved for healthy status, NVMe badges & Sett checkmarks.
+    // MARK: - Warm Boutique Cinema Gradients & Typography Constants
+
+    static var champagneGradient: LinearGradient {
+        LinearGradient(
+            colors: [champagneLight, champagneDeep],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    static var topLitBorderGradient: LinearGradient {
+        LinearGradient(
+            colors: [warmSpecular.opacity(0.15), warmSpecular.opacity(0.02)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static let topLitBorderWidth: CGFloat = 0.8
+    static let rowSeparator = warmSpecular.opacity(0.045)
+    static let bodyTextPrimary = linenPrimary.opacity(0.86)
+    static let hdrSafeTextPrimary = linenPrimary.opacity(0.86)
+    static let bodyLineSpacing: CGFloat = 5.0
+    static let techBadgeTracking: CGFloat = 0.5
+
+    // MARK: - Semantic Surface & Ink Aliases
+
+    static let canvas = espressoBase
+    static let pureBlack = oledBlack
+    static let surface = Color(red: 25.0 / 255.0, green: 19.0 / 255.0, blue: 15.0 / 255.0)
+    static let surfaceRaised = Color(red: 34.0 / 255.0, green: 25.0 / 255.0, blue: 20.0 / 255.0)
+    static let surfaceElevated = Color(red: 43.0 / 255.0, green: 32.0 / 255.0, blue: 25.0 / 255.0)
+    static let surfaceSelected = Color(red: 52.0 / 255.0, green: 38.0 / 255.0, blue: 30.0 / 255.0)
+    static let cinemaGlass = espressoBase.opacity(0.90)
+    static let pillSurface = espressoBase.opacity(0.78)
+    static let badgeDarkGlass = espressoBase.opacity(0.78)
+    static let focusOuterContour = champagneLight.opacity(0.45)
+
+    static let linen = linenPrimary
+    static let moonlight = sandMuted
+    /// Calibrated warm taupe (`#A4998F`) for subtle resting metadata (~70% luminance on `#0F0B09`).
+    static let muted = Color(red: 164.0 / 255.0, green: 153.0 / 255.0, blue: 143.0 / 255.0)
+    static let pauseWarmLine = linenPrimary.opacity(0.86)
+
+    static let amber = champagneLight
+    static let amberDeep = champagneDeep
     static let emerald = LunaTokens.Status.ok
     static let statusOk = LunaTokens.Status.ok
-    /// Dedicated warm ochre warning (`#E0A84B`) — distinct from focus bronze so warnings never reuse focus gold.
     static let warn = LunaTokens.Status.warn
-    /// Warm terracotta (`#D96B52`) reserved for destructive/error actions & alerts.
-    static let coral = LunaTokens.Status.danger
-    static let danger = LunaTokens.Status.danger
+    static let coral = terracottaAlert
+    static let danger = terracottaAlert
 
     /// Storage tier colors shared across iPhone & tvOS.
     static let tierNvme = LunaTokens.Tier.nvme
-    static let tierArchive = LunaTokens.Tier.archive
+    static let tierArchive = sandMuted
 
-    /// Warm cream border tokens (`#FFF4E6`) used at 10–18% opacity for 1 pt matte hairlines.
-    static let warmBorderSubtle = LunaTokens.Edge.top1
-    static let warmBorder = LunaTokens.Edge.top2
-    static let warmBorderStrong = LunaTokens.Edge.top3
+    static let warmBorderSubtle = warmSpecular.opacity(0.045)
+    static let warmBorder = warmSpecular.opacity(0.09)
+    static let warmBorderStrong = warmSpecular.opacity(0.15)
 
-    /// Subtle warm bronze highlight reserved for focused `PrimaryPlayButton` («Spill av»).
-    static let playFocusTop = LunaTokens.Accent.playFocusTop
+    static let playFocusTop = champagneLight
 
-    static let horizontalGutter: CGFloat = LunaTokens.Layout.gutter
+    /// Unified 80 pt side margin across all tvOS screens (action-safe & clipping-free).
+    static let horizontalGutter: CGFloat = 80.0
     static let posterRadius: CGFloat = LunaTokens.Radius.poster
     static let cardRadius: CGFloat = LunaTokens.Radius.card
     static let posterGridColumns: [GridItem] = Array(
@@ -141,39 +172,26 @@ enum LunaTheme {
     )
 
     static var playFocusGradient: LinearGradient {
-        LinearGradient(
-            colors: [playFocusTop, amber, amberDeep],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        champagneGradient
     }
 
     static var primaryAmberGradient: LinearGradient {
-        LinearGradient(
-            colors: [amber, amberDeep],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        champagneGradient
     }
 
     static func topLightEdgeGradient(
-        topColor: Color = LunaTokens.Edge.top2,
-        sideColor: Color = .clear
+        topColor: Color = LunaTheme.warmSpecular.opacity(0.15),
+        sideColor: Color = LunaTheme.warmSpecular.opacity(0.02)
     ) -> LinearGradient {
         LinearGradient(
-            stops: [
-                .init(color: topColor, location: 0.0),
-                .init(color: topColor.opacity(0.32), location: 0.14),
-                .init(color: sideColor, location: 0.42),
-                .init(color: sideColor, location: 1.0),
-            ],
+            colors: [topColor, sideColor],
             startPoint: .top,
             endPoint: .bottom
         )
     }
 
     static func cardSubtitleColor(isFocused: Bool) -> Color {
-        isFocused ? moonlight : muted
+        isFocused ? sandMuted : muted
     }
 
     static func color(fromHex rawHex: String?) -> Color? {
@@ -195,13 +213,12 @@ enum LunaTheme {
 }
 
 extension View {
-    /// True 1 pt overhead lamp highlight along the top edge (`Edge.top2` fading downward),
-    /// giving OLED surfaces physical depth without cold black drop shadows.
+    /// Subtle `0.8 pt` top-lit specular border (`warmSpecular` 15% top -> 2% bottom).
     func lunaTopLightEdge(
         cornerRadius: CGFloat = LunaTokens.Radius.card,
-        topColor: Color = LunaTokens.Edge.top2,
-        sideColor: Color = .clear,
-        lineWidth: CGFloat = 1.0
+        topColor: Color = LunaTheme.warmSpecular.opacity(0.15),
+        sideColor: Color = LunaTheme.warmSpecular.opacity(0.02),
+        lineWidth: CGFloat = LunaTheme.topLitBorderWidth
     ) -> some View {
         overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)

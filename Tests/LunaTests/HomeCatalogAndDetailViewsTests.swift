@@ -173,9 +173,9 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.detailLeadingMetadataParts(for: richSeries), ["2022", "Sci-Fi og fantasy, Drama"])
         XCTAssertEqual(DetailHeroHeaderView.storageLabel(for: richSeries.availability), "På NVMe")
         XCTAssertNil(DetailHeroHeaderView.storageLabel(for: TvAvailabilityInfo(state: "remote", tier: "vfs")))
-        XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), LunaTheme.warmBorderStrong)
-        XCTAssertNotEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: true), .clear)
-        XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: true, isSelected: true), LunaTokens.Text.onAccent)
+        XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), .clear)
+        XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: false, isSelected: true), LunaTheme.champagneLight)
+        XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: true, isSelected: true), LunaTheme.espressoInk)
 
         let dedupDvDetail = TvItemDetail(itemId: "movie:tmdb:693134", mediaType: "movie", ids: TvMediaIds(tmdb: 693134), title: "Dune", badges: ["4K", "Dolby Vision", "HDR10+", "HDR10", "Atmos"], inWatchlist: false, watched: false)
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: dedupDvDetail), ["4K", "Dolby Vision", "Atmos"])

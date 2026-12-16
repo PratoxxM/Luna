@@ -249,71 +249,101 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertEqual(LunaRoomAtmosphere.resolve(atmosphere: nil, hardwareProfile: "dv-fel-714", roomName: "Kjellerstua"), .cinema)
         XCTAssertEqual(LunaRoomAtmosphere.resolve(atmosphere: nil, hardwareProfile: "hdr10-512", roomName: "Stua"), .living)
 
-        try assertRGB(LunaTheme.canvas, r: 14, g: 14, b: 13)
-        try assertRGB(LunaTheme.surface, r: 26, g: 26, b: 25)
-        try assertRGB(LunaTheme.surfaceRaised, r: 34, g: 34, b: 33)
-        try assertRGB(LunaTheme.linen, r: 245, g: 240, b: 232)
-        try assertRGB(LunaTheme.moonlight, r: 200, g: 191, b: 182)
-        try assertRGB(LunaTheme.muted, r: 160, g: 150, b: 140)
-        try assertRGB(LunaTheme.amber, r: 196, g: 140, b: 58)
+        try assertRGB(LunaTheme.espressoBase, r: 15, g: 11, b: 9)
+        try assertRGB(LunaTheme.walnutGlow, r: 38, g: 25, b: 17)
+        try assertRGB(LunaTheme.champagneLight, r: 232, g: 207, b: 166)
+        try assertRGB(LunaTheme.champagneDeep, r: 198, g: 158, b: 104)
+        try assertRGB(LunaTheme.espressoInk, r: 26, g: 17, b: 9)
+        try assertRGB(LunaTheme.linenPrimary, r: 244, g: 239, b: 234)
+        try assertRGB(LunaTheme.sandMuted, r: 207, g: 195, b: 184)
+        try assertRGB(LunaTheme.warmSpecular, r: 255, g: 244, b: 232)
+        try assertRGB(LunaTheme.terracottaAlert, r: 217, g: 119, b: 87)
+
+        try assertRGB(LunaTheme.canvas, r: 15, g: 11, b: 9)
+        try assertRGB(LunaTheme.surface, r: 25, g: 19, b: 15)
+        try assertRGB(LunaTheme.surfaceRaised, r: 34, g: 25, b: 20)
+        try assertRGB(LunaTheme.linen, r: 244, g: 239, b: 234)
+        try assertRGB(LunaTheme.moonlight, r: 207, g: 195, b: 184)
+        try assertRGB(LunaTheme.muted, r: 164, g: 153, b: 143)
+        try assertRGB(LunaTheme.amber, r: 232, g: 207, b: 166)
         try assertRGB(LunaTheme.warn, r: 224, g: 168, b: 75)
-        try assertRGB(LunaTheme.danger, r: 217, g: 107, b: 82)
+        try assertRGB(LunaTheme.danger, r: 217, g: 119, b: 87)
         try assertRGB(LunaTheme.statusOk, r: 94, g: 191, b: 142)
 
         let glass = try rgbaComponents(LunaTheme.cinemaGlass)
-        XCTAssertEqual(glass.a, 0.95, accuracy: 0.01)
-        XCTAssertEqual(try rgbaComponents(LunaTheme.warmBorder).a, 0.14, accuracy: 0.01)
+        XCTAssertEqual(glass.a, 0.90, accuracy: 0.01)
+        XCTAssertEqual(try rgbaComponents(LunaTheme.warmBorder).a, 0.09, accuracy: 0.01)
+        XCTAssertEqual(LunaTheme.horizontalGutter, 80.0, accuracy: 0.01)
 
         for warmToken in [
-            LunaTheme.canvas, LunaTheme.surface, LunaTheme.surfaceRaised, LunaTheme.surfaceSelected,
-            LunaTheme.linen, LunaTheme.moonlight, LunaTheme.muted, LunaTheme.amber, LunaTheme.warn, LunaTheme.danger,
+            LunaTheme.espressoBase, LunaTheme.walnutGlow, LunaTheme.surface, LunaTheme.surfaceRaised,
+            LunaTheme.surfaceSelected, LunaTheme.linenPrimary, LunaTheme.sandMuted, LunaTheme.muted,
+            LunaTheme.champagneLight, LunaTheme.champagneDeep, LunaTheme.espressoInk, LunaTheme.warmSpecular,
+            LunaTheme.warn, LunaTheme.terracottaAlert,
         ] {
             let c = try rgbaComponents(warmToken)
             XCTAssertGreaterThanOrEqual(c.r + 0.002, c.g)
             XCTAssertGreaterThanOrEqual(c.g + 0.002, c.b)
         }
 
-        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.linen, background: LunaTheme.canvas), 15.0)
-        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.moonlight, background: LunaTheme.surfaceRaised), 8.5)
-        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.muted, background: LunaTheme.canvas), 6.2)
-        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.canvas, background: LunaTheme.amber), 6.0)
-        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.danger, background: LunaTheme.canvas), 5.0)
+        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.linenPrimary, background: LunaTheme.espressoBase), 15.0)
+        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.sandMuted, background: LunaTheme.surfaceRaised), 8.5)
+        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.muted, background: LunaTheme.espressoBase), 6.2)
+        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.espressoInk, background: LunaTheme.champagneDeep), 6.0)
+        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.terracottaAlert, background: LunaTheme.espressoBase), 5.0)
 
         let accentUI = try XCTUnwrap(UIColor(named: "AccentColor"))
         let resolved = accentUI.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         XCTAssertTrue(resolved.getRed(&r, green: &g, blue: &b, alpha: &a))
-        XCTAssertEqual(Double(r), 0.769, accuracy: 0.015)
-        XCTAssertEqual(Double(g), 0.549, accuracy: 0.015)
-        XCTAssertEqual(Double(b), 0.227, accuracy: 0.015)
+        XCTAssertEqual(Double(r), 0.776, accuracy: 0.015)
+        XCTAssertEqual(Double(g), 0.620, accuracy: 0.015)
+        XCTAssertEqual(Double(b), 0.408, accuracy: 0.015)
     }
 
     @MainActor
     func testLampelysControlsCachedArtworkMemoAndDarkTextFieldSurfaces() throws {
-        XCTAssertEqual(LunaFocusStyle.scaleEffect(for: .card, isFocused: true), 1.03, accuracy: 0.001)
-        XCTAssertEqual(LunaFocusStyle.scaleEffect(for: .listRow, isFocused: true), 1.0, accuracy: 0.001)
-        XCTAssertEqual(LunaFocusStyle.scaleEffect(for: .control, isFocused: true), 1.02, accuracy: 0.001)
-        XCTAssertEqual(LunaFocusStyle.glowBlur, 0.0, accuracy: 0.001)
-        XCTAssertEqual(LunaFocusStyle.borderWidth, 2.5, accuracy: 0.001)
+        XCTAssertEqual(LunaFocusStyle.scaleEffect(for: .card, isFocused: true), 1.04, accuracy: 0.001)
+        XCTAssertEqual(LunaFocusStyle.scaleEffect(for: .listRow, isFocused: true), 1.015, accuracy: 0.001)
+        XCTAssertEqual(LunaFocusStyle.scaleEffect(for: .control, isFocused: true), 1.05, accuracy: 0.001)
+        XCTAssertEqual(LunaFocusStyle.glowBlur, 20.0, accuracy: 0.001)
+        XCTAssertEqual(LunaFocusStyle.borderWidth, 0.8, accuracy: 0.001)
+        XCTAssertEqual(LunaFocusStyle.springResponse, 0.26, accuracy: 0.001)
+        XCTAssertEqual(LunaFocusStyle.springDamping, 0.80, accuracy: 0.001)
 
-        try assertRGB(LunaPillButton.resolveIconForeground(isFocused: false, isSelected: true, prominence: .glassPill, accent: .amber), r: 196, g: 140, b: 58)
-        try assertRGB(LunaPillButton.resolveLabelForeground(isFocused: true, isSelected: false, prominence: .glassPill, accent: .amber), r: 10, g: 9, b: 8)
-        try assertRGB(LunaPillButton.resolveLabelForeground(isFocused: false, isSelected: false, prominence: .primary, accent: .amber), r: 10, g: 9, b: 8)
-        try assertRGB(LunaPillButton.resolveIconForeground(isFocused: false, isSelected: false, prominence: .primary, accent: .amber), r: 10, g: 9, b: 8)
+        try assertRGB(LunaPillButton.resolveIconForeground(isFocused: false, isSelected: true, prominence: .glassPill, accent: .amber), r: 232, g: 207, b: 166)
+        try assertRGB(LunaPillButton.resolveLabelForeground(isFocused: true, isSelected: false, prominence: .glassPill, accent: .amber), r: 26, g: 17, b: 9)
+        try assertRGB(LunaPillButton.resolveLabelForeground(isFocused: false, isSelected: false, prominence: .primary, accent: .amber), r: 26, g: 17, b: 9)
+        try assertRGB(LunaPillButton.resolveIconForeground(isFocused: false, isSelected: false, prominence: .primary, accent: .amber), r: 26, g: 17, b: 9)
         XCTAssertFalse(LunaPillButton.showsFocusedOuterRing(isFocused: false, isSelected: false, prominence: .primary))
-        XCTAssertTrue(LunaPillButton.showsFocusedOuterRing(isFocused: true, isSelected: false, prominence: .primary))
-        try assertRGB(LunaPillButton.resolveLabelForeground(isFocused: false, isSelected: true, emphasizedSelection: true, prominence: .glassPill, accent: .amber), r: 10, g: 9, b: 8)
-        XCTAssertTrue(LunaPillButton.showsFocusedOuterRing(isFocused: true, isSelected: true, emphasizedSelection: true, prominence: .glassPill))
+        XCTAssertFalse(LunaPillButton.showsFocusedOuterRing(isFocused: true, isSelected: false, prominence: .primary))
+        try assertRGB(LunaPillButton.resolveLabelForeground(isFocused: false, isSelected: true, emphasizedSelection: true, prominence: .glassPill, accent: .amber), r: 232, g: 207, b: 166)
+        XCTAssertFalse(LunaPillButton.showsFocusedOuterRing(isFocused: true, isSelected: true, emphasizedSelection: true, prominence: .glassPill))
         XCTAssertEqual(LunaSegmentedControlState.resolve(isSelected: true, isFocused: true), .selectedFocused)
         XCTAssertEqual(LunaSegmentedControlState.resolve(isSelected: true, isFocused: false), .selectedUnfocused)
         XCTAssertEqual(LunaSegmentedControlState.resolve(isSelected: false, isFocused: true), .unselectedFocused)
         XCTAssertEqual(LunaSegmentedControlState.resolve(isSelected: false, isFocused: false), .unselectedUnfocused)
-        XCTAssertEqual(LunaSegmentedControlState.unselectedFocused.borderColor, LunaTheme.amber)
-        XCTAssertEqual(LunaSegmentedControlState.selectedFocused.borderColor, LunaTheme.focusOuterContour)
-        XCTAssertEqual(LunaPillButton.resolveTrailingDotColor(isFocused: false), LunaTheme.moonlight)
-        XCTAssertEqual(LunaPillButton.resolveTrailingDotColor(isFocused: true), LunaTokens.Text.onAccent)
-        XCTAssertEqual(LunaListRow.resolveLeadingIconColor(isDestructive: true, isFocused: false), LunaTheme.coral)
-        XCTAssertEqual(LunaListRow.resolveTitleColor(isDestructive: false, dimUnfocusedTitle: true, isFocused: true, isSelected: false), LunaTheme.linen)
+        XCTAssertEqual(LunaSegmentedControlState.unselectedFocused.borderColor, .clear)
+        XCTAssertEqual(LunaSegmentedControlState.selectedFocused.borderColor, .clear)
+        XCTAssertEqual(LunaSegmentedControlState.selectedUnfocused.textColor, LunaTheme.champagneLight)
+        XCTAssertEqual(LunaSegmentedControlState.unselectedFocused.textColor, LunaTheme.espressoInk)
+        XCTAssertEqual(LunaPillButton.resolveTrailingDotColor(isFocused: false), LunaTheme.sandMuted)
+        XCTAssertEqual(LunaPillButton.resolveTrailingDotColor(isFocused: true), LunaTheme.espressoInk)
+        XCTAssertEqual(LunaListRow.resolveLeadingIconColor(isDestructive: true, isFocused: false), LunaTheme.terracottaAlert)
+        XCTAssertEqual(LunaListRow.resolveTitleColor(isDestructive: false, dimUnfocusedTitle: true, isFocused: true, isSelected: false), LunaTheme.linenPrimary)
+
+        XCTAssertEqual(LunaGlassSurface<EmptyView>.cardBaseOpacity, 0.66, accuracy: 0.001)
+        XCTAssertEqual(LunaGlassSurface<EmptyView>.modalBaseOpacity, 0.90, accuracy: 0.001)
+        XCTAssertEqual(LunaSmokedBadge.defaultBaseOpacity, 0.78, accuracy: 0.001)
+        XCTAssertEqual(LunaSelectableRow.focusedScale, 1.015, accuracy: 0.001)
+        XCTAssertEqual(
+            LunaSelectableRow.resolveBackgroundColor(isFocused: true, isSelected: false, isDestructive: false),
+            LunaTheme.champagneLight.opacity(0.16)
+        )
+        XCTAssertEqual(
+            LunaSelectableRow.resolveBackgroundColor(isFocused: false, isSelected: true, isDestructive: false),
+            LunaTheme.champagneLight.opacity(0.07)
+        )
 
         let crescentPoints = LunaCrescentGeometry.crescentPoints(side: 100, center: CGPoint(x: 50, y: 50))
         XCTAssertGreaterThan(crescentPoints.count, 100)
@@ -321,7 +351,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
 
         XCTAssertTrue(TopBarTabPillButton.shouldShowRestingActiveIndicator(isActive: true, isFocused: false, isBarFocused: false))
         XCTAssertFalse(TopBarTabPillButton.shouldShowRestingActiveIndicator(isActive: true, isFocused: false, isBarFocused: true))
-        XCTAssertEqual(TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: false, isBarFocused: true), LunaTheme.muted)
+        XCTAssertEqual(TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: false, isBarFocused: true), LunaTheme.sandMuted)
 
         XCTAssertFalse(LunaCardProgressBar(percent: 2.0, trackWidth: 400).isVisible)
         XCTAssertTrue(LunaCardProgressBar(percent: 50.0, trackWidth: 400).isVisible)

@@ -2,18 +2,17 @@ import SwiftUI
 import UIKit
 
 extension LunaTheme {
-    /// Exact `#0E0E0D` UIKit color matching `LunaTheme.canvas` for `UINavigationController` / `UIHostingController`.
+    /// Exact `#0F0B09` UIKit color matching `LunaTheme.espressoBase` for `UINavigationController` / `UIHostingController`.
     nonisolated static let canvasUIColor = UIColor(
-        red: 14.0 / 255.0,
-        green: 14.0 / 255.0,
-        blue: 13.0 / 255.0,
+        red: 15.0 / 255.0,
+        green: 11.0 / 255.0,
+        blue: 9.0 / 255.0,
         alpha: 1.0
     )
 }
 
-/// Static, calm LunaCore menu canvas: near-black warm charcoal (`#0A0908`) with a subtle
-/// top warm candlelight shimmer — zero shifting poster colors or BlurHash crossfades during scrolling,
-/// and paused down to a single flat layer whenever full-screen video playback is active.
+/// Static, calm LunaCore menu canvas: warm espresso (`#0F0B09`) with a soft
+/// radial walnut room glow (`#261911`) in the upper canvas — paused down to a flat layer during playback.
 struct AmbientBackdropView: View {
     @Environment(\.lunaRoomAtmosphere) private var room
 
@@ -25,25 +24,24 @@ struct AmbientBackdropView: View {
 
     var body: some View {
         ZStack {
-            LunaTheme.canvas
+            LunaTheme.espressoBase
 
             if !isPaused {
-                // Subtle obsidian depth at the top with zero brown washout
-                LinearGradient(
-                    stops: [
-                        .init(color: room.tintColor.opacity(0.28), location: 0.0),
-                        .init(color: room.tintColor.opacity(0.10), location: 0.30),
-                        .init(color: .clear, location: 0.68),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                // Restrained overhead warm shimmer without outer washout
                 RadialGradient(
                     colors: [
-                        LunaTheme.amber.opacity(room.ambientOpacity * 0.85),
-                        LunaTheme.amberDeep.opacity(room.ambientOpacity * 0.30),
+                        LunaTheme.walnutGlow.opacity(0.95),
+                        LunaTheme.walnutGlow.opacity(0.42),
+                        .clear,
+                    ],
+                    center: UnitPoint(x: 0.50, y: 0.0),
+                    startRadius: 40,
+                    endRadius: 1100
+                )
+
+                RadialGradient(
+                    colors: [
+                        LunaTheme.champagneLight.opacity(room.ambientOpacity * 0.72),
+                        LunaTheme.champagneDeep.opacity(room.ambientOpacity * 0.25),
                         .clear,
                     ],
                     center: UnitPoint(x: 0.50, y: -0.05),
@@ -54,6 +52,59 @@ struct AmbientBackdropView: View {
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
+    }
+}
+
+/// 200 ms focus-debounced blurred artwork ambient glow (`blur: 100`, `saturation: 1.2`, `opacity: 0.16`)
+/// for Home & Watchlist backdrops without hitching rapid remote scrolling.
+struct LunaFocusAmbientGlowView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let focusedArtworkURL: URL?
+    let client: LunaCoreClient?
+
+    @State private var settledArtworkURL: URL?
+
+    init(focusedArtworkURL: URL?, client: LunaCoreClient?) {
+        self.focusedArtworkURL = focusedArtworkURL
+        self.client = client
+    }
+
+    var body: some View {
+        Group {
+            if let settledArtworkURL {
+                CachedArtworkView(
+                    url: settledArtworkURL,
+                    client: client,
+                    maxPixelSize: 256,
+                    contentMode: .fill,
+                    reuseAnyCachedSize: true,
+                    progressiveFallback: true
+                )
+                .equatable()
+                .saturation(1.2)
+                .blur(radius: 100)
+                .opacity(0.16)
+                .drawingGroup()
+                .transition(.opacity)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .animation(
+            reduceMotion ? nil : .easeInOut(duration: 0.75),
+            value: settledArtworkURL
+        )
+        .task(id: focusedArtworkURL) {
+            guard let target = focusedArtworkURL else {
+                settledArtworkURL = nil
+                return
+            }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled else { return }
+            settledArtworkURL = target
+        }
     }
 }
 

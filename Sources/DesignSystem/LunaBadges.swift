@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Calm scrim capsule or completion mark placed in the top-left corner of card artwork.
-/// At most one `LunaArtBadge` may appear on any card, always without borders.
+/// Calm Tier 2 smoked scrim pill placed on card artwork (zero `.ultraThinMaterial`, zero flat gray borders).
 struct LunaArtBadge: View {
     let label: String?
     let systemImage: String?
@@ -15,7 +14,7 @@ struct LunaArtBadge: View {
         self.label = label
         self.systemImage = nil
         self.dotColor = dotColor
-        self.iconColor = LunaTheme.linen
+        self.iconColor = LunaTheme.linenPrimary
     }
 
     private init(systemImage: String, iconColor: Color) {
@@ -26,7 +25,7 @@ struct LunaArtBadge: View {
     }
 
     static func watchedCheckmark() -> LunaArtBadge {
-        LunaArtBadge(systemImage: "checkmark", iconColor: LunaTheme.linen)
+        LunaArtBadge(systemImage: "checkmark", iconColor: LunaTheme.champagneLight)
     }
 
     var body: some View {
@@ -35,39 +34,24 @@ struct LunaArtBadge: View {
                 .font(LunaTheme.Font.badge.weight(.semibold))
                 .foregroundStyle(iconColor)
                 .frame(width: 32, height: 32)
-                .background(LunaTheme.badgeDarkGlass, in: Circle())
-                .overlay(
-                    Circle()
-                        .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
-                )
-                .shadow(color: LunaTheme.pureBlack.opacity(0.45), radius: 4, x: 0, y: 1)
+                .lunaSmokedSurface(isCapsule: true)
+                .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
         } else if let label {
-            let badgeShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-            HStack(spacing: 7) {
-                if let dotColor {
-                    Circle()
-                        .fill(dotColor)
-                        .frame(width: 8, height: 8)
-                }
-                Text(label)
-                    .font(LunaTheme.Font.badge)
-                    .foregroundStyle(LunaTheme.linen)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
-            .background(LunaTheme.badgeDarkGlass, in: badgeShape)
-            .overlay(
-                badgeShape
-                    .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
+            LunaSmokedBadge(
+                text: label,
+                dotColor: dotColor,
+                textColor: LunaTheme.linenPrimary,
+                cornerRadius: 8,
+                horizontalPadding: 12,
+                verticalPadding: 5,
+                tracking: 0
             )
-            .shadow(color: LunaTheme.pureBlack.opacity(0.40), radius: 3, x: 0, y: 1)
+            .shadow(color: Color.black.opacity(0.40), radius: 3, x: 0, y: 1)
         }
     }
 }
 
-/// Top-right compact dark glass storage pill (`[NVMe]` or `[Arkiv]`) that never clashes
-/// with the warm amber focus border around selected cards.
+/// Top-right Tier 2 smoked glass storage pill (`[NVMe]` or `[Arkiv]`) with `.tracking(0.5)`.
 struct LunaStorageCornerBadge: View {
     let availability: TvAvailabilityInfo
 
@@ -75,45 +59,43 @@ struct LunaStorageCornerBadge: View {
         let style = LunaTierDotView.resolveIndicatorStyle(for: availability)
         if style != .none {
             let label = style == .archive ? LunaCopy.storageCompactArchiveLabel : LunaCopy.storageCompactNvmeLabel
-            let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
 
-            Text(label)
-                .font(LunaTheme.Font.badge.weight(.semibold))
-                .foregroundStyle(LunaTheme.linen)
-                .lineLimit(1)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(LunaTheme.badgeDarkGlass, in: shape)
-                .overlay(
-                    shape
-                        .strokeBorder(LunaTheme.warmBorderStrong, lineWidth: 1.0)
-                )
-                .accessibilityLabel(availability.resolvedBenefitLabel)
+            LunaSmokedBadge(
+                text: label,
+                textColor: LunaTheme.linenPrimary,
+                cornerRadius: 8,
+                horizontalPadding: 10,
+                verticalPadding: 4,
+                tracking: LunaTheme.techBadgeTracking
+            )
+            .accessibilityLabel(availability.resolvedBenefitLabel)
         }
     }
 }
 
-/// Top-right warm amber pill (`[Ny ep.]`) shown on series with a newly aired episode.
+/// Top-right smoked glass pill (`[● Ny ep.]`) with golden dot — never a solid yellow brick.
 struct LunaNewEpisodeCornerBadge: View {
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
-        Text("Ny ep.")
-            .font(LunaTheme.Font.badge.weight(.semibold))
-            .foregroundStyle(LunaTokens.Text.onAccent)
-            .lineLimit(1)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(LunaTheme.amber, in: shape)
+        LunaSmokedBadge(
+            text: "Ny ep.",
+            dotColor: LunaTheme.champagneLight,
+            textColor: LunaTheme.linenPrimary,
+            cornerRadius: 8,
+            horizontalPadding: 10,
+            verticalPadding: 4,
+            tracking: 0
+        )
     }
 }
 
-/// Calm metadata row rendering warm amber/gold `★` alongside `.monospacedDigit()` year/tech prefix & score.
+/// Calm metadata row rendering `★` alongside `.monospacedDigit()` year/tech prefix & score.
 struct LunaCardMetaTextView: View {
     let leadingMetaPrefix: String?
     let year: Int?
     let rating: Double?
     let fallbackTypeLabel: String?
     let textColor: Color
+    let starColor: Color
     let font: SwiftUI.Font
 
     init(
@@ -129,6 +111,7 @@ struct LunaCardMetaTextView: View {
         self.rating = rating
         self.fallbackTypeLabel = fallbackTypeLabel
         self.textColor = LunaTheme.cardSubtitleColor(isFocused: isFocused)
+        self.starColor = isFocused ? LunaTheme.champagneLight : LunaTheme.sandMuted
         self.font = font
     }
 
@@ -138,6 +121,7 @@ struct LunaCardMetaTextView: View {
         rating: Double?,
         fallbackTypeLabel: String? = nil,
         textColor: Color,
+        starColor: Color = LunaTheme.champagneLight,
         font: SwiftUI.Font = LunaTheme.Font.subtitle
     ) {
         self.leadingMetaPrefix = leadingMetaPrefix
@@ -145,6 +129,7 @@ struct LunaCardMetaTextView: View {
         self.rating = rating
         self.fallbackTypeLabel = fallbackTypeLabel
         self.textColor = textColor
+        self.starColor = starColor
         self.font = font
     }
 
@@ -169,7 +154,7 @@ struct LunaCardMetaTextView: View {
             }
             if let rating, rating > 0 {
                 Text("★")
-                    .foregroundStyle(LunaTheme.amber)
+                    .foregroundStyle(starColor)
                 Text(" \(LunaCopy.formatDecimal(rating, decimals: 1))")
                     .foregroundStyle(textColor)
             }
@@ -207,9 +192,9 @@ struct LunaCardProgressBar: View {
     var body: some View {
         if isVisible {
             ZStack(alignment: .leading) {
-                Capsule().fill(LunaTokens.Edge.progressTrack)
+                Capsule().fill(LunaTheme.warmSpecular.opacity(0.20))
                 Capsule()
-                    .fill(LunaTheme.amber)
+                    .fill(LunaTheme.champagneLight)
                     .frame(width: Self.filledWidth(percent: percent, trackWidth: trackWidth))
             }
             .frame(width: trackWidth, height: 6)
@@ -266,8 +251,8 @@ struct LunaTierDotView: View {
     }
 }
 
-/// Canonical `56×56 pt` circular icon button using the unified `.control` focus style
-/// (bronze fill on focus, borderless at rest when unselected).
+/// Canonical `56×56 pt` circular icon button with frameless smoked glass at rest,
+/// `champagneLight @ 18%` when active unfocused, and `champagneGradient` + two-layer focus lift when focused.
 struct LunaIconButton: View {
     let systemImage: String
     let isSelected: Bool
@@ -293,19 +278,16 @@ struct LunaIconButton: View {
         isSelected: Bool
     ) -> Color {
         if isFocused {
-            return LunaTokens.Text.onAccent
+            return LunaTheme.espressoInk
         }
-        return isSelected ? LunaTheme.amber : LunaTheme.moonlight
+        return isSelected ? LunaTheme.champagneLight : LunaTheme.sandMuted
     }
 
     nonisolated static func resolveBorderColor(
         isFocused: Bool,
         isSelected: Bool
     ) -> Color {
-        if isFocused {
-            return .clear
-        }
-        return isSelected ? LunaTheme.amber.opacity(0.68) : LunaTheme.warmBorderStrong
+        .clear
     }
 
     var body: some View {
@@ -344,31 +326,25 @@ private struct LunaIconButtonLabel: View {
             )
             .transaction { $0.animation = nil }
             .frame(width: LunaTokens.Layout.iconButton, height: LunaTokens.Layout.iconButton)
-            .background(
-                ZStack {
-                    if effectiveFocused {
-                        Circle().fill(LunaTheme.playFocusGradient)
-                    } else if isSelected {
-                        Circle()
-                            .fill(LunaTheme.surfaceRaised)
-                            .overlay(Circle().fill(LunaTheme.amber.opacity(0.20)))
-                    } else {
-                        Circle().fill(LunaTheme.surfaceRaised)
+            .background {
+                if effectiveFocused {
+                    Circle().fill(LunaTheme.champagneGradient)
+                } else if isSelected {
+                    Circle().fill(LunaTheme.champagneLight.opacity(0.18))
+                } else {
+                    ZStack {
+                        Circle().fill(LunaTheme.espressoBase.opacity(LunaSmokedBadge.defaultBaseOpacity))
+                        Circle().fill(LunaTheme.warmSpecular.opacity(LunaSmokedBadge.defaultSpecularOpacity))
                     }
                 }
-                .transaction { $0.animation = nil }
-            )
-            .overlay(
-                Circle()
-                    .strokeBorder(
-                        LunaIconButton.resolveBorderColor(
-                            isFocused: effectiveFocused,
-                            isSelected: isSelected
-                        ),
-                        lineWidth: (!effectiveFocused && isSelected) ? 1.5 : 1.0
-                    )
-                    .transaction { $0.animation = nil }
-            )
+            }
+            .overlay {
+                if !effectiveFocused && !isSelected {
+                    Circle()
+                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .allowsHitTesting(false)
+                }
+            }
             .lunaFocusSurface(.control, isFocused: effectiveFocused, cornerRadius: LunaTokens.Radius.pill)
     }
 }

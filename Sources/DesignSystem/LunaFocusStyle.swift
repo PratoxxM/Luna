@@ -7,13 +7,19 @@ enum LunaFocusKind: Sendable {
 }
 
 enum LunaFocusStyle {
-    static let springResponse: Double = LunaTokens.Motion.focusSpringResponse
-    static let springDamping: Double = LunaTokens.Motion.focusSpringDamping
-    static let borderWidth: CGFloat = 2.5
-    static let borderOpacity: Double = 1.0
-    static let glowBlur: CGFloat = 0
-    static let cardScale: CGFloat = 1.03
-    static let controlScale: CGFloat = 1.02
+    static let springResponse: Double = 0.26
+    static let springDamping: Double = 0.80
+    static let borderWidth: CGFloat = LunaTheme.topLitBorderWidth
+    static let borderOpacity: Double = 0.45
+    static let glowBlur: CGFloat = 20.0
+    static let glowY: CGFloat = 4.0
+    static let glowOpacity: Double = 0.24
+    static let dropShadowColor: Color = Color.black.opacity(0.55)
+    static let dropShadowRadius: CGFloat = 22.0
+    static let dropShadowY: CGFloat = 12.0
+    static let cardScale: CGFloat = 1.04
+    static let controlScale: CGFloat = 1.05
+    static let listRowScale: CGFloat = 1.015
     static let fadeSeconds: Double = LunaTokens.Motion.focusFadeSeconds
     static let listMarkerWidth: CGFloat = 3.0
 
@@ -47,13 +53,13 @@ enum LunaFocusStyle {
         case .control:
             return controlScale
         case .listRow:
-            return LunaTokens.Layout.focusScaleRow
+            return listRowScale
         }
     }
 
     nonisolated static func borderColor(
         isFocused: Bool,
-        accentColor: Color = LunaTheme.amber
+        accentColor: Color = LunaTheme.champagneLight
     ) -> Color {
         guard isFocused else { return .clear }
         return accentColor.opacity(borderOpacity)
@@ -61,9 +67,35 @@ enum LunaFocusStyle {
 }
 
 @MainActor
-private struct LunaFocusSurfaceModifier: ViewModifier {
+private struct LunaTwoLayerFocusLiftModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    let isFocused: Bool
+    let scale: CGFloat
+    let isDestructive: Bool
+
+    func body(content: Content) -> some View {
+        let glowTint = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
+        content
+            .scaleEffect(reduceMotion ? 1.0 : (isFocused ? scale : 1.0))
+            .shadow(
+                color: isFocused ? LunaFocusStyle.dropShadowColor : .clear,
+                radius: LunaFocusStyle.dropShadowRadius,
+                x: 0,
+                y: LunaFocusStyle.dropShadowY
+            )
+            .shadow(
+                color: isFocused ? glowTint.opacity(LunaFocusStyle.glowOpacity) : .clear,
+                radius: LunaFocusStyle.glowBlur,
+                x: 0,
+                y: LunaFocusStyle.glowY
+            )
+            .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
+    }
+}
+
+@MainActor
+private struct LunaFocusSurfaceModifier: ViewModifier {
     let kind: LunaFocusKind
     let isFocused: Bool
     let cornerRadius: CGFloat
@@ -74,91 +106,82 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
         kind: LunaFocusKind,
         isFocused: Bool,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
-        accentColor: Color = LunaTheme.amber
+        accentColor: Color = LunaTheme.champagneLight
     ) {
         self.kind = kind
         self.isFocused = isFocused
         self.cornerRadius = cornerRadius
         self.accentColor = accentColor
-        self.customAccent = accentColor != LunaTheme.amber
+        self.customAccent = accentColor != LunaTheme.champagneLight && accentColor != LunaTheme.amber
     }
 
     func body(content: Content) -> some View {
-        let isDestructive = customAccent && accentColor == LunaTheme.coral
+        let isDestructive = customAccent && (accentColor == LunaTheme.terracottaAlert || accentColor == LunaTheme.coral)
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let borderBase = customAccent ? accentColor : LunaTheme.amber
-        let activeBorderColor = LunaFocusStyle.borderColor(
-            isFocused: isFocused,
-            accentColor: borderBase
-        )
-        let scale = reduceMotion ? 1.0 : LunaFocusStyle.scaleEffect(for: kind, isFocused: isFocused)
-        let markerColor = customAccent ? accentColor : LunaTheme.amber
+        let markerColor = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
+        let targetScale = LunaFocusStyle.scaleEffect(for: kind, isFocused: true)
 
         content
-            .overlay(
-                Group {
-                    if isFocused {
-                        switch kind {
-                        case .listRow:
-                            HStack {
-                                Capsule()
-                                    .fill(markerColor)
-                                    .frame(width: LunaFocusStyle.listMarkerWidth)
-                                    .padding(.vertical, 12)
-                                Spacer(minLength: 0)
-                            }
-                        case .control:
-                            if isDestructive {
-                                shape.strokeBorder(
-                                    LunaTheme.coral.opacity(LunaFocusStyle.borderOpacity),
-                                    lineWidth: LunaFocusStyle.borderWidth
-                                )
-                            }
-                        case .card:
-                            shape.strokeBorder(
-                                activeBorderColor,
-                                lineWidth: LunaFocusStyle.borderWidth
-                            )
+            .overlay {
+                if isFocused {
+                    switch kind {
+                    case .listRow:
+                        HStack {
+                            Capsule()
+                                .fill(markerColor)
+                                .frame(width: LunaFocusStyle.listMarkerWidth)
+                                .padding(.vertical, 10)
+                                .padding(.leading, 6)
+                            Spacer(minLength: 0)
                         }
+                        .allowsHitTesting(false)
+                    case .control:
+                        EmptyView()
+                    case .card:
+                        shape
+                            .strokeBorder(
+                                markerColor.opacity(LunaFocusStyle.borderOpacity),
+                                lineWidth: 1.2
+                            )
+                            .allowsHitTesting(false)
                     }
                 }
-                .allowsHitTesting(false)
-                .transaction { $0.animation = nil }
+            }
+            .lunaTwoLayerFocusLift(
+                isFocused: isFocused,
+                scale: targetScale,
+                isDestructive: isDestructive
             )
-            .scaleEffect(scale)
-            .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
     }
 }
 
-/// Inner focus frame applied to card labels: zero resting border on posters/backdrops,
-/// razor-sharp `2.5 pt` warm amber frame on focus, and unified `1.03x` card scale.
+/// Inner focus frame applied to card labels: subtle `0.8 pt` top-lit specular border at rest,
+/// calm champagne highlight + two-layer focus lift (`1.04×`, drop shadow + champagne glow) on focus.
 @MainActor
 private struct LunaCardFocusFrameModifier: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     let cornerRadius: CGFloat
     let isFocused: Bool
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let scale = reduceMotion ? 1.0 : LunaFocusStyle.scaleEffect(for: .card, isFocused: isFocused)
 
         content
             .clipShape(shape)
-            .overlay(
-                Group {
-                    if isFocused {
-                        shape.strokeBorder(
-                            LunaTheme.amber.opacity(LunaFocusStyle.borderOpacity),
-                            lineWidth: LunaFocusStyle.borderWidth
-                        )
-                    }
-                }
-                .allowsHitTesting(false)
-                .transaction { $0.animation = nil }
+            .overlay {
+                shape
+                    .strokeBorder(
+                        isFocused
+                            ? AnyShapeStyle(LunaTheme.champagneLight.opacity(LunaFocusStyle.borderOpacity))
+                            : AnyShapeStyle(LunaTheme.topLitBorderGradient),
+                        lineWidth: isFocused ? 1.2 : LunaTheme.topLitBorderWidth
+                    )
+                    .allowsHitTesting(false)
+            }
+            .lunaTwoLayerFocusLift(
+                isFocused: isFocused,
+                scale: LunaFocusStyle.cardScale,
+                isDestructive: false
             )
-            .scaleEffect(scale)
-            .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
     }
 }
 
@@ -261,6 +284,38 @@ final class MountedEntryCardTracker {
 }
 
 extension View {
+    func lunaTwoLayerFocusLift(
+        isFocused: Bool,
+        scale: CGFloat = LunaFocusStyle.controlScale,
+        isDestructive: Bool = false
+    ) -> some View {
+        modifier(
+            LunaTwoLayerFocusLiftModifier(
+                isFocused: isFocused,
+                scale: scale,
+                isDestructive: isDestructive
+            )
+        )
+    }
+
+    @ViewBuilder
+    func lunaZoomTransitionSource<ID: Hashable>(id: ID, in namespace: Namespace.ID) -> some View {
+        if #available(tvOS 18.0, *) {
+            self.matchedTransitionSource(id: id, in: namespace)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func lunaZoomNavigationTransition<ID: Hashable>(sourceID: ID, in namespace: Namespace.ID) -> some View {
+        if #available(tvOS 18.0, *) {
+            self.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
+        } else {
+            self
+        }
+    }
+
     func lunaFocusSurface(
         _ kind: LunaFocusKind,
         isFocused: Bool,

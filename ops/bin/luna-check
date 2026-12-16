@@ -66,7 +66,8 @@ NAS_PATH_RE = re.compile(r"/volume[12](?=[^0-9A-Za-z_-]|$)")
 SECRET_LITERAL_RE = re.compile(r"luna_tv_|skogsrudveien|\.ts\.net", re.IGNORECASE)
 RETIRED_BRAND_RE = re.compile(r"mediaos|media[-_]core", re.IGNORECASE)
 IOS_API_RE = re.compile(r"\.navigationBarTitleDisplayMode\b|\bUIScreen\.main\b|\bSlider\s*\(")
-COLD_MATERIAL_RE = re.compile(r"\.(?:ultraThinMaterial|thinMaterial|regularMaterial|thickMaterial|ultraThickMaterial)\b")
+STRICT_COLD_MATERIAL_RE = re.compile(r"\.(?:thinMaterial|regularMaterial|thickMaterial|ultraThickMaterial)\b")
+ULTRA_THIN_MATERIAL_RE = re.compile(r"\.ultraThinMaterial\b")
 DIRECT_SYS_FONT_RE = re.compile(r"Font\.system\s*\(|\.font\(\s*\.system\s*\(")
 
 SWIFT_STRIP_RE = re.compile(
@@ -158,8 +159,12 @@ for dirpath, dirnames, filenames in os.walk(root):
                 errors.append(f"RETIRED {rel}: forbidden legacy/test-closure identifier")
             if ("navigationBarTitleDisplayMode" in content or "UIScreen" in content or "Slider" in content) and IOS_API_RE.search(content):
                 errors.append(f"TVOS_GUARDRAIL {rel}: forbidden iOS-only SwiftUI/UIKit API (.navigationBarTitleDisplayMode / UIScreen.main / Slider)")
-            if "Material" in content and COLD_MATERIAL_RE.search(content):
-                errors.append(f"TVOS_GUARDRAIL {rel}: forbidden cold system Material blur (.ultraThinMaterial/.regularMaterial/...); use explicit warm Lampelys surfaces")
+            swift_code = stripped_swift[rel]
+            if "Material" in swift_code:
+                if STRICT_COLD_MATERIAL_RE.search(swift_code):
+                    errors.append(f"TVOS_GUARDRAIL {rel}: forbidden cold system Material blur (.thinMaterial/.regularMaterial/...); use LunaGlassSurface")
+                elif rel != "Sources/DesignSystem/LunaGlassSurface.swift" and ULTRA_THIN_MATERIAL_RE.search(swift_code):
+                    errors.append(f"TVOS_GUARDRAIL {rel}: .ultraThinMaterial is restricted strictly to Sources/DesignSystem/LunaGlassSurface.swift")
             if top_dir == "Sources":
                 sources_swift_texts.append((rel, content))
 

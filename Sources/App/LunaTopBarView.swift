@@ -46,16 +46,10 @@ struct LunaTopBarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 16) {
+            HStack(spacing: 28) {
                 emblemView
 
-                Rectangle()
-                    .fill(LunaTheme.warmBorderStrong)
-                    .frame(width: 1, height: 24)
-                    .padding(.horizontal, 10)
-                    .allowsHitTesting(false)
-
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     ForEach(MainNavigationTab.primaryTabs) { tab in
                         tabButton(for: tab, isIconOnly: false)
                     }
@@ -64,7 +58,7 @@ struct LunaTopBarView: View {
 
                 Spacer(minLength: 32)
 
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     ForEach(MainNavigationTab.utilityTabs) { tab in
                         tabButton(for: tab, isIconOnly: true)
                     }
@@ -204,11 +198,11 @@ struct LunaTopBarView: View {
         }()
 
         return HStack(spacing: 14) {
-            LunaCrescentMarkView(size: 34, color: LunaTheme.amber)
+            LunaCrescentMarkView(size: 34, color: LunaTheme.champagneLight)
 
             Text(displayLabel)
                 .font(LunaTheme.Font.brandSerif)
-                .foregroundStyle(LunaTheme.moonlight)
+                .foregroundStyle(LunaTheme.linenPrimary)
                 .lineLimit(1)
         }
         .fixedSize(horizontal: true, vertical: false)
@@ -225,8 +219,8 @@ struct TopBarTabPillButton: View {
     let action: () -> Void
 
     nonisolated static let utilityButtonSize: CGFloat = 56
-    nonisolated static let restingIndicatorWidth: CGFloat = 22
-    nonisolated static let restingIndicatorHeight: CGFloat = 2.5
+    nonisolated static let restingIndicatorWidth: CGFloat = 26
+    nonisolated static let restingIndicatorHeight: CGFloat = 3.0
 
     nonisolated static func shouldShowRestingActiveIndicator(
         isActive: Bool,
@@ -242,89 +236,144 @@ struct TopBarTabPillButton: View {
         isBarFocused: Bool = false,
         isIconOnly: Bool = false
     ) -> Color {
-        if isFocused || (isIconOnly && isActive && !isBarFocused) {
-            return LunaTokens.Text.onAccent
+        if isIconOnly {
+            if isFocused { return LunaTheme.espressoInk }
+            if isActive { return LunaTheme.champagneLight }
+            return LunaTheme.sandMuted
         }
-        if isActive && !isBarFocused { return LunaTheme.linen }
-        return LunaTheme.muted
+        if isFocused || (isActive && !isBarFocused) {
+            return LunaTheme.linenPrimary
+        }
+        return LunaTheme.sandMuted
     }
 
     var body: some View {
-        let showRestingBar = !isIconOnly && Self.shouldShowRestingActiveIndicator(
-            isActive: isActive,
-            isFocused: isFocused,
-            isBarFocused: isBarFocused
-        )
-        let isUtilityActiveCircle = isIconOnly && (isFocused || (isActive && !isBarFocused))
-
         Button(action: action) {
             Group {
                 if isIconOnly {
                     Image(systemName: tab.systemImage)
                         .font(LunaTheme.Font.tabIcon)
-                        .foregroundStyle(
-                            Self.resolveTextColor(
-                                isActive: isActive,
-                                isFocused: isFocused,
-                                isBarFocused: isBarFocused,
-                                isIconOnly: true
-                            )
-                        )
                         .frame(width: Self.utilityButtonSize, height: Self.utilityButtonSize)
                 } else {
                     Text(tab.title)
                         .font(LunaTheme.Font.tabTitle)
-                        .foregroundStyle(
-                            Self.resolveTextColor(
-                                isActive: isActive,
-                                isFocused: isFocused,
-                                isBarFocused: isBarFocused,
-                                isIconOnly: false
-                            )
-                        )
                         .lineLimit(1)
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, 22)
                         .frame(height: Self.utilityButtonSize)
                 }
             }
-            .transaction { $0.animation = nil }
-            .background(
-                Capsule()
-                    .fill(
-                        isIconOnly
-                            ? AnyShapeStyle(isFocused ? LunaTheme.playFocusGradient : LunaTheme.primaryAmberGradient)
-                            : AnyShapeStyle(LunaTheme.playFocusGradient)
-                    )
-                    .opacity((isFocused || isUtilityActiveCircle) ? 1 : 0)
-                    .transaction { $0.animation = nil }
+        }
+        .buttonStyle(
+            TopBarTabButtonStyle(
+                isActive: isActive,
+                externalFocused: isFocused,
+                isBarFocused: isBarFocused,
+                isIconOnly: isIconOnly
             )
+        )
+        .focusEffectDisabled(true)
+        .accessibilityLabel(tab.title)
+    }
+}
+
+private struct TopBarTabButtonStyle: ButtonStyle {
+    let isActive: Bool
+    let externalFocused: Bool
+    let isBarFocused: Bool
+    let isIconOnly: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        TopBarTabButtonBody(
+            configuration: configuration,
+            isActive: isActive,
+            externalFocused: externalFocused,
+            isBarFocused: isBarFocused,
+            isIconOnly: isIconOnly
+        )
+    }
+}
+
+private struct TopBarTabButtonBody: View {
+    @Environment(\.isFocused) private var envFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let configuration: ButtonStyle.Configuration
+    let isActive: Bool
+    let externalFocused: Bool
+    let isBarFocused: Bool
+    let isIconOnly: Bool
+
+    private var effectiveFocused: Bool {
+        envFocused || externalFocused
+    }
+
+    var body: some View {
+        let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
+        let showUnderline = !isIconOnly && (
+            effectiveFocused || TopBarTabPillButton.shouldShowRestingActiveIndicator(
+                isActive: isActive,
+                isFocused: effectiveFocused,
+                isBarFocused: isBarFocused
+            )
+        )
+        let textColor = TopBarTabPillButton.resolveTextColor(
+            isActive: isActive,
+            isFocused: effectiveFocused,
+            isBarFocused: isBarFocused,
+            isIconOnly: isIconOnly
+        )
+        let dimmedInactivePrimary = (!isIconOnly && !effectiveFocused && !(isActive && !isBarFocused))
+
+        configuration.label
+            .foregroundStyle(dimmedInactivePrimary ? textColor.opacity(0.72) : textColor)
+            .transaction { $0.animation = nil }
+            .background {
+                if isIconOnly {
+                    if effectiveFocused {
+                        Circle().fill(LunaTheme.champagneGradient)
+                    } else if isActive {
+                        Circle().fill(LunaTheme.champagneLight.opacity(0.18))
+                    } else {
+                        ZStack {
+                            Circle().fill(LunaTheme.espressoBase.opacity(0.65))
+                            Circle().fill(LunaTheme.warmSpecular.opacity(0.06))
+                        }
+                    }
+                } else if effectiveFocused {
+                    Capsule().fill(LunaTheme.champagneLight.opacity(0.16))
+                } else if showUnderline {
+                    Capsule().fill(LunaTheme.warmSpecular.opacity(0.09))
+                }
+            }
             .overlay {
-                if isIconOnly && isFocused {
-                    Circle()
-                        .stroke(LunaTheme.focusOuterContour, lineWidth: LunaFocusStyle.borderWidth)
-                        .padding(-3)
+                if isIconOnly {
+                    if !effectiveFocused && !isActive {
+                        Circle()
+                            .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                            .allowsHitTesting(false)
+                    }
+                } else if effectiveFocused || showUnderline {
+                    Capsule()
+                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
                         .allowsHitTesting(false)
-                        .transaction { $0.animation = nil }
                 }
             }
             .overlay(alignment: .bottom) {
-                if showRestingBar {
+                if showUnderline {
                     Capsule()
-                        .fill(LunaTheme.amber)
-                        .frame(width: Self.restingIndicatorWidth, height: Self.restingIndicatorHeight)
+                        .fill(LunaTheme.champagneGradient)
+                        .frame(
+                            width: TopBarTabPillButton.restingIndicatorWidth,
+                            height: TopBarTabPillButton.restingIndicatorHeight
+                        )
                         .padding(.bottom, 5)
                         .allowsHitTesting(false)
-                        .transaction { $0.animation = nil }
                 }
             }
-            .lunaFocusSurface(
-                .control,
-                isFocused: isFocused,
-                cornerRadius: LunaTokens.Radius.pill
-            )
-        }
-        .lunaChromelessButton(Capsule())
-        .accessibilityLabel(tab.title)
+            .contentShape(Capsule())
+            .scaleEffect(pressScale)
+            .lunaTwoLayerFocusLift(isFocused: effectiveFocused, scale: LunaFocusStyle.controlScale)
+            .focusEffectDisabled(true)
     }
 }
 

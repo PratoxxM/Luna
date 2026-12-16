@@ -18,6 +18,155 @@ private struct LunaChromelessButtonStyle: ButtonStyle {
     }
 }
 
+/// Shared primary CTA button style (`▶ Spill av`, `▶ Fortsett`, `↻ Ny kode`):
+/// brushed champagne gradient + `espressoInk` foreground + two-layer focus lift (`1.05×`),
+/// reading `@Environment(\.isFocused)` inside a private inner view with `.focusEffectDisabled(true)`.
+struct LunaPrimaryCTAButtonStyle: ButtonStyle {
+    let minWidth: CGFloat?
+    let minHeight: CGFloat
+    let horizontalPadding: CGFloat
+
+    init(
+        minWidth: CGFloat? = nil,
+        minHeight: CGFloat = LunaTokens.Layout.controlH,
+        horizontalPadding: CGFloat = 24
+    ) {
+        self.minWidth = minWidth
+        self.minHeight = minHeight
+        self.horizontalPadding = horizontalPadding
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        LunaPrimaryCTAButtonBody(
+            configuration: configuration,
+            minWidth: minWidth,
+            minHeight: minHeight,
+            horizontalPadding: horizontalPadding
+        )
+    }
+}
+
+private struct LunaPrimaryCTAButtonBody: View {
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let configuration: ButtonStyle.Configuration
+    let minWidth: CGFloat?
+    let minHeight: CGFloat
+    let horizontalPadding: CGFloat
+
+    var body: some View {
+        let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
+        configuration.label
+            .font(LunaTheme.Font.primaryPlayLabel.monospacedDigit())
+            .foregroundStyle(LunaTheme.espressoInk)
+            .padding(.horizontal, horizontalPadding)
+            .frame(minWidth: minWidth, minHeight: minHeight)
+            .background(Capsule().fill(LunaTheme.champagneGradient))
+            .contentShape(Capsule())
+            .scaleEffect(pressScale)
+            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
+            .focusEffectDisabled(true)
+            .animation(
+                reduceMotion ? nil : .easeOut(duration: LunaTokens.Motion.pressDuration),
+                value: configuration.isPressed
+            )
+    }
+}
+
+/// Shared filter/toggle/segment pill button style:
+/// - Unselected unfocused: lightweight smoked glass (`lunaSmokedSurface`)
+/// - Selected unfocused: calm `champagneLight @ 18%` capsule + `champagneLight` foreground
+/// - Focused: brushed `champagneGradient` + `espressoInk` + two-layer focus lift (`1.05×`)
+/// - Destructive: frameless `terracottaAlert @ 16%` + `terracottaAlert` text
+struct LunaFilterPillButtonStyle: ButtonStyle {
+    let isSelected: Bool
+    let isDestructive: Bool
+    let horizontalPadding: CGFloat
+    let minHeight: CGFloat
+
+    init(
+        isSelected: Bool = false,
+        isDestructive: Bool = false,
+        horizontalPadding: CGFloat = 20,
+        minHeight: CGFloat = LunaTokens.Layout.compactControlH
+    ) {
+        self.isSelected = isSelected
+        self.isDestructive = isDestructive
+        self.horizontalPadding = horizontalPadding
+        self.minHeight = minHeight
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        LunaFilterPillButtonBody(
+            configuration: configuration,
+            isSelected: isSelected,
+            isDestructive: isDestructive,
+            horizontalPadding: horizontalPadding,
+            minHeight: minHeight
+        )
+    }
+}
+
+private struct LunaFilterPillButtonBody: View {
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let configuration: ButtonStyle.Configuration
+    let isSelected: Bool
+    let isDestructive: Bool
+    let horizontalPadding: CGFloat
+    let minHeight: CGFloat
+
+    private var foreground: Color {
+        if isDestructive { return LunaTheme.terracottaAlert }
+        if isFocused { return LunaTheme.espressoInk }
+        return isSelected ? LunaTheme.champagneLight : LunaTheme.sandMuted
+    }
+
+    var body: some View {
+        let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
+        configuration.label
+            .foregroundStyle(foreground)
+            .padding(.horizontal, horizontalPadding)
+            .frame(minHeight: minHeight)
+            .background {
+                if isDestructive {
+                    Capsule()
+                        .fill(LunaTheme.terracottaAlert.opacity(isFocused ? 0.24 : 0.16))
+                } else if isFocused {
+                    Capsule().fill(LunaTheme.champagneGradient)
+                } else if isSelected {
+                    Capsule().fill(LunaTheme.champagneLight.opacity(0.18))
+                } else {
+                    ZStack {
+                        Capsule().fill(LunaTheme.espressoBase.opacity(LunaSmokedBadge.defaultBaseOpacity))
+                        Capsule().fill(LunaTheme.warmSpecular.opacity(LunaSmokedBadge.defaultSpecularOpacity))
+                    }
+                }
+            }
+            .overlay {
+                if !isFocused && !isSelected && !isDestructive {
+                    Capsule()
+                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Capsule())
+            .scaleEffect(pressScale)
+            .lunaTwoLayerFocusLift(
+                isFocused: isFocused,
+                scale: LunaFocusStyle.controlScale,
+                isDestructive: isDestructive
+            )
+            .focusEffectDisabled(true)
+            .animation(
+                reduceMotion ? nil : .easeOut(duration: LunaTokens.Motion.pressDuration),
+                value: configuration.isPressed
+            )
+    }
+}
+
 enum LunaButtonProminence: Sendable {
     case primary
     case glassPill
@@ -97,24 +246,20 @@ struct LunaPillButton: View {
         prominence: LunaButtonProminence,
         accent: LunaButtonAccent
     ) -> Color {
-        if isFocused {
-            if accent == .coral && prominence != .primary {
-                return LunaTheme.coral
-            }
-            return LunaTokens.Text.onAccent
+        if accent == .coral && prominence != .primary {
+            return LunaTheme.terracottaAlert
+        }
+        if isFocused || prominence == .primary {
+            return LunaTheme.espressoInk
         }
         switch prominence {
         case .primary:
-            return LunaTokens.Text.onAccent
+            return LunaTheme.espressoInk
         case .glassPill, .subtleChip:
-            if accent == .coral { return LunaTheme.coral }
-            if emphasizedSelection && isSelected {
-                return LunaTokens.Text.onAccent
+            if isSelected || (emphasizedSelection && isSelected) {
+                return LunaTheme.champagneLight
             }
-            if isSelected {
-                return LunaTheme.amber
-            }
-            return LunaTheme.moonlight
+            return LunaTheme.sandMuted
         }
     }
 
@@ -157,26 +302,8 @@ struct LunaPillButton: View {
         prominence: LunaButtonProminence,
         accent: LunaButtonAccent
     ) -> Color {
-        if isFocused {
-            if accent == .coral && prominence != .primary {
-                return LunaTheme.coral.opacity(LunaFocusStyle.borderOpacity)
-            }
-            return .clear
-        }
-        switch prominence {
-        case .primary:
-            return .clear
-        case .glassPill:
-            if accent == .coral {
-                return LunaTokens.Status.dangerBorder
-            }
-            if emphasizedSelection && isSelected {
-                return .clear
-            }
-            return isSelected ? LunaTheme.amber.opacity(0.75) : LunaTheme.warmBorderStrong
-        case .subtleChip:
-            return isSelected ? LunaTheme.amber.opacity(0.65) : .clear
-        }
+        // Flat borders removed across Section 2; top-lit gradient handles resting glass edges.
+        .clear
     }
 
     nonisolated static func showsFocusedOuterRing(
@@ -186,8 +313,8 @@ struct LunaPillButton: View {
         prominence: LunaButtonProminence,
         accent: LunaButtonAccent = .amber
     ) -> Bool {
-        guard isFocused, accent != .coral else { return false }
-        return prominence == .primary || (emphasizedSelection && isSelected)
+        // White tvOS focus rings are strictly forbidden (Section 3.1).
+        false
     }
 
     nonisolated static func resolveTrailingDotColor(
@@ -195,18 +322,13 @@ struct LunaPillButton: View {
         prominence: LunaButtonProminence = .glassPill,
         accent: LunaButtonAccent = .amber
     ) -> Color {
-        if isFocused {
-            if accent == .coral && prominence != .primary {
-                return LunaTheme.coral
-            }
-            return LunaTokens.Text.onAccent
+        if accent == .coral && prominence != .primary {
+            return LunaTheme.terracottaAlert
         }
-        switch accent {
-        case .coral:
-            return LunaTheme.coral
-        case .amber:
-            return LunaTheme.moonlight
+        if isFocused || prominence == .primary {
+            return LunaTheme.espressoInk
         }
+        return LunaTheme.sandMuted
     }
 
     var body: some View {
@@ -253,8 +375,8 @@ private struct LunaPillLabel: View {
         isFocused || externalFocus
     }
 
-    private var isDestructiveFocus: Bool {
-        effectiveFocused && accent == .coral && prominence != .primary
+    private var isDestructive: Bool {
+        accent == .coral && prominence != .primary
     }
 
     var body: some View {
@@ -266,7 +388,7 @@ private struct LunaPillLabel: View {
                 Circle()
                     .fill(
                         effectiveFocused
-                            ? (isDestructiveFocus ? LunaTheme.coral : LunaTokens.Text.onAccent)
+                            ? (isDestructive ? LunaTheme.terracottaAlert : LunaTheme.espressoInk)
                             : leadingDotColor
                     )
                     .frame(width: 8, height: 8)
@@ -316,33 +438,29 @@ private struct LunaPillLabel: View {
         .padding(.horizontal, title.isEmpty ? (isCompact ? 14 : 16) : (isCompact ? 18 : 24))
         .frame(minWidth: minWidth, minHeight: minHeight)
         .background(backgroundView)
-        .overlay(
-            Group {
-                if !isDestructiveFocus {
-                    Capsule()
-                        .strokeBorder(borderColor, lineWidth: borderWidth)
-                        .transaction { $0.animation = nil }
-                }
-                if LunaPillButton.showsFocusedOuterRing(
-                    isFocused: effectiveFocused,
-                    isSelected: isSelected,
-                    emphasizedSelection: emphasizedSelection,
-                    prominence: prominence,
-                    accent: accent
-                ) {
-                    Capsule()
-                        .stroke(LunaTheme.focusOuterContour, lineWidth: LunaFocusStyle.borderWidth)
-                        .padding(-3.5)
-                        .transaction { $0.animation = nil }
-                }
+        .overlay {
+            if showsTopLitEdge {
+                Capsule()
+                    .strokeBorder(
+                        LunaTheme.topLitBorderGradient,
+                        lineWidth: LunaTheme.topLitBorderWidth
+                    )
+                    .allowsHitTesting(false)
+                    .transaction { $0.animation = nil }
             }
-        )
+        }
         .lunaFocusSurface(
             .control,
             isFocused: effectiveFocused,
             cornerRadius: LunaTokens.Radius.pill,
-            accentColor: isDestructiveFocus ? LunaTheme.coral : LunaTheme.amber
+            accentColor: isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
         )
+    }
+
+    private var showsTopLitEdge: Bool {
+        if effectiveFocused { return isDestructive }
+        if isDestructive || isSelected || prominence == .primary { return false }
+        return prominence == .glassPill
     }
 
     private func iconFont(isCompact: Bool) -> SwiftUI.Font {
@@ -382,75 +500,56 @@ private struct LunaPillLabel: View {
     }
 
     private var badgeForegroundColor: Color {
-        if isDestructiveFocus {
-            return LunaTheme.coral
+        if isDestructive {
+            return LunaTheme.terracottaAlert
         }
-        if effectiveFocused || prominence == .primary || (emphasizedSelection && isSelected) {
-            return LunaTokens.Text.onAccent
+        if effectiveFocused || prominence == .primary {
+            return LunaTheme.espressoInk
         }
         if isSelected {
-            return LunaTheme.linen
+            return LunaTheme.champagneLight
         }
         return LunaTheme.muted
     }
 
     private var backgroundView: some View {
         ZStack {
-            if effectiveFocused {
-                if isDestructiveFocus {
-                    Capsule()
-                        .fill(LunaTheme.surfaceElevated)
-                        .overlay(Capsule().fill(LunaTokens.Status.dangerBg))
-                } else {
-                    Capsule()
-                        .fill(LunaTheme.playFocusGradient)
-                }
+            if isDestructive {
+                Capsule()
+                    .fill(LunaTheme.terracottaAlert.opacity(effectiveFocused ? 0.24 : 0.16))
+            } else if effectiveFocused || prominence == .primary {
+                Capsule()
+                    .fill(LunaTheme.champagneGradient)
+            } else if isSelected {
+                Capsule()
+                    .fill(LunaTheme.champagneLight.opacity(0.18))
             } else {
                 switch prominence {
                 case .primary:
-                    Capsule()
-                        .fill(LunaTheme.primaryAmberGradient)
+                    Capsule().fill(LunaTheme.champagneGradient)
                 case .glassPill:
-                    if emphasizedSelection && isSelected && accent != .coral {
-                        Capsule()
-                            .fill(LunaTheme.amber)
-                    } else {
-                        Capsule()
-                            .fill(isSelected ? LunaTheme.surfaceSelected : LunaTheme.pillSurface)
+                    ZStack {
+                        Capsule().fill(LunaTheme.espressoBase.opacity(LunaSmokedBadge.defaultBaseOpacity))
+                        Capsule().fill(LunaTheme.warmSpecular.opacity(LunaSmokedBadge.defaultSpecularOpacity))
                     }
                 case .subtleChip:
-                    Capsule()
-                        .fill(isSelected ? LunaTheme.surfaceSelected : Color.clear)
+                    Capsule().fill(LunaTheme.warmSpecular.opacity(0.05))
                 }
             }
         }
         .transaction { $0.animation = nil }
     }
 
-    private var borderColor: Color {
-        LunaPillButton.resolveBorderColor(
-            isFocused: effectiveFocused,
-            isSelected: isSelected,
-            emphasizedSelection: emphasizedSelection,
-            prominence: prominence,
-            accent: accent
-        )
-    }
-
-    private var borderWidth: CGFloat {
-        if !effectiveFocused && isSelected && !emphasizedSelection && prominence == .glassPill && accent != .coral {
-            return 1.5
-        }
-        return 1.0
-    }
-
     private var badgeBackground: Color {
-        if (effectiveFocused && !isDestructiveFocus) || prominence == .primary || (emphasizedSelection && isSelected) {
-            return LunaTokens.Text.onAccent.opacity(0.16)
+        if isDestructive {
+            return LunaTheme.terracottaAlert.opacity(0.16)
         }
-        if effectiveFocused || isSelected {
-            return LunaTheme.warmBorder
+        if effectiveFocused || prominence == .primary {
+            return LunaTheme.espressoInk.opacity(0.16)
         }
-        return LunaTheme.warmBorderSubtle
+        if isSelected {
+            return LunaTheme.champagneLight.opacity(0.18)
+        }
+        return LunaTheme.warmSpecular.opacity(0.07)
     }
 }

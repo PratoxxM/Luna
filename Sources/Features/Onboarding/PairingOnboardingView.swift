@@ -19,11 +19,25 @@ struct PairingOnboardingView: View {
 
             VStack(spacing: 36) {
                 VStack(spacing: 14) {
-                    LunaCrescentMarkView(size: 64, color: LunaTheme.amber)
+                    LunaCrescentMarkView(size: 68, color: LunaTheme.champagneLight)
 
                     Text("Luna")
                         .font(LunaTheme.Font.heroSerif)
-                        .foregroundStyle(LunaTheme.linen)
+                        .foregroundStyle(LunaTheme.linenPrimary)
+                }
+                .background {
+                    RadialGradient(
+                        colors: [
+                            LunaTheme.walnutGlow.opacity(0.95),
+                            LunaTheme.champagneLight.opacity(0.10),
+                            .clear,
+                        ],
+                        center: .center,
+                        startRadius: 12,
+                        endRadius: 220
+                    )
+                    .frame(width: 440, height: 300)
+                    .allowsHitTesting(false)
                 }
 
                 if let pairingInfo = viewModel.pairingInfo, let selectedBaseURL = viewModel.selectedBaseURL {
@@ -35,11 +49,10 @@ struct PairingOnboardingView: View {
                 if let errorMessage = viewModel.errorMessage {
                     HStack(spacing: 12) {
                         Circle()
-                            .fill(LunaTheme.coral)
+                            .fill(LunaTheme.terracottaAlert)
                             .frame(width: 8, height: 8)
                         Text(errorMessage)
-                            .font(LunaTheme.Font.body)
-                            .foregroundStyle(LunaTheme.linen)
+                            .lunaEditorialBodyStyle()
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: 920)
@@ -143,29 +156,28 @@ struct PairingOnboardingView: View {
         return VStack(spacing: 28) {
             Text(isCodeExpired ? "Paringskoden er utløpt" : "Godkjenn TV-en i LunaCore")
                 .font(LunaTheme.Font.sectionTitle)
-                .foregroundStyle(isCodeExpired ? LunaTheme.warn : LunaTheme.linen)
+                .foregroundStyle(isCodeExpired ? LunaTheme.warn : LunaTheme.linenPrimary)
 
-            Text(isCodeExpired ? "------" : pairingInfo.displayCode)
-                .font(LunaTheme.Font.pairingCode)
-                .foregroundStyle(isCodeExpired ? LunaTheme.muted : LunaTheme.linen)
-                .padding(.horizontal, 48)
-                .padding(.vertical, 24)
-                .background(
-                    RoundedRectangle(cornerRadius: LunaTokens.Radius.panel, style: .continuous)
-                        .fill(LunaTheme.surfaceRaised)
-                )
-                .lunaTopLightEdge(cornerRadius: LunaTokens.Radius.panel, topColor: LunaTokens.Edge.top3)
+            LunaGlassSurface(
+                cornerRadius: LunaTokens.Radius.panel,
+                opaqueBaseOpacity: LunaGlassSurface.cardBaseOpacity
+            ) {
+                Text(isCodeExpired ? "------" : pairingInfo.displayCode)
+                    .font(LunaTheme.Font.pairingCode.monospacedDigit())
+                    .foregroundStyle(isCodeExpired ? LunaTheme.sandMuted.opacity(0.65) : LunaTheme.champagneLight)
+                    .padding(.horizontal, 56)
+                    .padding(.vertical, 28)
+            }
 
             VStack(spacing: 8) {
                 Text("Åpne LunaCore på iPhone eller Mac → Apple TV.")
-                    .font(LunaTheme.Font.body)
-                    .foregroundStyle(LunaTheme.moonlight)
+                    .lunaEditorialBodyStyle()
                 Text("Velg rom («Kjellerstua» eller «Stua») og trykk Godkjenn — Luna logger inn automatisk.")
-                    .font(LunaTheme.Font.body)
-                    .foregroundStyle(LunaTheme.moonlight)
+                    .lunaEditorialBodyStyle()
                 Text("Tilkobling: \(baseURL.absoluteString)")
                     .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.muted)
+                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
+                    .padding(.top, 4)
             }
             .multilineTextAlignment(.center)
 
@@ -184,7 +196,7 @@ struct PairingOnboardingView: View {
                 }
                 .disabled(viewModel.isRequestingCode)
 
-                LunaPillButton("Bytt server", systemImage: "network", prominence: .subtleChip) {
+                LunaPillButton("Bytt server", systemImage: "network", prominence: .glassPill) {
                     viewModel.resetServerSelection()
                 }
             }
