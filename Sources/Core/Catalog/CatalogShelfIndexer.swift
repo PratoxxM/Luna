@@ -231,3 +231,42 @@ public enum CatalogShelfIndexer: Sendable {
         return orderedRest
     }
 }
+
+/// Pure focus-restoration and transition-ID helpers for returning from `MediaDetailView`
+/// back to card shelves and grids across Home, Catalog, Library, Search, and CustomRow.
+public enum DetailReturnFocusPolicy: Sendable {
+    public static func homeCardTransitionID(rowId: String, itemId: String) -> String {
+        "\(rowId)#\(itemId)"
+    }
+
+    public static func resolveReturnCardID(
+        lastOpenedID: String?,
+        availableIDs: [String],
+        beforeIDs: [String]? = nil,
+        fallbackMountedID: String? = nil
+    ) -> String? {
+        guard !availableIDs.isEmpty else { return nil }
+        let availableSet = Set(availableIDs)
+
+        if let lastOpenedID, availableSet.contains(lastOpenedID) {
+            return lastOpenedID
+        }
+
+        if let lastOpenedID,
+           let beforeIDs,
+           let oldIndex = beforeIDs.firstIndex(of: lastOpenedID) {
+            for candidate in beforeIDs[(oldIndex + 1)...] where availableSet.contains(candidate) {
+                return candidate
+            }
+            for candidate in beforeIDs[..<oldIndex].reversed() where availableSet.contains(candidate) {
+                return candidate
+            }
+        }
+
+        if let fallbackMountedID, availableSet.contains(fallbackMountedID) {
+            return fallbackMountedID
+        }
+
+        return availableIDs.first
+    }
+}

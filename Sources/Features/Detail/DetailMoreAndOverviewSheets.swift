@@ -78,28 +78,31 @@ struct DetailMoreSheetView: View {
     var body: some View {
         LunaSheetContainer(
             title: item.title,
+            titleUsesSerif: true,
             width: .narrow,
             onClose: onClose
         ) {
             LunaListGroup(showsSurface: false) {
                 if canReadOverview {
-                    LunaListRow(
+                    LunaSelectableRow(
                         title: "Les hele handlingen",
                         leadingSystemImage: "text.alignleft",
-                        showsChevron: true
+                        showsChevron: true,
+                        externalIsFocused: focusedAction == .readOverview
                     ) {
                         onReadOverview()
                     }
                     .focused($focusedAction, equals: .readOverview)
                     .prefersDefaultFocus(defaultAction == .readOverview, in: moreSheetFocusNamespace)
 
-                    LunaListDivider()
+                    LunaSelectableRowDivider()
                 }
 
-                LunaListRow(
+                LunaSelectableRow(
                     title: watchedActionTitle,
                     leadingSystemImage: item.watched ? "checkmark.circle.fill" : "checkmark",
-                    isSelected: item.watched
+                    isSelected: item.watched,
+                    externalIsFocused: focusedAction == .toggleWatched
                 ) {
                     onToggleWatched()
                 }
@@ -109,12 +112,13 @@ struct DetailMoreSheetView: View {
                 if let seasonNum = selectedSeasonNumber,
                    let seasonWatchedActionTitle,
                    let onToggleSeasonWatched {
-                    LunaListDivider()
+                    LunaSelectableRowDivider()
 
-                    LunaListRow(
+                    LunaSelectableRow(
                         title: seasonWatchedActionTitle,
                         leadingSystemImage: isSelectedSeasonWatched ? "checkmark.circle.fill" : "checkmark.circle",
-                        isSelected: isSelectedSeasonWatched
+                        isSelected: isSelectedSeasonWatched,
+                        externalIsFocused: focusedAction == .toggleSeasonWatched
                     ) {
                         onToggleSeasonWatched(seasonNum)
                     }
@@ -122,12 +126,13 @@ struct DetailMoreSheetView: View {
                 }
 
                 if shouldShowMonitorButton {
-                    LunaListDivider()
+                    LunaSelectableRowDivider()
 
-                    LunaListRow(
+                    LunaSelectableRow(
                         title: monitorTitle,
                         leadingSystemImage: monitorIcon,
-                        isSelected: item.isMonitoredFlag
+                        isSelected: item.isMonitoredFlag,
+                        externalIsFocused: focusedAction == .monitor
                     ) {
                         onToggleMonitor()
                     }
@@ -135,13 +140,14 @@ struct DetailMoreSheetView: View {
                 }
 
                 if canDeleteSelectedSeason, let seasonNum = selectedSeasonNumber, let onDeleteSeason {
-                    LunaListDivider()
+                    LunaSelectableRowDivider()
 
-                    LunaListRow(
+                    LunaSelectableRow(
                         title: Self.deleteSeasonTitle(seasonNumber: seasonNum),
                         leadingSystemImage: "trash",
+                        isDestructive: true,
                         showsChevron: true,
-                        isDestructive: true
+                        externalIsFocused: focusedAction == .deleteSeason
                     ) {
                         onDeleteSeason(seasonNum)
                     }
@@ -149,13 +155,14 @@ struct DetailMoreSheetView: View {
                 }
 
                 if shouldShowDeleteButton {
-                    LunaListDivider()
+                    LunaSelectableRowDivider()
 
-                    LunaListRow(
+                    LunaSelectableRow(
                         title: Self.deleteTitle(mediaType: item.mediaType),
                         leadingSystemImage: "trash",
+                        isDestructive: true,
                         showsChevron: true,
-                        isDestructive: true
+                        externalIsFocused: focusedAction == .deleteTitle
                     ) {
                         onDeleteTitle()
                     }
@@ -249,20 +256,27 @@ struct DetailOverviewSheetView: View {
             onClose: onClose
         ) {
             ScrollView(.vertical, showsIndicators: isScrollable) {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 20) {
                     ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                        OverviewParagraphChunkView(
-                            text: paragraph,
-                            isFocused: focusedChunkIndex == index,
-                            isMultiChunk: paragraphs.count > 1
-                        )
-                        .focusable(true)
-                        .focusEffectDisabled(true)
-                        .focused($focusedChunkIndex, equals: index)
-                        .prefersDefaultFocus(index == 0, in: overviewFocusNamespace)
+                        Text(paragraph)
+                            .lunaEditorialBodyStyle()
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .focusable(true)
+                            .focusEffectDisabled(true)
+                            .focused($focusedChunkIndex, equals: index)
+                            .prefersDefaultFocus(index == 0, in: overviewFocusNamespace)
                     }
                 }
+                .padding(.leading, 24)
                 .padding(.vertical, 6)
+                .overlay(alignment: .leading) {
+                    Capsule()
+                        .fill(LunaTheme.champagneLight.opacity(0.75))
+                        .frame(width: 3)
+                        .padding(.vertical, 10)
+                        .allowsHitTesting(false)
+                }
                 .onGeometryChange(for: CGFloat.self) { geo in
                     geo.size.height
                 } action: { newHeight in
@@ -283,27 +297,5 @@ struct DetailOverviewSheetView: View {
         .onAppear {
             focusedChunkIndex = 0
         }
-    }
-}
-
-private struct OverviewParagraphChunkView: View {
-    let text: String
-    let isFocused: Bool
-    let isMultiChunk: Bool
-
-    var body: some View {
-        Text(text)
-            .font(LunaTheme.Font.body)
-            .foregroundStyle(isFocused ? LunaTheme.linen : LunaTheme.moonlight)
-            .lineSpacing(8)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, isMultiChunk ? 16 : 0)
-            .padding(.vertical, isMultiChunk ? 10 : 0)
-            .background(
-                RoundedRectangle(cornerRadius: LunaTokens.Radius.chip, style: .continuous)
-                    .fill(isMultiChunk && isFocused ? LunaTheme.surfaceRaised : Color.clear)
-            )
-            .lunaFocusSurface(.listRow, isFocused: isMultiChunk && isFocused, cornerRadius: LunaTokens.Radius.chip)
     }
 }

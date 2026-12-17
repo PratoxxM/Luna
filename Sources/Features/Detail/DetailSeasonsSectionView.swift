@@ -117,68 +117,61 @@ struct DetailSeasonsSectionView: View {
     var body: some View {
         let displaySeasons = orderedSeasons
         let metaText = Self.episodesMetaText(episodes: episodes, selectedSeasonSummary: selectedSeasonSummary)
-        VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
-            VStack(alignment: .leading, spacing: 0) {
-                if !Self.usesSeasonPickerSheet(seasonCount: displaySeasons.count) {
-                    HStack(alignment: .center, spacing: 12) {
-                        ForEach(displaySeasons) { season in
-                            let selected = selectedSeasonNumber == season.seasonNumber
-                            LunaUnderlineTabButton(
-                                title: season.localizedName,
-                                isActive: selected
-                            ) {
-                                guard selectedSeasonNumber != season.seasonNumber else { return }
-                                selectedSeasonNumber = season.seasonNumber
-                                onSelectSeason(season.seasonNumber)
-                            }
-                            .id(season.seasonNumber)
-                            .prefersDefaultFocus(selected, in: seasonsFocusNamespace)
-                        }
-
-                        Spacer(minLength: 16)
-
-                        if let metaText {
-                            Text(metaText)
-                                .font(LunaTheme.Font.subtitle.monospacedDigit())
-                                .foregroundStyle(LunaTheme.muted)
-                                .lineLimit(1)
-                        }
-                    }
-                    .padding(.horizontal, detailGutter)
-                    .focusScope(seasonsFocusNamespace)
-                    .focusSection()
-                } else {
-                    HStack(alignment: .center, spacing: 16) {
-                        let activeName = selectedSeasonSummary?.localizedName
-                            ?? LunaCopy.localizedSeasonTitle(nil, seasonNumber: selectedSeasonNumber)
+        VStack(alignment: .leading, spacing: 14) {
+            if !Self.usesSeasonPickerSheet(seasonCount: displaySeasons.count) {
+                HStack(alignment: .center, spacing: 12) {
+                    ForEach(displaySeasons) { season in
+                        let selected = selectedSeasonNumber == season.seasonNumber
                         LunaUnderlineTabButton(
-                            title: activeName,
-                            trailingSystemImage: "chevron.down",
-                            isActive: true
+                            title: season.localizedName,
+                            isActive: selected
                         ) {
-                            showSeasonPickerSheet = true
+                            guard selectedSeasonNumber != season.seasonNumber else { return }
+                            selectedSeasonNumber = season.seasonNumber
+                            onSelectSeason(season.seasonNumber)
                         }
-                        .focused($isSeasonPickerTriggerFocused)
-                        .prefersDefaultFocus(true, in: seasonsFocusNamespace)
-
-                        Spacer(minLength: 16)
-
-                        if let metaText {
-                            Text(metaText)
-                                .font(LunaTheme.Font.subtitle.monospacedDigit())
-                                .foregroundStyle(LunaTheme.muted)
-                                .lineLimit(1)
-                        }
+                        .id(season.seasonNumber)
+                        .prefersDefaultFocus(selected, in: seasonsFocusNamespace)
                     }
-                    .padding(.horizontal, detailGutter)
-                    .focusScope(seasonsFocusNamespace)
-                    .focusSection()
-                }
 
-                Rectangle()
-                    .fill(LunaTheme.warmBorderSubtle)
-                    .frame(height: 1)
-                    .padding(.horizontal, detailGutter)
+                    Spacer(minLength: 16)
+
+                    if let metaText {
+                        Text(metaText)
+                            .font(LunaTheme.Font.subtitle.monospacedDigit())
+                            .foregroundStyle(LunaTheme.sandMuted.opacity(0.75))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, detailGutter)
+                .focusScope(seasonsFocusNamespace)
+                .focusSection()
+            } else {
+                HStack(alignment: .center, spacing: 16) {
+                    let activeName = selectedSeasonSummary?.localizedName
+                        ?? LunaCopy.localizedSeasonTitle(nil, seasonNumber: selectedSeasonNumber)
+                    LunaUnderlineTabButton(
+                        title: activeName,
+                        trailingSystemImage: "chevron.down",
+                        isActive: true
+                    ) {
+                        showSeasonPickerSheet = true
+                    }
+                    .focused($isSeasonPickerTriggerFocused)
+                    .prefersDefaultFocus(true, in: seasonsFocusNamespace)
+
+                    Spacer(minLength: 16)
+
+                    if let metaText {
+                        Text(metaText)
+                            .font(LunaTheme.Font.subtitle.monospacedDigit())
+                            .foregroundStyle(LunaTheme.sandMuted.opacity(0.75))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, detailGutter)
+                .focusScope(seasonsFocusNamespace)
+                .focusSection()
             }
 
             if isLoadingEpisodes && episodes.isEmpty {
@@ -219,7 +212,7 @@ struct DetailSeasonsSectionView: View {
                     }
                     .scrollTargetLayout()
                     .padding(.horizontal, detailGutter)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, 8)
                 }
                 .scrollPosition($episodeScrollPosition)
                 .contentMargins(.zero, for: .scrollContent)
@@ -321,6 +314,7 @@ private struct DetailSeasonPickerSheetView: View {
     var body: some View {
         LunaSheetContainer(
             title: "Velg sesong",
+            titleUsesSerif: true,
             subtitle: seriesTitle,
             trailingMeta: DetailSeasonsSectionView.seasonPickerTrailingMeta(for: seasons),
             width: .wide,
@@ -331,7 +325,7 @@ private struct DetailSeasonPickerSheetView: View {
                 LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 14) {
                     ForEach(seasons) { season in
                         let isSelected = (season.seasonNumber == selectedSeasonNumber)
-                        LunaListRow(
+                        LunaSelectableRow(
                             title: season.localizedName,
                             subtitle: season.episodeCount > 0 ? LunaCopy.episodesCount(season.episodeCount) : nil,
                             isSelected: isSelected,

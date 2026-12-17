@@ -389,4 +389,60 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         await vm.postPlaybackReloadFallbackTask?.value
         XCTAssertEqual(detailFetchCount.withLock { $0 }, loadsAfterMarathon)
     }
+
+    func testDetailReturnFocusPolicyResolvesExactNeighborMountedFirstAndEmpty() {
+        XCTAssertEqual(
+            DetailReturnFocusPolicy.homeCardTransitionID(rowId: "medialogg-continue", itemId: "movie:tmdb:693134"),
+            "medialogg-continue#movie:tmdb:693134"
+        )
+        XCTAssertEqual(
+            DetailReturnFocusPolicy.resolveReturnCardID(
+                lastOpenedID: "b",
+                availableIDs: ["a", "b", "c"],
+                beforeIDs: ["a", "b", "c"]
+            ),
+            "b"
+        )
+        XCTAssertEqual(
+            DetailReturnFocusPolicy.resolveReturnCardID(
+                lastOpenedID: "b",
+                availableIDs: ["a", "c"],
+                beforeIDs: ["a", "b", "c"]
+            ),
+            "c"
+        )
+        XCTAssertEqual(
+            DetailReturnFocusPolicy.resolveReturnCardID(
+                lastOpenedID: "c",
+                availableIDs: ["a", "b"],
+                beforeIDs: ["a", "b", "c"]
+            ),
+            "b"
+        )
+        XCTAssertEqual(
+            DetailReturnFocusPolicy.resolveReturnCardID(
+                lastOpenedID: "missing",
+                availableIDs: ["x", "y", "z"],
+                beforeIDs: nil,
+                fallbackMountedID: "y"
+            ),
+            "y"
+        )
+        XCTAssertEqual(
+            DetailReturnFocusPolicy.resolveReturnCardID(
+                lastOpenedID: "missing",
+                availableIDs: ["x", "y"],
+                beforeIDs: nil,
+                fallbackMountedID: "not-available"
+            ),
+            "x"
+        )
+        XCTAssertNil(
+            DetailReturnFocusPolicy.resolveReturnCardID(
+                lastOpenedID: "a",
+                availableIDs: [],
+                beforeIDs: ["a"]
+            )
+        )
+    }
 }

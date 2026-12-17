@@ -23,6 +23,10 @@ enum LunaFocusStyle {
     static let fadeSeconds: Double = LunaTokens.Motion.focusFadeSeconds
     static let listMarkerWidth: CGFloat = 3.0
 
+    static var detailFallbackTransition: AnyTransition {
+        .scale(scale: 0.96).combined(with: .opacity)
+    }
+
     static var focusSpring: Animation {
         .spring(response: springResponse, dampingFraction: springDamping)
     }
@@ -298,6 +302,23 @@ extension View {
         )
     }
 
+    func lunaDetailFallbackTransition(enabled: Bool) -> some View {
+        modifier(LunaDetailFallbackTransitionModifier(enabled: enabled))
+    }
+
+    @ViewBuilder
+    func lunaOptionalZoomTransitionSource<ID: Hashable>(id: ID?, in namespace: Namespace.ID?) -> some View {
+        if let id, let namespace {
+            if #available(tvOS 18.0, *) {
+                self.matchedTransitionSource(id: id, in: namespace)
+            } else {
+                self
+            }
+        } else {
+            self
+        }
+    }
+
     @ViewBuilder
     func lunaZoomTransitionSource<ID: Hashable>(id: ID, in namespace: Namespace.ID) -> some View {
         if #available(tvOS 18.0, *) {
@@ -312,7 +333,7 @@ extension View {
         if #available(tvOS 18.0, *) {
             self.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
-            self
+            self.lunaDetailFallbackTransition(enabled: true)
         }
     }
 
@@ -461,7 +482,7 @@ private struct LunaDirectFocusRequestModifier: ViewModifier {
         isFocused.wrappedValue = true
         let focusBinding = isFocused
         retryTask = Task { @MainActor in
-            for delayNs: UInt64 in [16_000_000, 48_000_000] {
+            for delayNs: UInt64 in [16_000_000, 48_000_000, 140_000_000, 260_000_000] {
                 try? await Task.sleep(nanoseconds: delayNs)
                 guard !Task.isCancelled else { return }
                 if !focusBinding.wrappedValue {
@@ -472,6 +493,30 @@ private struct LunaDirectFocusRequestModifier: ViewModifier {
             }
             return
         }
+    }
+}
+
+@MainActor
+private struct LunaDetailFallbackTransitionModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isPresented: Bool = false
+
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        let shouldAnimate = enabled && !reduceMotion
+        content
+            .scaleEffect(shouldAnimate ? (isPresented ? 1.0 : 0.96) : 1.0)
+            .opacity(shouldAnimate ? (isPresented ? 1.0 : 0.0) : 1.0)
+            .onAppear {
+                guard shouldAnimate else {
+                    isPresented = true
+                    return
+                }
+                withAnimation(LunaFocusStyle.focusSpring) {
+                    isPresented = true
+                }
+            }
     }
 }
 

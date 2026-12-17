@@ -3,11 +3,18 @@ import SwiftUI
 /// Replaces `.buttonStyle(.plain)` across Luna so tvOS 18–26+ never injects a bright
 /// white rectangular system platter behind custom pill buttons.
 private struct LunaChromelessButtonStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     init() {}
 
     func makeBody(configuration: Configuration) -> some View {
+        LunaChromelessButtonBody(configuration: configuration)
+    }
+}
+
+private struct LunaChromelessButtonBody: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let configuration: ButtonStyle.Configuration
+
+    var body: some View {
         configuration.label
             .scaleEffect((configuration.isPressed && !reduceMotion) ? 0.96 : 1.0)
             .focusEffectDisabled(true)
@@ -119,7 +126,7 @@ private struct LunaFilterPillButtonBody: View {
     let minHeight: CGFloat
 
     private var foreground: Color {
-        if isDestructive { return LunaTheme.terracottaAlert }
+        if isDestructive { return isFocused ? LunaTheme.espressoInk : LunaTheme.terracottaAlert }
         if isFocused { return LunaTheme.espressoInk }
         return isSelected ? LunaTheme.champagneLight : LunaTheme.sandMuted
     }
@@ -133,7 +140,7 @@ private struct LunaFilterPillButtonBody: View {
             .background {
                 if isDestructive {
                     Capsule()
-                        .fill(LunaTheme.terracottaAlert.opacity(isFocused ? 0.24 : 0.16))
+                        .fill(LunaTheme.terracottaAlert.opacity(isFocused ? 1.0 : 0.16))
                 } else if isFocused {
                     Capsule().fill(LunaTheme.champagneGradient)
                 } else if isSelected {
@@ -247,7 +254,7 @@ struct LunaPillButton: View {
         accent: LunaButtonAccent
     ) -> Color {
         if accent == .coral && prominence != .primary {
-            return LunaTheme.terracottaAlert
+            return isFocused ? LunaTheme.espressoInk : LunaTheme.terracottaAlert
         }
         if isFocused || prominence == .primary {
             return LunaTheme.espressoInk
@@ -323,7 +330,7 @@ struct LunaPillButton: View {
         accent: LunaButtonAccent = .amber
     ) -> Color {
         if accent == .coral && prominence != .primary {
-            return LunaTheme.terracottaAlert
+            return isFocused ? LunaTheme.espressoInk : LunaTheme.terracottaAlert
         }
         if isFocused || prominence == .primary {
             return LunaTheme.espressoInk
@@ -351,6 +358,7 @@ struct LunaPillButton: View {
         }
         .lunaChromelessButton(Capsule())
         .focused($isDirectFocused)
+        .focusEffectDisabled(true)
     }
 }
 
@@ -387,9 +395,9 @@ private struct LunaPillLabel: View {
             if let leadingDotColor {
                 Circle()
                     .fill(
-                        effectiveFocused
-                            ? (isDestructive ? LunaTheme.terracottaAlert : LunaTheme.espressoInk)
-                            : leadingDotColor
+                        isDestructive
+                            ? (effectiveFocused ? LunaTheme.espressoInk : LunaTheme.terracottaAlert)
+                            : (effectiveFocused ? LunaTheme.espressoInk : leadingDotColor)
                     )
                     .frame(width: 8, height: 8)
             }
@@ -458,8 +466,9 @@ private struct LunaPillLabel: View {
     }
 
     private var showsTopLitEdge: Bool {
-        if effectiveFocused { return isDestructive }
-        if isDestructive || isSelected || prominence == .primary { return false }
+        if effectiveFocused || isDestructive || isSelected || prominence == .primary {
+            return false
+        }
         return prominence == .glassPill
     }
 
@@ -501,7 +510,7 @@ private struct LunaPillLabel: View {
 
     private var badgeForegroundColor: Color {
         if isDestructive {
-            return LunaTheme.terracottaAlert
+            return effectiveFocused ? LunaTheme.espressoInk : LunaTheme.terracottaAlert
         }
         if effectiveFocused || prominence == .primary {
             return LunaTheme.espressoInk
@@ -516,7 +525,7 @@ private struct LunaPillLabel: View {
         ZStack {
             if isDestructive {
                 Capsule()
-                    .fill(LunaTheme.terracottaAlert.opacity(effectiveFocused ? 0.24 : 0.16))
+                    .fill(LunaTheme.terracottaAlert.opacity(effectiveFocused ? 1.0 : 0.16))
             } else if effectiveFocused || prominence == .primary {
                 Capsule()
                     .fill(LunaTheme.champagneGradient)
@@ -542,7 +551,7 @@ private struct LunaPillLabel: View {
 
     private var badgeBackground: Color {
         if isDestructive {
-            return LunaTheme.terracottaAlert.opacity(0.16)
+            return effectiveFocused ? LunaTheme.espressoInk.opacity(0.16) : LunaTheme.terracottaAlert.opacity(0.16)
         }
         if effectiveFocused || prominence == .primary {
             return LunaTheme.espressoInk.opacity(0.16)

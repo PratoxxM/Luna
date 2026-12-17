@@ -113,7 +113,7 @@ struct MediaDetailView: View {
         @Bindable var viewModel = viewModel
 
         ZStack(alignment: .topLeading) {
-            LunaTheme.canvas.ignoresSafeArea()
+            LunaTheme.espressoBase.ignoresSafeArea()
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -207,7 +207,7 @@ struct MediaDetailView: View {
                                     viewModel.requestDeleteEpisode(ep)
                                 }
                             )
-                            .padding(.top, 40)
+                            .padding(.top, 24)
                             .zIndex(1)
                         }
 
@@ -511,6 +511,7 @@ private struct SeriesWatchedConfirmationSheetView: View {
 
         LunaSheetContainer(
             title: heading,
+            titleUsesSerif: true,
             subtitle: item.title,
             width: .narrow,
             onClose: onCancel
@@ -521,8 +522,7 @@ private struct SeriesWatchedConfirmationSheetView: View {
                         ? "Alle episoder i «\(item.title)» blir tilbakestilt som usette."
                         : "Alle tilgjengelige episoder i «\(item.title)» blir markert som sett."
                 )
-                .font(LunaTheme.Font.body)
-                .foregroundStyle(LunaTheme.moonlight)
+                .lunaEditorialBodyStyle()
                 .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 16) {

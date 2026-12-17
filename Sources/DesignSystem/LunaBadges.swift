@@ -322,6 +322,7 @@ struct LunaIconButton: View {
         }
         .lunaChromelessButton(Circle())
         .focused($isDirectFocused)
+        .focusEffectDisabled(true)
         .accessibilityLabel(accessibilityLabel)
     }
 }

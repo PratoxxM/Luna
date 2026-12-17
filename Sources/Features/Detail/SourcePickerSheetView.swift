@@ -63,6 +63,7 @@ struct SourcePickerSheetView: View {
 
         LunaSheetContainer(
             title: "Velg utgave",
+            titleUsesSerif: true,
             subtitle: context.displaySubject,
             width: .wide,
             maxHeight: 860,
@@ -124,7 +125,7 @@ struct SourcePickerSheetView: View {
                             .prefersDefaultFocus(candidate.id == defaultID, in: sourcePickerFocusNamespace)
 
                             if index < viewModel.candidates.count - 1 {
-                                LunaListDivider()
+                                LunaSelectableRowDivider()
                             }
                         }
                     }

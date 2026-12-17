@@ -25,6 +25,7 @@ struct DetailDeleteSheetView: View {
     var body: some View {
         LunaSheetContainer(
             title: target.dialogHeading,
+            titleUsesSerif: true,
             subtitle: headerSubtitle,
             width: .narrow,
             onClose: {
@@ -44,8 +45,7 @@ struct DetailDeleteSheetView: View {
                                     .fill(LunaTheme.warn)
                                     .frame(width: 8, height: 8)
                                 Text(blocker.message)
-                                    .font(LunaTheme.Font.body)
-                                    .foregroundStyle(LunaTheme.linen)
+                                    .lunaEditorialBodyStyle()
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -60,31 +60,34 @@ struct DetailDeleteSheetView: View {
                 } else if let preflight {
                     let freedText = TvDeleteFilesSummary.formatGigabytesOrMegabytes(bytes: preflight.files.freedDisplayBytes)
                     VStack(alignment: .leading, spacing: 18) {
-                        LunaListGroup(showsSurface: false) {
+                        VStack(alignment: .leading, spacing: 0) {
                             LunaInfoRow(
                                 title: "Frigjøres på lagring",
                                 value: preflight.files.count > 0 ? freedText : "0 GB"
                             )
-                            LunaListDivider()
+                            LunaSelectableRowDivider()
                             LunaInfoRow(
                                 title: "Filer som fjernes",
                                 value: "\(preflight.files.count)"
                             )
                         }
+                        .background(
+                            RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
+                                .fill(LunaTheme.warmSpecular.opacity(0.04))
+                        )
 
                         Text(confirmationDescription(preflight: preflight, freedText: freedText))
-                            .font(LunaTheme.Font.body)
-                            .foregroundStyle(LunaTheme.moonlight)
+                            .lunaEditorialBodyStyle()
                             .fixedSize(horizontal: false, vertical: true)
 
                         if let errorMessage {
                             HStack(spacing: 12) {
                                 Circle()
-                                    .fill(LunaTheme.coral)
+                                    .fill(LunaTheme.terracottaAlert)
                                     .frame(width: 8, height: 8)
                                 Text(errorMessage)
                                     .font(LunaTheme.Font.subtitle)
-                                    .foregroundStyle(LunaTheme.linen)
+                                    .foregroundStyle(LunaTheme.linenPrimary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }

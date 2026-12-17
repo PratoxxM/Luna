@@ -32,10 +32,13 @@ struct CustomRowBrowseView: View {
     @State private var selectedPersonKind: TvSearchKindFilter = .all
     @State private var loadedPersonKind: TvSearchKindFilter = .all
     @State private var suppressDownMoveUntil: Date = .distantPast
+    @State private var lastOpenedCardID: String?
+    @State private var lastOpenedSnapshotIDs: [String] = []
     @FocusState private var isRetryButtonFocused: Bool
     @FocusState private var focusedPersonFilter: TvSearchKindFilter?
     @Namespace private var customRowGridNamespace
     @Namespace private var personFilterNamespace
+    @Namespace private var detailZoomNamespace
 
     private let columns = LunaTheme.posterGridColumns
 
@@ -124,6 +127,24 @@ struct CustomRowBrowseView: View {
         .toolbar(.hidden, for: .tabBar)
         .navigationDestination(item: $selectedCard) { card in
             MediaDetailView(mediaType: card.mediaType, itemId: card.itemId, initialTitle: card.title)
+                .lunaZoomNavigationTransition(sourceID: card.id, in: detailZoomNamespace)
+        }
+        .onChange(of: selectedCard == nil) { wasVisibleOnTop, isVisibleOnTop in
+            if !wasVisibleOnTop && isVisibleOnTop, let returnID = lastOpenedCardID {
+                let availableIDs = items.map(\.id)
+                let snapshot = lastOpenedSnapshotIDs
+                lastOpenedCardID = nil
+                lastOpenedSnapshotIDs = []
+                if let resolvedID = DetailReturnFocusPolicy.resolveReturnCardID(
+                    lastOpenedID: returnID,
+                    availableIDs: availableIDs,
+                    beforeIDs: snapshot,
+                    fallbackMountedID: mountedTracker.resolveEntryID(orderedIDs: availableIDs)
+                ) {
+                    entryCardID = resolvedID
+                    cardFocusNonce &+= 1
+                }
+            }
         }
         .onAppear {
             subpageVisibility.enterSubpage(subpageToken)
@@ -307,7 +328,11 @@ struct CustomRowBrowseView: View {
                         showStorageBadge: true,
                         showRestingTitle: true,
                         focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                        zoomTransitionID: card.id,
+                        zoomTransitionNamespace: detailZoomNamespace,
                         onSelect: {
+                            lastOpenedCardID = card.id
+                            lastOpenedSnapshotIDs = items.map(\.id)
                             selectedCard = card
                         },
                         onPlayShortcut: {
@@ -316,7 +341,7 @@ struct CustomRowBrowseView: View {
                     )
                     .id(card.id)
                     .lunaTrackMountedCard(id: card.id, in: mountedTracker)
-                    .prefersDefaultFocus(idx == 0, in: customRowGridNamespace)
+                    .prefersDefaultFocus((entryCardID ?? items.first?.id) == card.id, in: customRowGridNamespace)
                     .contextMenu {
                         StandardPosterContextMenuItems(
                             card: card,
@@ -324,6 +349,8 @@ struct CustomRowBrowseView: View {
                                 MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
                             },
                             onOpenDetails: {
+                                lastOpenedCardID = card.id
+                                lastOpenedSnapshotIDs = items.map(\.id)
                                 selectedCard = card
                             },
                             onToggleWatched: {

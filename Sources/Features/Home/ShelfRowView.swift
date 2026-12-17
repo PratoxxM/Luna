@@ -13,6 +13,8 @@ struct ShelfRowView: View {
     let focusNamespace: Namespace.ID
     let client: LunaCoreClient?
     var onFocusArtworkURL: ((URL?) -> Void)? = nil
+    var zoomTransitionNamespace: Namespace.ID? = nil
+    var onCardFocusedKey: ((String) -> Void)? = nil
 
     let onSelectCard: (TvMediaCard) -> Void
     let onPlayContinueCard: (TvMediaCard) -> Void
@@ -97,7 +99,7 @@ struct ShelfRowView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: LunaTokens.Layout.cardGap) {
                     ForEach(Array(row.items.enumerated()), id: \.element.id) { idx, card in
-                        let cardKey = "\(row.rowId)#\(card.itemId)"
+                        let cardKey = DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: card.itemId)
                         let directNonce = cardKey == entryCardKey ? entryFocusNonce : 0
 
                         Group {
@@ -108,8 +110,11 @@ struct ShelfRowView: View {
                                     variant: .continueWatching,
                                     width: Self.homeBackdropWidth,
                                     focusRequestNonce: directNonce,
+                                    zoomTransitionID: cardKey,
+                                    zoomTransitionNamespace: zoomTransitionNamespace,
                                     onFocusChanged: { focused in
                                         if focused {
+                                            onCardFocusedKey?(cardKey)
                                             onFocusArtworkURL?(
                                                 client?.resolveArtworkURL(card.preferredLandscapePath, target: .landscape2x)
                                             )
@@ -127,8 +132,11 @@ struct ShelfRowView: View {
                                     variant: .upcomingEpisode,
                                     width: Self.homeBackdropWidth,
                                     focusRequestNonce: directNonce,
+                                    zoomTransitionID: cardKey,
+                                    zoomTransitionNamespace: zoomTransitionNamespace,
                                     onFocusChanged: { focused in
                                         if focused {
+                                            onCardFocusedKey?(cardKey)
                                             onFocusArtworkURL?(
                                                 client?.resolveArtworkURL(card.preferredLandscapePath, target: .landscape2x)
                                             )
@@ -147,8 +155,11 @@ struct ShelfRowView: View {
                                     width: Self.homeBackdropWidth,
                                     showStorageBadge: true,
                                     focusRequestNonce: directNonce,
+                                    zoomTransitionID: cardKey,
+                                    zoomTransitionNamespace: zoomTransitionNamespace,
                                     onFocusChanged: { focused in
                                         if focused {
+                                            onCardFocusedKey?(cardKey)
                                             onFocusArtworkURL?(
                                                 client?.resolveArtworkURL(card.preferredLandscapePath, target: .landscape2x)
                                             )
@@ -168,8 +179,11 @@ struct ShelfRowView: View {
                                     showStorageBadge: true,
                                     showRestingTitle: false,
                                     focusRequestNonce: directNonce,
+                                    zoomTransitionID: cardKey,
+                                    zoomTransitionNamespace: zoomTransitionNamespace,
                                     onFocusChanged: { focused in
                                         if focused {
+                                            onCardFocusedKey?(cardKey)
                                             onFocusArtworkURL?(
                                                 client?.resolveArtworkURL(card.preferredPosterPath, target: .poster2x)
                                             )

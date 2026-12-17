@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct EpisodeCardView: View {
+    static let captionSpacing: CGFloat = 8
+    static let spoilerBlurRadius: CGFloat = 24
+    static let spoilerOverlayOpacity: Double = 0.30
+
     let episode: TvEpisodeCard
     var seriesTitle: String? = nil
     var isNextForYou: Bool = false
@@ -24,143 +28,151 @@ struct EpisodeCardView: View {
         let hasProgressBar = pct > 2 && pct < 95 && !episode.watched && !upcoming
         let shouldMaskSpoilers = hideSpoilers && !episode.watched && !upcoming && !hasProgressBar
         let displayTitle = EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: episode, seriesTitle: seriesTitle)
-        let runtimeBadgeHighlighted = isFocused || isNextForYou
-        let runtimeBadgeShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
 
-        Button(action: onPlay) {
-            ZStack {
-                LunaTheme.surface
+        VStack(alignment: .leading, spacing: Self.captionSpacing) {
+            Button(action: onPlay) {
+                ZStack {
+                    LunaTheme.surface
 
-                CachedArtworkView(
-                    url: stillURL,
-                    client: client,
-                    maxPixelSize: shouldMaskSpoilers ? 40 : ArtworkDecodeTargets.episodeCardMaxPixelSize,
-                    placeholderSymbol: upcoming ? "calendar" : "play.tv",
-                    contentMode: .fill
-                )
-                .equatable()
-                .frame(width: cardWidth, height: cardHeight)
-                .scaleEffect(shouldMaskSpoilers ? 1.08 : 1.0)
-                .opacity(
-                    shouldMaskSpoilers
-                        ? 0.55
-                        : (upcoming ? 0.65 : (isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness))
-                )
-                .frame(width: cardWidth, height: cardHeight)
-                .clipped()
+                    CachedArtworkView(
+                        url: stillURL,
+                        client: client,
+                        maxPixelSize: shouldMaskSpoilers ? 240 : ArtworkDecodeTargets.episodeCardMaxPixelSize,
+                        placeholderSymbol: upcoming ? "calendar" : "play.tv",
+                        contentMode: .fill
+                    )
+                    .equatable()
+                    .frame(width: cardWidth, height: cardHeight)
+                    .scaleEffect(shouldMaskSpoilers ? 1.12 : 1.0)
+                    .blur(radius: shouldMaskSpoilers ? Self.spoilerBlurRadius : 0)
+                    .opacity(
+                        shouldMaskSpoilers
+                            ? 0.85
+                            : (upcoming ? 0.65 : (isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness))
+                    )
+                    .frame(width: cardWidth, height: cardHeight)
+                    .clipped()
 
-                if shouldMaskSpoilers {
-                    LunaTheme.canvas.opacity(0.36)
-
-                    Image(systemName: "eye.slash")
-                        .font(LunaTheme.Font.cardPlaceholderIcon)
-                        .foregroundStyle(LunaTheme.linen.opacity(0.75))
-                }
-
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.26),
-                        .init(color: LunaTheme.pureBlack.opacity(0.45), location: 0.52),
-                        .init(color: LunaTheme.pureBlack.opacity(0.86), location: 0.78),
-                        .init(color: LunaTheme.pureBlack.opacity(0.96), location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-
-                VStack(spacing: 0) {
-                    HStack {
-                        if upcoming {
-                            LunaArtBadge(label: episode.airDateBadge ?? "Kommer")
-                        } else if episode.watched {
-                            LunaArtBadge.watchedCheckmark()
-                        }
-
-                        Spacer(minLength: 4)
+                    if shouldMaskSpoilers {
+                        LunaTheme.espressoBase.opacity(Self.spoilerOverlayOpacity)
                     }
-                    .padding(14)
 
-                    Spacer(minLength: 0)
+                    if hasProgressBar {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.58),
+                                .init(color: LunaTheme.espressoBase.opacity(0.55), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    } else {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.72),
+                                .init(color: LunaTheme.espressoBase.opacity(0.24), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .center, spacing: 10) {
-                            Text(displayTitle)
-                                .font(LunaTheme.Font.caption.weight(.semibold))
-                                .foregroundStyle(LunaTheme.linen)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .shadow(color: LunaTheme.pureBlack.opacity(0.55), radius: 3, x: 0, y: 1)
+                    VStack(spacing: 0) {
+                        HStack {
+                            if upcoming {
+                                LunaArtBadge(label: episode.airDateBadge ?? "Kommer")
+                            }
 
                             Spacer(minLength: 4)
-
-                            if let runtime = episode.formattedRuntime {
-                                Text(runtime)
-                                    .font(LunaTheme.Font.badge.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(runtimeBadgeHighlighted ? LunaTokens.Text.onAccent : LunaTheme.moonlight)
-                                    .lineLimit(1)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 4)
-                                    .background(
-                                        runtimeBadgeShape.fill(
-                                            runtimeBadgeHighlighted ? LunaTheme.amber : LunaTheme.badgeDarkGlass
-                                        )
-                                    )
-                                    .overlay(
-                                        runtimeBadgeShape.strokeBorder(
-                                            runtimeBadgeHighlighted ? .clear : LunaTheme.warmBorderStrong,
-                                            lineWidth: 1.0
-                                        )
-                                    )
-                            }
                         }
+                        .padding(14)
+
+                        Spacer(minLength: 0)
 
                         if hasProgressBar {
-                            LunaCardProgressBar(percent: pct, trackWidth: cardWidth - 32)
+                            LunaCardProgressBar(percent: pct, trackWidth: cardWidth - 32, height: 5)
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 12)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, hasProgressBar ? 10 : 14)
                 }
-            }
-            .frame(width: cardWidth, height: cardHeight)
-            .lunaCardFocusFrame(
-                cornerRadius: LunaTheme.cardRadius,
-                isFocused: isFocused
-            )
-        }
-        .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
-        .focused($isFocused)
-        .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
-        .onChange(of: isFocused) { _, focused in
-            onFocusChanged?(focused)
-        }
-        .accessibilityLabel(displayTitle)
-        .onPlayPauseCommand {
-            if !upcoming {
-                onPlay()
-            }
-        }
-        .contextMenu {
-            Button(action: onToggleWatched) {
-                Label(
-                    episode.watched ? "Marker som usett" : "Marker som sett",
-                    systemImage: episode.watched ? "circle" : "checkmark.circle"
+                .frame(width: cardWidth, height: cardHeight)
+                .lunaCardFocusFrame(
+                    cornerRadius: LunaTheme.cardRadius,
+                    isFocused: isFocused
                 )
             }
-            if !upcoming {
-                Button(action: onPlay) {
-                    Label("Spill av", systemImage: "play.fill")
+            .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
+            .focused($isFocused)
+            .focusEffectDisabled(true)
+            .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
+            .onChange(of: isFocused) { _, focused in
+                onFocusChanged?(focused)
+            }
+            .zIndex(isFocused ? 1 : 0)
+            .accessibilityLabel(displayTitle)
+            .onPlayPauseCommand {
+                if !upcoming {
+                    onPlay()
                 }
-                Button(action: onPickSource) {
-                    Label("Velg utgave…", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .contextMenu {
+                Button(action: onToggleWatched) {
+                    Label(
+                        episode.watched ? "Marker som usett" : "Marker som sett",
+                        systemImage: episode.watched ? "circle" : "checkmark.circle"
+                    )
                 }
-                if let onRequestDelete, episode.availability?.isPhysicalLocal == true {
-                    Button(role: .destructive, action: onRequestDelete) {
-                        Label("Slett episode…", systemImage: "trash")
+                if !upcoming {
+                    Button(action: onPlay) {
+                        Label("Spill av", systemImage: "play.fill")
+                    }
+                    Button(action: onPickSource) {
+                        Label("Velg utgave…", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    if let onRequestDelete, episode.availability?.isPhysicalLocal == true {
+                        Button(role: .destructive, action: onRequestDelete) {
+                            Label("Slett episode…", systemImage: "trash")
+                        }
                     }
                 }
             }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(displayTitle)
+                    .font(LunaTheme.Font.subtitle.weight(.semibold))
+                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.linenPrimary.opacity(0.90))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                episodeMetaRow(runtime: episode.formattedRuntime)
+            }
+            .frame(width: cardWidth, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func episodeMetaRow(runtime: String?) -> some View {
+        let secondaryColor = isFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.72)
+        let hasRuntime = !(runtime?.isEmpty ?? true)
+        if hasRuntime || episode.watched {
+            HStack(spacing: 0) {
+                if let runtime, !runtime.isEmpty {
+                    Text(runtime)
+                        .foregroundStyle(secondaryColor)
+                }
+                if episode.watched {
+                    if hasRuntime {
+                        Text("\u{00A0}· ")
+                            .foregroundStyle(secondaryColor)
+                    }
+                    Text("✓")
+                        .foregroundStyle(LunaTheme.champagneLight.opacity(isFocused ? 0.95 : 0.72))
+                }
+            }
+            .font(LunaTheme.Font.caption.monospacedDigit())
+            .lineLimit(1)
+            .truncationMode(.tail)
         }
     }
 }

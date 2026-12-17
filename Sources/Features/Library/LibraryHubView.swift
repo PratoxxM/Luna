@@ -32,9 +32,12 @@ struct LibraryHubView: View {
     @State private var sortRestoreFocusNonce: Int = 0
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
+    @State private var lastOpenedCardID: String?
+    @State private var lastOpenedSnapshotIDs: [String] = []
 
     @FocusState private var fallbackFocus: LibraryFallbackFocus?
     @Namespace private var libraryGridNamespace
+    @Namespace private var detailZoomNamespace
 
     private let columns = LunaTheme.posterGridColumns
 
@@ -119,6 +122,7 @@ struct LibraryHubView: View {
         .lunaBottomToast(message: $viewModel.mutationErrorBanner, tone: .danger)
         .navigationDestination(item: $selectedCard) { card in
             MediaDetailView(mediaType: card.mediaType, itemId: card.itemId, initialTitle: card.title)
+                .lunaZoomNavigationTransition(sourceID: card.id, in: detailZoomNamespace)
         }
         .fullScreenCover(isPresented: $showSortSheet, onDismiss: {
             sortRestoreFocusNonce &+= 1
@@ -186,6 +190,21 @@ struct LibraryHubView: View {
                     isActiveTab: isActiveTab,
                     session: sessionStore
                 )
+                if let returnID = lastOpenedCardID {
+                    let availableIDs = viewModel.activeMediaCards.map(\.id)
+                    let snapshot = lastOpenedSnapshotIDs
+                    lastOpenedCardID = nil
+                    lastOpenedSnapshotIDs = []
+                    if let resolvedID = DetailReturnFocusPolicy.resolveReturnCardID(
+                        lastOpenedID: returnID,
+                        availableIDs: availableIDs,
+                        beforeIDs: snapshot,
+                        fallbackMountedID: mountedTracker.resolveEntryID(orderedIDs: availableIDs)
+                    ) {
+                        cardFocusBox.lastFocusedCardID = resolvedID
+                        focusHandoff.handoff(to: resolvedID, clearAfterNs: 520_000_000)
+                    }
+                }
             }
         }
         .onChange(of: handoffDismissNonce) { _, _ in
@@ -254,8 +273,13 @@ struct LibraryHubView: View {
                         showTechnicalMeta: false,
                         showRestingTitle: true,
                         focusRequestNonce: focusHandoff.nonce(for: card.id),
+                        zoomTransitionID: card.id,
+                        zoomTransitionNamespace: detailZoomNamespace,
                         onFocusChanged: { focused in
                             if focused {
+                                if let target = focusHandoff.targetID, target != card.id {
+                                    focusHandoff.clear()
+                                }
                                 cardFocusBox.lastFocusedCardID = card.id
                                 focusedArtworkURL = client?.resolveArtworkURL(
                                     card.preferredPosterPath,
@@ -264,6 +288,8 @@ struct LibraryHubView: View {
                             }
                         },
                         onSelect: {
+                            lastOpenedCardID = card.id
+                            lastOpenedSnapshotIDs = activeItems.map(\.id)
                             selectedCard = card
                         },
                         onPlayShortcut: {
@@ -279,6 +305,8 @@ struct LibraryHubView: View {
                                 MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
                             },
                             onOpenDetails: {
+                                lastOpenedCardID = card.id
+                                lastOpenedSnapshotIDs = activeItems.map(\.id)
                                 selectedCard = card
                             },
                             onToggleWatched: {

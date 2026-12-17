@@ -62,42 +62,50 @@ struct DetailHeroHeaderView: View {
             heroMetadataView
                 .frame(maxWidth: 960, alignment: .leading)
 
-            // Compact framed technical & storage outline badges
+            // Frameless warm smoked glass technical & storage pills
             if storageText != nil || !formatBadges.isEmpty {
                 HStack(spacing: 10) {
                     if let storageText {
                         if isNvmeHighlight {
-                            LunaOutlineBadge(
+                            LunaSmokedBadge(
                                 text: storageText,
-                                dotColor: LunaTheme.amber,
-                                textColor: LunaTheme.amber,
-                                borderColor: LunaTheme.amber.opacity(0.45),
-                                fillColor: LunaTheme.amber.opacity(0.10)
+                                dotColor: LunaTheme.champagneLight,
+                                textColor: LunaTheme.champagneLight,
+                                isCapsule: true,
+                                horizontalPadding: 14,
+                                verticalPadding: 6,
+                                tracking: LunaTheme.techBadgeTracking
                             )
                         } else {
-                            LunaOutlineBadge(
+                            LunaSmokedBadge(
                                 text: storageText,
-                                textColor: LunaTheme.moonlight
+                                textColor: LunaTheme.sandMuted,
+                                isCapsule: true,
+                                horizontalPadding: 14,
+                                verticalPadding: 6,
+                                tracking: LunaTheme.techBadgeTracking
                             )
                         }
                     }
 
                     ForEach(formatBadges, id: \.self) { badge in
-                        LunaOutlineBadge(
+                        LunaSmokedBadge(
                             text: Self.formattedBadgeLabel(badge),
-                            textColor: LunaTheme.moonlight
+                            textColor: LunaTheme.sandMuted,
+                            isCapsule: true,
+                            horizontalPadding: 14,
+                            verticalPadding: 6,
+                            tracking: LunaTheme.techBadgeTracking
                         )
                     }
                 }
                 .frame(maxWidth: 960, alignment: .leading)
             }
 
-            // Word-boundary overview preview in lighter editorial weight
+            // Word-boundary overview preview in regular editorial body styling
             if let overview = item.preferredOverview {
                 Text(TvItemDetail.cleanSynopsisPreview(overview, maxCharacters: isMovie ? 205 : 145))
-                    .font(LunaTheme.Font.body.weight(.light))
-                    .foregroundStyle(LunaTheme.linen.opacity(0.90))
-                    .lineSpacing(isMovie ? 7 : 5)
+                    .lunaEditorialBodyStyle()
                     .lineLimit(isMovie ? 3 : 2)
                     .truncationMode(.tail)
                     .frame(maxWidth: 960, alignment: .leading)
@@ -106,13 +114,13 @@ struct DetailHeroHeaderView: View {
             if let creditsLine {
                 Text(creditsLine)
                     .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.muted.opacity(0.85))
+                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: 960, alignment: .leading)
             }
 
-            // Action row: Always-amber Primary Play + Utgave (+ Auto-hent on series) + circular icon actions
+            // Action row: Brushed champagne Primary Play + Utgave (+ Auto-hent on series) + circular icon actions
             HStack(spacing: 12) {
                 LunaPillButton(
                     primaryPlayTitle,
@@ -123,6 +131,7 @@ struct DetailHeroHeaderView: View {
                     onHeroInteracted?()
                     onPlay()
                 }
+                .focusEffectDisabled(true)
                 .prefersDefaultFocus(prefersDefaultPlayFocus, in: focusNamespace)
 
                 LunaPillButton(
@@ -133,6 +142,7 @@ struct DetailHeroHeaderView: View {
                     onHeroInteracted?()
                     onPickSource()
                 }
+                .focusEffectDisabled(true)
 
                 if !isMovie {
                     LunaPillButton(
@@ -144,6 +154,7 @@ struct DetailHeroHeaderView: View {
                         onHeroInteracted?()
                         onToggleMonitor()
                     }
+                    .focusEffectDisabled(true)
                 }
 
                 LunaIconButton(
@@ -154,6 +165,7 @@ struct DetailHeroHeaderView: View {
                     onHeroInteracted?()
                     onToggleWatchlist()
                 }
+                .focusEffectDisabled(true)
 
                 LunaIconButton(
                     systemImage: "checkmark",
@@ -163,6 +175,7 @@ struct DetailHeroHeaderView: View {
                     onHeroInteracted?()
                     onToggleWatched()
                 }
+                .focusEffectDisabled(true)
 
                 LunaIconButton(
                     systemImage: "ellipsis",
@@ -172,6 +185,7 @@ struct DetailHeroHeaderView: View {
                     onHeroInteracted?()
                     onOpenMore()
                 }
+                .focusEffectDisabled(true)
             }
             .focused($isAnyHeroButtonFocused)
             .onChange(of: isAnyHeroButtonFocused) { _, focused in
@@ -194,7 +208,7 @@ struct DetailHeroHeaderView: View {
             GeometryReader { geo in
                 let backdropHeight = Self.heroBackdropHeight(for: item.mediaType, contentHeight: geo.size.height)
                 ZStack(alignment: .top) {
-                    LunaTheme.canvas
+                    LunaTheme.espressoBase
 
                     if let landscapeURL {
                         CachedArtworkView(
@@ -228,10 +242,11 @@ struct DetailHeroHeaderView: View {
 
                     LinearGradient(
                         stops: [
-                            .init(color: LunaTheme.canvas, location: 0.0),
-                            .init(color: LunaTheme.canvas.opacity(0.86), location: 0.24),
-                            .init(color: LunaTheme.canvas.opacity(0.42), location: 0.48),
-                            .init(color: .clear, location: 0.78),
+                            .init(color: LunaTheme.espressoBase, location: 0.0),
+                            .init(color: LunaTheme.espressoBase.opacity(0.90), location: 0.22),
+                            .init(color: LunaTheme.espressoBase.opacity(0.56), location: 0.44),
+                            .init(color: LunaTheme.espressoBase.opacity(0.18), location: 0.66),
+                            .init(color: .clear, location: 0.84),
                         ],
                         startPoint: .leading,
                         endPoint: .trailing
@@ -239,12 +254,12 @@ struct DetailHeroHeaderView: View {
 
                     LinearGradient(
                         stops: [
-                            .init(color: LunaTheme.canvas.opacity(0.28), location: 0.0),
-                            .init(color: .clear, location: 0.16),
-                            .init(color: .clear, location: 0.46),
-                            .init(color: LunaTheme.canvas.opacity(0.76), location: 0.72),
-                            .init(color: LunaTheme.canvas.opacity(0.95), location: 0.90),
-                            .init(color: LunaTheme.canvas, location: 1.0),
+                            .init(color: LunaTheme.espressoBase.opacity(0.34), location: 0.0),
+                            .init(color: .clear, location: 0.18),
+                            .init(color: .clear, location: 0.44),
+                            .init(color: LunaTheme.espressoBase.opacity(0.68), location: 0.70),
+                            .init(color: LunaTheme.espressoBase.opacity(0.92), location: 0.88),
+                            .init(color: LunaTheme.espressoBase, location: 1.0),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
@@ -282,25 +297,25 @@ struct DetailHeroHeaderView: View {
         HStack(spacing: 0) {
             if hasBase {
                 Text(baseParts.joined(separator: "\u{00A0}· "))
-                    .foregroundStyle(LunaTheme.moonlight)
+                    .foregroundStyle(LunaTheme.sandMuted)
             }
             if let disp = item.displayRating {
                 if hasBase {
                     Text("\u{00A0}· ")
-                        .foregroundStyle(LunaTheme.moonlight)
+                        .foregroundStyle(LunaTheme.sandMuted)
                 }
                 Text("★")
-                    .foregroundStyle(LunaTheme.amber)
+                    .foregroundStyle(LunaTheme.champagneLight)
                 Text(" \(LunaCopy.formatDecimal(disp.value, decimals: 1))")
-                    .foregroundStyle(LunaTheme.moonlight)
+                    .foregroundStyle(LunaTheme.sandMuted)
             }
             if hasTrailing {
                 if hasBase || hasRating {
                     Text("\u{00A0}· ")
-                        .foregroundStyle(LunaTheme.moonlight)
+                        .foregroundStyle(LunaTheme.sandMuted)
                 }
                 Text(trailingParts.joined(separator: "\u{00A0}· "))
-                    .foregroundStyle(LunaTheme.moonlight)
+                    .foregroundStyle(LunaTheme.sandMuted)
             }
         }
         .font(LunaTheme.Font.subtitle.monospacedDigit())

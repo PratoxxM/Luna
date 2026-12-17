@@ -1,5 +1,12 @@
 import SwiftUI
 
+private struct HomeDetailSelection: Identifiable, Hashable {
+    let card: TvMediaCard
+    let transitionSourceID: String
+
+    var id: String { transitionSourceID }
+}
+
 struct HomeView: View {
     @Environment(AppSessionStore.self) private var sessionStore
     @Environment(\.scenePhase) private var scenePhase
@@ -16,7 +23,7 @@ struct HomeView: View {
     @State private var viewModel: HomeViewModel
     @State private var scrollPosition = ScrollPosition(idType: String.self)
 
-    @State private var selectedCard: TvMediaCard?
+    @State private var selectedDetail: HomeDetailSelection?
     @State private var selectedSeeAllRow: TvShelfRow?
     @State private var sourcePickerContext: SourcePickerContext?
     @State private var modalToken = UUID()
@@ -24,8 +31,12 @@ struct HomeView: View {
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var focusHandoff = CardFocusHandoffState()
     @State private var focusedArtworkURL: URL?
+    @State private var lastOpenedDetailKey: String?
+    @State private var lastOpenedRowKeys: [String] = []
+    @State private var didPerformInitialColdFocus: Bool = false
     @FocusState private var isRetryButtonFocused: Bool
     @Namespace private var homeFocusNamespace
+    @Namespace private var detailZoomNamespace
 
     nonisolated static func effectiveDisplayRows(
         rows: [TvShelfRow],
@@ -127,8 +138,26 @@ struct HomeView: View {
                         onFocusArtworkURL: { url in
                             focusedArtworkURL = url
                         },
+                        zoomTransitionNamespace: detailZoomNamespace,
+                        onCardFocusedKey: { key in
+                            if let target = focusHandoff.targetID, target != key {
+                                focusHandoff.clear()
+                            }
+                        },
                         onSelectCard: { card in
-                            selectedCard = card
+                            didPerformInitialColdFocus = true
+                            let sourceID = DetailReturnFocusPolicy.homeCardTransitionID(
+                                rowId: row.rowId,
+                                itemId: card.itemId
+                            )
+                            lastOpenedDetailKey = sourceID
+                            lastOpenedRowKeys = row.items.map {
+                                DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: $0.itemId)
+                            }
+                            selectedDetail = HomeDetailSelection(
+                                card: card,
+                                transitionSourceID: sourceID
+                            )
                         },
                         onPlayContinueCard: { card in
                             MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
@@ -172,7 +201,9 @@ struct HomeView: View {
         .ignoresSafeArea()
         .lunaRootScrollTopBarTracking(tab: .home)
         .onAppear {
-            if (allowInitialColdFocus || previewFocusPosterRow), let focusTargetKey {
+            if !didPerformInitialColdFocus && lastOpenedDetailKey == nil && (allowInitialColdFocus || previewFocusPosterRow),
+               let focusTargetKey {
+                didPerformInitialColdFocus = true
                 focusHandoff.handoff(to: focusTargetKey, clearAfterNs: 180_000_000)
             }
         }
@@ -206,8 +237,16 @@ struct HomeView: View {
         .lunaBottomToast(message: $viewModel.mutationErrorMessage, tone: .danger)
         .focusSection()
         .focusScope(homeFocusNamespace)
-        .navigationDestination(item: $selectedCard) { card in
-            MediaDetailView(mediaType: card.mediaType, itemId: card.itemId, initialTitle: card.title)
+        .navigationDestination(item: $selectedDetail) { selection in
+            MediaDetailView(
+                mediaType: selection.card.mediaType,
+                itemId: selection.card.itemId,
+                initialTitle: selection.card.title
+            )
+            .lunaZoomNavigationTransition(
+                sourceID: selection.transitionSourceID,
+                in: detailZoomNamespace
+            )
         }
         .navigationDestination(item: $selectedSeeAllRow) { row in
             let isOngoing = CustomRowContextPolicy.isOngoingList(
@@ -267,10 +306,29 @@ struct HomeView: View {
             }
         }
         .onChange(of: sessionStore.homeRefreshNonce) { _, newNonce in
-            let isVisibleOnTop = isActiveTab && selectedCard == nil && selectedSeeAllRow == nil
+            let isVisibleOnTop = isActiveTab && selectedDetail == nil && selectedSeeAllRow == nil
             viewModel.handleHomeRefreshNonceChange(newNonce, isActiveTab: isVisibleOnTop, session: sessionStore)
         }
-        .onChange(of: selectedCard == nil && selectedSeeAllRow == nil) { wasVisibleOnTop, isVisibleOnTop in
+        .onChange(of: selectedDetail == nil) { wasReturned, isReturned in
+            if !wasReturned && isReturned, let returnKey = lastOpenedDetailKey {
+                let allKeys = rows.flatMap { shelfRow in
+                    shelfRow.items.map {
+                        DetailReturnFocusPolicy.homeCardTransitionID(rowId: shelfRow.rowId, itemId: $0.itemId)
+                    }
+                }
+                let snapshot = lastOpenedRowKeys
+                lastOpenedDetailKey = nil
+                lastOpenedRowKeys = []
+                if let resolvedKey = DetailReturnFocusPolicy.resolveReturnCardID(
+                    lastOpenedID: returnKey,
+                    availableIDs: allKeys,
+                    beforeIDs: snapshot
+                ) {
+                    focusHandoff.handoff(to: resolvedKey, clearAfterNs: 520_000_000)
+                }
+            }
+        }
+        .onChange(of: selectedDetail == nil && selectedSeeAllRow == nil) { wasVisibleOnTop, isVisibleOnTop in
             if !wasVisibleOnTop && isVisibleOnTop {
                 viewModel.handleHomeRefreshNonceChange(
                     sessionStore.homeRefreshNonce,
@@ -281,7 +339,7 @@ struct HomeView: View {
         }
         .onChange(of: handoffDismissNonce) { _, _ in
             sourcePickerContext = nil
-            selectedCard = nil
+            selectedDetail = nil
             selectedSeeAllRow = nil
         }
         .onChange(of: scenePhase) { _, phase in

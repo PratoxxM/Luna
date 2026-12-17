@@ -42,11 +42,11 @@ struct SourceCandidateRowView: View {
             compactForQuickPanel: compactForQuickPanel
         )
 
-        LunaListRow(
+        LunaSelectableRow(
             title: title,
             subtitle: subtitle,
             isSelected: isSelected,
-            dimUnfocusedTitle: dimUnfocusedTitle,
+            compact: compactForQuickPanel,
             externalIsFocused: isFocused,
             action: action
         )

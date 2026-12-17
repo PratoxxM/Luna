@@ -46,6 +46,8 @@ struct SearchView: View {
     @State private var searchBarFocusRequestNonce: Int = 0
     @State private var didApplyPreviewFieldFocus: Bool = false
     @State private var didApplyPreviewResultFocus: Bool = false
+    @State private var lastOpenedCardID: String?
+    @State private var lastOpenedSnapshotIDs: [String] = []
 
     @FocusState private var controlFocus: SearchControlFocus?
     @Namespace private var searchKindFocusNamespace
@@ -118,6 +120,23 @@ struct SearchView: View {
             .toolbar(.hidden, for: .tabBar)
             .navigationDestination(item: $selectedCard) { card in
                 MediaDetailView(mediaType: card.mediaType, itemId: card.itemId, initialTitle: card.title)
+                    .lunaDetailFallbackTransition(enabled: true)
+            }
+            .onChange(of: selectedCard == nil) { wasVisibleOnTop, isVisibleOnTop in
+                if !wasVisibleOnTop && isVisibleOnTop, let returnID = lastOpenedCardID {
+                    let activeItems = viewModel.trimmedQuery.count < 2 ? viewModel.popularItems : viewModel.results
+                    let availableIDs = activeItems.map(\.id)
+                    let snapshot = lastOpenedSnapshotIDs
+                    lastOpenedCardID = nil
+                    lastOpenedSnapshotIDs = []
+                    if let resolvedID = DetailReturnFocusPolicy.resolveReturnCardID(
+                        lastOpenedID: returnID,
+                        availableIDs: availableIDs,
+                        beforeIDs: snapshot
+                    ) {
+                        focusHandoff.handoff(to: resolvedID, clearAfterNs: 520_000_000)
+                    }
+                }
             }
             .navigationDestination(item: $selectedPerson) { person in
                 CustomRowBrowseView(title: person.name, pathOrRowId: person.filmographyRowPath)
@@ -384,7 +403,14 @@ struct SearchView: View {
                             width: 328,
                             showStorageBadge: false,
                             focusRequestNonce: focusHandoff.nonce(for: card.id),
+                            onFocusChanged: { focused in
+                                if focused, let target = focusHandoff.targetID, target != card.id {
+                                    focusHandoff.clear()
+                                }
+                            },
                             onPrimaryAction: {
+                                lastOpenedCardID = card.id
+                                lastOpenedSnapshotIDs = items.map(\.id)
                                 viewModel.commitRecentSearch(term: card.title, session: sessionStore)
                                 selectedCard = card
                             },
@@ -457,7 +483,14 @@ struct SearchView: View {
                         showStorageBadge: true,
                         showRestingTitle: true,
                         focusRequestNonce: focusHandoff.nonce(for: card.id),
+                        onFocusChanged: { focused in
+                            if focused, let target = focusHandoff.targetID, target != card.id {
+                                focusHandoff.clear()
+                            }
+                        },
                         onSelect: {
+                            lastOpenedCardID = card.id
+                            lastOpenedSnapshotIDs = results.map(\.id)
                             viewModel.commitRecentSearch(term: card.title, session: sessionStore)
                             selectedCard = card
                         },
@@ -475,6 +508,8 @@ struct SearchView: View {
                                 MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
                             },
                             onOpenDetails: {
+                                lastOpenedCardID = card.id
+                                lastOpenedSnapshotIDs = results.map(\.id)
                                 viewModel.commitRecentSearch(term: card.title, session: sessionStore)
                                 selectedCard = card
                             },

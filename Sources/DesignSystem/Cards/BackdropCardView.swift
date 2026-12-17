@@ -15,6 +15,8 @@ struct BackdropCardView: View {
     let width: CGFloat
     let showStorageBadge: Bool
     let focusRequestNonce: Int
+    let zoomTransitionID: String?
+    let zoomTransitionNamespace: Namespace.ID?
     var onFocusChanged: ((Bool) -> Void)? = nil
     let onPrimaryAction: () -> Void
     let onPlayShortcut: (() -> Void)?
@@ -28,6 +30,8 @@ struct BackdropCardView: View {
         width: CGFloat = LunaTokens.Layout.backdropW,
         showStorageBadge: Bool = false,
         focusRequestNonce: Int = 0,
+        zoomTransitionID: String? = nil,
+        zoomTransitionNamespace: Namespace.ID? = nil,
         onFocusChanged: ((Bool) -> Void)? = nil,
         onPrimaryAction: @escaping () -> Void,
         onPlayShortcut: (() -> Void)? = nil
@@ -38,6 +42,8 @@ struct BackdropCardView: View {
         self.width = width
         self.showStorageBadge = showStorageBadge
         self.focusRequestNonce = focusRequestNonce
+        self.zoomTransitionID = zoomTransitionID
+        self.zoomTransitionNamespace = zoomTransitionNamespace
         self.onFocusChanged = onFocusChanged
         self.onPrimaryAction = onPrimaryAction
         self.onPlayShortcut = onPlayShortcut
@@ -74,6 +80,8 @@ struct BackdropCardView: View {
             height: height,
             showStorageBadge: showStorageBadge,
             focusRequestNonce: focusRequestNonce,
+            zoomTransitionID: zoomTransitionID,
+            zoomTransitionNamespace: zoomTransitionNamespace,
             onFocusChanged: onFocusChanged,
             onPrimaryAction: onPrimaryAction,
             onPlayShortcut: onPlayShortcut
@@ -90,6 +98,8 @@ private struct BackdropCardFocusContentView: View {
     let height: CGFloat
     let showStorageBadge: Bool
     let focusRequestNonce: Int
+    let zoomTransitionID: String?
+    let zoomTransitionNamespace: Namespace.ID?
     let onFocusChanged: ((Bool) -> Void)?
     let onPrimaryAction: () -> Void
     let onPlayShortcut: (() -> Void)?
@@ -189,6 +199,8 @@ private struct BackdropCardFocusContentView: View {
                     }
                 }
                 .frame(width: width, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
+                .lunaOptionalZoomTransitionSource(id: zoomTransitionID, in: zoomTransitionNamespace)
                 .lunaCardFocusFrame(
                     cornerRadius: LunaTheme.cardRadius,
                     isFocused: isFocused

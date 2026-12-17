@@ -177,6 +177,11 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), .clear)
         XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: false, isSelected: true), LunaTheme.champagneLight)
         XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: true, isSelected: true), LunaTheme.espressoInk)
+        XCTAssertEqual(LunaPillButton.resolveLabelForeground(isFocused: false, isSelected: false, prominence: .glassPill, accent: .coral), LunaTheme.terracottaAlert)
+        XCTAssertEqual(LunaPillButton.resolveLabelForeground(isFocused: true, isSelected: false, prominence: .glassPill, accent: .coral), LunaTheme.espressoInk)
+        XCTAssertEqual(LunaPillButton.resolveIconForeground(isFocused: true, isSelected: false, prominence: .glassPill, accent: .coral), LunaTheme.espressoInk)
+        XCTAssertEqual(LunaSheetContainer<Text>.resolveTitleFont(usesSerif: true), LunaTheme.Font.modalTitleSerif)
+        XCTAssertEqual(LunaSheetContainer<Text>.resolveTitleFont(usesSerif: false), LunaTheme.Font.pageTitle)
 
         let dedupDvDetail = TvItemDetail(itemId: "movie:tmdb:693134", mediaType: "movie", ids: TvMediaIds(tmdb: 693134), title: "Dune", badges: ["4K", "Dolby Vision", "HDR10+", "HDR10", "Atmos"], inWatchlist: false, watched: false)
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: dedupDvDetail), ["4K", "Dolby Vision", "Atmos"])
@@ -564,7 +569,10 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
             rootView: HStack(spacing: 24) { unwatchedSpoilerCard; watchedSpoilerCard }.environment(store.comfort)
         ).sizeThatFits(in: CGSize(width: 1920, height: 1080))
         XCTAssertGreaterThan(spoilerFit.width, LunaTokens.Layout.episodeW * 2)
-        XCTAssertEqual(spoilerFit.height, LunaTokens.Layout.episodeH, accuracy: 1.0)
+        XCTAssertGreaterThan(spoilerFit.height, LunaTokens.Layout.episodeH)
+        XCTAssertEqual(EpisodeCardView.spoilerBlurRadius, 24)
+        XCTAssertEqual(EpisodeCardView.spoilerOverlayOpacity, 0.30, accuracy: 0.001)
+        XCTAssertEqual(EpisodeCardView.captionSpacing, 8)
 
         let personHost = UIHostingController(
             rootView: NavigationStack {

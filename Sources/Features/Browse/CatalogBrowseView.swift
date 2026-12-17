@@ -30,8 +30,11 @@ struct CatalogBrowseView: View {
     @State private var filterBarFocusBox = FilterBarFocusBox()
     @State private var didInitialSubpageFocus: Bool = false
     @State private var filterRestoreFocusNonce: Int = 0
+    @State private var lastOpenedCardID: String?
+    @State private var lastOpenedSnapshotIDs: [String] = []
     @FocusState private var fallbackFocus: CatalogFallbackFocus?
     @Namespace private var catalogGridNamespace
+    @Namespace private var detailZoomNamespace
 
     private let columns = LunaTheme.posterGridColumns
 
@@ -161,7 +164,16 @@ struct CatalogBrowseView: View {
                                     showStorageBadge: true,
                                     showRestingTitle: true,
                                     focusRequestNonce: focusHandoff.nonce(for: card.id),
+                                    zoomTransitionID: card.id,
+                                    zoomTransitionNamespace: detailZoomNamespace,
+                                    onFocusChanged: { focused in
+                                        if focused, let target = focusHandoff.targetID, target != card.id {
+                                            focusHandoff.clear()
+                                        }
+                                    },
                                     onSelect: {
+                                        lastOpenedCardID = card.id
+                                        lastOpenedSnapshotIDs = items.map(\.id)
                                         selectedCard = card
                                     },
                                     onPlayShortcut: {
@@ -178,6 +190,8 @@ struct CatalogBrowseView: View {
                                             MediaCardMutator.launchPlayback(for: card, sessionStore: sessionStore)
                                         },
                                         onOpenDetails: {
+                                            lastOpenedCardID = card.id
+                                            lastOpenedSnapshotIDs = items.map(\.id)
                                             selectedCard = card
                                         },
                                         onToggleWatched: {
@@ -244,6 +258,7 @@ struct CatalogBrowseView: View {
         .toolbar(.hidden, for: .tabBar)
         .navigationDestination(item: $selectedCard) { card in
             MediaDetailView(mediaType: card.mediaType, itemId: card.itemId, initialTitle: card.title)
+                .lunaZoomNavigationTransition(sourceID: card.id, in: detailZoomNamespace)
         }
         .onAppear {
             if !isRootTab {
@@ -297,6 +312,20 @@ struct CatalogBrowseView: View {
                     isActiveTab: isActiveTab,
                     session: sessionStore
                 )
+                if let returnID = lastOpenedCardID {
+                    let availableIDs = viewModel.items.map(\.id)
+                    let snapshot = lastOpenedSnapshotIDs
+                    lastOpenedCardID = nil
+                    lastOpenedSnapshotIDs = []
+                    if let resolvedID = DetailReturnFocusPolicy.resolveReturnCardID(
+                        lastOpenedID: returnID,
+                        availableIDs: availableIDs,
+                        beforeIDs: snapshot,
+                        fallbackMountedID: mountedTracker.resolveEntryID(orderedIDs: availableIDs)
+                    ) {
+                        focusHandoff.handoff(to: resolvedID, clearAfterNs: 520_000_000)
+                    }
+                }
             }
         }
         .onChange(of: handoffDismissNonce) { _, _ in

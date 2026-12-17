@@ -11,6 +11,8 @@ struct PosterCardView: View {
     let showTechnicalMeta: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
+    let zoomTransitionID: String?
+    let zoomTransitionNamespace: Namespace.ID?
     var onFocusChanged: ((Bool) -> Void)? = nil
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
@@ -31,6 +33,8 @@ struct PosterCardView: View {
         showTechnicalMeta: Bool = false,
         showRestingTitle: Bool = false,
         focusRequestNonce: Int = 0,
+        zoomTransitionID: String? = nil,
+        zoomTransitionNamespace: Namespace.ID? = nil,
         onFocusChanged: ((Bool) -> Void)? = nil,
         onSelect: @escaping () -> Void,
         onPlayShortcut: (() -> Void)? = nil
@@ -42,6 +46,8 @@ struct PosterCardView: View {
         self.showTechnicalMeta = showTechnicalMeta
         self.showRestingTitle = showRestingTitle
         self.focusRequestNonce = focusRequestNonce
+        self.zoomTransitionID = zoomTransitionID
+        self.zoomTransitionNamespace = zoomTransitionNamespace
         self.onFocusChanged = onFocusChanged
         self.onSelect = onSelect
         self.onPlayShortcut = onPlayShortcut
@@ -68,6 +74,8 @@ struct PosterCardView: View {
             showTechnicalMeta: showTechnicalMeta,
             showRestingTitle: showRestingTitle,
             focusRequestNonce: focusRequestNonce,
+            zoomTransitionID: zoomTransitionID,
+            zoomTransitionNamespace: zoomTransitionNamespace,
             onFocusChanged: onFocusChanged,
             onSelect: onSelect,
             onPlayShortcut: onPlayShortcut
@@ -85,6 +93,8 @@ private struct PosterCardFocusContentView: View {
     let showTechnicalMeta: Bool
     let showRestingTitle: Bool
     let focusRequestNonce: Int
+    let zoomTransitionID: String?
+    let zoomTransitionNamespace: Namespace.ID?
     let onFocusChanged: ((Bool) -> Void)?
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
@@ -153,6 +163,8 @@ private struct PosterCardFocusContentView: View {
                     }
                 }
                 .frame(width: width, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: LunaTheme.posterRadius, style: .continuous))
+                .lunaOptionalZoomTransitionSource(id: zoomTransitionID, in: zoomTransitionNamespace)
                 .lunaCardFocusFrame(
                     cornerRadius: LunaTheme.posterRadius,
                     isFocused: isFocused
