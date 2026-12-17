@@ -49,9 +49,13 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(NerdHUDView.localizedAudioDeliveryLabel(.none), "inaktiv")
         XCTAssertEqual(NerdHUDView.localizedAudioDeliveryLabel(.bridged), "lydbro")
         XCTAssertEqual(PlayerQuickPanelView.maxScrollAreaHeight, 620)
+        XCTAssertEqual(PlayerQuickPanelView.maxScrollAreaHeight(for: .picture), 556)
         XCTAssertEqual(PlayerQuickPanelView.glassBaseOpacity(for: .subtitles), 0.92, accuracy: 0.001)
         XCTAssertEqual(PlayerQuickPanelView.glassBaseOpacity(for: .audio), 0.90, accuracy: 0.001)
-        let pictureScrollLayout = PlayerQuickPanelView.resolvedScrollLayout(rawContentHeight: 520)
+        let pictureScrollLayout = PlayerQuickPanelView.resolvedScrollLayout(
+            rawContentHeight: 520,
+            maxHeight: PlayerQuickPanelView.maxScrollAreaHeight(for: .picture)
+        )
         XCTAssertFalse(pictureScrollLayout.isScrollable)
         XCTAssertEqual(pictureScrollLayout.containerHeight, 546, accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(ResolvingCurtainView.statusLineMaxWidth, 760)

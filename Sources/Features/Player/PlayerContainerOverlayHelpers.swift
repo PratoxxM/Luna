@@ -383,7 +383,7 @@ extension PlayerContainerView {
             viewModel.sessionController.hasFirstFrameReadyForDisplay = false
             viewModel.sessionController.isAwaitingDisplaySwitch = false
             viewModel.sessionController.firstFrameFallbackUnlocked = false
-            viewModel.sessionController.startupState.resolveStageLabel = "Klargjør Dolby Vision P7 FEL…"
+            viewModel.sessionController.startupState.resolveStageLabel = "Klargjør Dolby Vision P7 FEL"
             viewModel.sessionController.startupState.resolvePercent = 68
             viewModel.sessionController.startupState.resolveHeadline = "FraMeSToR · 4K Remux · På NVMe"
             osd.showBottomBar = false

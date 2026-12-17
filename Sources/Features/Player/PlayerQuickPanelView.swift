@@ -24,14 +24,19 @@ struct PlayerQuickPanelView: View {
     private static let topScrollFadeHeight: CGFloat = 20
     private static let bottomScrollFadeHeight: CGFloat = 36
     nonisolated static let maxScrollAreaHeight: CGFloat = 620
+    nonisolated static let maxPictureScrollAreaHeight: CGFloat = 556
     nonisolated static let nonScrollTopPadding: CGFloat = 6
     nonisolated static let nonScrollBottomPadding: CGFloat = 20
     nonisolated static let scrollTopPadding: CGFloat = 14
     nonisolated static let scrollBottomPadding: CGFloat = 44
     nonisolated static let lampelysPanelWidth: CGFloat = 960
 
+    nonisolated static func maxScrollAreaHeight(for tab: PlayerQuickPanelTab) -> CGFloat {
+        tab == .picture ? maxPictureScrollAreaHeight : maxScrollAreaHeight
+    }
+
     private var maxScrollContentHeight: CGFloat {
-        tab == .picture ? 520 : Self.maxScrollAreaHeight
+        Self.maxScrollAreaHeight(for: tab)
     }
 
     nonisolated static func glassBaseOpacity(for tab: PlayerQuickPanelTab) -> Double {

@@ -296,8 +296,8 @@ struct SearchView: View {
         .scrollPosition($scrollPosition)
         .contentMargins(.zero, for: .scrollContent)
         .scrollClipDisabled()
-        .ignoresSafeArea(edges: [.horizontal, .bottom])
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
         .background {
             #if !os(tvOS)
             AmbientBackdropView(isPaused: sessionStore.activePlaybackTarget != nil)

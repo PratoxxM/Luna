@@ -540,6 +540,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(searchContainers.first?.searchController.overrideUserInterfaceStyle, .dark)
         XCTAssertEqual(searchContainers.first?.searchController.obscuresBackgroundDuringPresentation, false)
         XCTAssertEqual(searchContainers.first?.searchController.searchBar.keyboardAppearance, .dark)
+        XCTAssertEqual(searchContainers.first?.resultsHostingController.safeAreaRegions, [.container, .keyboard])
         searchVM.query = "Severance"
         XCTAssertEqual(searchVM.trimmedQuery, "Severance")
 

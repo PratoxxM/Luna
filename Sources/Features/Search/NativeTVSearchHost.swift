@@ -2,6 +2,7 @@ import SwiftUI
 
 #if os(tvOS)
 import UIKit
+import QuartzCore
 
 @MainActor
 struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
@@ -25,10 +26,9 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
         let resultsHost = UIHostingController(rootView: AnyView(localizedResults))
         resultsHost.overrideUserInterfaceStyle = .dark
         resultsHost.view.backgroundColor = .clear
-        resultsHost.safeAreaRegions = []
+        resultsHost.safeAreaRegions = [.container, .keyboard]
         resultsHost.viewRespectsSystemMinimumLayoutMargins = false
         resultsHost.view.insetsLayoutMarginsFromSafeArea = false
-        resultsHost.additionalSafeAreaInsets = .zero
 
         let searchController = UISearchController(searchResultsController: resultsHost)
         searchController.overrideUserInterfaceStyle = .dark
@@ -69,10 +69,9 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
         let localizedResults = resultsContent()
             .environment(\.locale, Locale(identifier: "nb_NO"))
         uiViewController.resultsHostingController.rootView = AnyView(localizedResults)
-        uiViewController.resultsHostingController.safeAreaRegions = []
+        uiViewController.resultsHostingController.safeAreaRegions = [.container, .keyboard]
         uiViewController.resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
         uiViewController.resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
-        uiViewController.resultsHostingController.additionalSafeAreaInsets = .zero
         uiViewController.stripSystemChromeAndDividers()
 
         let triggerFocus = isActiveTab && (
@@ -141,8 +140,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private var shouldPreferSearchBarFocus: Bool = false
     private let topEscapeSentinel = TopFocusEscapeSentinelView()
     private let topEscapeGuide = UIFocusGuide()
-    private var lastStrippedWidth: CGFloat = -1
-    private var lastStrippedSubviewCount: Int = -1
+    private var deferredStripTask: Task<Void, Never>?
 
     init(
         searchController: UISearchController,
@@ -174,20 +172,18 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         viewRespectsSystemMinimumLayoutMargins = false
         view.insetsLayoutMarginsFromSafeArea = false
         additionalSafeAreaInsets = .zero
-        resultsHostingController.safeAreaRegions = []
+        resultsHostingController.safeAreaRegions = [.container, .keyboard]
         resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
         resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
-        resultsHostingController.additionalSafeAreaInsets = .zero
         installTopFocusEscapeBridge()
         configureSearchChrome()
     }
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
-        resultsHostingController.safeAreaRegions = []
+        resultsHostingController.safeAreaRegions = [.container, .keyboard]
         resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
         resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
-        resultsHostingController.additionalSafeAreaInsets = .zero
         configureSearchChrome()
     }
 
@@ -197,14 +193,26 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         stripSystemChromeAndDividers()
     }
 
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        stripSystemChromeAndDividers()
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         configureSearchChrome()
         stripSystemChromeAndDividers(force: true)
+        scheduleDeferredChromeStrip()
         if shouldFocusSearchBarOnAppear {
             shouldFocusSearchBarOnAppear = false
             focusSearchBar()
         }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        deferredStripTask?.cancel()
+        deferredStripTask = nil
     }
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
@@ -259,6 +267,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         }
         setNeedsFocusUpdate()
         updateFocusIfNeeded()
+        scheduleDeferredChromeStrip()
     }
 
     func updatePlaceholder(_ placeholder: String) {
@@ -268,30 +277,55 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     func stripSystemChromeAndDividers(force: Bool = false) {
+        _ = force
         view.backgroundColor = .clear
         resultsHostingController.view.backgroundColor = .clear
         let containerWidth = max(view.bounds.width, 1200)
-        let signatureCount = nestedSubviewCount(in: view, depth: 0, maxDepth: 4)
-            + (searchController.viewIfLoaded.map { nestedSubviewCount(in: $0, depth: 0, maxDepth: 4) } ?? 0)
-        guard force || abs(containerWidth - lastStrippedWidth) > 0.5 || signatureCount != lastStrippedSubviewCount else {
-            return
+        var visited = Set<ObjectIdentifier>()
+        var roots: [UIView] = [view]
+        if let searchView = searchController.viewIfLoaded {
+            roots.append(searchView)
         }
-        lastStrippedWidth = containerWidth
-        lastStrippedSubviewCount = signatureCount
-        stripChromeRecursively(
-            in: view,
-            excluding: resultsHostingController.view,
-            containerWidth: containerWidth
-        )
+        roots.append(searchController.searchBar)
+        if let barSuperview = searchController.searchBar.superview,
+           !(view.isDescendant(of: barSuperview) && barSuperview !== view) {
+            roots.append(barSuperview)
+        }
+        collectChildRoots(from: self, into: &roots)
+        collectChildRoots(from: searchController, into: &roots)
+
+        for root in roots {
+            stripChromeRecursively(
+                in: root,
+                excluding: resultsHostingController.view,
+                containerWidth: containerWidth,
+                visited: &visited
+            )
+        }
     }
 
-    private func nestedSubviewCount(in target: UIView, depth: Int, maxDepth: Int) -> Int {
-        guard depth < maxDepth else { return 0 }
-        var total = target.subviews.count
-        for subview in target.subviews where subview !== resultsHostingController.view {
-            total += nestedSubviewCount(in: subview, depth: depth + 1, maxDepth: maxDepth)
+    private func collectChildRoots(from controller: UIViewController, into roots: inout [UIView]) {
+        for child in controller.children where child !== resultsHostingController {
+            if let childView = child.viewIfLoaded {
+                roots.append(childView)
+            }
+            collectChildRoots(from: child, into: &roots)
         }
-        return total
+    }
+
+    private func scheduleDeferredChromeStrip() {
+        deferredStripTask?.cancel()
+        deferredStripTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            self?.stripSystemChromeAndDividers(force: true)
+            for delayNs: UInt64 in [80_000_000, 300_000_000] {
+                try? await Task.sleep(nanoseconds: delayNs)
+                guard !Task.isCancelled else { return }
+                self?.stripSystemChromeAndDividers(force: true)
+            }
+            return
+        }
     }
 
     private func installTopFocusEscapeBridge() {
@@ -325,6 +359,9 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         bar.overrideUserInterfaceStyle = .dark
         bar.backgroundColor = .clear
         bar.barTintColor = .clear
+        bar.backgroundImage = UIImage()
+        bar.setBackgroundImage(UIImage(), for: .any, barMetrics: .default)
+        bar.scopeBarBackgroundImage = UIImage()
         bar.tintColor = UIColor(LunaTheme.amber)
         bar.keyboardAppearance = .dark
         bar.autocapitalizationType = .none
@@ -399,7 +436,15 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         return true
     }
 
-    private func stripChromeRecursively(in target: UIView, excluding resultsView: UIView, containerWidth: CGFloat) {
+    private func stripChromeRecursively(
+        in target: UIView,
+        excluding resultsView: UIView,
+        containerWidth: CGFloat,
+        visited: inout Set<ObjectIdentifier>
+    ) {
+        guard visited.insert(ObjectIdentifier(target)).inserted else {
+            return
+        }
         if target === resultsView || target === topEscapeSentinel {
             return
         }
@@ -407,20 +452,43 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             return
         }
 
+        stripThinDividerSublayers(
+            in: target.layer,
+            excludingLayer: resultsView.layer,
+            containerWidth: containerWidth,
+            depth: 0
+        )
+
         if target !== view {
             let className = String(describing: type(of: target))
-            let width = target.bounds.width
-            let height = target.bounds.height
+            let width = max(target.bounds.width, target.frame.width)
+            let boundsHeight = target.bounds.height
+            let frameHeight = target.frame.height
 
             if width >= containerWidth * 0.5, target.layer.borderWidth > 0 {
                 target.layer.borderWidth = 0
                 target.layer.borderColor = nil
             }
 
-            if height > 0 && height <= 6.0 && width >= 160 && !isDescendantOfTextFieldOrCell(target) {
+            if ((boundsHeight > 0 && boundsHeight <= 6.0) || (frameHeight > 0 && frameHeight <= 6.0))
+                && width >= 160
+                && !isDescendantOfTextFieldOrCell(target) {
                 target.isHidden = true
                 target.alpha = 0
+                target.layer.opacity = 0
                 target.backgroundColor = .clear
+                return
+            }
+
+            if let imageView = target as? UIImageView,
+               let image = imageView.image,
+               image.size.height > 0,
+               image.size.height <= 4.0,
+               width >= 160,
+               !isDescendantOfTextFieldOrCell(imageView) {
+                imageView.isHidden = true
+                imageView.alpha = 0
+                imageView.layer.opacity = 0
                 return
             }
 
@@ -433,25 +501,76 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
                 || className.contains("LineView") {
                 target.isHidden = true
                 target.alpha = 0
+                target.layer.opacity = 0
                 return
             }
 
             if let visualEffect = target as? UIVisualEffectView {
                 if !isDescendantOfTextFieldOrCell(visualEffect),
-                   width >= containerWidth * 0.65 || height >= 120 || className.contains("Backdrop") {
+                   width >= containerWidth * 0.65 || boundsHeight >= 120 || className.contains("Backdrop") {
                     visualEffect.effect = nil
                     visualEffect.backgroundColor = .clear
                     visualEffect.contentView.backgroundColor = .clear
                     visualEffect.isHidden = true
                     return
                 }
-            } else if !(target is UIScrollView), width >= containerWidth * 0.75, height >= 90 {
+            } else if !(target is UIScrollView), width >= containerWidth * 0.75, boundsHeight >= 90 {
                 target.backgroundColor = .clear
             }
         }
 
         for subview in target.subviews {
-            stripChromeRecursively(in: subview, excluding: resultsView, containerWidth: containerWidth)
+            stripChromeRecursively(
+                in: subview,
+                excluding: resultsView,
+                containerWidth: containerWidth,
+                visited: &visited
+            )
+        }
+    }
+
+    private func stripThinDividerSublayers(
+        in layer: CALayer,
+        excludingLayer: CALayer,
+        containerWidth: CGFloat,
+        depth: Int
+    ) {
+        guard depth < 4, let sublayers = layer.sublayers else { return }
+        for sublayer in sublayers {
+            if sublayer === excludingLayer || sublayer.delegate is UIView {
+                continue
+            }
+            let width = max(sublayer.bounds.width, sublayer.frame.width)
+            let boundsHeight = sublayer.bounds.height
+            let frameHeight = sublayer.frame.height
+            if width >= containerWidth * 0.5, sublayer.borderWidth > 0 {
+                sublayer.borderWidth = 0
+                sublayer.borderColor = nil
+            }
+            let isThinLayer = ((boundsHeight > 0 && boundsHeight <= 6.0) || (frameHeight > 0 && frameHeight <= 6.0))
+                && width >= 160
+            let isThinShapePath: Bool = {
+                guard let shape = sublayer as? CAShapeLayer, let path = shape.path else { return false }
+                let bbox = path.boundingBoxOfPath
+                return !bbox.isNull && bbox.width >= 160 && bbox.height <= 6.0
+            }()
+            let layerName = (sublayer.name ?? "").lowercased()
+            let hasDividerName = layerName.contains("separator")
+                || layerName.contains("hairline")
+                || layerName.contains("divider")
+                || layerName.contains("rule")
+            if isThinLayer || isThinShapePath || hasDividerName {
+                sublayer.isHidden = true
+                sublayer.opacity = 0
+                sublayer.backgroundColor = nil
+                continue
+            }
+            stripThinDividerSublayers(
+                in: sublayer,
+                excludingLayer: excludingLayer,
+                containerWidth: containerWidth,
+                depth: depth + 1
+            )
         }
     }
 
