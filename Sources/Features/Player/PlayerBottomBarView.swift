@@ -86,7 +86,7 @@ struct PlayerBottomBarView: View {
                         if let seriesLine = titles.seriesLine {
                             Text(seriesLine)
                                 .font(LunaTheme.Font.caption)
-                                .foregroundStyle(LunaTheme.moonlight)
+                                .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
                                 .lineLimit(1)
                                 .truncationMode(.tail)
                         }
@@ -94,16 +94,18 @@ struct PlayerBottomBarView: View {
                         HStack(alignment: .center, spacing: 12) {
                             Text(titles.titleLine)
                                 .font(LunaTheme.Font.titleSerif)
-                                .foregroundStyle(LunaTheme.linen)
+                                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
 
                             ForEach(formatBadges, id: \.self) { badge in
-                                LunaOutlineBadge(
+                                LunaSmokedBadge(
                                     text: badge,
-                                    textColor: LunaTheme.moonlight,
-                                    borderColor: LunaTheme.warmBorderStrong,
-                                    fillColor: LunaTheme.badgeDarkGlass
+                                    textColor: LunaTheme.sandMuted,
+                                    cornerRadius: 8,
+                                    horizontalPadding: 12,
+                                    verticalPadding: 5,
+                                    tracking: LunaTheme.techBadgeTracking
                                 )
                                 .fixedSize(horizontal: true, vertical: false)
                                 .layoutPriority(1)
@@ -288,7 +290,7 @@ private struct EndsAtLeafView: View {
                 if let displayedEndsAtText, !displayedEndsAtText.isEmpty {
                     Text(displayedEndsAtText)
                         .font(LunaTheme.Font.caption.monospacedDigit())
-                        .foregroundStyle(LunaTheme.moonlight)
+                        .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                 } else {

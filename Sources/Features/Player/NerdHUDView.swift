@@ -7,6 +7,7 @@ import AetherBridge
 struct NerdHUDView: View {
     static let cardWidth: CGFloat = 740
     static let keyColumnWidth: CGFloat = 208
+    static let glassBaseOpacity: Double = 0.84
 
     let engine: AetherEngine
     let viewModel: PlayerViewModel
@@ -56,7 +57,7 @@ struct NerdHUDView: View {
                     .frame(width: 8, height: 8)
                 Text("Teknisk oversikt")
                     .font(LunaTheme.Font.badge)
-                    .foregroundStyle(LunaTheme.linen)
+                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .lineLimit(1)
             }
 
@@ -78,13 +79,11 @@ struct NerdHUDView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .frame(width: Self.cardWidth, alignment: .leading)
-        .lunaCinemaGlassSurface(
+        .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.poster,
-            topEdgeColor: LunaTokens.Edge.top2,
-            sideEdgeColor: .clear,
-            shadowColor: LunaTheme.pureBlack.opacity(0.42),
-            shadowRadius: 10,
-            shadowY: 4
+            opaqueBaseOpacity: Self.glassBaseOpacity,
+            showsShadow: true,
+            clipsContent: true
         )
         .allowsHitTesting(false)
         .onAppear {
@@ -272,13 +271,13 @@ struct NerdHUDView: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(key)
                 .font(LunaTheme.Font.badge.monospaced())
-                .foregroundStyle(LunaTheme.muted)
+                .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .frame(minWidth: Self.keyColumnWidth, alignment: .leading)
             Text(value)
                 .font(LunaTheme.Font.badge.monospacedDigit())
-                .foregroundStyle(LunaTheme.moonlight)
+                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .truncationMode(.tail)

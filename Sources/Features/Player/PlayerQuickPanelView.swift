@@ -13,6 +13,7 @@ struct PlayerQuickPanelView: View {
     var triggerFrame: CGRect? = nil
     var canSwitchTabs: Bool = true
     var onSwitchTab: (QuickPanelHorizontalDirection) -> Void = { _ in }
+    var onKveldslysChanged: () -> Void = {}
     let onClose: (_ returnFocusToPill: Bool) -> Void
 
     @FocusState var focusedItemID: String?
@@ -22,11 +23,30 @@ struct PlayerQuickPanelView: View {
 
     private static let topScrollFadeHeight: CGFloat = 20
     private static let bottomScrollFadeHeight: CGFloat = 36
-    nonisolated static let maxScrollAreaHeight: CGFloat = 560
+    nonisolated static let maxScrollAreaHeight: CGFloat = 620
+    nonisolated static let nonScrollTopPadding: CGFloat = 6
+    nonisolated static let nonScrollBottomPadding: CGFloat = 20
+    nonisolated static let scrollTopPadding: CGFloat = 14
+    nonisolated static let scrollBottomPadding: CGFloat = 44
     nonisolated static let lampelysPanelWidth: CGFloat = 960
 
     private var maxScrollContentHeight: CGFloat {
-        Self.maxScrollAreaHeight
+        tab == .picture ? 520 : Self.maxScrollAreaHeight
+    }
+
+    nonisolated static func glassBaseOpacity(for tab: PlayerQuickPanelTab) -> Double {
+        tab == .subtitles ? 0.92 : LunaGlassStyle.modalBaseOpacity
+    }
+
+    nonisolated static func resolvedScrollLayout(
+        rawContentHeight: CGFloat,
+        maxHeight: CGFloat = maxScrollAreaHeight
+    ) -> (isScrollable: Bool, containerHeight: CGFloat) {
+        let nonScrollHeight = rawContentHeight + nonScrollTopPadding + nonScrollBottomPadding
+        if nonScrollHeight <= maxHeight {
+            return (false, max(120, nonScrollHeight))
+        }
+        return (true, maxHeight)
     }
 
     nonisolated static func panelWidth(for tab: PlayerQuickPanelTab) -> CGFloat {
@@ -87,19 +107,19 @@ struct PlayerQuickPanelView: View {
     var body: some View {
         let leadingX = Self.resolvedPanelLeadingX(triggerFrame: triggerFrame, tab: tab)
         let maxHeight = maxScrollContentHeight
-        let isScrollable = contentHeight > maxHeight + 2
+        let scrollLayout = Self.resolvedScrollLayout(rawContentHeight: contentHeight, maxHeight: maxHeight)
 
         VStack(alignment: .leading, spacing: 10) {
             panelHeader
 
             Rectangle()
-                .fill(LunaTokens.Edge.divider)
-                .frame(height: LunaTokens.Layout.hairlineWidth)
+                .fill(LunaTheme.rowSeparator)
+                .frame(height: 1)
 
             ScrollViewReader { proxy in
                 panelScrollView(proxy: proxy, maxHeight: maxHeight)
                     .lunaVerticalScrollFadeMask(
-                        enabled: isScrollable,
+                        enabled: scrollLayout.isScrollable,
                         topHeight: Self.topScrollFadeHeight,
                         bottomHeight: Self.bottomScrollFadeHeight,
                         softBottomFade: true
@@ -107,14 +127,19 @@ struct PlayerQuickPanelView: View {
             }
             .focusScope(panelFocusNamespace)
             .focusSection()
+
+            if tab == .picture {
+                pictureStatusFooter
+            }
         }
         .padding(.horizontal, 26)
         .padding(.vertical, 18)
         .frame(width: panelWidth, alignment: .leading)
-        .lunaCinemaGlassSurface(
-            shadowColor: LunaTheme.pureBlack.opacity(0.58),
-            shadowRadius: 16,
-            shadowY: 8
+        .lunaGlassSurface(
+            cornerRadius: LunaTokens.Radius.panel,
+            opaqueBaseOpacity: Self.glassBaseOpacity(for: tab),
+            showsShadow: true,
+            clipsContent: true
         )
         .padding(.leading, leadingX)
         .padding(.bottom, 294)
@@ -134,23 +159,23 @@ struct PlayerQuickPanelView: View {
     }
 
     private func panelScrollView(proxy: ScrollViewProxy, maxHeight: CGFloat) -> some View {
-        let isScrollable = contentHeight > maxHeight + 2
+        let scrollLayout = Self.resolvedScrollLayout(rawContentHeight: contentHeight, maxHeight: maxHeight)
         return ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: 4) {
                 panelListContent
             }
             .onGeometryChange(for: CGFloat.self) { geo in
-                geo.size.height + 58
+                geo.size.height
             } action: { newHeight in
                 if newHeight > 10, abs(contentHeight - newHeight) > 1 {
                     contentHeight = newHeight
                 }
             }
-            .padding(.top, isScrollable ? 14 : 6)
-            .padding(.bottom, isScrollable ? 44 : 12)
+            .padding(.top, scrollLayout.isScrollable ? Self.scrollTopPadding : Self.nonScrollTopPadding)
+            .padding(.bottom, scrollLayout.isScrollable ? Self.scrollBottomPadding : Self.nonScrollBottomPadding)
             .padding(.horizontal, 6)
         }
-        .frame(height: min(max(contentHeight, 120), maxHeight))
+        .frame(height: scrollLayout.containerHeight)
         .task(id: "\(tab.rawValue)#\(tab == .source ? "\(viewModel.alternatives.count):\(viewModel.isLoadingAlternatives)" : "0")#\(viewModel.activeSession?.sessionId ?? "")") {
             let targetID = preferredActiveItemID
             proxy.scrollTo(targetID)
@@ -172,12 +197,28 @@ struct PlayerQuickPanelView: View {
         HStack(spacing: 12) {
             Image(systemName: tab.systemImage)
                 .font(LunaTheme.Font.listRowIcon)
-                .foregroundStyle(LunaTheme.moonlight)
+                .foregroundStyle(LunaTheme.sandMuted)
             Text(tab.panelHeaderTitle)
                 .font(LunaTheme.Font.cardTitle)
-                .foregroundStyle(LunaTheme.linen)
+                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                 .lineLimit(1)
         }
+    }
+
+    private var pictureStatusFooter: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LunaSelectableRowDivider()
+
+            Text(viewModel.qosReporter.videoFormatSummaryLine)
+                .font(LunaTheme.Font.badge.monospacedDigit())
+                .foregroundStyle(LunaTheme.champagneLight.opacity(0.84))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 4)
+        }
+        .padding(.top, 2)
     }
 
     @ViewBuilder

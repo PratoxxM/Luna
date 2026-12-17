@@ -24,10 +24,13 @@ struct LunaSelectableRow: View {
     let subtitle: String?
     let leadingSystemImage: String?
     let trailingText: String?
+    let trailingTextProminent: Bool
+    let trailingToggleState: Bool?
     let isSelected: Bool
     let isDestructive: Bool
     let showsChevron: Bool
     let compact: Bool
+    let hdrSafe: Bool
     let externalIsFocused: Bool?
     let cornerRadius: CGFloat
     let action: () -> Void
@@ -37,10 +40,13 @@ struct LunaSelectableRow: View {
         subtitle: String? = nil,
         leadingSystemImage: String? = nil,
         trailingText: String? = nil,
+        trailingTextProminent: Bool = false,
+        trailingToggleState: Bool? = nil,
         isSelected: Bool = false,
         isDestructive: Bool = false,
         showsChevron: Bool = false,
         compact: Bool = false,
+        hdrSafe: Bool = false,
         externalIsFocused: Bool? = nil,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
         action: @escaping () -> Void
@@ -49,10 +55,13 @@ struct LunaSelectableRow: View {
         self.subtitle = subtitle
         self.leadingSystemImage = leadingSystemImage
         self.trailingText = trailingText
+        self.trailingTextProminent = trailingTextProminent
+        self.trailingToggleState = trailingToggleState
         self.isSelected = isSelected
         self.isDestructive = isDestructive
         self.showsChevron = showsChevron
         self.compact = compact
+        self.hdrSafe = hdrSafe
         self.externalIsFocused = externalIsFocused
         self.cornerRadius = cornerRadius
         self.action = action
@@ -77,9 +86,13 @@ struct LunaSelectableRow: View {
     nonisolated static func resolveTitleColor(
         isFocused: Bool,
         isSelected: Bool,
-        isDestructive: Bool
+        isDestructive: Bool,
+        hdrSafe: Bool = false
     ) -> Color {
         if isDestructive { return LunaTheme.terracottaAlert }
+        if hdrSafe {
+            return (isFocused || isSelected) ? LunaTheme.hdrSafeTextPrimary : LunaTheme.sandMuted.opacity(0.84)
+        }
         if isFocused || isSelected { return LunaTheme.linenPrimary }
         return LunaTheme.linenPrimary.opacity(0.88)
     }
@@ -91,16 +104,21 @@ struct LunaSelectableRow: View {
                 subtitle: subtitle,
                 leadingSystemImage: leadingSystemImage,
                 trailingText: trailingText,
+                trailingTextProminent: trailingTextProminent,
+                trailingToggleState: trailingToggleState,
                 isSelected: isSelected,
                 isDestructive: isDestructive,
                 showsChevron: showsChevron,
-                compact: compact
+                compact: compact,
+                hdrSafe: hdrSafe,
+                externalIsFocused: externalIsFocused
             )
         }
         .buttonStyle(
             LunaSelectableRowButtonStyle(
                 isSelected: isSelected,
                 isDestructive: isDestructive,
+                hdrSafe: hdrSafe,
                 externalIsFocused: externalIsFocused,
                 cornerRadius: cornerRadius
             )
@@ -111,21 +129,35 @@ struct LunaSelectableRow: View {
 }
 
 private struct LunaSelectableRowContent: View {
+    @Environment(\.isFocused) private var envFocused
+
     let title: String
     let subtitle: String?
     let leadingSystemImage: String?
     let trailingText: String?
+    let trailingTextProminent: Bool
+    let trailingToggleState: Bool?
     let isSelected: Bool
     let isDestructive: Bool
     let showsChevron: Bool
     let compact: Bool
+    let hdrSafe: Bool
+    let externalIsFocused: Bool?
+
+    private var effectiveFocused: Bool {
+        externalIsFocused ?? envFocused
+    }
 
     var body: some View {
         HStack(spacing: 16) {
             if let leadingSystemImage {
                 Image(systemName: leadingSystemImage)
                     .font(LunaTheme.Font.listRowIcon)
-                    .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.sandMuted)
+                    .foregroundStyle(
+                        isDestructive
+                            ? LunaTheme.terracottaAlert
+                            : (hdrSafe ? LunaTheme.sandMuted.opacity(0.84) : LunaTheme.sandMuted)
+                    )
                     .frame(width: 28, alignment: .center)
             }
 
@@ -145,24 +177,36 @@ private struct LunaSelectableRowContent: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let trailingText, !trailingText.isEmpty {
-                Text(trailingText)
-                    .font(LunaTheme.Font.subtitle.monospacedDigit())
-                    .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.sandMuted.opacity(0.72))
-                    .lineLimit(1)
-                    .fixedSize()
-            }
+            if let trailingToggleState {
+                LunaToggleSwitch(isOn: trailingToggleState, isFocused: effectiveFocused)
+            } else {
+                if let trailingText, !trailingText.isEmpty {
+                    Text(trailingText)
+                        .font(
+                            trailingTextProminent
+                                ? LunaTheme.Font.caption.weight(.semibold)
+                                : LunaTheme.Font.subtitle.monospacedDigit()
+                        )
+                        .foregroundStyle(
+                            isDestructive
+                                ? LunaTheme.terracottaAlert
+                                : (trailingTextProminent ? LunaTheme.champagneLight : LunaTheme.sandMuted.opacity(0.72))
+                        )
+                        .lineLimit(1)
+                        .fixedSize()
+                }
 
-            if isSelected {
-                Image(systemName: "checkmark")
-                    .font(LunaTheme.Font.listRowIcon)
-                    .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight)
-                    .fixedSize()
-            } else if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(LunaTheme.Font.microChevron)
-                    .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.sandMuted.opacity(0.65))
-                    .fixedSize()
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(LunaTheme.Font.listRowIcon)
+                        .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight)
+                        .fixedSize()
+                } else if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(LunaTheme.Font.microChevron)
+                        .foregroundStyle(isDestructive ? LunaTheme.terracottaAlert : LunaTheme.sandMuted.opacity(0.65))
+                        .fixedSize()
+                }
             }
         }
         .padding(.horizontal, LunaTokens.Layout.listRowPadX)
@@ -174,6 +218,7 @@ private struct LunaSelectableRowContent: View {
 private struct LunaSelectableRowButtonStyle: ButtonStyle {
     let isSelected: Bool
     let isDestructive: Bool
+    let hdrSafe: Bool
     let externalIsFocused: Bool?
     let cornerRadius: CGFloat
 
@@ -182,6 +227,7 @@ private struct LunaSelectableRowButtonStyle: ButtonStyle {
             configuration: configuration,
             isSelected: isSelected,
             isDestructive: isDestructive,
+            hdrSafe: hdrSafe,
             externalIsFocused: externalIsFocused,
             cornerRadius: cornerRadius
         )
@@ -195,6 +241,7 @@ private struct LunaSelectableRowStyledBody: View {
     let configuration: ButtonStyle.Configuration
     let isSelected: Bool
     let isDestructive: Bool
+    let hdrSafe: Bool
     let externalIsFocused: Bool?
     let cornerRadius: CGFloat
 
@@ -213,7 +260,8 @@ private struct LunaSelectableRowStyledBody: View {
         let titleColor = LunaSelectableRow.resolveTitleColor(
             isFocused: effectiveFocused,
             isSelected: isSelected,
-            isDestructive: isDestructive
+            isDestructive: isDestructive,
+            hdrSafe: hdrSafe
         )
         let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.98 : 1.0
         let focusScale: CGFloat = (effectiveFocused && !reduceMotion) ? LunaSelectableRow.focusedScale : 1.0

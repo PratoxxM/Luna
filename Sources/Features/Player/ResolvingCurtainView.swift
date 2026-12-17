@@ -70,6 +70,8 @@ struct PlayerCurtainBackdropView: View {
 /// so already-prepared LAN sessions that decode their first frame within `180 ms` open directly
 /// into live video without flashing curtain chrome.
 struct ResolvingCurtainView: View {
+    static let statusLineMaxWidth: CGFloat = 800
+
     let viewModel: PlayerViewModel
     let initialRequest: PlaybackLaunchRequest
     let client: LunaCoreClient?
@@ -124,19 +126,19 @@ struct ResolvingCurtainView: View {
                         if let episodeContext = display.mainLine {
                             Text(episodeContext)
                                 .font(LunaTheme.Font.cardTitle)
-                                .foregroundStyle(LunaTheme.moonlight)
+                                .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
                         }
                     } else {
                         VStack(spacing: 8) {
                             if let series = display.seriesLine {
                                 Text(series)
                                     .font(LunaTheme.Font.cardTitle)
-                                    .foregroundStyle(LunaTheme.moonlight)
+                                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
                             }
                             if let mainTitle = display.mainLine {
                                 Text(mainTitle)
                                     .font(LunaTheme.Font.titleSerif)
-                                    .foregroundStyle(LunaTheme.linen)
+                                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                                     .multilineTextAlignment(.center)
                                     .lineLimit(2)
                                     .frame(maxWidth: 960)
@@ -226,27 +228,33 @@ private struct ResolvingProgressClusterLeafView: View {
         VStack(spacing: 14) {
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(LunaTheme.warmBorder)
+                    .fill(LunaTheme.warmSpecular.opacity(0.14))
 
                 Capsule()
-                    .fill(LunaTheme.primaryAmberGradient)
+                    .fill(LunaTheme.champagneGradient)
                     .frame(width: max(20, Self.trackWidth * CGFloat(progress)))
+                    .shadow(color: LunaTheme.champagneLight.opacity(0.22), radius: 8, x: 0, y: 0)
                     .animation(LunaFocusStyle.calmEaseOut(duration: 0.24, reduceMotion: reduceMotion), value: progress)
             }
             .frame(width: Self.trackWidth, height: Self.trackHeight)
 
             Text(statusLineText)
                 .font(LunaTheme.Font.body)
-                .foregroundStyle(LunaTheme.muted)
+                .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: ResolvingCurtainView.statusLineMaxWidth)
 
             if let headline = startupState.resolveHeadline, !headline.isEmpty {
-                Text(headline)
-                    .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.moonlight)
-                    .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 5)
-                    .background(LunaTheme.surfaceRaised, in: Capsule())
+                LunaSmokedBadge(
+                    text: headline,
+                    textColor: LunaTheme.sandMuted,
+                    isCapsule: true,
+                    horizontalPadding: 18,
+                    verticalPadding: 7,
+                    tracking: LunaTheme.techBadgeTracking
+                )
             }
         }
     }

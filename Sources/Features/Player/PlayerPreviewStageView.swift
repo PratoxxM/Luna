@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct PlayerPreviewCinemaStageView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private static let previewTwoLineCue = "Velkommen tilbake til avdelingen.\nHele etasjen har ventet på dere i hele kveld."
 
     let client: LunaCoreClient?
@@ -23,6 +25,7 @@ struct PlayerPreviewCinemaStageView: View {
             isScrubbing: isScrubbing,
             placementMode: comfort.subtitlePlacement
         )
+        let subtitleOpacity = PlayerOSDVisibilityPolicy.liveSubtitleOpacity(activeQuickPanel: activeQuickPanel)
         ZStack {
             if let backdropURL = client?.resolveArtworkURL(backdropPath, target: .backdrop) {
                 CachedArtworkView(
@@ -52,7 +55,63 @@ struct PlayerPreviewCinemaStageView: View {
                     Spacer()
                 }
             }
+            .opacity(subtitleOpacity)
+            .animation(
+                LunaFocusStyle.calmEaseOut(
+                    duration: PlayerOSDVisibilityPolicy.subtitlePopoverFadeDurationSeconds,
+                    reduceMotion: reduceMotion
+                ),
+                value: subtitleOpacity
+            )
         }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Clean collision-free Kveldslys subtitle calibration preview positioned to the right of
+/// the open `Tekst` popover whenever the user actively changes `Kveldslys` percentage.
+struct KveldslysSubtitlePreviewView: View {
+    let comfort: ComfortPreferences
+    var rangeMode: SubtitleDynamicRangeMode = .dolbyVision
+    var triggerFrame: CGRect? = nil
+
+    var body: some View {
+        let panelLeadingX = PlayerQuickPanelView.resolvedPanelLeadingX(
+            triggerFrame: triggerFrame,
+            tab: .subtitles
+        )
+        let previewLeadingX = panelLeadingX + PlayerQuickPanelView.panelWidth(for: .subtitles) + 44
+
+        VStack {
+            Spacer(minLength: 0)
+
+            VStack(spacing: 12) {
+                Text("Kveldslys · \(comfort.hdrSubtitlePreset.shortTitle)")
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
+                    .lineLimit(1)
+
+                SubtitleOverlayView.previewCueView(
+                    text: "Slik ser underteksten ut\ni mørke scener.",
+                    comfort: comfort,
+                    rangeMode: rangeMode
+                )
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 22)
+            .frame(maxWidth: .infinity)
+            .lunaGlassSurface(
+                cornerRadius: LunaTokens.Radius.card,
+                opaqueBaseOpacity: 0.72,
+                showsShadow: true,
+                clipsContent: true
+            )
+            .padding(.leading, previewLeadingX)
+            .padding(.trailing, LunaTheme.horizontalGutter)
+            .padding(.bottom, 310)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
         .allowsHitTesting(false)
     }
 }

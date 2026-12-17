@@ -20,6 +20,7 @@ struct PlayerContainerView: View {
     @State var viewModel: PlayerViewModel
     @State var osd = PlayerOSDCoordinator()
     @State var deviceEventHandlerToken = UUID()
+    @State var presentationOpacity: Double
 
     @FocusState var isCanvasFocused: Bool
     @Namespace var playerFocusNamespace
@@ -51,6 +52,7 @@ struct PlayerContainerView: View {
                 bindOnInit: false
             )
         )
+        _presentationOpacity = State(initialValue: isPreviewMode ? 1.0 : 0.0)
     }
 
     var shouldEnableCanvasAnchor: Bool {
@@ -128,6 +130,7 @@ struct PlayerContainerView: View {
                     activeSeekTargetSeconds: viewModel.activeSeekTargetSeconds,
                     isBottomBarVisible: isBottomBarShown,
                     isQuickPanelOpen: isQuickPanelOpen,
+                    activeQuickPanel: osd.activeQuickPanel,
                     isNerdHUDVisible: isNerdHUDVisible,
                     activeSeriesOverlay: effectiveSeriesOverlay,
                     isScrubbing: viewModel.isScrubbing
@@ -199,6 +202,7 @@ struct PlayerContainerView: View {
                     effectiveRequest: effectiveRequest,
                     isBottomBarShown: isBottomBarShown,
                     isQuickPanelOpen: isQuickPanelOpen,
+                    isNerdHUDVisible: isNerdHUDVisible,
                     statusToast: statusToast,
                     panelTransition: panelTransition
                 )
@@ -209,6 +213,9 @@ struct PlayerContainerView: View {
                     tab: activeQuickPanel,
                     triggerFrame: osd.quickActionFrames[activeQuickPanel],
                     canSwitchTabs: false,
+                    onKveldslysChanged: {
+                        osd.triggerKveldslysPreview()
+                    },
                     onClose: { returnFocusToPill in
                         osd.closeQuickPanel(viewModel: viewModel, returnFocusToPill: returnFocusToPill)
                     }
@@ -217,11 +224,25 @@ struct PlayerContainerView: View {
                 .zIndex(6)
             }
 
+            if PlayerOSDVisibilityPolicy.subtitlePresentation(
+                activeQuickPanel: osd.activeQuickPanel,
+                isAdjustingKveldslys: osd.isKveldslysPreviewVisible
+            ) == .kveldslysPreviewOnly && viewModel.fatalError == nil {
+                KveldslysSubtitlePreviewView(
+                    comfort: comfort,
+                    rangeMode: SubtitleDynamicRangeMode(videoFormat: viewModel.videoFormat),
+                    triggerFrame: osd.quickActionFrames[.subtitles]
+                )
+                .transition(.opacity)
+                .zIndex(6.1)
+            }
+
             // 7. Fatal Error Recovery Overlay
             if let err = viewModel.fatalError {
                 fatalErrorLayer(err: err, effectiveRequest: effectiveRequest, client: client)
             }
         }
+        .opacity(presentationOpacity)
         .coordinateSpace(name: "playerOSD")
         .onPreferenceChange(QuickActionAnchorFramesKey.self) { frames in
             if !frames.isEmpty && frames != osd.quickActionFrames {
@@ -266,6 +287,9 @@ struct PlayerContainerView: View {
         }
         .task(id: osd.isPauseRestArmed ? osd.pauseRestNonce : 0) {
             await runPauseRestTask()
+        }
+        .task(id: osd.isKveldslysPreviewVisible ? osd.kveldslysPreviewNonce : 0) {
+            await runKveldslysPreviewAutoHideTask()
         }
         .task(id: osd.canvasRestoreNonce) {
             await runCanvasFocusRestoreTask()

@@ -43,12 +43,12 @@ extension PlayerQuickPanelView {
         )
 
         VStack(alignment: .leading, spacing: 4) {
-            LunaListRow(
+            LunaSelectableRow(
                 title: "Av",
                 isSelected: track.activeSubtitleTrackIndex == nil,
-                dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "sub-off",
-                compactVertical: true
+                compact: true,
+                hdrSafe: true,
+                externalIsFocused: focusedItemID == "sub-off"
             ) {
                 track.clearSubtitleManually()
                 onClose(false)
@@ -71,7 +71,7 @@ extension PlayerQuickPanelView {
             onSwitchTab: onSwitchTab
         )
 
-        LunaListDivider()
+        LunaSelectableRowDivider()
             .padding(.vertical, 4)
 
         LunaQuickPanelSectionHeader(title: "Justeringer")
@@ -94,7 +94,7 @@ extension PlayerQuickPanelView {
             HStack(alignment: .center, spacing: 12) {
                 Text("Kveldslys · \(comfort.hdrSubtitlePreset.shortTitle)")
                     .font(LunaTheme.Font.subtitle)
-                    .foregroundStyle(LunaTheme.linen)
+                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .lineLimit(1)
 
                 Spacer(minLength: 12)
@@ -109,6 +109,7 @@ extension PlayerQuickPanelView {
                             size: .compact
                         ) {
                             comfort.hdrSubtitlePreset = preset
+                            onKveldslysChanged()
                         }
                         .focused($focusedItemID, equals: "sub-kveldslys-\(preset.rawValue)")
                     }
@@ -137,30 +138,30 @@ extension PlayerQuickPanelView {
         )
 
         VStack(alignment: .leading, spacing: 4) {
-            LunaListRow(
+            LunaSelectableRow(
                 title: track.isSearchingSubtitles ? LunaCopy.searchingSubtitlesTitle : LunaCopy.fetchSubtitlesTitle,
                 subtitle: track.subtitleSearchStatusMessage,
                 leadingSystemImage: "magnifyingglass",
                 trailingText: track.isSearchingSubtitles ? "…" : nil,
-                dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "sub-fetch",
-                compactVertical: true
+                compact: true,
+                hdrSafe: true,
+                externalIsFocused: focusedItemID == "sub-fetch"
             ) {
                 track.searchAndAttachSubtitles()
             }
             .id("sub-fetch")
             .focused($focusedItemID, equals: "sub-fetch")
 
-            LunaListRow(
+            LunaSelectableRow(
                 title: track.isAutoAligningSubtitles ? LunaCopy.autoAligningSubtitlesTitle : LunaCopy.autoAlignSubtitlesTitle,
                 subtitle: !hasActiveSubtitle
                     ? LunaCopy.autoAlignSelectTrackFirst
                     : (track.subtitleAutoAlignStatusMessage ?? LunaCopy.autoAlignSubtitleIdle),
                 leadingSystemImage: "waveform.path.ecg",
                 trailingText: track.isAutoAligningSubtitles ? "…" : nil,
-                dimUnfocusedTitle: true,
-                externalIsFocused: focusedItemID == "sub-auto-align",
-                compactVertical: true
+                compact: true,
+                hdrSafe: true,
+                externalIsFocused: focusedItemID == "sub-auto-align"
             ) {
                 track.autoAlignActiveSubtitle()
             }
@@ -184,14 +185,14 @@ extension PlayerQuickPanelView {
     ) -> some View {
         let rowID = "sub-\(sub.id)"
         let selected = activeTrackIndex == sub.id
-        LunaListRow(
+        LunaSelectableRow(
             title: sub.quickPanelSingleLineTitle,
             subtitle: nil,
             trailingText: sub.compactSourceBadge,
             isSelected: selected,
-            dimUnfocusedTitle: true,
-            externalIsFocused: focusedItemID == rowID,
-            compactVertical: true
+            compact: true,
+            hdrSafe: true,
+            externalIsFocused: focusedItemID == rowID
         ) {
             onSelect(sub.id)
             onClose(false)
@@ -216,13 +217,13 @@ extension PlayerQuickPanelView {
             ForEach(track.drawerAudioOptions) { audio in
                 let rowID = "aud-\(audio.id)"
                 let selected = track.activeAudioTrackIndex == audio.id
-                LunaListRow(
+                LunaSelectableRow(
                     title: audio.quickPanelSingleLineTitle,
                     subtitle: nil,
                     isSelected: selected,
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == rowID,
-                    compactVertical: true
+                    compact: true,
+                    hdrSafe: true,
+                    externalIsFocused: focusedItemID == rowID
                 ) {
                     track.selectAudioTrack(audio.id)
                     onClose(false)
@@ -233,15 +234,15 @@ extension PlayerQuickPanelView {
             }
 
             if track.hasNorwegianAudioTrack || track.preferNorwegianAudio {
-                LunaListRow(
+                LunaSelectableRow(
                     title: LunaCopy.norwegianAudioTitle,
                     subtitle: track.preferNorwegianAudio
                         ? LunaCopy.norwegianAudioActiveSubtitle
                         : LunaCopy.norwegianAudioInactiveSubtitle,
                     trailingToggleState: track.preferNorwegianAudio,
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == "aud-norwegian-toggle",
-                    compactVertical: true
+                    compact: true,
+                    hdrSafe: true,
+                    externalIsFocused: focusedItemID == "aud-norwegian-toggle"
                 ) {
                     track.togglePreferNorwegianAudio()
                 }
@@ -256,7 +257,7 @@ extension PlayerQuickPanelView {
         )
 
         if hasAudioTrackSection {
-            LunaListDivider()
+            LunaSelectableRowDivider()
                 .padding(.vertical, 6)
         }
 
@@ -265,7 +266,7 @@ extension PlayerQuickPanelView {
         HStack(alignment: .center, spacing: 16) {
             Text("Lydmodus")
                 .font(LunaTheme.Font.subtitle)
-                .foregroundStyle(LunaTheme.linen)
+                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                 .lineLimit(1)
 
             Spacer(minLength: 12)
@@ -297,7 +298,7 @@ extension PlayerQuickPanelView {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Høyttaleroppsett")
                     .font(LunaTheme.Font.subtitle)
-                    .foregroundStyle(LunaTheme.linen)
+                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .lineLimit(1)
 
                 if let binauralNotice = track.binauralAudioStatusNotice {
@@ -369,7 +370,7 @@ extension PlayerQuickPanelView {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headerTitle)
                     .font(LunaTheme.Font.subtitle.monospacedDigit())
-                    .foregroundStyle(LunaTheme.linen)
+                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .lineLimit(1)
 
                 if let subtitleNotice, !subtitleNotice.isEmpty {

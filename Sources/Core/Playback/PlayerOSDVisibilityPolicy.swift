@@ -3,11 +3,43 @@ import Foundation
 import AetherBridge
 #endif
 
+/// Subtitle presentation mode relative to an open player quick-panel popover.
+public enum SubtitleQuickPanelPresentation: Equatable, Sendable {
+    case liveVisible
+    case hiddenBehindPopover
+    case kveldslysPreviewOnly
+}
+
 /// Pure OSD visibility, `12 s` OLED pause-rest, and subtitle overlay visibility rules.
 public enum PlayerOSDVisibilityPolicy: Sendable {
     public static let playingAutoHideSeconds: TimeInterval = 4.0
     public static let playingQuickActionsAutoHideSeconds: TimeInterval = 7.0
     public static let pausedIdleRestSeconds: TimeInterval = 12.0
+    public static let subtitlePopoverFadeDurationSeconds: Double = 0.18
+    public static let kveldslysPreviewDisplayDurationSeconds: TimeInterval = 3.5
+
+    public static func subtitlePresentation(
+        activeQuickPanel: PlayerQuickPanelTab?,
+        isAdjustingKveldslys: Bool
+    ) -> SubtitleQuickPanelPresentation {
+        guard let activeQuickPanel else {
+            return .liveVisible
+        }
+        if activeQuickPanel == .subtitles && isAdjustingKveldslys {
+            return .kveldslysPreviewOnly
+        }
+        return .hiddenBehindPopover
+    }
+
+    public static func liveSubtitleOpacity(
+        activeQuickPanel: PlayerQuickPanelTab?,
+        isAdjustingKveldslys: Bool = false
+    ) -> Double {
+        subtitlePresentation(
+            activeQuickPanel: activeQuickPanel,
+            isAdjustingKveldslys: isAdjustingKveldslys
+        ) == .liveVisible ? 1.0 : 0.0
+    }
 
     public static func shouldShowBottomBar(
         isPictureReadyForReveal: Bool,

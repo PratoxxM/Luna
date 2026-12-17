@@ -15,6 +15,7 @@ struct SubtitleOverlayView: View {
     var activeSeekTargetSeconds: Double? = nil
     var isBottomBarVisible: Bool = false
     var isQuickPanelOpen: Bool = false
+    var activeQuickPanel: PlayerQuickPanelTab? = nil
     var isNerdHUDVisible: Bool = false
     var activeSeriesOverlay: ActiveSeriesOverlayKind = .none
     var isScrubbing: Bool = false
@@ -34,6 +35,7 @@ struct SubtitleOverlayView: View {
             isScrubbing: isScrubbing,
             placementMode: comfort.subtitlePlacement
         )
+        let subtitleOpacity = PlayerOSDVisibilityPolicy.liveSubtitleOpacity(activeQuickPanel: activeQuickPanel)
 
         GeometryReader { geo in
             if !isNativeSubtitleActive {
@@ -70,6 +72,14 @@ struct SubtitleOverlayView: View {
                 .frame(width: geo.size.width, height: geo.size.height)
             }
         }
+        .opacity(subtitleOpacity)
+        .animation(
+            LunaFocusStyle.calmEaseOut(
+                duration: PlayerOSDVisibilityPolicy.subtitlePopoverFadeDurationSeconds,
+                reduceMotion: reduceMotion
+            ),
+            value: subtitleOpacity
+        )
         .allowsHitTesting(false)
         .onAppear {
             clockBox.lastSourceTime = engine.clock.sourceTime

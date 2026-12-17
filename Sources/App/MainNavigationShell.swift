@@ -6,6 +6,7 @@ import AetherBridge
 struct MainNavigationShell: View {
     @Environment(AppSessionStore.self) private var sessionStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var navBarVisibility: LunaNavigationBarVisibility
 
     let engine: AetherEngine
@@ -15,6 +16,8 @@ struct MainNavigationShell: View {
     @State private var bootstrapRefreshNonce: Int = 0
     @State private var allowColdHomeCardFocus: Bool
     @State private var capabilitySettleTask: Task<Void, Never>?
+    @State private var playerExitVeilOpacity: Double = 0.0
+    @State private var playerExitVeilTask: Task<Void, Never>?
 
     @State private var homeViewModel: HomeViewModel
     @State private var moviesViewModel = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
@@ -313,6 +316,14 @@ struct MainNavigationShell: View {
                 }
             )
             .zIndex(10)
+
+            if playerExitVeilOpacity > 0.001 {
+                LunaTheme.espressoBase
+                    .opacity(playerExitVeilOpacity)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .zIndex(20)
+            }
         }
         .environment(\.lunaSubpageVisibility, navBarVisibility.sink)
         .modifier(
@@ -330,6 +341,8 @@ struct MainNavigationShell: View {
         .onDisappear {
             capabilitySettleTask?.cancel()
             capabilitySettleTask = nil
+            playerExitVeilTask?.cancel()
+            playerExitVeilTask = nil
         }
         .onChange(of: selectedTab) { _, newTab in
             if allowColdHomeCardFocus {
@@ -359,6 +372,30 @@ struct MainNavigationShell: View {
             .environment(sessionStore)
             .environment(sessionStore.comfort)
             .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
+        }
+        .onChange(of: sessionStore.activePlaybackTarget) { oldTarget, newTarget in
+            if newTarget != nil {
+                playerExitVeilTask?.cancel()
+                playerExitVeilTask = nil
+                playerExitVeilOpacity = 0.0
+            } else if oldTarget != nil {
+                playerExitVeilTask?.cancel()
+                guard !reduceMotion else {
+                    playerExitVeilOpacity = 0.0
+                    return
+                }
+                playerExitVeilOpacity = 1.0
+                playerExitVeilTask = Task { @MainActor in
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    withAnimation(
+                        .easeInOut(duration: PlaybackCurtainPresentationPolicy.curtainExitFadeDurationSeconds)
+                    ) {
+                        playerExitVeilOpacity = 0.0
+                    }
+                }
+            }
         }
         .task {
             navBarVisibility.syncActiveTab(selectedTab)

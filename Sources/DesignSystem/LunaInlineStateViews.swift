@@ -321,47 +321,66 @@ extension View {
     }
 }
 
-/// Unified top-center HDR-comfortable player status capsule replacing competing banner/toast overlays.
+/// Unified top HDR-comfortable player status capsule replacing competing banner/toast overlays.
 struct PlayerStatusPill: View {
     let message: String
     let tone: LunaToastTone
     let showsSpinner: Bool
+    let isNerdHUDVisible: Bool
 
     init(
         message: String,
         tone: LunaToastTone = .ok,
-        showsSpinner: Bool = false
+        showsSpinner: Bool = false,
+        isNerdHUDVisible: Bool = false
     ) {
         self.message = message
         self.tone = tone
         self.showsSpinner = showsSpinner
+        self.isNerdHUDVisible = isNerdHUDVisible
     }
 
     var body: some View {
-        VStack {
-            HStack(spacing: 12) {
-                if showsSpinner {
-                    ProgressView()
-                } else {
-                    Circle()
-                        .fill(tone.dotColor)
-                        .frame(width: 8, height: 8)
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                if isNerdHUDVisible {
+                    Spacer(minLength: 0)
                 }
 
-                Text(message)
-                    .font(LunaTheme.Font.subtitle)
-                    .foregroundStyle(LunaTheme.moonlight)
-                    .lineLimit(2)
+                HStack(spacing: 12) {
+                    if showsSpinner {
+                        ProgressView()
+                    } else {
+                        Circle()
+                            .fill(tone.dotColor)
+                            .frame(width: 8, height: 8)
+                    }
+
+                    Text(message)
+                        .font(LunaTheme.Font.subtitle)
+                        .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
+                        .lineLimit(2)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .lunaGlassSurface(
+                    cornerRadius: LunaTokens.Radius.pill,
+                    opaqueBaseOpacity: 0.88,
+                    showsShadow: true,
+                    clipsContent: true
+                )
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 12)
-            .background(LunaTheme.cinemaGlass, in: Capsule())
-            .shadow(color: LunaTheme.pureBlack.opacity(0.60), radius: 24, x: 0, y: 10)
+            .padding(.horizontal, LunaTheme.horizontalGutter)
             .padding(.top, LunaTokens.Layout.safeTop)
 
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity)
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: .infinity,
+            alignment: isNerdHUDVisible ? .topTrailing : .top
+        )
+        .ignoresSafeArea()
         .allowsHitTesting(false)
     }
 }

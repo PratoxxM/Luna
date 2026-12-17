@@ -52,14 +52,14 @@ struct TimelineScrubberLeafView: View {
                             .fill(LunaTheme.pureBlack.opacity(0.52))
 
                         Capsule()
-                            .fill(LunaTokens.Edge.progressTrack)
+                            .fill(LunaTheme.warmSpecular.opacity(0.18))
 
                         Capsule()
-                            .fill(LunaTokens.Edge.grabber)
+                            .fill(LunaTheme.warmSpecular.opacity(0.26))
                             .frame(width: totalWidth * CGFloat(bufferRatio))
 
                         Capsule()
-                            .fill(LunaTheme.primaryAmberGradient)
+                            .fill(LunaTheme.champagneGradient)
                             .frame(width: totalWidth * CGFloat(progressRatio))
                     }
                     .frame(height: barHeight)
@@ -74,7 +74,7 @@ struct TimelineScrubberLeafView: View {
 
                     let knobDiameter: CGFloat = isScrubbing ? 18 : 15
                     Circle()
-                        .fill(LunaTheme.amber)
+                        .fill(LunaTheme.champagneLight)
                         .frame(width: knobDiameter, height: knobDiameter)
                         .offset(x: max(0, min(totalWidth - knobDiameter, playheadX - knobDiameter * 0.5)))
                 }
@@ -111,7 +111,7 @@ struct TimelineScrubberLeafView: View {
             HStack(alignment: .center, spacing: 12) {
                 Text(Self.formatSeconds(displayTime))
                     .font(LunaTheme.Font.subtitle.monospacedDigit())
-                    .foregroundStyle(isScrubbing ? LunaTheme.amber : LunaTheme.linen)
+                    .foregroundStyle(isScrubbing ? LunaTheme.champagneLight : LunaTheme.hdrSafeTextPrimary)
                     .lineLimit(1)
                     .layoutPriority(1)
 
@@ -120,7 +120,7 @@ struct TimelineScrubberLeafView: View {
                 if isScrubbing {
                     Text("Klikk for å spille herfra")
                         .font(LunaTheme.Font.caption)
-                        .foregroundStyle(LunaTheme.moonlight.opacity(0.78))
+                        .foregroundStyle(LunaTheme.sandMuted.opacity(0.80))
                         .lineLimit(1)
                         .layoutPriority(1)
                 } else if showPausedSwipeHint {
@@ -135,7 +135,7 @@ struct TimelineScrubberLeafView: View {
 
                 Text("−\(Self.formatSeconds(max(0, effectiveDuration - displayTime)))")
                     .font(LunaTheme.Font.subtitle.monospacedDigit())
-                    .foregroundStyle(LunaTheme.moonlight)
+                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
                     .lineLimit(1)
                     .layoutPriority(1)
             }

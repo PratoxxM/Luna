@@ -1,5 +1,7 @@
 import AetherBridge
 import Foundation
+import SwiftUI
+import UIKit
 import XCTest
 @testable import Luna
 
@@ -299,6 +301,36 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         )
         XCTAssertFalse(hiddenCompositorBubble.hasVisualFrame)
         XCTAssertEqual(hiddenCompositorBubble.preferredWidth, ScrubPreviewBubbleView.compactWidth)
+        XCTAssertEqual(ScrubPreviewBubbleView.bezelPadding, 5)
+        XCTAssertEqual(ScrubPreviewBubbleView.cardCornerRadius - ScrubPreviewBubbleView.bezelPadding, ScrubPreviewBubbleView.imageCornerRadius)
+        XCTAssertEqual(ScrubPreviewBubbleView.imageWidth, 274)
+        XCTAssertEqual(ScrubPreviewBubbleView.imageHeight, 154)
+
+        let hdrFocusedTitle = UIColor(LunaSelectableRow.resolveTitleColor(isFocused: true, isSelected: false, isDestructive: false, hdrSafe: true))
+        let hdrRestingTitle = UIColor(LunaSelectableRow.resolveTitleColor(isFocused: false, isSelected: false, isDestructive: false, hdrSafe: true))
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        XCTAssertTrue(hdrFocusedTitle.getRed(&r, green: &g, blue: &b, alpha: &a))
+        XCTAssertLessThanOrEqual(a, 0.861)
+        XCTAssertTrue(hdrRestingTitle.getRed(&r, green: &g, blue: &b, alpha: &a))
+        XCTAssertLessThanOrEqual(a, 0.861)
+
+        let kveldslysOsd = PlayerOSDCoordinator()
+        kveldslysOsd.openQuickPanel(.audio)
+        kveldslysOsd.triggerKveldslysPreview()
+        XCTAssertFalse(kveldslysOsd.isKveldslysPreviewVisible)
+        kveldslysOsd.openQuickPanel(.subtitles)
+        kveldslysOsd.triggerKveldslysPreview()
+        XCTAssertTrue(kveldslysOsd.isKveldslysPreviewVisible)
+        kveldslysOsd.switchQuickPanelTab(direction: .right)
+        XCTAssertFalse(kveldslysOsd.isKveldslysPreviewVisible)
+        kveldslysOsd.openQuickPanel(.subtitles)
+        kveldslysOsd.triggerKveldslysPreview()
+        kveldslysOsd.closeQuickPanel(viewModel: h.vm, returnFocusToPill: false)
+        XCTAssertFalse(kveldslysOsd.isKveldslysPreviewVisible)
+        kveldslysOsd.openQuickPanel(.subtitles)
+        kveldslysOsd.triggerKveldslysPreview()
+        kveldslysOsd.disarmAllTimers()
+        XCTAssertFalse(kveldslysOsd.isKveldslysPreviewVisible)
     }
 
     @MainActor

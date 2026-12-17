@@ -35,6 +35,8 @@ final class PlayerOSDCoordinator {
     var autoHideNonce: Int = 0
     var isPauseRestArmed: Bool = false
     var pauseRestNonce: Int = 0
+    var isKveldslysPreviewVisible: Bool = false
+    var kveldslysPreviewNonce: Int = 0
     var canvasRestoreNonce: Int = 0
     var ringHoldCancelNonce: Int = 0
     var suspendedFatalErrorForPanel: String? = nil
@@ -292,6 +294,7 @@ final class PlayerOSDCoordinator {
         isAutoHideArmed = false
         isPauseRestArmed = false
         isQuickActionsModeActive = false
+        isKveldslysPreviewVisible = false
         lastSelectedQuickTab = tab
         requestedBottomBarAction = .panel(tab)
         bottomBarClearFocusNonce &+= 1
@@ -308,6 +311,7 @@ final class PlayerOSDCoordinator {
               let next = current.adjacentTab(direction: direction) else {
             return
         }
+        isKveldslysPreviewVisible = false
         lastSelectedQuickTab = next
         requestedBottomBarAction = .panel(next)
         withAnimation(Self.osdAnimation(LunaFocusStyle.focusSpring)) {
@@ -319,6 +323,7 @@ final class PlayerOSDCoordinator {
         viewModel.flushPendingAudioDelayCommitIfNeeded()
         isQuickActionsModeActive = returnFocusToPill
         withAnimation(Self.osdAnimation(.easeOut(duration: 0.18))) {
+            isKveldslysPreviewVisible = false
             activeQuickPanel = nil
         }
         if let suspended = suspendedFatalErrorForPanel {
@@ -397,9 +402,25 @@ final class PlayerOSDCoordinator {
         canvasRestoreNonce &+= 1
     }
 
+    func triggerKveldslysPreview() {
+        guard activeQuickPanel == .subtitles else { return }
+        kveldslysPreviewNonce &+= 1
+        withAnimation(Self.osdAnimation(.easeOut(duration: PlayerOSDVisibilityPolicy.subtitlePopoverFadeDurationSeconds))) {
+            isKveldslysPreviewVisible = true
+        }
+    }
+
+    func hideKveldslysPreview() {
+        guard isKveldslysPreviewVisible else { return }
+        withAnimation(Self.osdAnimation(.easeOut(duration: PlayerOSDVisibilityPolicy.subtitlePopoverFadeDurationSeconds))) {
+            isKveldslysPreviewVisible = false
+        }
+    }
+
     func disarmAllTimers() {
         isAutoHideArmed = false
         isPauseRestArmed = false
+        isKveldslysPreviewVisible = false
     }
 
     func syncSeriesSessionChangeIfNeeded(sessionID: String?) {

@@ -161,7 +161,7 @@ struct LunaToggleSwitch: View {
                 )
 
             Circle()
-                .fill(isOn ? LunaTheme.espressoInk : LunaTheme.linenPrimary.opacity(0.90))
+                .fill(isOn ? LunaTheme.espressoInk : LunaTheme.hdrSafeTextPrimary)
                 .frame(width: 34, height: 34)
                 .padding(4)
                 .shadow(color: Color.black.opacity(0.32), radius: 2, x: 0, y: 1)

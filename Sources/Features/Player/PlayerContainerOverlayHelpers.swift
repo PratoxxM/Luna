@@ -148,6 +148,7 @@ extension PlayerContainerView {
         effectiveRequest: PlaybackLaunchRequest,
         isBottomBarShown: Bool,
         isQuickPanelOpen: Bool,
+        isNerdHUDVisible: Bool,
         statusToast: (message: String, tone: LunaToastTone, showsSpinner: Bool)?,
         panelTransition: AnyTransition
     ) -> some View {
@@ -193,6 +194,9 @@ extension PlayerContainerView {
                 onSwitchTab: { direction in
                     osd.switchQuickPanelTab(direction: direction)
                 },
+                onKveldslysChanged: {
+                    osd.triggerKveldslysPreview()
+                },
                 onClose: { returnFocusToPill in
                     osd.closeQuickPanel(viewModel: viewModel, returnFocusToPill: returnFocusToPill)
                 }
@@ -210,7 +214,8 @@ extension PlayerContainerView {
             PlayerStatusPill(
                 message: statusToast.message,
                 tone: statusToast.tone,
-                showsSpinner: statusToast.showsSpinner
+                showsSpinner: statusToast.showsSpinner,
+                isNerdHUDVisible: isNerdHUDVisible
             )
             .transition(.opacity)
             .zIndex(5.6)
@@ -295,6 +300,14 @@ extension PlayerContainerView {
         }
     }
 
+    func runKveldslysPreviewAutoHideTask() async {
+        guard osd.isKveldslysPreviewVisible, osd.kveldslysPreviewNonce > 0 else { return }
+        let delayNs = UInt64(PlayerOSDVisibilityPolicy.kveldslysPreviewDisplayDurationSeconds * 1_000_000_000)
+        try? await Task.sleep(nanoseconds: delayNs)
+        guard !Task.isCancelled else { return }
+        osd.hideKveldslysPreview()
+    }
+
     func runCanvasFocusRestoreTask() async {
         guard osd.canvasRestoreNonce > 0 else { return }
         await Task.yield()
@@ -344,6 +357,13 @@ extension PlayerContainerView {
                 vm?.handleDeviceSocketEvent(event, alreadyClaimed: true) ?? false
             }
             viewModel.start(request: initialRequest, client: client)
+        }
+        if isPreviewMode || reduceMotion {
+            presentationOpacity = 1.0
+        } else if presentationOpacity < 1.0 {
+            withAnimation(.easeInOut(duration: PlaybackCurtainPresentationPolicy.curtainEntranceFadeDurationSeconds)) {
+                presentationOpacity = 1.0
+            }
         }
     }
 

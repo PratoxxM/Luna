@@ -47,6 +47,7 @@ struct SourceCandidateRowView: View {
             subtitle: subtitle,
             isSelected: isSelected,
             compact: compactForQuickPanel,
+            hdrSafe: compactForQuickPanel,
             externalIsFocused: isFocused,
             action: action
         )

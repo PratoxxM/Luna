@@ -12,10 +12,11 @@ extension PlayerQuickPanelView {
             if viewModel.isLoadingAlternatives && viewModel.alternatives.isEmpty {
                 LunaLoadingRow(message: "Henter tilgjengelige utgaver…")
                     .padding(.horizontal, 12)
-                LunaListRow(
+                LunaSelectableRow(
                     title: "Lukk",
                     leadingSystemImage: "xmark",
-                    dimUnfocusedTitle: true,
+                    compact: true,
+                    hdrSafe: true,
                     externalIsFocused: focusedItemID == "src-empty"
                 ) {
                     onClose(false)
@@ -29,10 +30,11 @@ extension PlayerQuickPanelView {
                     .foregroundStyle(LunaTheme.muted)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                LunaListRow(
+                LunaSelectableRow(
                     title: "Prøv igjen",
                     leadingSystemImage: "arrow.clockwise",
-                    dimUnfocusedTitle: true,
+                    compact: true,
+                    hdrSafe: true,
                     externalIsFocused: focusedItemID == "src-empty"
                 ) {
                     Task { await viewModel.loadAlternatives(forceRefresh: true) }
@@ -40,10 +42,11 @@ extension PlayerQuickPanelView {
                 .id("src-empty")
                 .focused($focusedItemID, equals: "src-empty")
                 .prefersDefaultFocus(preferredActiveItemID == "src-empty", in: panelFocusNamespace)
-                LunaListRow(
+                LunaSelectableRow(
                     title: "Lukk",
                     leadingSystemImage: "xmark",
-                    dimUnfocusedTitle: true,
+                    compact: true,
+                    hdrSafe: true,
                     externalIsFocused: focusedItemID == "src-empty-close"
                 ) {
                     onClose(false)
@@ -93,13 +96,13 @@ extension PlayerQuickPanelView {
 
             ForEach(LowResUpscaleMode.allCases) { mode in
                 let rowID = "pic-upscale-\(mode.rawValue)"
-                LunaListRow(
+                LunaSelectableRow(
                     title: "Oppskalering: \(mode.displayTitle)",
                     subtitle: mode.shortDescription,
                     isSelected: comfort.lowResUpscaleMode == mode,
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == rowID,
-                    compactVertical: true
+                    compact: true,
+                    hdrSafe: true,
+                    externalIsFocused: focusedItemID == rowID
                 ) {
                     viewModel.trackController.setUpscaleModeLive(mode)
                 }
@@ -114,7 +117,7 @@ extension PlayerQuickPanelView {
             onSwitchTab: onSwitchTab
         )
 
-        LunaListDivider()
+        LunaSelectableRowDivider()
             .padding(.vertical, 2)
 
         LunaQuickPanelSectionHeader(title: "Diagnostikk")
@@ -122,7 +125,7 @@ extension PlayerQuickPanelView {
         HStack(alignment: .center, spacing: 20) {
             Text(LunaCopy.playerDiagnosticsHUDTitle)
                 .font(LunaTheme.Font.cardTitle)
-                .foregroundStyle(LunaTheme.linen)
+                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                 .lineLimit(1)
 
             Spacer(minLength: 16)
@@ -144,16 +147,16 @@ extension PlayerQuickPanelView {
 
         if qos.canSwitchToHDR10BaseLayer {
             VStack(alignment: .leading, spacing: 4) {
-                LunaListRow(
+                LunaSelectableRow(
                     title: LunaCopy.switchToHDR10BaseLayerTitle,
                     subtitle: qos.suggestsHDR10BaseLayer
                         ? LunaCopy.hdr10FallbackRecommendedSubtitle
                         : LunaCopy.hdr10FallbackHintSubtitle,
                     trailingText: qos.suggestsHDR10BaseLayer ? "Anbefalt" : nil,
                     trailingTextProminent: qos.suggestsHDR10BaseLayer,
-                    dimUnfocusedTitle: true,
-                    externalIsFocused: focusedItemID == "pic-hdr10-baselayer",
-                    compactVertical: true
+                    compact: true,
+                    hdrSafe: true,
+                    externalIsFocused: focusedItemID == "pic-hdr10-baselayer"
                 ) {
                     viewModel.switchToHDR10BaseLayer()
                 }
@@ -166,18 +169,5 @@ extension PlayerQuickPanelView {
                 onSwitchTab: onSwitchTab
             )
         }
-
-        LunaListDivider()
-            .padding(.vertical, 2)
-
-        Text(qos.videoFormatSummaryLine)
-            .font(LunaTheme.Font.badge.monospacedDigit())
-            .foregroundStyle(LunaTheme.muted)
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.top, 2)
-            .padding(.bottom, 2)
     }
 }

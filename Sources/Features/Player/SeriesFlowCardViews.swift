@@ -116,26 +116,20 @@ struct SeriesNextEpisodeCardView: View {
                             style: .continuous
                         )
                     )
-                    .overlay(
-                        RoundedRectangle(
-                            cornerRadius: Self.thumbnailCornerRadius,
-                            style: .continuous
-                        )
-                        .strokeBorder(LunaTokens.Edge.imageRing, lineWidth: 1)
-                    )
+                    .lunaTopLightEdge(cornerRadius: Self.thumbnailCornerRadius)
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(epLabel)
                         .font(LunaTheme.Font.caption.monospacedDigit())
-                        .foregroundStyle(LunaTheme.muted)
+                        .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
                         .lineLimit(1)
                         .truncationMode(.tail)
 
                     if let cleanTitle, !cleanTitle.isEmpty {
                         Text(cleanTitle)
                             .font(LunaTheme.Font.cardTitle)
-                            .foregroundStyle(LunaTheme.linen)
+                            .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                             .lineLimit(2)
                             .truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
@@ -166,10 +160,11 @@ struct SeriesNextEpisodeCardView: View {
         }
         .padding(20)
         .frame(width: Self.cardWidth, alignment: .leading)
-        .lunaCinemaGlassSurface(
-            shadowColor: LunaTheme.pureBlack.opacity(0.56),
-            shadowRadius: Self.shadowRadius,
-            shadowY: Self.shadowY
+        .lunaGlassSurface(
+            cornerRadius: LunaTokens.Radius.panel,
+            opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
+            showsShadow: true,
+            clipsContent: true
         )
         .focusSection()
     }
@@ -188,12 +183,12 @@ struct SeriesResumeBannerView: View {
         HStack(spacing: 20) {
             Text("Fortsetter fra \(timeText)")
                 .font(LunaTheme.Font.subtitle.monospacedDigit())
-                .foregroundStyle(LunaTheme.linen)
+                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
 
             HStack(spacing: 8) {
                 Image(systemName: "chevron.up")
                     .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.muted)
+                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
                     .frame(width: 20)
 
                 LunaPillButton(
@@ -209,11 +204,11 @@ struct SeriesResumeBannerView: View {
         .padding(.leading, 26)
         .padding(.trailing, 10)
         .padding(.vertical, 8)
-        .lunaCinemaGlassSurface(
+        .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.pill,
-            shadowColor: LunaTheme.pureBlack.opacity(0.56),
-            shadowRadius: 14,
-            shadowY: 6
+            opaqueBaseOpacity: 0.88,
+            showsShadow: true,
+            clipsContent: true
         )
     }
 }

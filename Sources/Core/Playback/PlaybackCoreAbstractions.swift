@@ -69,6 +69,8 @@ public enum PlaybackCurtainWatchdog: Sendable {
 public enum PlaybackCurtainPresentationPolicy: Sendable {
     public static let warmStartGraceNanoseconds: UInt64 = 180_000_000
     public static let curtainFadeInDurationSeconds: Double = 0.22
+    public static let curtainEntranceFadeDurationSeconds: Double = 0.28
+    public static let curtainExitFadeDurationSeconds: Double = 0.45
 
     public static func hasWarmPreparedSession(
         prepareToken: String?,

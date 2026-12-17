@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import SwiftUI
+import UIKit
 import XCTest
 @testable import Luna
 
@@ -73,30 +74,40 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: PreviewScreenTarget.parse("settings-advanced")), .advanced)
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: PreviewScreenTarget.parse("settings-system")), .system)
 
-        for target in [
-            PreviewScreenTarget.customRow,
-            .person,
-            .search,
-            .settingsSubtitles,
-            .settingsAudio,
-            .settingsDiagnostics,
-            .detailSeasons,
-            .detailMore,
-            .detailOverview,
-            .detailDelete,
-            .playerCurtain,
-            .playerNerdHud,
-            .playerOsd,
-            .playerSubtitles,
-            .playerAudio,
-            .playerSource,
-            .playerPicture,
-        ] {
+        for target in PreviewScreenTarget.allCases {
             let shell = MainNavigationShell(
                 engine: engine,
                 previewConfiguration: PreviewLaunchConfiguration(screen: target)
             )
             XCTAssertEqual(shell.previewConfiguration?.screen, target)
+        }
+        let searchFocusedShell = MainNavigationShell(
+            engine: engine,
+            previewConfiguration: searchFocusedConfig
+        )
+        XCTAssertEqual(searchFocusedShell.previewConfiguration?.focusDirection, .select)
+
+        let playerVM = PlayerViewModel(engine: engine, comfort: nerdStore.comfort, bindOnInit: false)
+        defer { playerVM.cancelAllSessionTasks() }
+        let playerReq = PreviewMockFixtures.playerLaunchRequest(for: .playerPicture)
+        playerVM.configurePreviewPlayback(
+            request: playerReq,
+            session: PreviewMockFixtures.playerSession(for: .playerPicture),
+            client: nil
+        )
+        let canvasBounds = CGSize(width: 1920, height: 1080)
+        for view in [
+            AnyView(ResolvingCurtainView(viewModel: playerVM, initialRequest: playerReq, client: nil)),
+            AnyView(PlayerFatalErrorOverlayView(message: "Kunne ikke åpne videostrømmen.", canPickSource: true, onRetry: {}, onPickSource: {}, onDismiss: {})),
+            AnyView(NerdHUDView(engine: engine, viewModel: playerVM)),
+            AnyView(PlayerQuickPanelView(viewModel: playerVM, comfort: nerdStore.comfort, tab: .picture, onClose: { _ in })),
+            AnyView(PlayerQuickPanelView(viewModel: playerVM, comfort: nerdStore.comfort, tab: .subtitles, onClose: { _ in })),
+            AnyView(PlayerQuickPanelView(viewModel: playerVM, comfort: nerdStore.comfort, tab: .audio, onClose: { _ in })),
+            AnyView(PlayerQuickPanelView(viewModel: playerVM, comfort: nerdStore.comfort, tab: .source, onClose: { _ in })),
+        ] {
+            let fit = UIHostingController(rootView: view).sizeThatFits(in: canvasBounds)
+            XCTAssertGreaterThan(fit.width, 0)
+            XCTAssertLessThanOrEqual(fit.height, 1080)
         }
 
         let onboarding = PairingOnboardingView(isPreviewMode: true)

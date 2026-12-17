@@ -13,14 +13,19 @@ struct CoalescedSeekFeedbackPillView: View {
         HStack(spacing: 12) {
             Image(systemName: isForward ? "goforward" : "gobackward")
                 .font(LunaTheme.Font.sectionTitle)
-                .foregroundStyle(LunaTheme.moonlight)
+                .foregroundStyle(LunaTheme.sandMuted)
             Text(displayText)
                 .font(LunaTheme.Font.sectionTitle.monospacedDigit())
-                .foregroundStyle(LunaTheme.linen)
+                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
         }
         .padding(.horizontal, 28)
         .padding(.vertical, 16)
-        .background(LunaTheme.cinemaGlass, in: Capsule())
+        .lunaGlassSurface(
+            cornerRadius: LunaTokens.Radius.pill,
+            opaqueBaseOpacity: 0.88,
+            showsShadow: true,
+            clipsContent: true
+        )
         .allowsHitTesting(false)
     }
 }
@@ -65,16 +70,17 @@ struct PlayerFatalErrorOverlayView: View {
             VStack(spacing: 22) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(LunaTheme.Font.largeStatusIcon)
-                    .foregroundStyle(LunaTheme.danger)
+                    .foregroundStyle(LunaTheme.terracottaAlert)
 
                 Text(isMidStreamFailure ? "Avspillingen ble avbrutt" : "Avspilling kunne ikke starte")
                     .font(LunaTheme.Font.pageTitle)
-                    .foregroundStyle(LunaTheme.linen)
+                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .multilineTextAlignment(.center)
 
                 Text(message)
                     .font(LunaTheme.Font.body)
-                    .foregroundStyle(LunaTheme.muted)
+                    .lineSpacing(LunaTheme.bodyLineSpacing)
+                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.80))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 740)
 
@@ -105,11 +111,11 @@ struct PlayerFatalErrorOverlayView: View {
             }
             .padding(LunaTokens.Layout.sheetPadding)
             .frame(maxWidth: LunaTokens.Layout.sheetNarrowW)
-            .lunaCinemaGlassSurface(
-                fill: LunaTokens.Surface.sheet,
-                shadowColor: LunaTheme.pureBlack.opacity(0.58),
-                shadowRadius: Self.cardShadowRadius,
-                shadowY: Self.cardShadowY
+            .lunaGlassSurface(
+                cornerRadius: LunaTokens.Radius.panel,
+                opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
+                showsShadow: true,
+                clipsContent: true
             )
         }
         .focusScope(errorFocusNamespace)

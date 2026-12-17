@@ -19,6 +19,11 @@ struct ScrubPreviewBubbleView: View {
 
     static let frameWidth: CGFloat = 284
     static let compactWidth: CGFloat = 252
+    static let bezelPadding: CGFloat = 5
+    static let cardCornerRadius: CGFloat = 17
+    static let imageCornerRadius: CGFloat = 12
+    static let imageWidth: CGFloat = 274
+    static let imageHeight: CGFloat = 154
 
     private var resolvedSupportsCompositor: Bool {
         supportsCompositorView ?? drawsInCompositorView
@@ -33,46 +38,49 @@ struct ScrubPreviewBubbleView: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             if hasVisualFrame {
                 Color.clear
-                    .frame(width: 260, height: 146)
+                    .frame(width: Self.imageWidth, height: Self.imageHeight)
                     .overlay {
                         if !drawsInCompositorView, let cg = previewImage {
                             Image(decorative: cg, scale: 1.0)
                                 .resizable()
                                 .interpolation(.medium)
                                 .aspectRatio(16.0 / 9.0, contentMode: .fill)
-                                .frame(width: 260, height: 146)
+                                .frame(width: Self.imageWidth, height: Self.imageHeight)
                                 .clipped()
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: Self.imageCornerRadius, style: .continuous))
             }
 
             HStack(spacing: 8) {
                 Text(TimelineScrubberLeafView.formatSeconds(targetSeconds))
                     .font(LunaTheme.Font.subtitle.monospacedDigit())
-                    .foregroundStyle(LunaTheme.linen)
+                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .lineLimit(1)
 
                 let delta = targetSeconds - originSeconds
                 if abs(delta) >= 1.0 {
                     Text(Self.formatSignedDelta(delta))
                         .font(LunaTheme.Font.badge.monospacedDigit())
-                        .foregroundStyle(LunaTheme.amber)
+                        .foregroundStyle(LunaTheme.champagneLight)
                         .lineLimit(1)
                 }
             }
+            .padding(.bottom, hasVisualFrame ? 3 : 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(hasVisualFrame ? Self.bezelPadding : 0)
+        .padding(.horizontal, hasVisualFrame ? 0 : 16)
+        .padding(.vertical, hasVisualFrame ? 0 : 10)
         .frame(width: preferredWidth)
-        .lunaCinemaGlassSurface(
-            cornerRadius: LunaTokens.Radius.poster,
-            shadowColor: LunaTheme.pureBlack.opacity(0.55),
-            shadowRadius: 12,
-            shadowY: 6
+        .lunaGlassSurface(
+            cornerRadius: Self.cardCornerRadius,
+            opaqueBaseOpacity: 0.86,
+            specularOpacity: 0.08,
+            showsShadow: true,
+            clipsContent: true
         )
         .overlay(alignment: .top) {
             if resolvedSupportsCompositor {
@@ -80,9 +88,9 @@ struct ScrubPreviewBubbleView: View {
                     onMount: onMountCompositorView,
                     onUnmount: onUnmountCompositorView
                 )
-                .frame(width: 260, height: 146)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.top, 10)
+                .frame(width: Self.imageWidth, height: Self.imageHeight)
+                .clipShape(RoundedRectangle(cornerRadius: Self.imageCornerRadius, style: .continuous))
+                .padding(.top, Self.bezelPadding)
                 .opacity(drawsInCompositorView ? 1 : 0)
             }
         }

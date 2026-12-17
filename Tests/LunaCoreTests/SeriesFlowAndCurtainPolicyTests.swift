@@ -133,6 +133,16 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(qpWithHud.leadingInset, 856)
 
         XCTAssertEqual(PlayerOSDVisibilityPolicy.pausedIdleRestSeconds, 12.0)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePopoverFadeDurationSeconds, 0.18, accuracy: 0.001)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePresentation(activeQuickPanel: nil, isAdjustingKveldslys: false), .liveVisible)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePresentation(activeQuickPanel: .audio, isAdjustingKveldslys: false), .hiddenBehindPopover)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePresentation(activeQuickPanel: .source, isAdjustingKveldslys: false), .hiddenBehindPopover)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePresentation(activeQuickPanel: .picture, isAdjustingKveldslys: false), .hiddenBehindPopover)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePresentation(activeQuickPanel: .subtitles, isAdjustingKveldslys: false), .hiddenBehindPopover)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePresentation(activeQuickPanel: .subtitles, isAdjustingKveldslys: true), .kveldslysPreviewOnly)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.liveSubtitleOpacity(activeQuickPanel: nil), 1.0, accuracy: 0.001)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.liveSubtitleOpacity(activeQuickPanel: .audio), 0.0, accuracy: 0.001)
+        XCTAssertEqual(PlayerOSDVisibilityPolicy.liveSubtitleOpacity(activeQuickPanel: .subtitles, isAdjustingKveldslys: true), 0.0, accuracy: 0.001)
         XCTAssertTrue(PlayerOSDVisibilityPolicy.shouldRestAmbientPlayerHUD(isPaused: true, isPausedOSDResting: true, isScrubbing: false, isQuickPanelOpen: false))
         XCTAssertFalse(PlayerOSDVisibilityPolicy.shouldRestAmbientPlayerHUD(isPaused: true, isPausedOSDResting: true, isScrubbing: false, isQuickPanelOpen: true))
         XCTAssertFalse(PlayerOSDVisibilityPolicy.shouldShowSubtitleOverlay(hasFatalError: true, hasSuspendedFatalError: false, isPictureReadyForReveal: true))
@@ -145,8 +155,10 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         startup.updateEngineStartupFraction(-0.2)
         XCTAssertEqual(startup.engineStartupPercentBucket, 0)
 
-        // Curtain warm-start 180 ms grace vs immediate cold/HDMI display switch
+        // Curtain warm-start 180 ms grace vs immediate cold/HDMI display switch + 280/450 ms fade timings
         XCTAssertEqual(PlaybackCurtainPresentationPolicy.warmStartGraceNanoseconds, 180_000_000)
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.curtainEntranceFadeDurationSeconds, 0.28, accuracy: 0.001)
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.curtainExitFadeDurationSeconds, 0.45, accuracy: 0.001)
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldHoldSilentBlackGrace(hasWarmPreparedSession: true, isAwaitingDisplaySwitch: false, graceElapsed: false))
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldShowCurtainContent(hasWarmPreparedSession: false, isAwaitingDisplaySwitch: false, graceElapsed: false))
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldShowCurtainContent(hasWarmPreparedSession: true, isAwaitingDisplaySwitch: true, graceElapsed: false))

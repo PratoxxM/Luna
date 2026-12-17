@@ -70,13 +70,18 @@ struct SeriesFlowOverlays: View {
 
         ZStack {
             if let resumeSecs {
-                VStack {
-                    SeriesResumeBannerView(
-                        seconds: resumeSecs,
-                        focusBinding: $focusedPromptControl
-                    ) {
-                        hideResumeBanner(returningFocus: true)
-                        viewModel.seekToPosition(0, exact: true)
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        if isNerdHUDVisible {
+                            Spacer(minLength: 0)
+                        }
+                        SeriesResumeBannerView(
+                            seconds: resumeSecs,
+                            focusBinding: $focusedPromptControl
+                        ) {
+                            hideResumeBanner(returningFocus: true)
+                            viewModel.seekToPosition(0, exact: true)
+                        }
                     }
                     .padding(.top, resumeTopPad)
                     .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -85,7 +90,12 @@ struct SeriesFlowOverlays: View {
                     .transition(cardTransition)
                     Spacer(minLength: 0)
                 }
-                .frame(maxWidth: .infinity, alignment: Self.resumeBannerAlignment(isNerdHUDVisible: isNerdHUDVisible))
+                .frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity,
+                    alignment: Self.resumeBannerAlignment(isNerdHUDVisible: isNerdHUDVisible)
+                )
+                .ignoresSafeArea()
             }
 
             VStack {
