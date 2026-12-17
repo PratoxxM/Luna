@@ -237,7 +237,7 @@ struct TopBarTabPillButton: View {
         isIconOnly: Bool = false
     ) -> Color {
         if isIconOnly {
-            if isFocused { return LunaTheme.espressoInk }
+            if isFocused { return LunaTheme.linenPrimary }
             if isActive { return LunaTheme.champagneLight }
             return LunaTheme.sandMuted
         }
@@ -330,9 +330,16 @@ private struct TopBarTabButtonBody: View {
             .background {
                 if isIconOnly {
                     if effectiveFocused {
-                        Circle().fill(LunaTheme.champagneGradient)
+                        ZStack {
+                            Circle().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlFocusedBaseOpacity))
+                            Circle().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlFocusedTintOpacity))
+                            Circle().fill(LunaTheme.warmSpecular.opacity(LunaTheme.controlFocusedSpecularOpacity))
+                        }
                     } else if isActive {
-                        Circle().fill(LunaTheme.champagneLight.opacity(0.18))
+                        ZStack {
+                            Circle().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlSelectedBaseOpacity))
+                            Circle().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlSelectedTintOpacity))
+                        }
                     } else {
                         ZStack {
                             Circle().fill(LunaTheme.espressoBase.opacity(0.65))
@@ -347,7 +354,15 @@ private struct TopBarTabButtonBody: View {
             }
             .overlay {
                 if isIconOnly {
-                    if !effectiveFocused && !isActive {
+                    if effectiveFocused {
+                        Circle()
+                            .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
+                            .allowsHitTesting(false)
+                    } else if isActive {
+                        Circle()
+                            .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                            .allowsHitTesting(false)
+                    } else {
                         Circle()
                             .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
                             .allowsHitTesting(false)

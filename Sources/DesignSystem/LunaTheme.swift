@@ -89,6 +89,10 @@ enum LunaTheme {
     static let champagneLight = Color(red: 232.0 / 255.0, green: 207.0 / 255.0, blue: 166.0 / 255.0)
     /// Brushed bronze/champagne deep stop (`#C69E68`) for primary accent gradients.
     static let champagneDeep = Color(red: 198.0 / 255.0, green: 158.0 / 255.0, blue: 104.0 / 255.0)
+    /// Calibrated brushed bronze-gold light stop (`#C2A070`) for focused primary CTAs.
+    static let ctaBronzeLight = Color(red: 194.0 / 255.0, green: 160.0 / 255.0, blue: 112.0 / 255.0)
+    /// Calibrated brushed bronze-gold deep stop (`#A27E50`) for focused primary CTAs.
+    static let ctaBronzeDeep = Color(red: 162.0 / 255.0, green: 126.0 / 255.0, blue: 80.0 / 255.0)
     /// Deep espresso ink (`#1A1109`) for text & icons over primary champagne buttons.
     static let espressoInk = Color(red: 26.0 / 255.0, green: 17.0 / 255.0, blue: 9.0 / 255.0)
     /// Warm linen primary text (`#F4EFEA`; capped at 85–86% opacity for body copy & HDR player).
@@ -109,6 +113,35 @@ enum LunaTheme {
             endPoint: .bottomTrailing
         )
     }
+
+    static var primaryCTAFocusedGradient: LinearGradient {
+        LinearGradient(
+            colors: [ctaBronzeLight, ctaBronzeDeep],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+    }
+
+    // MARK: - Calibrated Dark Bronze-Glass Control Surfaces
+
+    static let controlFocusedBaseOpacity: Double = 0.88
+    static let controlFocusedTintOpacity: Double = 0.32
+    static let controlFocusedSpecularOpacity: Double = 0.06
+    static let controlFocusedBorderColor: Color = champagneLight.opacity(0.62)
+    static let controlFocusedBorderWidth: CGFloat = 1.25
+
+    static let controlSelectedBaseOpacity: Double = 0.84
+    static let controlSelectedTintOpacity: Double = 0.20
+    static let controlSelectedBorderColor: Color = champagneLight.opacity(0.28)
+
+    static let primaryCTARestingBaseOpacity: Double = 0.86
+    static let primaryCTARestingTintOpacity: Double = 0.24
+    static let primaryCTARestingBorderColor: Color = champagneLight.opacity(0.40)
+
+    static let destructiveFocusedTintOpacity: Double = 0.34
+    static let destructiveFocusedBorderColor: Color = terracottaAlert.opacity(0.75)
+    static let destructiveRestingTintOpacity: Double = 0.16
+    static let destructiveRestingBorderColor: Color = terracottaAlert.opacity(0.32)
 
     static var topLitBorderGradient: LinearGradient {
         LinearGradient(
@@ -172,11 +205,11 @@ enum LunaTheme {
     )
 
     static var playFocusGradient: LinearGradient {
-        champagneGradient
+        primaryCTAFocusedGradient
     }
 
     static var primaryAmberGradient: LinearGradient {
-        champagneGradient
+        primaryCTAFocusedGradient
     }
 
     static func topLightEdgeGradient(

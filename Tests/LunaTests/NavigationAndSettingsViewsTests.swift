@@ -396,7 +396,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         )
         XCTAssertEqual(
             TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: true, isBarFocused: true, isIconOnly: true),
-            LunaTheme.espressoInk
+            LunaTheme.linenPrimary
         )
         let badges = SettingsAudioVideoSectionView.roomProfileBadgeLabels(
             lockMode: .auto,

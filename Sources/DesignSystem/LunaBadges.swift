@@ -300,7 +300,7 @@ struct LunaIconButton: View {
         isSelected: Bool
     ) -> Color {
         if isFocused {
-            return LunaTheme.espressoInk
+            return LunaTheme.linenPrimary
         }
         return isSelected ? LunaTheme.champagneLight : LunaTheme.sandMuted
     }
@@ -351,9 +351,16 @@ private struct LunaIconButtonLabel: View {
             .frame(width: LunaTokens.Layout.iconButton, height: LunaTokens.Layout.iconButton)
             .background {
                 if effectiveFocused {
-                    Circle().fill(LunaTheme.champagneGradient)
+                    ZStack {
+                        Circle().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlFocusedBaseOpacity))
+                        Circle().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlFocusedTintOpacity))
+                        Circle().fill(LunaTheme.warmSpecular.opacity(LunaTheme.controlFocusedSpecularOpacity))
+                    }
                 } else if isSelected {
-                    Circle().fill(LunaTheme.champagneLight.opacity(0.18))
+                    ZStack {
+                        Circle().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlSelectedBaseOpacity))
+                        Circle().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlSelectedTintOpacity))
+                    }
                 } else {
                     ZStack {
                         Circle().fill(LunaTheme.espressoBase.opacity(LunaSmokedBadge.defaultBaseOpacity))
@@ -362,7 +369,15 @@ private struct LunaIconButtonLabel: View {
                 }
             }
             .overlay {
-                if !effectiveFocused && !isSelected {
+                if effectiveFocused {
+                    Circle()
+                        .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
+                        .allowsHitTesting(false)
+                } else if isSelected {
+                    Circle()
+                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                        .allowsHitTesting(false)
+                } else {
                     Circle()
                         .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
                         .allowsHitTesting(false)

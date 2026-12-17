@@ -176,10 +176,10 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertNil(DetailHeroHeaderView.storageLabel(for: TvAvailabilityInfo(state: "remote", tier: "vfs")))
         XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), .clear)
         XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: false, isSelected: true), LunaTheme.champagneLight)
-        XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: true, isSelected: true), LunaTheme.espressoInk)
+        XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: true, isSelected: true), LunaTheme.linenPrimary)
         XCTAssertEqual(LunaPillButton.resolveLabelForeground(isFocused: false, isSelected: false, prominence: .glassPill, accent: .coral), LunaTheme.terracottaAlert)
-        XCTAssertEqual(LunaPillButton.resolveLabelForeground(isFocused: true, isSelected: false, prominence: .glassPill, accent: .coral), LunaTheme.espressoInk)
-        XCTAssertEqual(LunaPillButton.resolveIconForeground(isFocused: true, isSelected: false, prominence: .glassPill, accent: .coral), LunaTheme.espressoInk)
+        XCTAssertEqual(LunaPillButton.resolveLabelForeground(isFocused: true, isSelected: false, prominence: .glassPill, accent: .coral), LunaTheme.linenPrimary)
+        XCTAssertEqual(LunaPillButton.resolveIconForeground(isFocused: true, isSelected: false, prominence: .glassPill, accent: .coral), LunaTheme.linenPrimary)
         XCTAssertEqual(LunaSheetContainer<Text>.resolveTitleFont(usesSerif: true), LunaTheme.Font.modalTitleSerif)
         XCTAssertEqual(LunaSheetContainer<Text>.resolveTitleFont(usesSerif: false), LunaTheme.Font.pageTitle)
 

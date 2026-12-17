@@ -32,7 +32,7 @@ enum LunaSegmentedControlState: Equatable, Sendable {
     var textColor: Color {
         switch self {
         case .selectedFocused, .unselectedFocused:
-            return LunaTheme.espressoInk
+            return LunaTheme.linenPrimary
         case .selectedUnfocused:
             return LunaTheme.champagneLight
         case .unselectedUnfocused:
@@ -117,11 +117,26 @@ private struct LunaSegmentedSegmentLabel: View {
             .background {
                 switch state {
                 case .selectedFocused, .unselectedFocused:
-                    shape.fill(LunaTheme.champagneGradient)
+                    ZStack {
+                        shape.fill(LunaTheme.espressoBase.opacity(LunaTheme.controlFocusedBaseOpacity))
+                        shape.fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlFocusedTintOpacity))
+                        shape.fill(LunaTheme.warmSpecular.opacity(LunaTheme.controlFocusedSpecularOpacity))
+                    }
                 case .selectedUnfocused:
-                    shape.fill(LunaTheme.champagneLight.opacity(0.18))
+                    shape.fill(LunaTheme.champagneDeep.opacity(0.22))
                 case .unselectedUnfocused:
                     Color.clear
+                }
+            }
+            .overlay {
+                if isFocused {
+                    shape
+                        .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
+                        .allowsHitTesting(false)
+                } else if state == .selectedUnfocused {
+                    shape
+                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                        .allowsHitTesting(false)
                 }
             }
             .transaction { $0.animation = nil }
@@ -138,9 +153,9 @@ struct LunaToggleSwitch: View {
 
     nonisolated static func resolveTrackFill(isOn: Bool, isFocused: Bool) -> Color {
         if isOn {
-            return isFocused ? LunaTheme.champagneLight : LunaTheme.champagneDeep
+            return isFocused ? LunaTheme.ctaBronzeLight : LunaTheme.ctaBronzeDeep
         }
-        return isFocused ? LunaTheme.champagneLight.opacity(0.20) : LunaTheme.surfaceElevated
+        return isFocused ? LunaTheme.champagneDeep.opacity(0.26) : LunaTheme.surfaceElevated
     }
 
     var body: some View {
@@ -148,7 +163,7 @@ struct LunaToggleSwitch: View {
             Capsule()
                 .fill(
                     isOn
-                        ? AnyShapeStyle(LunaTheme.champagneGradient)
+                        ? AnyShapeStyle(LunaTheme.primaryCTAFocusedGradient)
                         : AnyShapeStyle(Self.resolveTrackFill(isOn: isOn, isFocused: isFocused))
                 )
                 .overlay(

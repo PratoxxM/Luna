@@ -13,7 +13,7 @@ enum LunaFocusStyle {
     static let borderOpacity: Double = 0.45
     static let glowBlur: CGFloat = 20.0
     static let glowY: CGFloat = 4.0
-    static let glowOpacity: Double = 0.24
+    static let glowOpacity: Double = 0.14
     static let dropShadowColor: Color = Color.black.opacity(0.55)
     static let dropShadowRadius: CGFloat = 22.0
     static let dropShadowY: CGFloat = 12.0
