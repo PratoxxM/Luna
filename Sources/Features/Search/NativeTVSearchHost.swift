@@ -48,7 +48,7 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
         )
         container.onRevealTopBar = onRevealTopBar
         if previewFocusSearchField {
-            container.requestSearchBarFocusOnAppear()
+            container.requestSearchBarFocusOnAppear(forcePreviewVisualFocus: true)
         } else if previewFocusResults {
             container.requestResultsFocusOnAppear()
         }
@@ -142,6 +142,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private var shouldPreferSearchBarFocus: Bool = false
     private var shouldFocusResultsOnAppear: Bool = false
     private var shouldPreferResultsFocus: Bool = false
+    private var isPreviewForcedHeaderFocus: Bool = false
     private var isSearchHeaderFocused: Bool = false
     private var isApplyingSearchChrome: Bool = false
     private var hasConfiguredSearchBarStaticChrome: Bool = false
@@ -172,7 +173,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
 
     override var preferredFocusEnvironments: [any UIFocusEnvironment] {
         if shouldPreferSearchBarFocus {
-            return [searchController.searchBar] + super.preferredFocusEnvironments
+            return super.preferredFocusEnvironments + [searchController.searchBar]
         }
         if shouldPreferResultsFocus {
             return [resultsHostingController] + super.preferredFocusEnvironments
@@ -236,6 +237,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
         if context.nextFocusedView === topEscapeSentinel {
+            isPreviewForcedHeaderFocus = false
             isSearchHeaderFocused = false
             topEscapeSentinel.isEscapeArmed = false
             NativeTVSearchChromeStyler.styleSearchTextFields(
@@ -247,29 +249,34 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             return
         }
         if let nextItem = context.nextFocusedItem {
-            let inHeader = isEnvironmentInSearchHeader(nextItem)
             let inResults = isEnvironmentInResults(nextItem)
+            let inHeader = !inResults && isEnvironmentInSearchHeader(nextItem)
+            if inResults {
+                isPreviewForcedHeaderFocus = false
+            }
             if inHeader || inResults {
                 shouldPreferSearchBarFocus = false
                 shouldPreferResultsFocus = false
             }
-            isSearchHeaderFocused = inHeader
+            let effectiveHeaderFocus = inHeader || isPreviewForcedHeaderFocus
+            isSearchHeaderFocused = effectiveHeaderFocus
             topEscapeSentinel.isEscapeArmed = inHeader
             NativeTVSearchChromeStyler.styleSearchTextFields(
                 in: searchController.searchBar,
                 placeholderText: placeholderText,
-                isHeaderFocused: isSearchHeaderFocused
+                isHeaderFocused: effectiveHeaderFocus
             )
             if inHeader {
                 stripSystemChromeAndDividers(force: true)
             }
         } else {
-            isSearchHeaderFocused = false
+            let effectiveHeaderFocus = isPreviewForcedHeaderFocus
+            isSearchHeaderFocused = effectiveHeaderFocus
             topEscapeSentinel.isEscapeArmed = false
             NativeTVSearchChromeStyler.styleSearchTextFields(
                 in: searchController.searchBar,
                 placeholderText: placeholderText,
-                isHeaderFocused: false
+                isHeaderFocused: effectiveHeaderFocus
             )
         }
     }
@@ -293,7 +300,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         }
     }
 
-    func requestSearchBarFocusOnAppear() {
+    func requestSearchBarFocusOnAppear(forcePreviewVisualFocus: Bool = false) {
+        isPreviewForcedHeaderFocus = forcePreviewVisualFocus
         shouldPreferResultsFocus = false
         shouldFocusResultsOnAppear = false
         shouldPreferSearchBarFocus = true
@@ -301,6 +309,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     func requestResultsFocusOnAppear() {
+        isPreviewForcedHeaderFocus = false
         shouldPreferSearchBarFocus = false
         shouldFocusSearchBarOnAppear = false
         shouldPreferResultsFocus = true
@@ -332,6 +341,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     func focusResults() {
+        isPreviewForcedHeaderFocus = false
         shouldPreferSearchBarFocus = false
         shouldFocusSearchBarOnAppear = false
         shouldPreferResultsFocus = true
@@ -532,11 +542,16 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         )
     }
 
-    private func resolveCurrentHeaderFocusState() -> Bool {
+    func resolveCurrentHeaderFocusState() -> Bool {
         if let focusedItem = UIFocusSystem.focusSystem(for: self)?.focusedItem {
-            return isEnvironmentInSearchHeader(focusedItem)
+            if isEnvironmentInResults(focusedItem) {
+                return false
+            }
+            if isEnvironmentInSearchHeader(focusedItem) {
+                return true
+            }
         }
-        return shouldPreferSearchBarFocus && !shouldPreferResultsFocus
+        return isPreviewForcedHeaderFocus
     }
 
     func isEnvironmentInSearchHeader(_ candidate: any UIFocusEnvironment) -> Bool {

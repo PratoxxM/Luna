@@ -114,6 +114,11 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertTrue(container.isEnvironmentInSearchHeader(controllerEnv))
         XCTAssertFalse(container.isEnvironmentInSearchHeader(resultsEnv))
         XCTAssertFalse(container.isEnvironmentInSearchHeader(externalEnv))
+        XCTAssertFalse(container.resolveCurrentHeaderFocusState())
+        container.requestSearchBarFocusOnAppear(forcePreviewVisualFocus: true)
+        XCTAssertTrue(container.resolveCurrentHeaderFocusState())
+        container.requestResultsFocusOnAppear()
+        XCTAssertFalse(container.resolveCurrentHeaderFocusState())
     }
 
     @MainActor
