@@ -45,7 +45,8 @@ final class DesignSystemControlsTests: XCTestCase {
 
     @MainActor
     func testSearchChromeStylerTokensKeyLabelsAndFieldCuration() throws {
-        try assertUIRGB(NativeTVSearchChromeStyler.searchFieldBaseUIColor, r: 29, g: 22, b: 17)
+        try assertUIRGB(NativeTVSearchChromeStyler.searchFieldBaseUIColor, r: 26, g: 20, b: 15)
+        try assertUIRGB(NativeTVSearchChromeStyler.searchFieldFocusedFillUIColor, r: 39, g: 31, b: 23)
         try assertUIRGB(NativeTVSearchChromeStyler.specialKeyFillUIColor, r: 38, g: 30, b: 23)
 
         XCTAssertTrue(NativeTVSearchChromeStyler.isSpecialKeyboardKeyLabel("123"))
@@ -62,18 +63,83 @@ final class DesignSystemControlsTests: XCTestCase {
 
         let rawFrame = CGRect(x: 80, y: 10, width: 1760, height: 72)
         let textField = UITextField(frame: rawFrame)
-        let existingLeftView = UIView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let existingLeftView = UIImageView(frame: CGRect(x: 0, y: 0, width: 56, height: 56))
+        existingLeftView.image = UIImage(
+            systemName: "magnifyingglass",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 48, weight: .regular)
+        )
         textField.leftView = existingLeftView
         textField.leftViewMode = .always
-        NativeTVSearchChromeStyler.applySearchFieldStyling(to: textField, placeholderText: "Søk...")
+        NativeTVSearchChromeStyler.applySearchFieldStyling(to: textField, placeholderText: "Søk...", isHeaderFocused: false)
         XCTAssertEqual(textField.frame, rawFrame)
         XCTAssertTrue(textField.leftView === existingLeftView)
         XCTAssertEqual(textField.font, LunaTheme.Font.searchFieldUIFont(weight: .medium))
         XCTAssertEqual(textField.layer.cornerRadius, 16, accuracy: 0.1)
+        let restingRim = try XCTUnwrap(textField.layer.sublayers?.first(where: { $0.name == "luna.searchField.specularRim" }) as? CAGradientLayer)
+        let restingMask = try XCTUnwrap(restingRim.mask as? CAShapeLayer)
+        XCTAssertEqual(restingMask.lineWidth, 0.9, accuracy: 0.05)
+        XCTAssertLessThanOrEqual(max(existingLeftView.image?.size.width ?? 0, existingLeftView.image?.size.height ?? 0), 30.0)
+        XCTAssertEqual(existingLeftView.preferredSymbolConfiguration?.pointSize ?? 0, 25.0, accuracy: 0.1)
+
+        // Idempotent focused styling updates rim width and tint without mutating frame or replacing leftView
+        NativeTVSearchChromeStyler.applySearchFieldStyling(to: textField, placeholderText: "Søk...", isHeaderFocused: true)
+        XCTAssertEqual(textField.frame, rawFrame)
+        XCTAssertTrue(textField.leftView === existingLeftView)
+        let focusedRim = try XCTUnwrap(textField.layer.sublayers?.first(where: { $0.name == "luna.searchField.specularRim" }) as? CAGradientLayer)
+        let focusedMask = try XCTUnwrap(focusedRim.mask as? CAShapeLayer)
+        XCTAssertEqual(focusedMask.lineWidth, 1.75, accuracy: 0.05)
+        XCTAssertEqual(focusedRim.locations?.count, 3)
 
         let font = LunaTheme.Font.searchFieldUIFont()
         XCTAssertGreaterThanOrEqual(font.pointSize, LunaTheme.Font.minimumPointSizeFloor)
         XCTAssertEqual(font.pointSize, 30.0, accuracy: 0.1)
+    }
+
+    @MainActor
+    func testEtappeCAtmosphereFocusLayoutAndCraftTokens() throws {
+        // 1. Cohesive night sky & larger crescent moon aura
+        try assertRGB(LunaCrescentMarkView.moonlightAuraColor, r: 212, g: 182, b: 126)
+        XCTAssertEqual(LunaTopBarView.topBarEmblemSize, 36, accuracy: 0.1)
+        let stars = AmbientBackdropView.nordicStars
+        XCTAssertFalse(stars.isEmpty)
+        XCTAssertTrue(stars.allSatisfy { $0.x <= 0.60 && $0.y <= 0.14 && !$0.isFourPointGlint })
+
+        // 2. Utility top-bar buttons never wear a false focus rim at rest
+        XCTAssertFalse(TopBarTabPillButton.usesSpecularFocusRim(isActive: true, isFocused: false, isIconOnly: true))
+        XCTAssertTrue(TopBarTabPillButton.usesSpecularFocusRim(isActive: true, isFocused: true, isIconOnly: true))
+        XCTAssertTrue(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: false, isBarFocused: false))
+        XCTAssertFalse(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: false, isBarFocused: true))
+        XCTAssertFalse(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: true, isBarFocused: true))
+
+        // 3. Double-edge card focus & authoritative primary CTA tokens
+        XCTAssertEqual(LunaFocusStyle.cardInnerSeparatorWidth, 1.0, accuracy: 0.01)
+        XCTAssertGreaterThan(LunaFocusStyle.cardGlowOpacity, 0.18)
+        XCTAssertEqual(LunaTheme.primaryCTAFocusedBorderWidth, 1.75, accuracy: 0.01)
+        try assertRGB(LunaTheme.cardFocusInnerSeparator, r: 13, g: 10, b: 7)
+        try assertRGB(LunaTheme.primaryCTAFocusedTop, r: 58, g: 43, b: 30)
+        try assertRGB(LunaTheme.primaryCTAFocusedBottom, r: 32, g: 23, b: 16)
+
+        // 4. Settings sidebar & straight right-column alignment
+        XCTAssertEqual(SettingsView.sidebarRowTextColor(isFocused: false, isSelected: true), LunaTheme.linenPrimary)
+        XCTAssertEqual(SettingsView.sidebarRowIconColor(isFocused: false, isSelected: true), LunaTheme.primaryRestingIconColor)
+        XCTAssertEqual(SettingsAdvancedSectionView.menuDisplayRowAxis, .horizontal)
+        XCTAssertEqual(SettingsAdvancedSectionView.dualLayerRowAxis, .horizontal)
+
+        // 5. Home rhythm, Search shelf tail clipping, Season underline tab & Overview sheet
+        XCTAssertEqual(HomeView.contentTopPadding, 138, accuracy: 0.1)
+        XCTAssertEqual(ShelfRowView.backdropTrailingClearTailWidth, 50, accuracy: 0.1)
+        XCTAssertEqual(LunaUnderlineTabButton.restingUnderlineHeight, 2.0, accuracy: 0.01)
+        XCTAssertEqual(LunaUnderlineTabButton.resolveChevronColor(isFocused: false, isActive: true), LunaTheme.primaryRestingIconColor)
+        XCTAssertFalse(DetailOverviewSheetView.showsQuoteBar)
+
+        // 6. Warm champagne NVMe tag, softer corner badges & balanced icon weights
+        try assertRGB(SourceCandidateRowView.tagTextColor(for: .nvme, hdrSafe: false), r: 210, g: 180, b: 126)
+        try assertRGB(SourceCandidateRowView.tagFillColor(for: .nvme), r: 40, g: 31, b: 22)
+        try assertRGB(SourceCandidateRowView.tagFillColor(for: .stream), r: 29, g: 23, b: 17)
+        XCTAssertEqual(LunaArtBadge.badgeMinWidth, 92, accuracy: 0.1)
+        XCTAssertEqual(LunaIconButton.resolvedSymbolWeight(for: "checkmark"), .semibold)
+        XCTAssertEqual(LunaIconButton.resolvedSymbolWeight(for: "plus"), .semibold)
+        XCTAssertEqual(LunaIconButton.resolvedSymbolWeight(for: "eye"), .medium)
     }
 
     @MainActor

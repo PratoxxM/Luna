@@ -626,4 +626,22 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         }
         XCTAssertFalse(SubtitleCodecClassifier.isBitmap(nil))
     }
+
+    func testSettingsAdvancedCompactDisplayTitlesAndDescriptions() {
+        XCTAssertEqual(MenuDisplayMode.sdr60Hz.displayTitle, "SDR 60 Hz")
+        XCTAssertEqual(MenuDisplayMode.preserveHDR60HzQMS.displayTitle, "HDR 60 Hz (QMS)")
+        XCTAssertEqual(MenuDisplayMode.preserveExactMatch.displayTitle, "Filmens modus")
+        for mode in MenuDisplayMode.allCases {
+            XCTAssertFalse(mode.shortDescription.isEmpty)
+            XCTAssertFalse(mode.shortDescription.hasSuffix("."))
+        }
+
+        XCTAssertEqual(DualLayerOverrideMode.auto.displayTitle, "Auto")
+        XCTAssertEqual(DualLayerOverrideMode.forceOn.displayTitle, "Tving P7 FEL")
+        XCTAssertEqual(DualLayerOverrideMode.forceOff.displayTitle, "HDR10-baselag")
+        for mode in DualLayerOverrideMode.allCases {
+            XCTAssertFalse(mode.shortDescription.isEmpty)
+            XCTAssertFalse(mode.shortDescription.hasSuffix("."))
+        }
+    }
 }

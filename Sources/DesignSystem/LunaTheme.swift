@@ -149,6 +149,20 @@ enum LunaTheme {
     static let primaryCTARestingFill = Color(red: 37.0 / 255.0, green: 28.0 / 255.0, blue: 21.0 / 255.0)
     static let primaryRestingIconColor = Color(red: 200.0 / 255.0, green: 172.0 / 255.0, blue: 120.0 / 255.0)
     static let primaryRestingLabelColor = Color(red: 232.0 / 255.0, green: 222.0 / 255.0, blue: 206.0 / 255.0)
+    /// Resting active fill for Settings sidebar & utility top-bar buttons (`#241C15`).
+    static let sidebarSelectedRestingFill = Color(red: 36.0 / 255.0, green: 28.0 / 255.0, blue: 21.0 / 255.0)
+    /// Card focus double-edge tokens: inner espresso separator (`#0D0A07`), bolder specular bronze rim & warm halo.
+    static let cardFocusInnerSeparator = Color(red: 13.0 / 255.0, green: 10.0 / 255.0, blue: 7.0 / 255.0)
+    static let cardSpecularRimTop = Color(red: 222.0 / 255.0, green: 192.0 / 255.0, blue: 136.0 / 255.0)
+    static let cardSpecularRimMid = Color(red: 140.0 / 255.0, green: 110.0 / 255.0, blue: 70.0 / 255.0)
+    static let cardSpecularRimBottom = Color(red: 74.0 / 255.0, green: 57.0 / 255.0, blue: 37.0 / 255.0)
+    static let cardFocusHaloColor = Color(red: 200.0 / 255.0, green: 168.0 / 255.0, blue: 112.0 / 255.0)
+    /// Authoritative focused primary CTA mahogany stops (`#3A2B1E` -> `#201710`) & rim (`#DFC28C` -> `#7A5E3C`).
+    static let primaryCTAFocusedTop = Color(red: 58.0 / 255.0, green: 43.0 / 255.0, blue: 30.0 / 255.0)
+    static let primaryCTAFocusedBottom = Color(red: 32.0 / 255.0, green: 23.0 / 255.0, blue: 16.0 / 255.0)
+    static let primaryCTARimTop = Color(red: 223.0 / 255.0, green: 194.0 / 255.0, blue: 140.0 / 255.0)
+    static let primaryCTARimBottom = Color(red: 122.0 / 255.0, green: 94.0 / 255.0, blue: 60.0 / 255.0)
+    static let primaryCTAFocusedBorderWidth: CGFloat = 1.75
     /// Quiet resting secondary control fill (`#1C1611`) and recessed grid cell fill (`#1A140F`).
     static let secondaryRestingFill = Color(red: 28.0 / 255.0, green: 22.0 / 255.0, blue: 17.0 / 255.0)
     static let gridCellRestingFill = Color(red: 26.0 / 255.0, green: 20.0 / 255.0, blue: 15.0 / 255.0)
@@ -227,6 +241,38 @@ enum LunaTheme {
                 .init(color: specularRimTop.opacity(0.78), location: 0.0),
                 .init(color: specularRimMid.opacity(0.38), location: 0.48),
                 .init(color: specularRimBottom.opacity(0.22), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var cardSpecularFocusRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: cardSpecularRimTop.opacity(0.90), location: 0.0),
+                .init(color: cardSpecularRimMid.opacity(0.68), location: 0.48),
+                .init(color: cardSpecularRimBottom.opacity(0.52), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var primaryCTAFocusedMahoganyGradient: LinearGradient {
+        LinearGradient(
+            colors: [primaryCTAFocusedTop, primaryCTAFocusedBottom],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var primaryCTAFocusedRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: primaryCTARimTop.opacity(0.92), location: 0.0),
+                .init(color: Color(red: 174.0 / 255.0, green: 140.0 / 255.0, blue: 92.0 / 255.0).opacity(0.68), location: 0.50),
+                .init(color: primaryCTARimBottom.opacity(0.56), location: 1.0),
             ],
             startPoint: .top,
             endPoint: .bottom

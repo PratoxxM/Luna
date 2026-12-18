@@ -14,10 +14,12 @@ private final class TopBarFocusStateBox {
 struct LunaTopBarView: View {
     static let contentTopPadding: CGFloat = LunaTokens.Layout.contentTop
     static let focusDebounceNanoseconds: UInt64 = LunaTokens.Motion.focusSelectDebounceNanoseconds
+    nonisolated static let topBarEmblemSize: CGFloat = 36
 
     @Binding var selectedTab: MainNavigationTab
     var focusRequestNonce: Int = 0
     var isUpwardBridgeEnabled: Bool = false
+    var suppressesInitialDefaultFocus: Bool = false
     var onFocusPresenceChanged: (Bool) -> Void = { _ in }
     var onRequestDownwardContentFocus: (MainNavigationTab) -> Void = { _ in }
 
@@ -30,12 +32,14 @@ struct LunaTopBarView: View {
         selectedTab: Binding<MainNavigationTab>,
         focusRequestNonce: Int = 0,
         isUpwardBridgeEnabled: Bool = false,
+        suppressesInitialDefaultFocus: Bool = false,
         onFocusPresenceChanged: @escaping (Bool) -> Void = { _ in },
         onRequestDownwardContentFocus: @escaping (MainNavigationTab) -> Void = { _ in }
     ) {
         self._selectedTab = selectedTab
         self.focusRequestNonce = focusRequestNonce
         self.isUpwardBridgeEnabled = isUpwardBridgeEnabled
+        self.suppressesInitialDefaultFocus = suppressesInitialDefaultFocus
         self.onFocusPresenceChanged = onFocusPresenceChanged
         self.onRequestDownwardContentFocus = onRequestDownwardContentFocus
         self._stateBox = State(initialValue: TopBarFocusStateBox(initialTab: selectedTab.wrappedValue))
@@ -68,7 +72,11 @@ struct LunaTopBarView: View {
             .padding(.horizontal, LunaTheme.horizontalGutter)
             .padding(.top, LunaTokens.Layout.safeTop)
             .padding(.bottom, 14)
-            .defaultFocus($focusedTab, selectedTab as MainNavigationTab?, priority: .automatic)
+            .defaultFocus(
+                $focusedTab,
+                suppressesInitialDefaultFocus ? nil : (selectedTab as MainNavigationTab?),
+                priority: .automatic
+            )
             .focusScope(topBarFocusNamespace)
             .focusSection()
 
@@ -187,11 +195,11 @@ struct LunaTopBarView: View {
             }
         }
         .focused($focusedTab, equals: tab)
-        .prefersDefaultFocus(selectedTab == tab, in: topBarFocusNamespace)
+        .prefersDefaultFocus(!suppressesInitialDefaultFocus && selectedTab == tab, in: topBarFocusNamespace)
     }
 
     private var emblemView: some View {
-        LunaCrescentMarkView(size: 32, color: LunaTheme.champagneLight, sculpted: true)
+        LunaCrescentMarkView(size: Self.topBarEmblemSize, color: LunaTheme.champagneLight, sculpted: true)
             .allowsHitTesting(false)
     }
 }
@@ -206,6 +214,8 @@ struct TopBarTabPillButton: View {
 
     nonisolated static let primaryTabHeight: CGFloat = 50
     nonisolated static let utilityButtonSize: CGFloat = 56
+    nonisolated static let utilityActiveRestingFill: Color = LunaTheme.sidebarSelectedRestingFill
+    nonisolated static let utilityRestingIndicatorWidth: CGFloat = 18
     nonisolated static let restingIndicatorWidth: CGFloat = 28
     nonisolated static let restingIndicatorHeight: CGFloat = 1.75
 
@@ -217,6 +227,22 @@ struct TopBarTabPillButton: View {
         isActive && !isFocused && !isBarFocused
     }
 
+    nonisolated static func shouldShowUtilityActiveUnderline(
+        isActive: Bool,
+        isFocused: Bool,
+        isBarFocused: Bool = false
+    ) -> Bool {
+        isActive && !isFocused && !isBarFocused
+    }
+
+    nonisolated static func usesSpecularFocusRim(
+        isActive: Bool,
+        isFocused: Bool,
+        isIconOnly: Bool = false
+    ) -> Bool {
+        isFocused
+    }
+
     nonisolated static func resolveTextColor(
         isActive: Bool,
         isFocused: Bool,
@@ -225,7 +251,7 @@ struct TopBarTabPillButton: View {
     ) -> Color {
         if isIconOnly {
             if isFocused { return LunaTheme.linenPrimary }
-            if isActive { return LunaTheme.primaryRestingIconColor }
+            if isActive && !isBarFocused { return LunaTheme.primaryRestingIconColor }
             return LunaTheme.sandMuted
         }
         if isFocused || (isActive && !isBarFocused) {
@@ -309,15 +335,25 @@ private struct TopBarTabButtonBody: View {
         )
         let dimmedInactivePrimary = (!isIconOnly && !effectiveFocused && !(isActive && !isBarFocused))
 
+        let showUtilityUnderline = isIconOnly && TopBarTabPillButton.shouldShowUtilityActiveUnderline(
+            isActive: isActive,
+            isFocused: effectiveFocused,
+            isBarFocused: isBarFocused
+        )
+        let usesFocusRim = TopBarTabPillButton.usesSpecularFocusRim(
+            isActive: isActive,
+            isFocused: effectiveFocused,
+            isIconOnly: isIconOnly
+        )
         let iconTintColor: Color = effectiveFocused
             ? LunaTheme.tabFocusedTop
-            : (isActive ? LunaTheme.primaryCTARestingFill : LunaTheme.secondaryRestingFill)
-        let iconBorderGradient: LinearGradient = effectiveFocused
+            : (showUtilityUnderline ? TopBarTabPillButton.utilityActiveRestingFill : LunaTheme.secondaryRestingFill)
+        let iconBorderGradient: LinearGradient = usesFocusRim
             ? LunaTheme.specularFocusRimGradient
-            : (isActive ? LunaTheme.selectedRestingRimGradient : LunaTheme.controlRestingRimGradient)
-        let iconBorderWidth: CGFloat = effectiveFocused
+            : LunaTheme.controlRestingRimGradient
+        let iconBorderWidth: CGFloat = usesFocusRim
             ? LunaTheme.controlFocusedBorderWidth
-            : (isActive ? 1.0 : 0.9)
+            : LunaTheme.topLitBorderWidth
 
         let labelView = configuration.label
             .foregroundStyle(dimmedInactivePrimary ? textColor.opacity(0.84) : textColor)
@@ -333,9 +369,21 @@ private struct TopBarTabButtonBody: View {
                     borderColor: nil,
                     borderGradient: iconBorderGradient,
                     borderWidth: iconBorderWidth,
-                    showsShadow: !effectiveFocused,
+                    showsShadow: false,
                     clipsContent: false
                 )
+                .overlay(alignment: .bottom) {
+                    if showUtilityUnderline {
+                        Capsule()
+                            .fill(LunaTheme.tabActiveThread.opacity(0.84))
+                            .frame(
+                                width: TopBarTabPillButton.utilityRestingIndicatorWidth,
+                                height: TopBarTabPillButton.restingIndicatorHeight
+                            )
+                            .offset(y: 7)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .contentShape(Circle())
                 .scaleEffect(pressScale)
                 .lunaTwoLayerFocusLift(isFocused: effectiveFocused, scale: LunaFocusStyle.controlScale)

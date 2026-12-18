@@ -149,6 +149,11 @@ struct SearchView: View {
                 if previewFocusSearchField && !didApplyPreviewFieldFocus {
                     didApplyPreviewFieldFocus = true
                     searchBarFocusRequestNonce &+= 1
+                } else if PreviewLaunchConfiguration.current?.screen == .search,
+                          !previewFocusSearchField,
+                          !viewModel.trimmedQuery.isEmpty,
+                          controlFocus == nil {
+                    controlFocus = .kindFilter(.all)
                 }
             }
             .task(id: "popular#\(sessionStore.homeRefreshNonce)#active:\(isActiveTab)") {
@@ -427,7 +432,12 @@ struct SearchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
-            .lunaTrailingEdgeFade(width: 96, verticalBleed: 64, leadingBleed: 48)
+            .lunaTrailingEdgeFade(
+                width: ShelfRowView.backdropTrailingFadeWidth,
+                clearTailWidth: ShelfRowView.backdropTrailingClearTailWidth,
+                verticalBleed: 64,
+                leadingBleed: 48
+            )
             .focusSection()
         }
     }

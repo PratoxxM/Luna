@@ -60,6 +60,12 @@ enum LunaCrescentGeometry {
 
 /// Clean single-path vector crescent moon brand mark filled without even-odd cutter artifacts.
 struct LunaCrescentMarkView: View {
+    nonisolated static let moonlightAuraColor = Color(
+        red: 212.0 / 255.0,
+        green: 182.0 / 255.0,
+        blue: 126.0 / 255.0
+    )
+
     var size: CGFloat
     var color: Color
     var sculpted: Bool
@@ -86,9 +92,9 @@ struct LunaCrescentMarkView: View {
 
             if sculpted {
                 let gradient = Gradient(stops: [
-                    .init(color: Color(red: 228.0 / 255.0, green: 204.0 / 255.0, blue: 153.0 / 255.0), location: 0.0),
-                    .init(color: Color(red: 197.0 / 255.0, green: 164.0 / 255.0, blue: 107.0 / 255.0), location: 0.52),
-                    .init(color: Color(red: 127.0 / 255.0, green: 98.0 / 255.0, blue: 59.0 / 255.0), location: 1.0),
+                    .init(color: Color(red: 239.0 / 255.0, green: 224.0 / 255.0, blue: 188.0 / 255.0), location: 0.0),
+                    .init(color: Self.moonlightAuraColor, location: 0.50),
+                    .init(color: Color(red: 150.0 / 255.0, green: 117.0 / 255.0, blue: 70.0 / 255.0), location: 1.0),
                 ])
                 context.fill(
                     path,
@@ -104,13 +110,13 @@ struct LunaCrescentMarkView: View {
                     path,
                     with: .linearGradient(
                         Gradient(colors: [
-                            LunaTheme.linenPrimary.opacity(0.24),
+                            LunaTheme.linenPrimary.opacity(0.28),
                             .clear,
                         ]),
                         startPoint: CGPoint(x: 0, y: 0),
                         endPoint: CGPoint(x: canvasSize.width * 0.85, y: canvasSize.height * 0.85)
                     ),
-                    lineWidth: 0.6
+                    lineWidth: 0.65
                 )
             } else {
                 context.fill(path, with: .color(color), style: FillStyle(eoFill: false))
@@ -121,15 +127,17 @@ struct LunaCrescentMarkView: View {
             if sculpted {
                 RadialGradient(
                     stops: [
-                        .init(color: LunaTheme.champagneLight.opacity(0.14), location: 0.0),
-                        .init(color: LunaTheme.specularRimTop.opacity(0.04), location: 0.52),
+                        .init(color: Self.moonlightAuraColor.opacity(0.20), location: 0.0),
+                        .init(color: Self.moonlightAuraColor.opacity(0.11), location: 0.34),
+                        .init(color: LunaTheme.champagneDeep.opacity(0.04), location: 0.65),
                         .init(color: .clear, location: 1.0),
                     ],
                     center: .center,
-                    startRadius: size * 0.12,
-                    endRadius: size * 1.18
+                    startRadius: size * 0.08,
+                    endRadius: size * 2.55
                 )
-                .frame(width: size * 2.4, height: size * 2.4)
+                .frame(width: size * 5.6, height: size * 5.6)
+                .blur(radius: min(size * 0.65, 28))
                 .allowsHitTesting(false)
             }
         }

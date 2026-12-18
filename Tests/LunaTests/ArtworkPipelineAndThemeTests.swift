@@ -313,7 +313,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertEqual(LunaFocusStyle.glowBlur, 24.0, accuracy: 0.001)
         XCTAssertEqual(LunaFocusStyle.glowOpacity, 0.14, accuracy: 0.001)
         XCTAssertEqual(LunaFocusStyle.borderWidth, 0.8, accuracy: 0.001)
-        XCTAssertEqual(LunaFocusStyle.cardBorderWidth, 1.25, accuracy: 0.001)
+        XCTAssertEqual(LunaFocusStyle.cardBorderWidth, 2.0, accuracy: 0.001)
         XCTAssertEqual(LunaFocusStyle.springResponse, 0.26, accuracy: 0.001)
         XCTAssertEqual(LunaFocusStyle.springDamping, 0.80, accuracy: 0.001)
 
@@ -371,7 +371,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertFalse(stars.isEmpty)
         XCTAssertTrue(stars.allSatisfy { $0.y > 0 && $0.y <= 0.16 && $0.opacity <= 0.16 })
         XCTAssertEqual(Set(stars.map(\.layer)), [1, 2, 3])
-        XCTAssertTrue((2...3).contains(stars.filter(\.isFourPointGlint).count))
+        XCTAssertTrue(stars.filter(\.isFourPointGlint).isEmpty)
 
         let crescentPoints = LunaCrescentGeometry.crescentPoints(side: 100, center: CGPoint(x: 50, y: 50))
         XCTAssertGreaterThan(crescentPoints.count, 100)

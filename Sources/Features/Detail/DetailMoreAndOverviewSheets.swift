@@ -209,6 +209,8 @@ struct DetailOverviewSheetView: View {
     private static let topScrollFadeHeight: CGFloat = 12
     private static let bottomScrollFadeHeight: CGFloat = 14
     nonisolated static let maxScrollAreaHeight: CGFloat = 620
+    nonisolated static let showsQuoteBar: Bool = false
+    nonisolated static let bodyLineSpacing: CGFloat = 8.0
 
     nonisolated static func resolvedScrollHeight(
         contentHeight: CGFloat,
@@ -263,14 +265,14 @@ struct DetailOverviewSheetView: View {
             title: item.title,
             titleUsesSerif: true,
             width: .narrow,
-            maxHeight: 860,
             onClose: onClose
         ) {
             ScrollView(.vertical, showsIndicators: isScrollable) {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 22) {
                     ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
                         Text(paragraph)
                             .lunaEditorialBodyStyle()
+                            .lineSpacing(Self.bodyLineSpacing)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .focusable(true)
@@ -279,15 +281,7 @@ struct DetailOverviewSheetView: View {
                             .prefersDefaultFocus(index == 0, in: overviewFocusNamespace)
                     }
                 }
-                .padding(.leading, 24)
-                .padding(.vertical, 6)
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(LunaTheme.tabActiveThread.opacity(0.60))
-                        .frame(width: 3)
-                        .padding(.vertical, 10)
-                        .allowsHitTesting(false)
-                }
+                .padding(.vertical, 4)
                 .onGeometryChange(for: CGFloat.self) { geo in
                     geo.size.height
                 } action: { newHeight in

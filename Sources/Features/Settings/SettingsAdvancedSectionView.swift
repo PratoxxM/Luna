@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SettingsAdvancedSectionView: View {
+    nonisolated static let menuDisplayRowAxis: Axis = .horizontal
+    nonisolated static let dualLayerRowAxis: Axis = .horizontal
     nonisolated static let audioSyncRowAxis: Axis = .horizontal
 
     @Environment(ComfortPreferences.self) private var comfort
@@ -18,7 +20,7 @@ struct SettingsAdvancedSectionView: View {
                 LunaControlRow(
                     title: "Meny-skjermmodus",
                     subtitle: comfort.menuDisplayMode.shortDescription,
-                    axis: .vertical
+                    axis: Self.menuDisplayRowAxis
                 ) {
                     LunaSegmentedControl(
                         options: MenuDisplayMode.allCases.map {
@@ -51,7 +53,8 @@ struct SettingsAdvancedSectionView: View {
 
                 LunaControlRow(
                     title: "Dolby Vision P7 FEL",
-                    axis: .vertical
+                    subtitle: comfort.dualLayerOverride.shortDescription,
+                    axis: Self.dualLayerRowAxis
                 ) {
                     LunaSegmentedControl(
                         options: DualLayerOverrideMode.allCases.map {

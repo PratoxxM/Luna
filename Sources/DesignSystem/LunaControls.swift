@@ -468,9 +468,17 @@ struct LunaToggleSwitch: View {
 
 // MARK: - Underlined Text Tab & Smoked Badge
 
-/// Editorial serif section tab underlined by a full-width thin matte-bronze thread when active
-/// (`Sesong 28 ⌄`, inline seasons), lifting into a dark bronze specular pill on focus.
+/// Editorial serif section tab underlined by a full-width warm matte-bronze thread when active
+/// (`Sesong 28 ⌄`, inline seasons), lifting into a dark mahogany specular pill on focus.
 struct LunaUnderlineTabButton: View {
+    nonisolated static let restingUnderlineHeight: CGFloat = 2.0
+    nonisolated static let restingUnderlineColor: Color = LunaTheme.tabActiveThread.opacity(0.70)
+
+    nonisolated static func resolveChevronColor(isFocused: Bool, isActive: Bool) -> Color {
+        if isFocused { return LunaTheme.champagneLight }
+        return isActive ? LunaTheme.primaryRestingIconColor : LunaTheme.sandMuted
+    }
+
     let title: String
     var trailingSystemImage: String? = nil
     let isActive: Bool
@@ -478,22 +486,50 @@ struct LunaUnderlineTabButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Text(title)
-                    .font(LunaTheme.Font.sectionSerif)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-
-                if let trailingSystemImage {
-                    Image(systemName: trailingSystemImage)
-                        .font(LunaTheme.Font.pillIcon)
-                        .opacity(0.84)
-                }
-            }
+            LunaUnderlineTabLabel(
+                title: title,
+                trailingSystemImage: trailingSystemImage,
+                isActive: isActive
+            )
         }
         .buttonStyle(LunaUnderlineTabButtonStyle(isActive: isActive))
         .focusEffectDisabled(true)
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
+    }
+}
+
+private struct LunaUnderlineTabLabel: View {
+    @Environment(\.isFocused) private var isFocused
+
+    let title: String
+    let trailingSystemImage: String?
+    let isActive: Bool
+
+    var body: some View {
+        let textColor = (isFocused || isActive) ? LunaTheme.linenPrimary : LunaTheme.sandMuted
+        HStack(spacing: 10) {
+            Text(title)
+                .font(LunaTheme.Font.sectionSerif)
+                .foregroundStyle(textColor)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+
+            if let trailingSystemImage {
+                Image(systemName: trailingSystemImage)
+                    .font(LunaTheme.Font.pillIcon.weight(.semibold))
+                    .foregroundStyle(LunaUnderlineTabButton.resolveChevronColor(isFocused: isFocused, isActive: isActive))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if isActive && !isFocused {
+                Capsule()
+                    .fill(LunaUnderlineTabButton.restingUnderlineColor)
+                    .frame(height: LunaUnderlineTabButton.restingUnderlineHeight)
+                    .shadow(color: LunaTheme.tabActiveThread.opacity(0.28), radius: 4, x: 0, y: 1)
+                    .offset(y: 6)
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 
@@ -515,32 +551,20 @@ private struct LunaUnderlineTabBody: View {
     var body: some View {
         let shape = Capsule()
         let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
-        let textColor = (isFocused || isActive) ? LunaTheme.linenPrimary : LunaTheme.sandMuted
 
         configuration.label
-            .foregroundStyle(textColor)
-            .overlay(alignment: .bottom) {
-                if isActive && !isFocused {
-                    Capsule()
-                        .fill(LunaTheme.tabActiveThread.opacity(0.85))
-                        .frame(height: 1.75)
-                        .shadow(color: LunaTheme.tabActiveThread.opacity(0.22), radius: 4, x: 0, y: 1)
-                        .offset(y: 7)
-                        .allowsHitTesting(false)
-                }
-            }
             .padding(.horizontal, 18)
             .padding(.top, 8)
             .padding(.bottom, 14)
             .background {
                 if isFocused {
-                    shape.fill(LunaTheme.controlFocusedGradient)
+                    shape.fill(LunaTheme.primaryCTAFocusedMahoganyGradient)
                 }
             }
             .overlay {
                 if isFocused {
                     shape
-                        .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth)
+                        .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: 1.5)
                         .allowsHitTesting(false)
                 }
             }

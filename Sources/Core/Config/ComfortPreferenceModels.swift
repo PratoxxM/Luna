@@ -77,9 +77,17 @@ public enum DualLayerOverrideMode: String, CaseIterable, Identifiable, Sendable 
 
     public var displayTitle: String {
         switch self {
-        case .auto: return "Auto fra romprofil"
-        case .forceOn: return "Tving P7 FEL på"
-        case .forceOff: return "Tving HDR10-baselag"
+        case .auto: return "Auto"
+        case .forceOn: return "Tving P7 FEL"
+        case .forceOff: return "HDR10-baselag"
+        }
+    }
+
+    public var shortDescription: String {
+        switch self {
+        case .auto: return "Følger romprofilen automatisk (P7 FEL i Kjellerstua)"
+        case .forceOn: return "Tvinger full to-lags Dolby Vision P7 FEL-dekoding"
+        case .forceOff: return "Spiller HDR10-baselaget uten Dolby Vision-tilleggslag"
         }
     }
 }
@@ -309,20 +317,20 @@ public enum MenuDisplayMode: String, CaseIterable, Identifiable, Sendable {
 
     public var displayTitle: String {
         switch self {
-        case .sdr60Hz: return "Standard SDR 60 Hz"
-        case .preserveHDR60HzQMS: return "Behold HDR i 60 Hz (QMS)"
-        case .preserveExactMatch: return "Behold filmens eksakte skjermmodus"
+        case .sdr60Hz: return "SDR 60 Hz"
+        case .preserveHDR60HzQMS: return "HDR 60 Hz (QMS)"
+        case .preserveExactMatch: return "Filmens modus"
         }
     }
 
     public var shortDescription: String {
         switch self {
         case .sdr60Hz:
-            return "Går tilbake til SDR 60 Hz i menyen (anbefalt for skjermer uten QMS)."
+            return "Tilbake til SDR 60 Hz i menyen (anbefalt uten QMS)"
         case .preserveHDR60HzQMS:
-            return "Beholder HDR/DV og skifter sømløst 24p → 60 Hz uten HDMI-blink på QMS-skjermer."
+            return "Beholder HDR/DV og skifter 24p → 60 Hz uten HDMI-blink"
         case .preserveExactMatch:
-            return "Beholder filmens nøyaktige 24p/HDR-modus til appen legges i bakgrunnen."
+            return "Beholder filmens 24p/HDR-modus til appen legges bort"
         }
     }
 }

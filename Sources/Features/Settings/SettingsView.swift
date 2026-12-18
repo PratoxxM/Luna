@@ -75,8 +75,17 @@ struct SettingsView: View {
 
     nonisolated static func sidebarRowFillColor(isFocused: Bool, isSelected: Bool) -> Color {
         if isFocused { return LunaTheme.controlFocusedTop }
-        if isSelected { return LunaTheme.segmentSelectedFill }
+        if isSelected { return LunaTheme.sidebarSelectedRestingFill }
         return .clear
+    }
+
+    nonisolated static func sidebarRowTextColor(isFocused: Bool, isSelected: Bool) -> Color {
+        (isFocused || isSelected) ? LunaTheme.linenPrimary : LunaTheme.sandMuted
+    }
+
+    nonisolated static func sidebarRowIconColor(isFocused: Bool, isSelected: Bool) -> Color {
+        if isFocused { return LunaTheme.champagneLight }
+        return isSelected ? LunaTheme.primaryRestingIconColor : LunaTheme.sandMuted
     }
 
     var body: some View {
@@ -229,12 +238,8 @@ private struct SettingsCategoryRowButton: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SettingsView.sidebarRowCornerRadius, style: .continuous)
-        let iconColor: Color = isFocused
-            ? LunaTheme.champagneLight
-            : (isSelected ? LunaTheme.primaryRestingIconColor : LunaTheme.sandMuted)
-        let textColor: Color = isFocused
-            ? LunaTheme.linenPrimary
-            : (isSelected ? LunaTheme.primaryRestingLabelColor : LunaTheme.sandMuted)
+        let iconColor = SettingsView.sidebarRowIconColor(isFocused: isFocused, isSelected: isSelected)
+        let textColor = SettingsView.sidebarRowTextColor(isFocused: isFocused, isSelected: isSelected)
 
         Button(action: action) {
             HStack(spacing: 14) {
@@ -254,9 +259,9 @@ private struct SettingsCategoryRowButton: View {
             .padding(.vertical, 16)
             .background {
                 if isFocused {
-                    shape.fill(LunaTheme.controlFocusedGradient)
+                    shape.fill(LunaTheme.primaryCTAFocusedMahoganyGradient)
                 } else if isSelected {
-                    shape.fill(LunaTheme.segmentSelectedFill)
+                    shape.fill(LunaTheme.sidebarSelectedRestingFill)
                 } else {
                     shape.fill(Color.clear)
                 }
@@ -265,31 +270,34 @@ private struct SettingsCategoryRowButton: View {
                 if isFocused {
                     shape
                         .strokeBorder(
-                            LunaTheme.specularFocusRimGradient,
-                            lineWidth: LunaTheme.controlFocusedBorderWidth
+                            LunaTheme.primaryCTAFocusedRimGradient,
+                            lineWidth: 1.5
                         )
                         .allowsHitTesting(false)
                 } else if isSelected {
                     shape
                         .strokeBorder(
-                            LunaTheme.selectedRestingRimGradient,
-                            lineWidth: 1.0
+                            LunaTheme.topLightEdgeGradient(
+                                topColor: LunaTheme.primaryRestingIconColor.opacity(0.28),
+                                sideColor: LunaTheme.warmSpecular.opacity(0.03)
+                            ),
+                            lineWidth: 0.9
                         )
                         .allowsHitTesting(false)
                 }
             }
             .contentShape(shape)
             .shadow(
-                color: isFocused ? Color.black.opacity(0.54) : (isSelected ? Color.black.opacity(0.28) : .clear),
-                radius: isFocused ? 18 : 10,
+                color: isFocused ? Color.black.opacity(0.62) : (isSelected ? Color.black.opacity(0.22) : .clear),
+                radius: isFocused ? 20 : 8,
                 x: 0,
-                y: isFocused ? 8 : 4
+                y: isFocused ? 10 : 3
             )
             .shadow(
-                color: isFocused ? LunaTheme.focusUnderGlowColor.opacity(0.12) : .clear,
-                radius: 18,
+                color: isFocused ? LunaTheme.cardFocusHaloColor.opacity(0.20) : .clear,
+                radius: 22,
                 x: 0,
-                y: 6
+                y: 8
             )
             .scaleEffect(reduceMotion ? 1.0 : (isFocused ? LunaSelectableRow.focusedScale : 1.0))
             .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)

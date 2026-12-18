@@ -32,14 +32,20 @@ struct SourceCandidateRowView: View {
         self.action = action
     }
 
-    private func tagTextColor(for tone: TvCandidateTagTone) -> Color {
+    nonisolated static let nvmeTagTextColor: Color = LunaTheme.pairingDigitChampagne
+    nonisolated static let nvmeTagFillColor: Color = Color(red: 40.0 / 255.0, green: 31.0 / 255.0, blue: 22.0 / 255.0)
+    nonisolated static let secondaryTierTagFillColor: Color = Color(red: 29.0 / 255.0, green: 23.0 / 255.0, blue: 17.0 / 255.0)
+
+    nonisolated static func tagTextColor(for tone: TvCandidateTagTone, hdrSafe: Bool) -> Color {
         switch tone {
-        case .nvme: return LunaTheme.tierNvme.opacity(0.90)
-        case .archive: return LunaTheme.sandMuted
-        case .stream: return LunaTheme.primaryRestingIconColor
-        case .language: return LunaTheme.linenPrimary.opacity(compactForQuickPanel ? 0.82 : 0.86)
-        case .neutral: return LunaTheme.sandMuted
+        case .nvme: return hdrSafe ? nvmeTagTextColor.opacity(0.92) : nvmeTagTextColor
+        case .archive, .stream, .neutral: return hdrSafe ? LunaTheme.sandMuted.opacity(0.90) : LunaTheme.sandMuted
+        case .language: return hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary.opacity(0.86)
         }
+    }
+
+    nonisolated static func tagFillColor(for tone: TvCandidateTagTone) -> Color {
+        tone == .nvme ? nvmeTagFillColor : secondaryTierTagFillColor
     }
 
     var body: some View {
@@ -72,25 +78,26 @@ struct SourceCandidateRowView: View {
                         let chipShape = RoundedRectangle(cornerRadius: 6, style: .continuous)
                         Text(tag.label)
                             .font(LunaTheme.Font.badge.weight(.medium))
-                            .foregroundStyle(tagTextColor(for: tag.tone))
+                            .foregroundStyle(Self.tagTextColor(for: tag.tone, hdrSafe: compactForQuickPanel))
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .background {
-                                ZStack {
-                                    chipShape.fill(LunaTheme.gridCellRestingFill.opacity(0.92))
-                                    chipShape.fill(LunaTheme.surfacePanel.opacity(0.86))
-                                }
+                                chipShape.fill(Self.tagFillColor(for: tag.tone))
                             }
                             .overlay {
                                 chipShape
                                     .strokeBorder(
                                         LunaTheme.topLightEdgeGradient(
-                                            topColor: LunaTheme.warmSpecular.opacity(0.14),
-                                            sideColor: LunaTheme.warmSpecular.opacity(0.03)
+                                            topColor: tag.tone == .nvme
+                                                ? LunaTheme.pairingDigitChampagne.opacity(0.30)
+                                                : LunaTheme.warmSpecular.opacity(0.11),
+                                            sideColor: tag.tone == .nvme
+                                                ? LunaTheme.warmSpecular.opacity(0.03)
+                                                : LunaTheme.warmSpecular.opacity(0.02)
                                         ),
-                                        lineWidth: 0.75
+                                        lineWidth: tag.tone == .nvme ? 0.8 : 0.75
                                     )
                                     .allowsHitTesting(false)
                             }

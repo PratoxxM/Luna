@@ -10,14 +10,23 @@ enum LunaFocusStyle {
     static let springResponse: Double = 0.26
     static let springDamping: Double = 0.80
     static let borderWidth: CGFloat = LunaTheme.topLitBorderWidth
-    static let cardBorderWidth: CGFloat = 1.25
+    static let cardBorderWidth: CGFloat = 2.0
+    static let cardInnerSeparatorWidth: CGFloat = 1.0
     static let borderOpacity: Double = 0.95
     static let glowBlur: CGFloat = 24.0
     static let glowY: CGFloat = 10.0
     static let glowOpacity: Double = 0.14
+    static let cardGlowBlur: CGFloat = 34.0
+    static let cardGlowY: CGFloat = 10.0
+    static let cardGlowOpacity: Double = 0.24
+    static let primaryCTAGlowBlur: CGFloat = 26.0
+    static let primaryCTAGlowOpacity: Double = 0.22
     static let dropShadowColor: Color = Color.black.opacity(0.68)
     static let dropShadowRadius: CGFloat = 26.0
     static let dropShadowY: CGFloat = 14.0
+    static let cardDropShadowColor: Color = Color.black.opacity(0.76)
+    static let cardDropShadowRadius: CGFloat = 28.0
+    static let cardDropShadowY: CGFloat = 16.0
     static let restingCardShadowColor: Color = Color.black.opacity(0.34)
     static let restingCardShadowRadius: CGFloat = 12.0
     static let restingCardShadowY: CGFloat = 6.0
@@ -81,20 +90,28 @@ private struct LunaTwoLayerFocusLiftModifier: ViewModifier {
     let isFocused: Bool
     let scale: CGFloat
     let isDestructive: Bool
+    let glowColor: Color?
+    let glowOpacity: Double
+    let glowBlur: CGFloat
+    let dropShadowColor: Color
+    let dropShadowRadius: CGFloat
+    let dropShadowY: CGFloat
 
     func body(content: Content) -> some View {
-        let glowTint = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.focusUnderGlowColor
+        let glowTint = isDestructive
+            ? LunaTheme.terracottaAlert
+            : (glowColor ?? LunaTheme.focusUnderGlowColor)
         content
             .scaleEffect(reduceMotion ? 1.0 : (isFocused ? scale : 1.0))
             .shadow(
-                color: isFocused ? LunaFocusStyle.dropShadowColor : .clear,
-                radius: LunaFocusStyle.dropShadowRadius,
+                color: isFocused ? dropShadowColor : .clear,
+                radius: dropShadowRadius,
                 x: 0,
-                y: LunaFocusStyle.dropShadowY
+                y: dropShadowY
             )
             .shadow(
-                color: isFocused ? glowTint.opacity(LunaFocusStyle.glowOpacity) : .clear,
-                radius: LunaFocusStyle.glowBlur,
+                color: isFocused ? glowTint.opacity(glowOpacity) : .clear,
+                radius: glowBlur,
                 x: 0,
                 y: LunaFocusStyle.glowY
             )
@@ -109,23 +126,29 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
     let cornerRadius: CGFloat
     let accentColor: Color
     let customAccent: Bool
+    let prominentGlow: Bool
 
     init(
         kind: LunaFocusKind,
         isFocused: Bool,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
-        accentColor: Color = LunaTheme.champagneLight
+        accentColor: Color = LunaTheme.champagneLight,
+        prominentGlow: Bool = false
     ) {
         self.kind = kind
         self.isFocused = isFocused
         self.cornerRadius = cornerRadius
         self.accentColor = accentColor
         self.customAccent = accentColor != LunaTheme.champagneLight && accentColor != LunaTheme.amber
+        self.prominentGlow = prominentGlow
     }
 
     func body(content: Content) -> some View {
         let isDestructive = customAccent && (accentColor == LunaTheme.terracottaAlert || accentColor == LunaTheme.coral)
+        let isCard = kind == .card
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let innerInset = LunaFocusStyle.cardBorderWidth - 0.25
+        let innerShape = RoundedRectangle(cornerRadius: max(0, cornerRadius - innerInset), style: .continuous)
         let rimGradient = isDestructive ? LunaTheme.destructiveSpecularFocusRimGradient : LunaTheme.specularFocusRimGradient
         let targetScale = LunaFocusStyle.scaleEffect(for: kind, isFocused: true)
 
@@ -143,25 +166,39 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
                     case .control:
                         EmptyView()
                     case .card:
-                        shape
-                            .strokeBorder(
-                                rimGradient,
-                                lineWidth: LunaFocusStyle.cardBorderWidth
-                            )
-                            .allowsHitTesting(false)
+                        ZStack {
+                            innerShape
+                                .strokeBorder(
+                                    LunaTheme.cardFocusInnerSeparator,
+                                    lineWidth: LunaFocusStyle.cardInnerSeparatorWidth
+                                )
+                                .padding(innerInset)
+                            shape
+                                .strokeBorder(
+                                    isDestructive ? rimGradient : LunaTheme.cardSpecularFocusRimGradient,
+                                    lineWidth: LunaFocusStyle.cardBorderWidth
+                                )
+                        }
+                        .allowsHitTesting(false)
                     }
                 }
             }
             .lunaTwoLayerFocusLift(
                 isFocused: isFocused,
                 scale: targetScale,
-                isDestructive: isDestructive
+                isDestructive: isDestructive,
+                glowColor: (isCard || prominentGlow) ? LunaTheme.cardFocusHaloColor : nil,
+                glowOpacity: isCard ? LunaFocusStyle.cardGlowOpacity : (prominentGlow ? LunaFocusStyle.primaryCTAGlowOpacity : LunaFocusStyle.glowOpacity),
+                glowBlur: isCard ? LunaFocusStyle.cardGlowBlur : (prominentGlow ? LunaFocusStyle.primaryCTAGlowBlur : LunaFocusStyle.glowBlur),
+                dropShadowColor: isCard ? LunaFocusStyle.cardDropShadowColor : LunaFocusStyle.dropShadowColor,
+                dropShadowRadius: isCard ? LunaFocusStyle.cardDropShadowRadius : LunaFocusStyle.dropShadowRadius,
+                dropShadowY: isCard ? LunaFocusStyle.cardDropShadowY : LunaFocusStyle.dropShadowY
             )
     }
 }
 
 /// Inner focus frame applied to card labels: subtle resting edge + shadow,
-/// top-lit beeswax/bronze specular rim (`1.25 pt`) + warm two-layer focus lift (`1.048×`) on focus.
+/// dark `#0D0A07` inner separation edge + top-lit bronze specular rim (`2.0 pt`) + warm halo lift (`1.048×`) on focus.
 @MainActor
 private struct LunaCardFocusFrameModifier: ViewModifier {
     let cornerRadius: CGFloat
@@ -169,18 +206,35 @@ private struct LunaCardFocusFrameModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let innerInset = LunaFocusStyle.cardBorderWidth - 0.25
+        let innerShape = RoundedRectangle(cornerRadius: max(0, cornerRadius - innerInset), style: .continuous)
 
         content
             .clipShape(shape)
             .overlay {
-                shape
-                    .strokeBorder(
-                        isFocused
-                            ? LunaTheme.specularFocusRimGradient
-                            : LunaTheme.topLitBorderGradient,
-                        lineWidth: isFocused ? LunaFocusStyle.cardBorderWidth : LunaTheme.topLitBorderWidth
-                    )
+                if isFocused {
+                    ZStack {
+                        innerShape
+                            .strokeBorder(
+                                LunaTheme.cardFocusInnerSeparator,
+                                lineWidth: LunaFocusStyle.cardInnerSeparatorWidth
+                            )
+                            .padding(innerInset)
+                        shape
+                            .strokeBorder(
+                                LunaTheme.cardSpecularFocusRimGradient,
+                                lineWidth: LunaFocusStyle.cardBorderWidth
+                            )
+                    }
                     .allowsHitTesting(false)
+                } else {
+                    shape
+                        .strokeBorder(
+                            LunaTheme.topLitBorderGradient,
+                            lineWidth: LunaTheme.topLitBorderWidth
+                        )
+                        .allowsHitTesting(false)
+                }
             }
             .shadow(
                 color: isFocused ? .clear : LunaFocusStyle.restingCardShadowColor,
@@ -191,7 +245,13 @@ private struct LunaCardFocusFrameModifier: ViewModifier {
             .lunaTwoLayerFocusLift(
                 isFocused: isFocused,
                 scale: LunaFocusStyle.cardScale,
-                isDestructive: false
+                isDestructive: false,
+                glowColor: LunaTheme.cardFocusHaloColor,
+                glowOpacity: LunaFocusStyle.cardGlowOpacity,
+                glowBlur: LunaFocusStyle.cardGlowBlur,
+                dropShadowColor: LunaFocusStyle.cardDropShadowColor,
+                dropShadowRadius: LunaFocusStyle.cardDropShadowRadius,
+                dropShadowY: LunaFocusStyle.cardDropShadowY
             )
     }
 }
@@ -298,13 +358,25 @@ extension View {
     func lunaTwoLayerFocusLift(
         isFocused: Bool,
         scale: CGFloat = LunaFocusStyle.controlScale,
-        isDestructive: Bool = false
+        isDestructive: Bool = false,
+        glowColor: Color? = nil,
+        glowOpacity: Double = LunaFocusStyle.glowOpacity,
+        glowBlur: CGFloat = LunaFocusStyle.glowBlur,
+        dropShadowColor: Color = LunaFocusStyle.dropShadowColor,
+        dropShadowRadius: CGFloat = LunaFocusStyle.dropShadowRadius,
+        dropShadowY: CGFloat = LunaFocusStyle.dropShadowY
     ) -> some View {
         modifier(
             LunaTwoLayerFocusLiftModifier(
                 isFocused: isFocused,
                 scale: scale,
-                isDestructive: isDestructive
+                isDestructive: isDestructive,
+                glowColor: glowColor,
+                glowOpacity: glowOpacity,
+                glowBlur: glowBlur,
+                dropShadowColor: dropShadowColor,
+                dropShadowRadius: dropShadowRadius,
+                dropShadowY: dropShadowY
             )
         )
     }
@@ -348,14 +420,16 @@ extension View {
         _ kind: LunaFocusKind,
         isFocused: Bool,
         cornerRadius: CGFloat = LunaTokens.Radius.card,
-        accentColor: Color = LunaTheme.amber
+        accentColor: Color = LunaTheme.amber,
+        prominentGlow: Bool = false
     ) -> some View {
         modifier(
             LunaFocusSurfaceModifier(
                 kind: kind,
                 isFocused: isFocused,
                 cornerRadius: cornerRadius,
-                accentColor: accentColor
+                accentColor: accentColor,
+                prominentGlow: prominentGlow
             )
         )
     }

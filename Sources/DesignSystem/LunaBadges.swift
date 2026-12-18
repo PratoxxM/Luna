@@ -2,6 +2,11 @@ import SwiftUI
 
 /// Calm Tier 2 smoked scrim pill placed on card artwork (zero `.ultraThinMaterial`, zero flat gray borders).
 struct LunaArtBadge: View {
+    nonisolated static let badgeCornerRadius: CGFloat = 9
+    nonisolated static let badgeHorizontalPadding: CGFloat = 14
+    nonisolated static let badgeVerticalPadding: CGFloat = 6
+    nonisolated static let badgeMinWidth: CGFloat = 92
+
     let label: String?
     let systemImage: String?
     let dotColor: Color?
@@ -37,7 +42,7 @@ struct LunaArtBadge: View {
                 .lunaSmokedSurface(isCapsule: true)
                 .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
         } else if let label {
-            let badgeShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            let badgeShape = RoundedRectangle(cornerRadius: Self.badgeCornerRadius, style: .continuous)
             HStack(spacing: 6) {
                 if let dotColor {
                     Circle()
@@ -51,26 +56,33 @@ struct LunaArtBadge: View {
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
+            .padding(.horizontal, Self.badgeHorizontalPadding)
+            .padding(.vertical, Self.badgeVerticalPadding)
+            .frame(minWidth: Self.badgeMinWidth)
             .background {
                 ZStack {
-                    badgeShape.fill(LunaTheme.espressoBase.opacity(0.64))
-                    badgeShape.fill(LunaTheme.surfaceCard.opacity(0.28))
+                    badgeShape.fill(Color(red: 32.0 / 255.0, green: 25.0 / 255.0, blue: 19.0 / 255.0).opacity(0.76))
+                    badgeShape.fill(
+                        LinearGradient(
+                            colors: [LunaTheme.warmSpecular.opacity(0.08), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
                 }
             }
             .overlay {
                 badgeShape
                     .strokeBorder(
                         LunaTheme.topLightEdgeGradient(
-                            topColor: LunaTheme.warmSpecular.opacity(0.18),
-                            sideColor: LunaTheme.warmSpecular.opacity(0.03)
+                            topColor: LunaTheme.specularRimTop.opacity(0.32),
+                            sideColor: LunaTheme.warmSpecular.opacity(0.05)
                         ),
-                        lineWidth: 0.75
+                        lineWidth: 0.85
                     )
                     .allowsHitTesting(false)
             }
-            .shadow(color: Color.black.opacity(0.36), radius: 6, x: 0, y: 2)
+            .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 3)
         }
     }
 }
@@ -306,6 +318,15 @@ struct LunaIconButton: View {
         return isSelected ? LunaTheme.primaryRestingIconColor : LunaTheme.sandMuted
     }
 
+    nonisolated static func resolvedSymbolWeight(for systemImage: String) -> SwiftUI.Font.Weight {
+        switch systemImage {
+        case "checkmark", "plus", "ellipsis":
+            return .semibold
+        default:
+            return .medium
+        }
+    }
+
     nonisolated static func resolveBorderColor(
         isFocused: Bool,
         isSelected: Bool
@@ -341,7 +362,7 @@ private struct LunaIconButtonLabel: View {
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(LunaTheme.Font.tabIcon)
+            .font(LunaTheme.Font.tabIcon.weight(LunaIconButton.resolvedSymbolWeight(for: systemImage)))
             .foregroundStyle(
                 LunaIconButton.resolveIconForeground(
                     isFocused: effectiveFocused,

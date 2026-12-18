@@ -414,7 +414,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: false, focusedCategory: .subtitles, selectedCategory: .audioAndVideo))
         XCTAssertEqual(SettingsView.sidebarRowCornerRadius, 13.0, accuracy: 0.001)
         XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: true, isSelected: true), LunaTheme.controlFocusedTop)
-        XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: true), LunaTheme.segmentSelectedFill)
+        XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: true), LunaTheme.sidebarSelectedRestingFill)
         XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: false), .clear)
         XCTAssertEqual(SettingsSectionPanel<EmptyView>.headerFont, LunaTheme.Font.sectionSerif)
         XCTAssertEqual(SettingsAdvancedSectionView.audioSyncRowAxis, .horizontal)

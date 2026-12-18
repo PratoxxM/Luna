@@ -7,6 +7,10 @@ struct ShelfRowView: View {
     static let compactBackdropWidth: CGFloat = 416
     static let compactBackdropHeight: CGFloat = 234
     static let compactBackdropSpacing: CGFloat = 32
+    nonisolated static let headerToShelfSpacing: CGFloat = 8
+    nonisolated static let shelfVerticalPadding: CGFloat = 3
+    nonisolated static let backdropTrailingFadeWidth: CGFloat = 14
+    nonisolated static let backdropTrailingClearTailWidth: CGFloat = 50
 
     let row: TvShelfRow
     var tonightReasonLabel: String? = nil
@@ -102,7 +106,7 @@ struct ShelfRowView: View {
             ? Self.continueCardSpacing
             : (isBackdrop ? Self.compactBackdropSpacing : LunaTokens.Layout.cardGap)
 
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Self.headerToShelfSpacing) {
             LunaSectionHeader(
                 title: row.title,
                 metaText: headerMetaText,
@@ -248,13 +252,13 @@ struct ShelfRowView: View {
                     }
                 }
                 .padding(.horizontal, LunaTheme.horizontalGutter)
-                .padding(.vertical, 6)
+                .padding(.vertical, Self.shelfVerticalPadding)
             }
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
             .lunaTrailingEdgeFade(
-                width: isBackdrop ? 16 : 96,
-                clearTailWidth: isBackdrop ? 48 : 0,
+                width: isBackdrop ? Self.backdropTrailingFadeWidth : 96,
+                clearTailWidth: isBackdrop ? Self.backdropTrailingClearTailWidth : 0,
                 verticalBleed: 64,
                 leadingBleed: 48
             )

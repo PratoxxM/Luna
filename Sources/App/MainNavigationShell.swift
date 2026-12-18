@@ -201,6 +201,10 @@ struct MainNavigationShell: View {
         let isPlaybackActive = sessionStore.activePlaybackTarget != nil
         let focusPosterPreview = previewConfiguration?.screen == .homePoster
 
+        let suppressesTopBarInitialFocus = previewConfiguration != nil
+            && previewConfiguration?.focusDirection != .up
+            && (selectedTab == .search || selectedTab == .settings)
+
         return ZStack(alignment: .topLeading) {
             TabView(selection: $selectedTab) {
                 NavigationStack {
@@ -308,6 +312,7 @@ struct MainNavigationShell: View {
                 navBarVisibility: navBarVisibility,
                 selectedTab: $selectedTab,
                 isPlaybackActive: isPlaybackActive,
+                suppressesInitialDefaultFocus: suppressesTopBarInitialFocus,
                 onClearColdHomeCardFocus: {
                     if allowColdHomeCardFocus {
                         allowColdHomeCardFocus = false
@@ -400,6 +405,12 @@ struct MainNavigationShell: View {
             navBarVisibility.syncActiveTab(selectedTab)
             if previewConfiguration?.focusDirection == .up {
                 navBarVisibility.handleMenuPressToRevealTopBar()
+            } else if suppressesTopBarInitialFocus && (selectedTab == .settings || previewConfiguration?.focusDirection == .select) {
+                let targetTab = selectedTab
+                Task { @MainActor in
+                    await Task.yield()
+                    navBarVisibility.requestContentEntryFocus(for: targetTab)
+                }
             }
             if previewConfiguration == nil {
                 sessionStore.setAppForegroundActive(scenePhase == .active)
@@ -505,10 +516,12 @@ private struct TopBarOverlayHostView: View {
     let navBarVisibility: LunaNavigationBarVisibility
     @Binding var selectedTab: MainNavigationTab
     let isPlaybackActive: Bool
+    var suppressesInitialDefaultFocus: Bool = false
     let onClearColdHomeCardFocus: @MainActor () -> Void
 
     var body: some View {
         let hideTopBar = navBarVisibility.isTopBarHidden
+        let showTopBarScrim = !hideTopBar && navBarVisibility.isActiveTabScrolledAwayFromTop
         let isUpwardBridgeEnabled = !hideTopBar
             && !navBarVisibility.isTopBarFocused
             && !navBarVisibility.isModalActive
@@ -517,8 +530,8 @@ private struct TopBarOverlayHostView: View {
         ZStack(alignment: .topLeading) {
             LinearGradient(
                 stops: [
-                    .init(color: LunaTheme.espressoBase.opacity(0.68), location: 0.0),
-                    .init(color: LunaTheme.espressoBase.opacity(0.24), location: 0.55),
+                    .init(color: LunaTheme.espressoBase.opacity(0.64), location: 0.0),
+                    .init(color: LunaTheme.espressoBase.opacity(0.22), location: 0.55),
                     .init(color: .clear, location: 1.0),
                 ],
                 startPoint: .top,
@@ -526,17 +539,18 @@ private struct TopBarOverlayHostView: View {
             )
             .frame(height: 146)
             .ignoresSafeArea(edges: [.top, .horizontal])
-            .opacity(hideTopBar ? 0 : 1)
+            .opacity(showTopBarScrim ? 1 : 0)
             .allowsHitTesting(false)
             .animation(
                 LunaFocusStyle.calmEaseOut(duration: 0.22, reduceMotion: reduceMotion) ?? .linear(duration: 0.01),
-                value: hideTopBar
+                value: showTopBarScrim
             )
 
             LunaTopBarView(
                 selectedTab: $selectedTab,
                 focusRequestNonce: navBarVisibility.focusRequestNonce,
                 isUpwardBridgeEnabled: isUpwardBridgeEnabled,
+                suppressesInitialDefaultFocus: suppressesInitialDefaultFocus,
                 onFocusPresenceChanged: { isFocused in
                     navBarVisibility.updateTopBarFocused(isFocused)
                     if isFocused {

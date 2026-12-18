@@ -45,46 +45,41 @@ struct NordicStarSpec: Sendable, Equatable {
 struct AmbientBackdropView: View {
     @Environment(\.lunaRoomAtmosphere) private var room
 
+    nonisolated static let veilWarmHighlight = Color(red: 200.0 / 255.0, green: 164.0 / 255.0, blue: 104.0 / 255.0)
+    nonisolated static let veilWarmShadow = Color(red: 125.0 / 255.0, green: 95.0 / 255.0, blue: 56.0 / 255.0)
+
     nonisolated static let nordicStars: [NordicStarSpec] = [
-        // Layer 1: distant fine stardust drifting diagonally across the upper sky veil
-        NordicStarSpec(x: 0.048, y: 0.024, radius: 0.55, opacity: 0.07, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.076, y: 0.068, radius: 0.50, opacity: 0.06, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.112, y: 0.042, radius: 0.60, opacity: 0.08, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.146, y: 0.096, radius: 0.55, opacity: 0.06, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.174, y: 0.022, radius: 0.50, opacity: 0.07, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.218, y: 0.074, radius: 0.60, opacity: 0.08, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.252, y: 0.036, radius: 0.55, opacity: 0.06, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.288, y: 0.108, radius: 0.55, opacity: 0.06, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.324, y: 0.052, radius: 0.50, opacity: 0.07, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.372, y: 0.092, radius: 0.60, opacity: 0.07, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.416, y: 0.028, radius: 0.55, opacity: 0.08, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.454, y: 0.078, radius: 0.50, opacity: 0.06, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.496, y: 0.044, radius: 0.60, opacity: 0.07, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.542, y: 0.114, radius: 0.50, opacity: 0.05, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.594, y: 0.062, radius: 0.55, opacity: 0.06, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.648, y: 0.032, radius: 0.50, opacity: 0.06, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.708, y: 0.086, radius: 0.55, opacity: 0.05, isChampagne: false, layer: 1),
-        NordicStarSpec(x: 0.784, y: 0.048, radius: 0.50, opacity: 0.05, isChampagne: false, layer: 1),
-        // Layer 2: mid-depth fine stardust
-        NordicStarSpec(x: 0.094, y: 0.030, radius: 0.80, opacity: 0.10, isChampagne: false, layer: 2),
-        NordicStarSpec(x: 0.132, y: 0.076, radius: 0.75, opacity: 0.09, isChampagne: true, layer: 2),
-        NordicStarSpec(x: 0.196, y: 0.054, radius: 0.85, opacity: 0.11, isChampagne: false, layer: 2),
-        NordicStarSpec(x: 0.236, y: 0.112, radius: 0.75, opacity: 0.08, isChampagne: false, layer: 2),
-        NordicStarSpec(x: 0.308, y: 0.026, radius: 0.80, opacity: 0.11, isChampagne: true, layer: 2),
-        NordicStarSpec(x: 0.348, y: 0.068, radius: 0.80, opacity: 0.10, isChampagne: false, layer: 2),
-        NordicStarSpec(x: 0.438, y: 0.056, radius: 0.75, opacity: 0.10, isChampagne: false, layer: 2),
-        NordicStarSpec(x: 0.518, y: 0.088, radius: 0.85, opacity: 0.09, isChampagne: true, layer: 2),
-        NordicStarSpec(x: 0.574, y: 0.034, radius: 0.75, opacity: 0.09, isChampagne: false, layer: 2),
-        NordicStarSpec(x: 0.672, y: 0.066, radius: 0.80, opacity: 0.08, isChampagne: false, layer: 2),
-        NordicStarSpec(x: 0.746, y: 0.038, radius: 0.75, opacity: 0.08, isChampagne: false, layer: 2),
-        NordicStarSpec(x: 0.832, y: 0.072, radius: 0.70, opacity: 0.07, isChampagne: false, layer: 2),
-        // Layer 3: warm foreground pinpoints & 3 faint four-pointed glints
-        NordicStarSpec(x: 0.162, y: 0.044, radius: 1.05, opacity: 0.12, isChampagne: true, layer: 3),
-        NordicStarSpec(x: 0.274, y: 0.066, radius: 4.8, opacity: 0.13, isChampagne: true, layer: 3, isFourPointGlint: true),
-        NordicStarSpec(x: 0.396, y: 0.048, radius: 1.00, opacity: 0.11, isChampagne: true, layer: 3),
-        NordicStarSpec(x: 0.478, y: 0.028, radius: 5.2, opacity: 0.14, isChampagne: true, layer: 3, isFourPointGlint: true),
-        NordicStarSpec(x: 0.622, y: 0.052, radius: 0.95, opacity: 0.10, isChampagne: false, layer: 3),
-        NordicStarSpec(x: 0.728, y: 0.064, radius: 4.4, opacity: 0.11, isChampagne: true, layer: 3, isFourPointGlint: true),
+        // Layer 1: ultra-fine stardust clustered strictly inside the diagonal moon/nebula corridor
+        NordicStarSpec(x: 0.055, y: 0.022, radius: 0.45, opacity: 0.055, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.088, y: 0.048, radius: 0.50, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.118, y: 0.026, radius: 0.55, opacity: 0.065, isChampagne: true, layer: 1),
+        NordicStarSpec(x: 0.145, y: 0.072, radius: 0.48, opacity: 0.055, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.178, y: 0.036, radius: 0.52, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.214, y: 0.086, radius: 0.50, opacity: 0.055, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.256, y: 0.042, radius: 0.55, opacity: 0.065, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.292, y: 0.098, radius: 0.48, opacity: 0.05, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.334, y: 0.054, radius: 0.52, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.378, y: 0.084, radius: 0.50, opacity: 0.055, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.424, y: 0.030, radius: 0.48, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.468, y: 0.068, radius: 0.50, opacity: 0.055, isChampagne: false, layer: 1),
+        // Layer 2: mid-depth fine stardust inside the luminous veil core
+        NordicStarSpec(x: 0.096, y: 0.032, radius: 0.65, opacity: 0.075, isChampagne: true, layer: 2),
+        NordicStarSpec(x: 0.138, y: 0.062, radius: 0.68, opacity: 0.08, isChampagne: true, layer: 2),
+        NordicStarSpec(x: 0.194, y: 0.048, radius: 0.72, opacity: 0.085, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.238, y: 0.024, radius: 0.65, opacity: 0.075, isChampagne: true, layer: 2),
+        NordicStarSpec(x: 0.278, y: 0.074, radius: 0.68, opacity: 0.075, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.316, y: 0.036, radius: 0.70, opacity: 0.08, isChampagne: true, layer: 2),
+        NordicStarSpec(x: 0.358, y: 0.066, radius: 0.66, opacity: 0.075, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.402, y: 0.046, radius: 0.68, opacity: 0.08, isChampagne: true, layer: 2),
+        NordicStarSpec(x: 0.448, y: 0.054, radius: 0.64, opacity: 0.07, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.494, y: 0.042, radius: 0.62, opacity: 0.065, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.538, y: 0.072, radius: 0.58, opacity: 0.055, isChampagne: false, layer: 2),
+        // Layer 3: soft warm stardust pinpoints strictly within the veil core (zero isolated glints)
+        NordicStarSpec(x: 0.158, y: 0.040, radius: 0.85, opacity: 0.10, isChampagne: true, layer: 3),
+        NordicStarSpec(x: 0.228, y: 0.056, radius: 0.82, opacity: 0.095, isChampagne: true, layer: 3),
+        NordicStarSpec(x: 0.302, y: 0.052, radius: 0.88, opacity: 0.105, isChampagne: true, layer: 3),
+        NordicStarSpec(x: 0.388, y: 0.034, radius: 0.80, opacity: 0.09, isChampagne: true, layer: 3),
+        NordicStarSpec(x: 0.476, y: 0.050, radius: 0.78, opacity: 0.08, isChampagne: true, layer: 3),
     ]
 
     var isPaused: Bool
@@ -93,113 +88,124 @@ struct AmbientBackdropView: View {
         self.isPaused = isPaused
     }
 
+    private var roomVeilScale: Double {
+        switch room {
+        case .living: return 1.0
+        case .neutral: return 0.94
+        case .cinema: return 0.88
+        }
+    }
+
     var body: some View {
         ZStack {
             LunaTheme.espressoBase
 
             if !isPaused {
+                // Perimeter OLED vignette sits UNDER the upper moonlight veil so top-left sky stays luminous
+                RadialGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: Color.black.opacity(0.14), location: 0.65),
+                        .init(color: Color.black.opacity(0.42), location: 1.0),
+                    ],
+                    center: UnitPoint(x: 0.5, y: 0.38),
+                    startRadius: 620,
+                    endRadius: 1240
+                )
+
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.86),
+                        .init(color: Color.black.opacity(0.28), location: 1.0),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+
                 ZStack {
+                    // Primary diagonal top-left moonlight wash fading smoothly before card rows
                     LinearGradient(
                         stops: [
-                            .init(color: Color(red: 34.0 / 255.0, green: 27.0 / 255.0, blue: 21.0 / 255.0).opacity(0.72), location: 0.0),
-                            .init(color: Color(red: 28.0 / 255.0, green: 22.0 / 255.0, blue: 17.0 / 255.0).opacity(0.26), location: 0.42),
-                            .init(color: .clear, location: 0.78),
+                            .init(color: Self.veilWarmShadow.opacity(0.135 * roomVeilScale), location: 0.0),
+                            .init(color: Self.veilWarmHighlight.opacity(0.065 * roomVeilScale), location: 0.32),
+                            .init(color: Self.veilWarmShadow.opacity(0.025 * roomVeilScale), location: 0.62),
+                            .init(color: .clear, location: 0.92),
                         ],
                         startPoint: .topLeading,
-                        endPoint: UnitPoint(x: 0.76, y: 0.24)
+                        endPoint: UnitPoint(x: 0.72, y: 0.24)
                     )
 
-                    RadialGradient(
-                        colors: [
-                            LunaTheme.specularRimTop.opacity(room.ambientOpacity * 0.56),
-                            LunaTheme.champagneDeep.opacity(room.ambientOpacity * 0.18),
-                            .clear,
+                    // Moon-anchored elliptical glow radiating from the upper-left crescent emblem
+                    EllipticalGradient(
+                        stops: [
+                            .init(color: Self.veilWarmHighlight.opacity(0.13 * roomVeilScale), location: 0.0),
+                            .init(color: Self.veilWarmShadow.opacity(0.08 * roomVeilScale), location: 0.38),
+                            .init(color: Self.veilWarmShadow.opacity(0.025 * roomVeilScale), location: 0.72),
+                            .init(color: .clear, location: 1.0),
                         ],
-                        center: UnitPoint(x: 0.12, y: 0.04),
-                        startRadius: 10,
-                        endRadius: 560
+                        center: UnitPoint(x: 0.13, y: 0.03),
+                        startRadiusFraction: 0.0,
+                        endRadiusFraction: 0.56
                     )
 
-                    RadialGradient(
-                        colors: [
-                            LunaTheme.champagneLight.opacity(room.ambientOpacity * 0.42),
-                            LunaTheme.champagneDeep.opacity(room.ambientOpacity * 0.12),
-                            .clear,
+                    // Soft upper-center nebula ribbon unifying the top bar
+                    EllipticalGradient(
+                        stops: [
+                            .init(color: Self.veilWarmHighlight.opacity(0.095 * roomVeilScale), location: 0.0),
+                            .init(color: Self.veilWarmShadow.opacity(0.045 * roomVeilScale), location: 0.48),
+                            .init(color: .clear, location: 1.0),
                         ],
-                        center: UnitPoint(x: 0.36, y: -0.02),
-                        startRadius: 16,
-                        endRadius: 680
+                        center: UnitPoint(x: 0.43, y: 0.01),
+                        startRadiusFraction: 0.0,
+                        endRadiusFraction: 0.46
+                    )
+
+                    // Gentle upper-right warm whisper near utility buttons
+                    EllipticalGradient(
+                        stops: [
+                            .init(color: Self.veilWarmShadow.opacity(0.05 * roomVeilScale), location: 0.0),
+                            .init(color: .clear, location: 1.0),
+                        ],
+                        center: UnitPoint(x: 0.86, y: 0.02),
+                        startRadiusFraction: 0.0,
+                        endRadiusFraction: 0.28
                     )
 
                     Canvas { context, size in
                         for star in Self.nordicStars {
                             let px = star.x * size.width
                             let py = star.y * size.height
-                            let edgeFade = min(1.0, min(star.x, 1.0 - star.x) / 0.10)
-                            let verticalFade = max(0.0, min(1.0, (0.155 - star.y) / 0.075))
-                            let effectiveOpacity = star.opacity * edgeFade * verticalFade
+                            let leadingFade = min(1.0, max(0.0, (star.x - 0.02) / 0.08))
+                            let trailingFade = min(1.0, max(0.0, (0.58 - star.x) / 0.18))
+                            let verticalFade = max(0.0, min(1.0, (0.145 - star.y) / 0.075))
+                            let veilEnvelope = leadingFade * trailingFade * verticalFade
+                            let effectiveOpacity = star.opacity * veilEnvelope * roomVeilScale
                             guard effectiveOpacity > 0.004 else { continue }
 
-                            let tint = star.isChampagne ? LunaTheme.champagneLight : LunaTheme.linenPrimary
-                            if star.isFourPointGlint {
-                                let glowRadius = star.radius * 1.35
-                                let glowRect = CGRect(
-                                    x: px - glowRadius,
-                                    y: py - glowRadius,
-                                    width: glowRadius * 2.0,
-                                    height: glowRadius * 2.0
+                            let tint = star.isChampagne ? Self.veilWarmHighlight : LunaTheme.linenPrimary
+                            if star.layer >= 3 {
+                                let haloRadius = star.radius * 3.0
+                                let haloRect = CGRect(
+                                    x: px - haloRadius,
+                                    y: py - haloRadius,
+                                    width: haloRadius * 2.0,
+                                    height: haloRadius * 2.0
                                 )
                                 context.fill(
-                                    Path(ellipseIn: glowRect),
-                                    with: .color(LunaTheme.champagneLight.opacity(effectiveOpacity * 0.28))
-                                )
-                                let arm = star.radius
-                                let waist = arm * 0.16
-                                var glintPath = Path()
-                                glintPath.move(to: CGPoint(x: px, y: py - arm))
-                                glintPath.addQuadCurve(
-                                    to: CGPoint(x: px + arm, y: py),
-                                    control: CGPoint(x: px + waist, y: py - waist)
-                                )
-                                glintPath.addQuadCurve(
-                                    to: CGPoint(x: px, y: py + arm),
-                                    control: CGPoint(x: px + waist, y: py + waist)
-                                )
-                                glintPath.addQuadCurve(
-                                    to: CGPoint(x: px - arm, y: py),
-                                    control: CGPoint(x: px - waist, y: py + waist)
-                                )
-                                glintPath.addQuadCurve(
-                                    to: CGPoint(x: px, y: py - arm),
-                                    control: CGPoint(x: px - waist, y: py - waist)
-                                )
-                                glintPath.closeSubpath()
-                                context.fill(glintPath, with: .color(tint.opacity(effectiveOpacity)))
-                            } else {
-                                if star.isChampagne && star.layer >= 3 {
-                                    let haloRadius = star.radius * 2.8
-                                    let haloRect = CGRect(
-                                        x: px - haloRadius,
-                                        y: py - haloRadius,
-                                        width: haloRadius * 2.0,
-                                        height: haloRadius * 2.0
-                                    )
-                                    context.fill(
-                                        Path(ellipseIn: haloRect),
-                                        with: .color(LunaTheme.champagneLight.opacity(effectiveOpacity * 0.24))
-                                    )
-                                }
-                                let dotRect = CGRect(
-                                    x: px - star.radius,
-                                    y: py - star.radius,
-                                    width: star.radius * 2.0,
-                                    height: star.radius * 2.0
-                                )
-                                context.fill(
-                                    Path(ellipseIn: dotRect),
-                                    with: .color(tint.opacity(effectiveOpacity))
+                                    Path(ellipseIn: haloRect),
+                                    with: .color(Self.veilWarmHighlight.opacity(effectiveOpacity * 0.28))
                                 )
                             }
+                            let dotRect = CGRect(
+                                x: px - star.radius,
+                                y: py - star.radius,
+                                width: star.radius * 2.0,
+                                height: star.radius * 2.0
+                            )
+                            context.fill(
+                                Path(ellipseIn: dotRect),
+                                with: .color(tint.opacity(effectiveOpacity))
+                            )
                         }
                     }
                 }
@@ -207,34 +213,15 @@ struct AmbientBackdropView: View {
                     LinearGradient(
                         stops: [
                             .init(color: LunaTheme.pureBlack, location: 0.0),
-                            .init(color: LunaTheme.pureBlack.opacity(0.82), location: 0.08),
-                            .init(color: LunaTheme.pureBlack.opacity(0.28), location: 0.135),
-                            .init(color: .clear, location: 0.17),
+                            .init(color: LunaTheme.pureBlack.opacity(0.90), location: 0.08),
+                            .init(color: LunaTheme.pureBlack.opacity(0.42), location: 0.145),
+                            .init(color: LunaTheme.pureBlack.opacity(0.09), location: 0.19),
+                            .init(color: .clear, location: 0.22),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 }
-
-                RadialGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: Color.black.opacity(0.16), location: 0.62),
-                        .init(color: Color.black.opacity(0.58), location: 1.0),
-                    ],
-                    center: .center,
-                    startRadius: 560,
-                    endRadius: 1180
-                )
-
-                LinearGradient(
-                    stops: [
-                        .init(color: .clear, location: 0.86),
-                        .init(color: Color.black.opacity(0.32), location: 1.0),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
             }
         }
         .ignoresSafeArea()
@@ -273,6 +260,17 @@ struct LunaFocusAmbientGlowView: View {
                 .blur(radius: 100)
                 .opacity(0.16)
                 .drawingGroup()
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: LunaTheme.pureBlack.opacity(0.20), location: 0.0),
+                            .init(color: LunaTheme.pureBlack.opacity(0.65), location: 0.12),
+                            .init(color: LunaTheme.pureBlack, location: 0.24),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
                 .transition(.opacity)
             }
         }

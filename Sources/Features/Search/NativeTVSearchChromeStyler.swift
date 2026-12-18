@@ -11,16 +11,28 @@ import QuartzCore
 @MainActor
 enum NativeTVSearchChromeStyler {
     nonisolated static let searchFieldBaseUIColor = UIColor(
-        red: 29.0 / 255.0,
-        green: 22.0 / 255.0,
-        blue: 17.0 / 255.0,
+        red: 26.0 / 255.0,
+        green: 20.0 / 255.0,
+        blue: 15.0 / 255.0,
         alpha: 0.96
     )
     nonisolated static let searchFieldFocusedFillUIColor = UIColor(
-        red: 40.0 / 255.0,
-        green: 30.0 / 255.0,
-        blue: 22.0 / 255.0,
+        red: 39.0 / 255.0,
+        green: 31.0 / 255.0,
+        blue: 23.0 / 255.0,
         alpha: 0.98
+    )
+    nonisolated static let searchFieldFocusedRimTopUIColor = UIColor(
+        red: 216.0 / 255.0,
+        green: 186.0 / 255.0,
+        blue: 132.0 / 255.0,
+        alpha: 0.94
+    )
+    nonisolated static let searchFieldFocusedRimBottomUIColor = UIColor(
+        red: 110.0 / 255.0,
+        green: 85.0 / 255.0,
+        blue: 54.0 / 255.0,
+        alpha: 0.58
     )
     nonisolated static let specialKeyFillUIColor = UIColor(
         red: 38.0 / 255.0,
@@ -30,6 +42,9 @@ enum NativeTVSearchChromeStyler {
     )
     nonisolated static let curatedMaxFieldWidth: CGFloat = 1140.0
     nonisolated static let curatedFieldCornerRadius: CGFloat = 16.0
+    nonisolated static let focusedRimBorderWidth: CGFloat = 1.75
+    nonisolated static let restingRimBorderWidth: CGFloat = 0.9
+    nonisolated static let targetSearchIconPointSize: CGFloat = 25.0
 
     private static let specularRimLayerName = "luna.searchField.specularRim"
     private static let targetKeyplaneAlpha: CGFloat = 0.72
@@ -75,18 +90,36 @@ enum NativeTVSearchChromeStyler {
         }
     }
 
-    static func styleSearchTextFields(in view: UIView, placeholderText: String, depth: Int = 0) {
+    static func styleSearchTextFields(
+        in view: UIView,
+        placeholderText: String,
+        isHeaderFocused: Bool = false,
+        depth: Int = 0
+    ) {
         guard depth < 6 else { return }
         for subview in view.subviews {
             if let textField = subview as? UITextField {
-                applySearchFieldStyling(to: textField, placeholderText: placeholderText)
+                applySearchFieldStyling(
+                    to: textField,
+                    placeholderText: placeholderText,
+                    isHeaderFocused: isHeaderFocused
+                )
             }
-            styleSearchTextFields(in: subview, placeholderText: placeholderText, depth: depth + 1)
+            styleSearchTextFields(
+                in: subview,
+                placeholderText: placeholderText,
+                isHeaderFocused: isHeaderFocused,
+                depth: depth + 1
+            )
         }
     }
 
-    static func applySearchFieldStyling(to textField: UITextField, placeholderText: String) {
-        let isFieldFocused = textField.isFocused || textField.isFirstResponder
+    static func applySearchFieldStyling(
+        to textField: UITextField,
+        placeholderText: String,
+        isHeaderFocused: Bool = false
+    ) {
+        let isFieldFocused = isHeaderFocused || textField.isFocused || textField.isFirstResponder
         let targetFont = LunaTheme.Font.searchFieldUIFont(weight: .medium)
         let targetPlaceholderFont = LunaTheme.Font.searchFieldUIFont(weight: .regular)
         let targetBackground = isFieldFocused ? searchFieldFocusedFillUIColor : searchFieldBaseUIColor
@@ -145,14 +178,70 @@ enum NativeTVSearchChromeStyler {
         }
 
         if let leftView = textField.leftView {
-            let iconTint = UIColor(isFieldFocused ? LunaTheme.specularRimTop : LunaTheme.sandMuted.opacity(0.72))
-            if leftView.tintColor != iconTint {
-                leftView.tintColor = iconTint
-            }
+            styleSearchLeadingIcon(in: leftView, isFocused: isFieldFocused)
         }
 
         stripTextFieldColdMaterial(in: textField)
         updateSearchFieldRimLayer(on: textField, isFocused: isFieldFocused)
+    }
+
+    static func styleSearchLeadingIcon(in leftView: UIView, isFocused: Bool, depth: Int = 0) {
+        guard depth <= 3 else { return }
+        let iconTint = isFocused ? searchFieldFocusedRimTopUIColor : UIColor(LunaTheme.sandMuted.opacity(0.72))
+        if leftView.tintColor != iconTint {
+            leftView.tintColor = iconTint
+        }
+        if let imageView = leftView as? UIImageView {
+            if imageView.tintColor != iconTint {
+                imageView.tintColor = iconTint
+            }
+            let targetConfig = UIImage.SymbolConfiguration(
+                pointSize: targetSearchIconPointSize,
+                weight: .medium,
+                scale: .medium
+            )
+            if let img = imageView.image, img.isSymbolImage {
+                if imageView.preferredSymbolConfiguration != targetConfig {
+                    imageView.preferredSymbolConfiguration = targetConfig
+                }
+                if imageView.contentMode != .center {
+                    imageView.contentMode = .center
+                }
+                if max(img.size.width, img.size.height) > 30.0,
+                   let resized = UIImage(systemName: "magnifyingglass", withConfiguration: targetConfig)?
+                       .withRenderingMode(.alwaysTemplate) {
+                    imageView.image = resized
+                }
+                if max(imageView.image?.size.width ?? 0, imageView.image?.size.height ?? 0) <= 30.0,
+                   imageView.contentMode == .center,
+                   !CATransform3DIsIdentity(imageView.layer.transform) {
+                    CATransaction.begin()
+                    CATransaction.setDisableActions(true)
+                    imageView.layer.transform = CATransform3DIdentity
+                    CATransaction.commit()
+                }
+            } else {
+                let measured = max(
+                    imageView.image?.size.width ?? 0,
+                    imageView.image?.size.height ?? 0,
+                    imageView.bounds.width,
+                    imageView.bounds.height
+                )
+                if measured > 30.0 {
+                    let scale = min(1.0, max(0.42, targetSearchIconPointSize / measured))
+                    if abs(imageView.layer.transform.m11 - scale) > 0.01 {
+                        CATransaction.begin()
+                        CATransaction.setDisableActions(true)
+                        imageView.layer.transform = CATransform3DMakeScale(scale, scale, 1.0)
+                        CATransaction.commit()
+                    }
+                }
+            }
+            return
+        }
+        for child in leftView.subviews {
+            styleSearchLeadingIcon(in: child, isFocused: isFocused, depth: depth + 1)
+        }
     }
 
     private static func updateSearchFieldRimLayer(on textField: UITextField, isFocused: Bool) {
@@ -163,7 +252,7 @@ enum NativeTVSearchChromeStyler {
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        let rimWidth: CGFloat = isFocused ? LunaTheme.controlFocusedBorderWidth : 0.9
+        let rimWidth: CGFloat = isFocused ? focusedRimBorderWidth : restingRimBorderWidth
         let targetLocationCount = isFocused ? 3 : 2
 
         let rimLayer: CAGradientLayer
@@ -190,15 +279,15 @@ enum NativeTVSearchChromeStyler {
         if didCreateRim || didChangeFocus {
             rimLayer.colors = isFocused
                 ? [
-                    UIColor(LunaTheme.specularRimTop.opacity(0.78)).cgColor,
-                    UIColor(LunaTheme.specularRimMid.opacity(0.38)).cgColor,
-                    UIColor(LunaTheme.specularRimBottom.opacity(0.22)).cgColor,
+                    searchFieldFocusedRimTopUIColor.cgColor,
+                    UIColor(red: 159.0 / 255.0, green: 126.0 / 255.0, blue: 82.0 / 255.0, alpha: 0.72).cgColor,
+                    searchFieldFocusedRimBottomUIColor.cgColor,
                 ]
                 : [
-                    UIColor(LunaTheme.warmSpecular.opacity(0.13)).cgColor,
-                    UIColor(LunaTheme.warmSpecular.opacity(0.03)).cgColor,
+                    UIColor(LunaTheme.warmSpecular.opacity(0.12)).cgColor,
+                    UIColor(LunaTheme.warmSpecular.opacity(0.025)).cgColor,
                 ]
-            rimLayer.locations = isFocused ? [0.0, 0.48, 1.0] : [0.0, 1.0]
+            rimLayer.locations = isFocused ? [0.0, 0.52, 1.0] : [0.0, 1.0]
         }
 
         let maskLayer: CAShapeLayer

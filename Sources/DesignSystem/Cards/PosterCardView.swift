@@ -162,6 +162,7 @@ private struct PosterCardFocusContentView: View {
                 onFocusChanged?(focused)
             }
             .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
+            .zIndex(isFocused ? 1 : 0)
             .accessibilityLabel(card.title)
             .onPlayPauseCommand {
                 onPlayShortcut?()

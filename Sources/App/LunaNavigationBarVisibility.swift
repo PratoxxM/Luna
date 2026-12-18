@@ -124,6 +124,7 @@ public final class LunaNavigationBarVisibility {
     public private(set) var activeSubpageTokens: Set<UUID> = []
     public private(set) var activeModalTokens: Set<UUID> = []
     public private(set) var isCollapsedByScroll: Bool = false
+    public private(set) var isActiveTabScrolledAwayFromTop: Bool = false
     public private(set) var isTopBarFocused: Bool = false
     public private(set) var focusRequestNonce: Int = 0
     public private(set) var scrollToTopNonce: Int = 0
@@ -206,6 +207,10 @@ public final class LunaNavigationBarVisibility {
     public func syncActiveTab(_ tab: MainNavigationTab) {
         activeTab = tab
         if pendingMenuBypassExit { pendingMenuBypassExit = false }
+        let scrolledAway = (scrollZonesByTab[tab] ?? .atTop) != .atTop
+        if isActiveTabScrolledAwayFromTop != scrolledAway {
+            isActiveTabScrolledAwayFromTop = scrolledAway
+        }
         if isTopBarFocused || !Self.allowsScrollCollapse(for: tab) {
             if isCollapsedByScroll {
                 isCollapsedByScroll = false
@@ -226,6 +231,10 @@ public final class LunaNavigationBarVisibility {
     ) {
         scrollZonesByTab[tab] = newSample.zone
         guard tab == activeTab else { return }
+        let scrolledAway = newSample.zone != .atTop
+        if isActiveTabScrolledAwayFromTop != scrolledAway {
+            isActiveTabScrolledAwayFromTop = scrolledAway
+        }
         if now >= menuRevealGraceUntil, pendingMenuBypassExit {
             pendingMenuBypassExit = false
         }
@@ -280,6 +289,7 @@ public final class LunaNavigationBarVisibility {
 
     public func handleMenuPressToRevealTopBar(now: Date = Date()) {
         if isCollapsedByScroll { isCollapsedByScroll = false }
+        if isActiveTabScrolledAwayFromTop { isActiveTabScrolledAwayFromTop = false }
         if !pendingMenuBypassExit { pendingMenuBypassExit = true }
         menuRevealGraceUntil = now.addingTimeInterval(Self.menuFocusBounceGraceSeconds)
         focusRequestNonce &+= 1
@@ -289,6 +299,7 @@ public final class LunaNavigationBarVisibility {
     public func handleUpNavigationToRevealTopBar(now: Date = Date()) {
         guard !isTopBarFocused, !isSubpageActive, !isModalActive else { return }
         if isCollapsedByScroll { isCollapsedByScroll = false }
+        if isActiveTabScrolledAwayFromTop { isActiveTabScrolledAwayFromTop = false }
         if pendingMenuBypassExit { pendingMenuBypassExit = false }
         menuRevealGraceUntil = now.addingTimeInterval(Self.menuFocusBounceGraceSeconds)
         focusRequestNonce &+= 1
@@ -299,6 +310,10 @@ public final class LunaNavigationBarVisibility {
         activeTab = tab
         if pendingMenuBypassExit { pendingMenuBypassExit = false }
         if isTopBarFocused { isTopBarFocused = false }
+        let scrolledAway = (scrollZonesByTab[tab] ?? .atTop) != .atTop
+        if isActiveTabScrolledAwayFromTop != scrolledAway {
+            isActiveTabScrolledAwayFromTop = scrolledAway
+        }
         let shouldCollapse = Self.allowsScrollCollapse(for: tab) && (scrollZonesByTab[tab] == .scrolledDown)
         if isCollapsedByScroll != shouldCollapse {
             isCollapsedByScroll = shouldCollapse

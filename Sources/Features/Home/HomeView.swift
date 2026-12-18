@@ -16,6 +16,9 @@ struct HomeView: View {
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
+    nonisolated static let contentTopPadding: CGFloat = 138
+    nonisolated static let rowStackSpacing: CGFloat = 16
+
     let isActiveTab: Bool
     var previewFocusPosterRow: Bool = false
     var allowInitialColdFocus: Bool = false
@@ -99,7 +102,7 @@ struct HomeView: View {
         let isPreviewMode = PreviewLaunchConfiguration.current != nil
 
         ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 30) {
+            LazyVStack(alignment: .leading, spacing: Self.rowStackSpacing) {
                 if rows.isEmpty && viewModel.isInitialColdFetch {
                     LunaLoadingRow(message: "Henter innhold…")
                         .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -185,7 +188,7 @@ struct HomeView: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.top, 166)
+            .padding(.top, Self.contentTopPadding)
             .padding(.bottom, 96)
         }
         .scrollPosition($scrollPosition)

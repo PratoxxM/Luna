@@ -137,6 +137,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private var placeholderText: String
     private var shouldFocusSearchBarOnAppear: Bool = false
     private var shouldPreferSearchBarFocus: Bool = false
+    private var isSearchHeaderFocused: Bool = false
     private var isApplyingSearchChrome: Bool = false
     private var hasConfiguredSearchBarStaticChrome: Bool = false
     private let topEscapeSentinel = TopFocusEscapeSentinelView()
@@ -226,20 +227,31 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             shouldPreferSearchBarFocus = false
         }
         if context.nextFocusedView === topEscapeSentinel {
+            isSearchHeaderFocused = false
             topEscapeSentinel.isEscapeArmed = false
             onRevealTopBar()
             return
         }
         if let nextView = context.nextFocusedView {
             let inHeader = isViewInSearchHeader(nextView)
+            isSearchHeaderFocused = inHeader
             topEscapeSentinel.isEscapeArmed = inHeader
-            NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
+            NativeTVSearchChromeStyler.styleSearchTextFields(
+                in: searchController.searchBar,
+                placeholderText: placeholderText,
+                isHeaderFocused: isSearchHeaderFocused
+            )
             if inHeader {
                 stripSystemChromeAndDividers(force: true)
             }
         } else {
+            isSearchHeaderFocused = false
             topEscapeSentinel.isEscapeArmed = false
-            NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
+            NativeTVSearchChromeStyler.styleSearchTextFields(
+                in: searchController.searchBar,
+                placeholderText: placeholderText,
+                isHeaderFocused: false
+            )
         }
     }
 
@@ -281,7 +293,12 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         guard placeholder != placeholderText else { return }
         placeholderText = placeholder
         searchController.searchBar.placeholder = placeholderText
-        NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
+        isSearchHeaderFocused = resolveCurrentHeaderFocusState()
+        NativeTVSearchChromeStyler.styleSearchTextFields(
+            in: searchController.searchBar,
+            placeholderText: placeholderText,
+            isHeaderFocused: isSearchHeaderFocused
+        )
     }
 
     func stripSystemChromeAndDividers(force: Bool = false) {
@@ -311,7 +328,12 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
                 visited: &visited
             )
         }
-        NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
+        isSearchHeaderFocused = resolveCurrentHeaderFocusState()
+        NativeTVSearchChromeStyler.styleSearchTextFields(
+            in: searchController.searchBar,
+            placeholderText: placeholderText,
+            isHeaderFocused: isSearchHeaderFocused
+        )
 
         var keyVisited = Set<ObjectIdentifier>()
         var styledKeyCount = 0
@@ -436,7 +458,20 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if bar.placeholder != placeholderText {
             bar.placeholder = placeholderText
         }
-        NativeTVSearchChromeStyler.styleSearchTextFields(in: bar, placeholderText: placeholderText)
+        isSearchHeaderFocused = resolveCurrentHeaderFocusState()
+        NativeTVSearchChromeStyler.styleSearchTextFields(
+            in: bar,
+            placeholderText: placeholderText,
+            isHeaderFocused: isSearchHeaderFocused
+        )
+    }
+
+    private func resolveCurrentHeaderFocusState() -> Bool {
+        if let focusedItem = UIFocusSystem.focusSystem(for: self)?.focusedItem,
+           let focusedView = focusedItem as? UIView {
+            return isViewInSearchHeader(focusedView)
+        }
+        return shouldPreferSearchBarFocus
     }
 
     private func isItemInSearchHeader(_ item: any UIFocusEnvironment) -> Bool {
