@@ -7,7 +7,7 @@ import QuartzCore
 /// Dedicated public-API UIKit/QuartzCore styler for `NativeTVSearchHost`:
 /// curates the full-width tvOS search field to a calm Nordic Cinema Lounge bar (`#1D1611`),
 /// tones down unfocused linear-keyboard special keys (`123`, `SPACE`, `⌫`) to warm `#261E17`,
-/// and strips cold UIKit hairlines/backdrops under the keyboard without private APIs.
+/// and strips cold UIKit hairlines/backdrops under the keyboard without private APIs or layout loops.
 @MainActor
 enum NativeTVSearchChromeStyler {
     nonisolated static let searchFieldBaseUIColor = UIColor(
@@ -16,6 +16,12 @@ enum NativeTVSearchChromeStyler {
         blue: 17.0 / 255.0,
         alpha: 0.96
     )
+    nonisolated static let searchFieldFocusedFillUIColor = UIColor(
+        red: 40.0 / 255.0,
+        green: 30.0 / 255.0,
+        blue: 22.0 / 255.0,
+        alpha: 0.98
+    )
     nonisolated static let specialKeyFillUIColor = UIColor(
         red: 38.0 / 255.0,
         green: 30.0 / 255.0,
@@ -23,19 +29,14 @@ enum NativeTVSearchChromeStyler {
         alpha: 1.0
     )
     nonisolated static let curatedMaxFieldWidth: CGFloat = 1140.0
-    nonisolated static let curatedFieldHeight: CGFloat = 64.0
     nonisolated static let curatedFieldCornerRadius: CGFloat = 16.0
 
-    private static let leadingIconIdentifier = "luna.search.leadingIcon"
-    private static let focusedFillLayerName = "luna.searchField.focusedFill"
     private static let specularRimLayerName = "luna.searchField.specularRim"
+    private static let targetKeyplaneAlpha: CGFloat = 0.72
 
-    nonisolated static func curatedSearchFieldFrame(currentFrame: CGRect, superviewWidth: CGFloat) -> CGRect {
-        let targetWidth = superviewWidth > 0 ? min(superviewWidth, curatedMaxFieldWidth) : currentFrame.width
-        let targetX = superviewWidth > 0 ? (superviewWidth - targetWidth) * 0.5 : currentFrame.origin.x
-        let targetHeight = min(max(currentFrame.height, 58.0), curatedFieldHeight)
-        let targetY = currentFrame.midY - targetHeight * 0.5
-        return CGRect(x: targetX, y: targetY, width: targetWidth, height: targetHeight)
+    nonisolated static func curatedHorizontalInset(forContainerWidth containerWidth: CGFloat) -> CGFloat {
+        guard containerWidth > curatedMaxFieldWidth else { return 0 }
+        return ((containerWidth - curatedMaxFieldWidth) * 0.5).rounded(.down)
     }
 
     nonisolated static func isSpecialKeyboardKeyLabel(_ raw: String?) -> Bool {
@@ -50,6 +51,30 @@ enum NativeTVSearchChromeStyler {
         return tokens.contains(normalized)
     }
 
+    static func applySearchBarMarginsIfNeeded(to bar: UISearchBar) {
+        let width = bar.bounds.width
+        guard width > curatedMaxFieldWidth + 20 else { return }
+        let sideInset = curatedHorizontalInset(forContainerWidth: width)
+        if bar.preservesSuperviewLayoutMargins {
+            bar.preservesSuperviewLayoutMargins = false
+        }
+        if bar.insetsLayoutMarginsFromSafeArea {
+            bar.insetsLayoutMarginsFromSafeArea = false
+        }
+        let current = bar.directionalLayoutMargins
+        if abs(current.leading - sideInset) > 1.0
+            || abs(current.trailing - sideInset) > 1.0
+            || abs(current.top) > 1.0
+            || abs(current.bottom) > 1.0 {
+            bar.directionalLayoutMargins = NSDirectionalEdgeInsets(
+                top: 0,
+                leading: sideInset,
+                bottom: 0,
+                trailing: sideInset
+            )
+        }
+    }
+
     static func styleSearchTextFields(in view: UIView, placeholderText: String, depth: Int = 0) {
         guard depth < 6 else { return }
         for subview in view.subviews {
@@ -62,137 +87,165 @@ enum NativeTVSearchChromeStyler {
 
     static func applySearchFieldStyling(to textField: UITextField, placeholderText: String) {
         let isFieldFocused = textField.isFocused || textField.isFirstResponder
-        textField.overrideUserInterfaceStyle = .dark
-        textField.keyboardAppearance = .dark
-        textField.borderStyle = .none
-        textField.font = LunaTheme.Font.searchFieldUIFont(weight: .medium)
-        textField.backgroundColor = isFieldFocused ? .clear : searchFieldBaseUIColor
-        textField.layer.cornerRadius = curatedFieldCornerRadius
-        textField.layer.cornerCurve = .continuous
-        textField.layer.masksToBounds = true
-        textField.layer.borderWidth = 0
-        textField.layer.borderColor = nil
-        textField.textColor = UIColor(LunaTheme.linenPrimary)
-        textField.tintColor = UIColor(LunaTheme.champagneLight)
-        textField.attributedPlaceholder = NSAttributedString(
-            string: placeholderText,
-            attributes: [
-                .foregroundColor: UIColor(LunaTheme.sandMuted.opacity(0.68)),
-                .font: LunaTheme.Font.searchFieldUIFont(weight: .regular),
-            ]
-        )
+        let targetFont = LunaTheme.Font.searchFieldUIFont(weight: .medium)
+        let targetPlaceholderFont = LunaTheme.Font.searchFieldUIFont(weight: .regular)
+        let targetBackground = isFieldFocused ? searchFieldFocusedFillUIColor : searchFieldBaseUIColor
+        let targetTextColor = UIColor(LunaTheme.linenPrimary)
+        let targetTintColor = UIColor(LunaTheme.champagneLight)
 
-        if let superview = textField.superview,
-           (superview.bounds.width > curatedMaxFieldWidth + 40 || textField.frame.height > curatedFieldHeight + 4) {
-            let curated = curatedSearchFieldFrame(currentFrame: textField.frame, superviewWidth: superview.bounds.width)
-            if abs(textField.frame.width - curated.width) > 2
-                || abs(textField.frame.height - curated.height) > 2
-                || abs(textField.frame.origin.x - curated.origin.x) > 2 {
-                textField.frame = curated
+        if textField.overrideUserInterfaceStyle != .dark {
+            textField.overrideUserInterfaceStyle = .dark
+        }
+        if textField.keyboardAppearance != .dark {
+            textField.keyboardAppearance = .dark
+        }
+        if textField.borderStyle != .none {
+            textField.borderStyle = .none
+        }
+        if textField.font != targetFont {
+            textField.font = targetFont
+        }
+        if textField.backgroundColor != targetBackground {
+            textField.backgroundColor = targetBackground
+        }
+        if abs(textField.layer.cornerRadius - curatedFieldCornerRadius) > 0.1 {
+            textField.layer.cornerRadius = curatedFieldCornerRadius
+        }
+        if textField.layer.cornerCurve != .continuous {
+            textField.layer.cornerCurve = .continuous
+        }
+        if !textField.layer.masksToBounds {
+            textField.layer.masksToBounds = true
+        }
+        if textField.layer.borderWidth != 0 {
+            textField.layer.borderWidth = 0
+        }
+        if textField.layer.borderColor != nil {
+            textField.layer.borderColor = nil
+        }
+        if textField.textColor != targetTextColor {
+            textField.textColor = targetTextColor
+        }
+        if textField.tintColor != targetTintColor {
+            textField.tintColor = targetTintColor
+        }
+
+        let existingPlaceholder = textField.attributedPlaceholder
+        let existingFont: UIFont? = (existingPlaceholder?.length ?? 0) > 0
+            ? existingPlaceholder?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
+            : nil
+        if existingPlaceholder?.string != placeholderText || existingFont != targetPlaceholderFont {
+            textField.attributedPlaceholder = NSAttributedString(
+                string: placeholderText,
+                attributes: [
+                    .foregroundColor: UIColor(LunaTheme.sandMuted.opacity(0.68)),
+                    .font: targetPlaceholderFont,
+                ]
+            )
+        }
+
+        if let leftView = textField.leftView {
+            let iconTint = UIColor(isFieldFocused ? LunaTheme.specularRimTop : LunaTheme.sandMuted.opacity(0.72))
+            if leftView.tintColor != iconTint {
+                leftView.tintColor = iconTint
             }
         }
 
-        installLeadingIconIfNeeded(on: textField, isFocused: isFieldFocused)
         stripTextFieldColdMaterial(in: textField)
-        updateSearchFieldLayers(on: textField, isFocused: isFieldFocused)
+        updateSearchFieldRimLayer(on: textField, isFocused: isFieldFocused)
     }
 
-    private static func installLeadingIconIfNeeded(on textField: UITextField, isFocused: Bool) {
-        let iconTint = UIColor(isFocused ? LunaTheme.specularRimTop : LunaTheme.sandMuted.opacity(0.72))
-        if let existing = textField.leftView, existing.accessibilityIdentifier == leadingIconIdentifier {
-            existing.subviews.compactMap { $0 as? UIImageView }.forEach { $0.tintColor = iconTint }
-            textField.leftViewMode = .always
-            return
-        }
-        let container = UIView(frame: CGRect(x: 0, y: 0, width: 60, height: 36))
-        container.accessibilityIdentifier = leadingIconIdentifier
-        container.isUserInteractionEnabled = false
-        let config = UIImage.SymbolConfiguration(pointSize: 24, weight: .medium)
-        let imageView = UIImageView(image: UIImage(systemName: "magnifyingglass", withConfiguration: config))
-        imageView.tintColor = iconTint
-        imageView.contentMode = .scaleAspectFit
-        imageView.frame = CGRect(x: 22, y: 6, width: 24, height: 24)
-        container.addSubview(imageView)
-        textField.leftView = container
-        textField.leftViewMode = .always
-    }
-
-    private static func updateSearchFieldLayers(on textField: UITextField, isFocused: Bool) {
+    private static func updateSearchFieldRimLayer(on textField: UITextField, isFocused: Bool) {
         let bounds = textField.bounds
         guard bounds.width > 10, bounds.height > 10 else { return }
 
-        if isFocused {
-            let fillLayer = (textField.layer.sublayers?.first { $0.name == focusedFillLayerName } as? CAGradientLayer)
-                ?? {
-                    let layer = CAGradientLayer()
-                    layer.name = focusedFillLayerName
-                    layer.startPoint = CGPoint(x: 0.5, y: 0.0)
-                    layer.endPoint = CGPoint(x: 0.5, y: 1.0)
-                    textField.layer.insertSublayer(layer, at: 0)
-                    return layer
-                }()
-            fillLayer.frame = bounds
-            fillLayer.cornerRadius = curatedFieldCornerRadius
-            fillLayer.cornerCurve = .continuous
-            fillLayer.colors = [
-                UIColor(LunaTheme.modalRowFocusedTop).cgColor,
-                UIColor(LunaTheme.controlFocusedBottom).cgColor,
-            ]
-            fillLayer.isHidden = false
-        } else {
-            textField.layer.sublayers?.first { $0.name == focusedFillLayerName }?.isHidden = true
-        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
 
         let rimWidth: CGFloat = isFocused ? LunaTheme.controlFocusedBorderWidth : 0.9
-        let rimLayer = (textField.layer.sublayers?.first { $0.name == specularRimLayerName } as? CAGradientLayer)
-            ?? {
-                let layer = CAGradientLayer()
-                layer.name = specularRimLayerName
-                layer.startPoint = CGPoint(x: 0.5, y: 0.0)
-                layer.endPoint = CGPoint(x: 0.5, y: 1.0)
-                textField.layer.addSublayer(layer)
-                return layer
-            }()
-        rimLayer.frame = bounds
-        rimLayer.colors = isFocused
-            ? [
-                UIColor(LunaTheme.specularRimTop.opacity(0.78)).cgColor,
-                UIColor(LunaTheme.specularRimMid.opacity(0.38)).cgColor,
-                UIColor(LunaTheme.specularRimBottom.opacity(0.22)).cgColor,
-            ]
-            : [
-                UIColor(LunaTheme.warmSpecular.opacity(0.13)).cgColor,
-                UIColor(LunaTheme.warmSpecular.opacity(0.03)).cgColor,
-            ]
-        rimLayer.locations = isFocused ? [0.0, 0.48, 1.0] : [0.0, 1.0]
+        let targetLocationCount = isFocused ? 3 : 2
 
-        let maskLayer = (rimLayer.mask as? CAShapeLayer) ?? {
+        let rimLayer: CAGradientLayer
+        let didCreateRim: Bool
+        if let existing = textField.layer.sublayers?.first(where: { $0.name == specularRimLayerName }) as? CAGradientLayer {
+            rimLayer = existing
+            didCreateRim = false
+        } else {
+            let layer = CAGradientLayer()
+            layer.name = specularRimLayerName
+            layer.zPosition = 50
+            layer.startPoint = CGPoint(x: 0.5, y: 0.0)
+            layer.endPoint = CGPoint(x: 0.5, y: 1.0)
+            textField.layer.addSublayer(layer)
+            rimLayer = layer
+            didCreateRim = true
+        }
+
+        let didChangeBounds = rimLayer.frame != bounds
+        let didChangeFocus = rimLayer.locations?.count != targetLocationCount
+        if didCreateRim || didChangeBounds {
+            rimLayer.frame = bounds
+        }
+        if didCreateRim || didChangeFocus {
+            rimLayer.colors = isFocused
+                ? [
+                    UIColor(LunaTheme.specularRimTop.opacity(0.78)).cgColor,
+                    UIColor(LunaTheme.specularRimMid.opacity(0.38)).cgColor,
+                    UIColor(LunaTheme.specularRimBottom.opacity(0.22)).cgColor,
+                ]
+                : [
+                    UIColor(LunaTheme.warmSpecular.opacity(0.13)).cgColor,
+                    UIColor(LunaTheme.warmSpecular.opacity(0.03)).cgColor,
+                ]
+            rimLayer.locations = isFocused ? [0.0, 0.48, 1.0] : [0.0, 1.0]
+        }
+
+        let maskLayer: CAShapeLayer
+        if let existingMask = rimLayer.mask as? CAShapeLayer {
+            maskLayer = existingMask
+        } else {
             let shape = CAShapeLayer()
             shape.fillColor = UIColor.clear.cgColor
             shape.strokeColor = UIColor.white.cgColor
             rimLayer.mask = shape
-            return shape
-        }()
-        let inset = rimWidth * 0.5
-        maskLayer.frame = bounds
-        maskLayer.lineWidth = rimWidth
-        maskLayer.path = UIBezierPath(
-            roundedRect: bounds.insetBy(dx: inset, dy: inset),
-            cornerRadius: max(0, curatedFieldCornerRadius - inset)
-        ).cgPath
+            maskLayer = shape
+        }
+
+        if didCreateRim || didChangeBounds || abs(maskLayer.lineWidth - rimWidth) > 0.05 || maskLayer.path == nil {
+            let inset = rimWidth * 0.5
+            maskLayer.frame = bounds
+            maskLayer.lineWidth = rimWidth
+            maskLayer.path = UIBezierPath(
+                roundedRect: bounds.insetBy(dx: inset, dy: inset),
+                cornerRadius: max(0, curatedFieldCornerRadius - inset)
+            ).cgPath
+        }
     }
 
     static func stripTextFieldColdMaterial(in textField: UITextField) {
         for child in textField.subviews {
             let className = String(describing: type(of: child))
             if let visualEffect = child as? UIVisualEffectView {
-                visualEffect.effect = nil
-                visualEffect.backgroundColor = .clear
-                visualEffect.contentView.backgroundColor = .clear
-                visualEffect.isHidden = true
+                if visualEffect.effect != nil {
+                    visualEffect.effect = nil
+                }
+                if visualEffect.backgroundColor != .clear {
+                    visualEffect.backgroundColor = .clear
+                }
+                if visualEffect.contentView.backgroundColor != .clear {
+                    visualEffect.contentView.backgroundColor = .clear
+                }
+                if !visualEffect.isHidden {
+                    visualEffect.isHidden = true
+                }
             } else if className.contains("Background") {
-                child.backgroundColor = .clear
-                child.isHidden = true
+                if child.backgroundColor != .clear {
+                    child.backgroundColor = .clear
+                }
+                if !child.isHidden {
+                    child.isHidden = true
+                }
             }
         }
     }
@@ -207,12 +260,12 @@ enum NativeTVSearchChromeStyler {
         guard visited.insert(ObjectIdentifier(target)).inserted else { return }
         if target === resultsView || target === sentinel || target is UITextField { return }
 
-        let isCandidateKey = (target is UIButton) || (target is UIControl) || (target is UICollectionViewCell)
+        let isCandidateKey = (target is UIButton) || (target is UICollectionViewCell)
         let width = max(target.bounds.width, target.frame.width)
         let height = max(target.bounds.height, target.frame.height)
         let matchesKeySize = (32...360).contains(width) && (24...96).contains(height)
 
-        if (isCandidateKey || matchesKeySize), width > 0, height > 0 {
+        if isCandidateKey && matchesKeySize {
             var labels: [UILabel] = []
             var images: [UIImageView] = []
             var effects: [UIVisualEffectView] = []
@@ -221,11 +274,9 @@ enum NativeTVSearchChromeStyler {
             let button = target as? UIButton
             let hasSpecialText = labels.contains { isSpecialKeyboardKeyLabel($0.text) }
                 || isSpecialKeyboardKeyLabel(button?.currentTitle)
-                || isSpecialKeyboardKeyLabel(button?.configuration?.title)
                 || isSpecialKeyboardKeyLabel(target.accessibilityLabel)
                 || isSpecialKeyboardKeyLabel(target.accessibilityIdentifier)
-            let hasSymbolWithoutChar = isCandidateKey
-                && images.contains { $0.image != nil }
+            let hasSymbolWithoutChar = images.contains { $0.image != nil }
                 && labels.allSatisfy { ($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count != 1 }
 
             if hasSpecialText || hasSymbolWithoutChar {
@@ -267,8 +318,13 @@ enum NativeTVSearchChromeStyler {
         let width = max(target.bounds.width, target.frame.width)
         let height = max(target.bounds.height, target.frame.height)
         if className.contains("Keyplane"), width > 600, height > 20, height < 140 {
-            target.tintColor = UIColor(LunaTheme.sandMuted)
-            target.alpha = 0.68
+            let sandTint = UIColor(LunaTheme.sandMuted)
+            if target.tintColor != sandTint {
+                target.tintColor = sandTint
+            }
+            if abs(target.alpha - targetKeyplaneAlpha) > 0.01 {
+                target.alpha = targetKeyplaneAlpha
+            }
             return
         }
         for subview in target.subviews {
@@ -293,47 +349,64 @@ enum NativeTVSearchChromeStyler {
         let sandColor = UIColor(LunaTheme.sandMuted)
 
         if target.isFocused {
-            hostSurface.backgroundColor = nil
-            hostSurface.layer.borderWidth = 0
-            hostSurface.layer.borderColor = nil
+            if hostSurface.backgroundColor != nil {
+                hostSurface.backgroundColor = nil
+            }
+            if hostSurface.layer.borderWidth != 0 {
+                hostSurface.layer.borderWidth = 0
+            }
+            if hostSurface.layer.borderColor != nil {
+                hostSurface.layer.borderColor = nil
+            }
             effects.forEach {
-                $0.isHidden = false
-                $0.contentView.backgroundColor = nil
+                if $0.isHidden { $0.isHidden = false }
+                if $0.contentView.backgroundColor != nil { $0.contentView.backgroundColor = nil }
             }
             return
-        }
-
-        if let button = target as? UIButton, var config = button.configuration {
-            config.baseBackgroundColor = specialKeyFillUIColor
-            config.baseForegroundColor = sandColor
-            button.configuration = config
         }
 
         effects.forEach { effect in
             let hasTextOrIcon = labels.contains { $0.isDescendant(of: effect) }
                 || images.contains { $0.isDescendant(of: effect) }
-            effect.effect = nil
             if hasTextOrIcon {
-                effect.isHidden = false
-                effect.contentView.backgroundColor = specialKeyFillUIColor
-            } else {
+                if effect.isHidden { effect.isHidden = false }
+                if effect.contentView.backgroundColor != specialKeyFillUIColor {
+                    effect.contentView.backgroundColor = specialKeyFillUIColor
+                }
+            } else if !effect.isHidden {
                 effect.isHidden = true
             }
         }
-        hostSurface.backgroundColor = specialKeyFillUIColor
-        hostSurface.layer.cornerRadius = min(height * 0.5, 10)
-        hostSurface.layer.cornerCurve = .continuous
-        hostSurface.layer.masksToBounds = true
-        hostSurface.layer.borderWidth = 0.8
-        hostSurface.layer.borderColor = UIColor(LunaTheme.warmSpecular.opacity(0.08)).cgColor
 
-        labels.forEach { $0.textColor = sandColor }
-        (target as? UIButton)?.setTitleColor(sandColor, for: .normal)
-        images.forEach { imageView in
-            if let img = imageView.image, img.renderingMode != .alwaysTemplate {
-                imageView.image = img.withRenderingMode(.alwaysTemplate)
-            }
-            imageView.tintColor = sandColor
+        let targetRadius = min(height * 0.5, 10)
+        if hostSurface.backgroundColor != specialKeyFillUIColor {
+            hostSurface.backgroundColor = specialKeyFillUIColor
+        }
+        if abs(hostSurface.layer.cornerRadius - targetRadius) > 0.1 {
+            hostSurface.layer.cornerRadius = targetRadius
+        }
+        if hostSurface.layer.cornerCurve != .continuous {
+            hostSurface.layer.cornerCurve = .continuous
+        }
+        if !hostSurface.layer.masksToBounds {
+            hostSurface.layer.masksToBounds = true
+        }
+        if abs(hostSurface.layer.borderWidth - 0.8) > 0.05 {
+            hostSurface.layer.borderWidth = 0.8
+        }
+        let targetBorderColor = UIColor(LunaTheme.warmSpecular.opacity(0.08)).cgColor
+        if hostSurface.layer.borderColor != targetBorderColor {
+            hostSurface.layer.borderColor = targetBorderColor
+        }
+
+        labels.forEach {
+            if $0.textColor != sandColor { $0.textColor = sandColor }
+        }
+        if let button = target as? UIButton, button.titleColor(for: .normal) != sandColor {
+            button.setTitleColor(sandColor, for: .normal)
+        }
+        images.forEach {
+            if $0.tintColor != sandColor { $0.tintColor = sandColor }
         }
     }
 

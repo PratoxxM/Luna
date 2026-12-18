@@ -137,6 +137,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private var placeholderText: String
     private var shouldFocusSearchBarOnAppear: Bool = false
     private var shouldPreferSearchBarFocus: Bool = false
+    private var isApplyingSearchChrome: Bool = false
+    private var hasConfiguredSearchBarStaticChrome: Bool = false
     private let topEscapeSentinel = TopFocusEscapeSentinelView()
     private let topEscapeGuide = UIFocusGuide()
     private var deferredStripTask: Task<Void, Never>?
@@ -232,16 +234,13 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             let inHeader = isViewInSearchHeader(nextView)
             topEscapeSentinel.isEscapeArmed = inHeader
             NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
-            stripSystemChromeAndDividers(force: inHeader)
+            if inHeader {
+                stripSystemChromeAndDividers(force: true)
+            }
         } else {
             topEscapeSentinel.isEscapeArmed = false
             NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
         }
-        coordinator.addCoordinatedAnimations({ [weak self] in
-            self?.stripSystemChromeAndDividers(force: true)
-        }, completion: { [weak self] in
-            self?.stripSystemChromeAndDividers(force: true)
-        })
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -287,8 +286,17 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
 
     func stripSystemChromeAndDividers(force: Bool = false) {
         _ = force
-        view.backgroundColor = .clear
-        resultsHostingController.view.backgroundColor = .clear
+        guard !isApplyingSearchChrome else { return }
+        isApplyingSearchChrome = true
+        defer { isApplyingSearchChrome = false }
+
+        if view.backgroundColor != .clear {
+            view.backgroundColor = .clear
+        }
+        if resultsHostingController.view.backgroundColor != .clear {
+            resultsHostingController.view.backgroundColor = .clear
+        }
+        NativeTVSearchChromeStyler.applySearchBarMarginsIfNeeded(to: searchController.searchBar)
         let containerWidth = max(view.bounds.width, 1200)
         let roots = collectStylingRoots()
 
@@ -340,25 +348,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
            !(view.isDescendant(of: barSuperview) && barSuperview !== view) {
             roots.append(barSuperview)
         }
-        if let inputView = searchController.inputViewController?.viewIfLoaded {
-            roots.append(inputView)
-        }
-        if let accessoryView = searchController.inputAccessoryViewController?.viewIfLoaded {
-            roots.append(accessoryView)
-        }
         collectChildRoots(from: self, into: &roots)
         collectChildRoots(from: searchController, into: &roots)
-
-        if let window = view.window {
-            let searchBarBottom = searchController.searchBar.convert(searchController.searchBar.bounds, to: window).maxY
-            for subview in window.subviews {
-                let className = String(describing: type(of: subview))
-                let isKeyboardHost = className.contains("Keyboard") || className.contains("Input")
-                if isKeyboardHost && subview !== resultsHostingController.view && subview.convert(subview.bounds, to: window).minY >= searchBarBottom - 20 {
-                    roots.append(subview)
-                }
-            }
-        }
         return roots
     }
 
@@ -377,7 +368,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             await Task.yield()
             guard !Task.isCancelled else { return }
             self?.stripSystemChromeAndDividers(force: true)
-            for delayNs: UInt64 in [80_000_000, 300_000_000, 700_000_000] {
+            for delayNs: UInt64 in [80_000_000, 300_000_000] {
                 try? await Task.sleep(nanoseconds: delayNs)
                 guard !Task.isCancelled else { return }
                 self?.stripSystemChromeAndDividers(force: true)
@@ -407,25 +398,44 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     private func configureSearchChrome() {
-        overrideUserInterfaceStyle = .dark
-        searchController.overrideUserInterfaceStyle = .dark
-        searchController.obscuresBackgroundDuringPresentation = false
-        searchController.hidesNavigationBarDuringPresentation = false
-        searchController.viewIfLoaded?.backgroundColor = .clear
+        guard !isApplyingSearchChrome else { return }
+        isApplyingSearchChrome = true
+        defer { isApplyingSearchChrome = false }
+
+        if overrideUserInterfaceStyle != .dark {
+            overrideUserInterfaceStyle = .dark
+        }
+        if searchController.overrideUserInterfaceStyle != .dark {
+            searchController.overrideUserInterfaceStyle = .dark
+        }
+        if searchController.obscuresBackgroundDuringPresentation {
+            searchController.obscuresBackgroundDuringPresentation = false
+        }
+        if searchController.hidesNavigationBarDuringPresentation {
+            searchController.hidesNavigationBarDuringPresentation = false
+        }
+        if let searchView = searchController.viewIfLoaded, searchView.backgroundColor != .clear {
+            searchView.backgroundColor = .clear
+        }
 
         let bar = searchController.searchBar
-        bar.overrideUserInterfaceStyle = .dark
-        bar.backgroundColor = .clear
-        bar.barTintColor = .clear
-        bar.backgroundImage = UIImage()
-        bar.setBackgroundImage(UIImage(), for: .any, barMetrics: .default)
-        bar.scopeBarBackgroundImage = UIImage()
-        bar.tintColor = UIColor(LunaTheme.amber)
-        bar.keyboardAppearance = .dark
-        bar.autocapitalizationType = .none
-        bar.autocorrectionType = .no
-        bar.spellCheckingType = .no
-        bar.placeholder = placeholderText
+        if !hasConfiguredSearchBarStaticChrome {
+            hasConfiguredSearchBarStaticChrome = true
+            bar.overrideUserInterfaceStyle = .dark
+            bar.backgroundColor = .clear
+            bar.barTintColor = .clear
+            bar.backgroundImage = UIImage()
+            bar.setBackgroundImage(UIImage(), for: .any, barMetrics: .default)
+            bar.scopeBarBackgroundImage = UIImage()
+            bar.tintColor = UIColor(LunaTheme.amber)
+            bar.keyboardAppearance = .dark
+            bar.autocapitalizationType = .none
+            bar.autocorrectionType = .no
+            bar.spellCheckingType = .no
+        }
+        if bar.placeholder != placeholderText {
+            bar.placeholder = placeholderText
+        }
         NativeTVSearchChromeStyler.styleSearchTextFields(in: bar, placeholderText: placeholderText)
     }
 

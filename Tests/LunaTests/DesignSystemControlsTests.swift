@@ -56,12 +56,20 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertFalse(NativeTVSearchChromeStyler.isSpecialKeyboardKeyLabel("a"))
         XCTAssertFalse(NativeTVSearchChromeStyler.isSpecialKeyboardKeyLabel("z"))
 
-        let rawFrame = CGRect(x: 80, y: 10, width: 1760, height: 92)
-        let curated = NativeTVSearchChromeStyler.curatedSearchFieldFrame(currentFrame: rawFrame, superviewWidth: 1920)
-        XCTAssertEqual(curated.width, 1140, accuracy: 0.5)
-        XCTAssertEqual(curated.height, 64, accuracy: 0.5)
-        XCTAssertEqual(curated.minX, 390, accuracy: 0.5)
-        XCTAssertEqual(curated.midY, rawFrame.midY, accuracy: 0.5)
+        XCTAssertEqual(NativeTVSearchChromeStyler.curatedHorizontalInset(forContainerWidth: 1920), 390, accuracy: 0.5)
+        XCTAssertEqual(NativeTVSearchChromeStyler.curatedHorizontalInset(forContainerWidth: 1760), 310, accuracy: 0.5)
+        XCTAssertEqual(NativeTVSearchChromeStyler.curatedHorizontalInset(forContainerWidth: 960), 0, accuracy: 0.5)
+
+        let rawFrame = CGRect(x: 80, y: 10, width: 1760, height: 72)
+        let textField = UITextField(frame: rawFrame)
+        let existingLeftView = UIView(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
+        textField.leftView = existingLeftView
+        textField.leftViewMode = .always
+        NativeTVSearchChromeStyler.applySearchFieldStyling(to: textField, placeholderText: "Søk...")
+        XCTAssertEqual(textField.frame, rawFrame)
+        XCTAssertTrue(textField.leftView === existingLeftView)
+        XCTAssertEqual(textField.font, LunaTheme.Font.searchFieldUIFont(weight: .medium))
+        XCTAssertEqual(textField.layer.cornerRadius, 16, accuracy: 0.1)
 
         let font = LunaTheme.Font.searchFieldUIFont()
         XCTAssertGreaterThanOrEqual(font.pointSize, LunaTheme.Font.minimumPointSizeFloor)
