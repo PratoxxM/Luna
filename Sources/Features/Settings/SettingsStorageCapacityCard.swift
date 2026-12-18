@@ -3,6 +3,9 @@ import SwiftUI
 /// Non-focusable NAS storage capacity summary rows (`NVMe SSD` + `Arkiv HDD`)
 /// displaying cached usage numbers without triggering archive HDD disk wakeups.
 struct SettingsStorageCapacityCard: View {
+    nonisolated static let nvmeBarColor: Color = LunaTheme.champagneLight
+    nonisolated static let archiveBarColor: Color = LunaTheme.sandMuted
+
     let storage: TvLibraryStorageSummary
 
     private static let trackWidth: CGFloat = 260
@@ -15,11 +18,7 @@ struct SettingsStorageCapacityCard: View {
                         label: "NVMe SSD",
                         usage: nvme,
                         labelColor: LunaTheme.linenPrimary,
-                        fillGradient: LinearGradient(
-                            colors: [LunaTheme.champagneLight, LunaTheme.champagneDeep],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
+                        fillColor: Self.nvmeBarColor
                     )
                 }
 
@@ -32,11 +31,7 @@ struct SettingsStorageCapacityCard: View {
                         label: "Arkiv HDD",
                         usage: archive,
                         labelColor: LunaTheme.sandMuted,
-                        fillGradient: LinearGradient(
-                            colors: [LunaTheme.champagneDeep.opacity(0.82), LunaTheme.sandMuted.opacity(0.68)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
+                        fillColor: Self.archiveBarColor
                     )
                 }
             }
@@ -48,7 +43,7 @@ struct SettingsStorageCapacityCard: View {
         label: String,
         usage: TvStorageTierUsage,
         labelColor: Color,
-        fillGradient: LinearGradient
+        fillColor: Color
     ) -> some View {
         HStack(spacing: 18) {
             Text(label)
@@ -66,9 +61,9 @@ struct SettingsStorageCapacityCard: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(LunaTheme.warmSpecular.opacity(0.10))
+                    .fill(LunaTheme.linenPrimary.opacity(0.08))
                 Capsule()
-                    .fill(fillGradient)
+                    .fill(fillColor)
                     .frame(width: Self.trackWidth * CGFloat(usage.clampedUsedFraction))
             }
             .frame(width: Self.trackWidth, height: 8)

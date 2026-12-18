@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Subtle `1 pt` warm specular divider between `LunaSelectableRow` items (`warmSpecular @ 4.5%`).
+/// Subtle `1 pt` warm ivory divider between `LunaSelectableRow` items (`linenPrimary @ 6%`).
 struct LunaSelectableRowDivider: View {
     init() {}
 
@@ -13,8 +13,8 @@ struct LunaSelectableRowDivider: View {
 }
 
 /// Canonical Section 2B selectable row/grid cell used in modals, source pickers, and player popovers.
-/// Focused state uses soft `champagneLight @ 16%` fill, a `3 pt` leading rounded bar, `linenPrimary` text,
-/// warm champagne glow, and `1.015×` scale — zero sharp orange rectangular frames.
+/// Focused state uses `#292119` (`#31221C` when destructive), a `3 pt` leading rounded bar, `linenPrimary`
+/// (or `hdrSafeTextPrimary`) text, warm champagne glow, and `1.015×` scale — zero sharp orange rectangular frames.
 struct LunaSelectableRow: View {
     nonisolated static let focusedScale: CGFloat = 1.015
     nonisolated static let focusedFillOpacity: Double = 0.16
@@ -155,7 +155,9 @@ private struct LunaSelectableRowContent: View {
                     .foregroundStyle(
                         isDestructive
                             ? LunaTheme.terracottaAlert
-                            : (hdrSafe ? LunaTheme.sandMuted.opacity(0.84) : LunaTheme.sandMuted)
+                            : (effectiveFocused
+                                ? (hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary)
+                                : (hdrSafe ? LunaTheme.sandMuted.opacity(0.84) : LunaTheme.sandMuted))
                     )
                     .frame(width: 28, alignment: .center)
             }
@@ -177,7 +179,7 @@ private struct LunaSelectableRowContent: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let trailingToggleState {
-                LunaToggleSwitch(isOn: trailingToggleState, isFocused: effectiveFocused)
+                LunaToggleSwitch(isOn: trailingToggleState, isFocused: effectiveFocused, hdrSafe: hdrSafe)
             } else {
                 if let trailingText, !trailingText.isEmpty {
                     Text(trailingText)

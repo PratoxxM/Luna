@@ -71,6 +71,31 @@ public enum PlaybackCurtainPresentationPolicy: Sendable {
     public static let curtainFadeInDurationSeconds: Double = 0.22
     public static let curtainEntranceFadeDurationSeconds: Double = 0.28
     public static let curtainExitFadeDurationSeconds: Double = 0.45
+    public static let showsTechnicalSourcePill: Bool = false
+
+    public static func statusLineText(
+        resolveStageLabel: String,
+        isResolving: Bool,
+        isSwitchingSource: Bool,
+        hasFirstFrameReadyForDisplay: Bool,
+        isAwaitingDisplaySwitch: Bool,
+        isRestoringFromBackground: Bool
+    ) -> String {
+        if isRestoringFromBackground {
+            return isAwaitingDisplaySwitch ? "Tilpasser skjermen…" : "Gjenoppretter avspilling…"
+        }
+        if isSwitchingSource {
+            let stage = resolveStageLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+            return stage.isEmpty ? "Bytter utgave…" : stage
+        }
+        if !isResolving {
+            if !hasFirstFrameReadyForDisplay { return "Klargjør første bilde…" }
+            if isAwaitingDisplaySwitch { return "Tilpasser skjermen…" }
+            return "Starter avspilling…"
+        }
+        let stage = resolveStageLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return stage.isEmpty ? "Klargjør avspilling…" : stage
+    }
 
     public static func hasWarmPreparedSession(
         prepareToken: String?,

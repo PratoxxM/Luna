@@ -8,11 +8,11 @@
 
 ## 1. Kanonisk Lampelys tvOS-komponentstandard
 
-### 1.1 Grunnregler («Én app, én hånd»)
+### 1.1 Grunnregler («Én app, én hånd — Nordic Cinema Lounge»)
 
-1. **Gull betyr fokus.** Bronsefyll (`playFocusGradient`) er forbeholdt kontrollen som har Siri Remote-fokus. Primærhandlingen skiller seg ut i hvile med gullikon, semibold-etikett og plassering først, ikke med gullfyll.
-2. **Maks én ramme.** En synlig flate ligger maks ett nivå under siden: side › gruppe/ark. Inne i en gruppe tegnes ingen nye flater eller kanter (unntak: kunst, fokus og tekstfelt).
-3. **Maks én badge per kort eller rad**, og bare for unntak («I kveld», «Fra iPhone», «Neste», dato for kommende). Tekniske formater og lagring er tekst, ikke piller.
+1. **Dempet fokus uten blending.** Fokusert kontroll løfter med `#292119`-flate, `1.5 pt` `#D6B77A`-kant, varm glød og `#F4EBDD`-tekst (aldri skrikende gullfyll). Primærhandlingen hviler i `#211A14` med `#D6B77A`-ikon og -tekst; valgt men ufokusert segmentpille hviler i `#292119` med `#D6B77A`-tekst og diskret `1.0 pt` `#D6B77A` @ 32 % kontur.
+2. **Maks én ramme.** En synlig flate ligger maks ett nivå under siden (`#17130F` lerret › `#211A14` gruppe/ark). Inne i en gruppe skilles rader med rolige skillelinjer (`#F4EBDD` @ 6 %), uten indre kortbokser.
+3. **Slanke kino-etiketter (`6 pt`) & maks én kunst-badge.** Formatmerker (`4K DV`, `TrueHD Atmos`) bruker rammeløse `6 pt` micro-rektangler på `#292119`. På kort brukes maks én `LunaArtBadge`, og oppstartsforhenget (`ResolvingCurtainView`) viser kun tittel, `#D6B77A` linje og status uten kildepille.
 4. **Ingen forklarende undertitler.** Tittelen bærer meningen; undertekst brukes kun til **data** (verdi, utstyr, språk/format), på én linje (`<= 60` tegn).
 5. **Romnavnet vises bare i toppbaren** (`LunaTopBarView`) og i romvelgeren i Innstillinger.
 6. **Sidetittel bare når toppbaren er skjult** (undersider som «Drama · Filmer» og «Se alle»). Rotfanene har ingen sidetittel.
@@ -54,36 +54,36 @@ Fokusskala `1.03` på et `260 pt`-kort gir `3.9 pt` vekst per side (`x = 86.1 > 
 - Ikonroller (`tabIcon` 24, `pillIcon` 22, `primaryPlayIcon` 24, `largeStatusIcon` 52, `pairingCode` 88) og pilleetiketter (`pillLabel` 25, `compactPillLabel` 23) holdes i `LunaThemeTypography.swift`, og `allFixedPointSizes` håndhever `22 pt`-gulvet (låst i `ArtworkPipelineAndThemeTests`).
 - **Forbudt:** `.uppercased()` og `.tracking(...)` på synlig UI-tekst. Tall bruker `.monospacedDigit()`. Serif brukes **kun** til navn på innhold og ordmerket; all chrome er sans.
 
-### 1.4 Flater, kanter og fokusstil (`LunaFocusStyle` / `lunaFocusSurface`)
+### 1.4 Flater, kanter og fokusstil (`Nordic Cinema Lounge` / `LunaFocusStyle`)
 
 | Nivå / Type | Hvile | Fokus / Radius / Kant | Skala & Glød |
 | --- | --- | --- | --- |
-| `Surface.canvas` + `AmbientBackdropView` | Lerret | – | – |
-| `Surface.lv1` (listegrupper) | r18 (`card`), toppkant `Edge.top1` | Skillelinjer `1 pt` `Edge.divider` innrykket `listRowPadX` | – |
-| `Surface.sheet` (ark) | r24 (`panel`), toppkant `Edge.top1` | Flate rader på arket uten indre flater | – |
-| `Surface.glass` (spilleroverlegg) | r24 / pill, toppkant + `pureBlack` 0,6-skygge | Hurtigpanel, neste episode, statuspille (ingen 1 pt kant) | – |
-| `.card` (plakat, backdrop, episode, «Se alle») | Kunst 90 %, r16 plakat / r18 landskap, ingen kant | Kunst 100 %, **`2.5 pt` `amber`** innvendig kant (`glowBlur: 0`) | `1.03`, ren kant uten ytre glød |
-| `.control` (pille, fane, ikonsirkel, primær) | `surfaceRaised`, `moonlight` (fane: transparent, `muted`) | **`playFocusGradient`-fyll**, `Text.onAccent`, ingen kant | `1.02`, ren fyllflate (`glowBlur: 0`) |
-| `.control` destruktiv | `surfaceRaised`, `coral`, ingen kant | `Status.dangerBg`, 2 pt `coral` 85 % | `1.04`, ingen glød |
-| `.listRow` (rader, felt, sidemeny) | Ingen fyll (felt: `surfaceRaised`) | `surfaceSelected` + 3 pt gull venstremarkør, ingen ramme | `1.0`, ingen glød |
+| `espressoBase` (`#17130F`) + `AmbientBackdropView` | Lerret | – | – |
+| `LunaListGroup` (`#211A14` `surfacePanel`) | r18 (`card`), `linenPrimary` 8 % kant | Skillelinjer `1 pt` `linenPrimary` 6 % innrykket `listRowPadX` | – |
+| `LunaSheetContainer` (`#211A14`) | r24 (`panel`), `#D6B77A` 14 % kant | Flate rader på arket uten indre flater | – |
+| Spilleroverlegg (`#211A14`) | r24 / r16 / pill, `#D6B77A` 14–16 % kant | Hurtigpanel, neste episode, error-ark, scrub-kort, statuspille | – |
+| `.card` (plakat, backdrop, episode, «Se alle») | Kunst, r14, `warmSpecular` 8 % kant | Kunst 100 %, **`1.5 pt` `#D6B77A`** kant (`cardScale` `1.048`) | To-lags varm glød |
+| `.control` (pille, fane, ikonsirkel, primær) | `#211A14`, `#B8A997` (primær: `#D6B77A`) | **`#292119`-flate + `1.5 pt` `#D6B77A`**, `#F4EBDD` (`hdrSafe`: 86 %) | `1.045`, varm glød (`glowBlur` 22) |
+| `.control` destruktiv | `#211A14`, `terracottaAlert` (`#D97757`) | `#31221C`, `1.5 pt` `terracottaAlert`, `#F4EBDD` | `1.045`, terracotta-glød |
+| `.listRow` & sidemeny | Ingen fyll (valgt sidemeny `#211A14`) | `#292119` (`#31221C` destruktiv) + 3 pt `#D6B77A`/`#D97757` venstrebjelke | `1.015`, varm glød |
 
-- **Ingen `strokeBorder` i hvile** på flater, piller, badges, paneler eller rader (kun fokus, primærknappens hårstrek og tekstfelt).
-- **Valgt-tilstand (ikke fokusert):** Pille i gruppe bruker `surfaceSelected` + `linen` (ingen `Accent.soft`/kant); liste valg bruker ett høyrestilt `checkmark` (24 pt SF Symbol i `amber`); toppfane/sidemeny bruker `linen` + 22×2,5 gull understrek eller gullikon; av/på bruker høyrestilt «På» (`linen`) / «Av» (`muted`) i `caption` bold.
-- **Bevegelse:** `focusSpringResponse` `0.32` / `damping` `0.86`, `focusSelectDebounceMs` `180`.
+- **OLED-skånsomme brytere (`LunaToggleSwitch`):** Påslått bryter bruker dempet bronse (`#705A38` hvile / `#866C44` fokus) med `#D6B77A` knapp; avslått bruker `#292119`-spor og `#B8A997`-knapp. Fokusert rad markerer med `#D6B77A`-glød/kant.
+- **Valgt-tilstand (ikke fokusert):** Segmentpille bruker `#292119` + `1.0 pt` `#D6B77A` @ 32 % kontur + `#D6B77A`-tekst; listevalg bruker `champagneLight` @ 7 % + høyrestilt `checkmark`; toppfane bruker `#D6B77A`-prikk/understrek.
+- **Bevegelse:** `LunaFocusStyle` `springResponse` `0.26` / `damping` `0.80`, `focusSelectDebounceMs` `180`.
 
 ### 1.5 Knapper, badges, lister, ark og tilstander
 
 | Komponent | Spesifikasjon | Regel |
 | --- | --- | --- |
-| Primær (`.primary`) | Kapsel, 56 pt, `play.fill` i `amber` + `linen` semibold, hårstrek `Accent.border` | **Maks én per skjerm eller ark** |
-| Sekundær (`.glassPill`) | Kapsel, 56 / 48 pt, valgfritt ikon + etikett | Maks tre tekstknapper + ett `⋯` på handlingsrad; `badgeText` kun tall |
-| `LunaIconButton` / `.subtleChip` | 56 pt sirkel (SF Symbol) / 48 pt flatefri teksthandling (`moonlight`) | `⋯`, tøm søk, toppbar / «Tøm», «Nullstill filtre» |
-| `LunaArtBadge` | Kapsel, `Surface.badgeScrim`, ingen kant, `badge` 22 `linen`, 12×6 padding, øverst v. 14 pt | **Maks én per kort**; sett = kun `checkmark` i `emerald` |
-| Lagringsnivå & formater | 8 pt prikk (`tierNvme` fylt / `tierArchive` ring) foran undertekstlinjen; formater i `subtitle` `muted` (` · `) | Ingen skive oppå kunst; maks tre formater |
-| Fremdrift | 6 pt kapsel, spor `Edge.progressTrack`, fyll `amber`, 14 pt fra kant | Vises kun når `2 % < p < 95 %` |
-| `LunaListGroup` & `LunaListRow` | Nivå 1-flate r18, min. 72 pt rad (24×16), ledende 24 pt SF Symbol + tittel + dataundertekst + én høyreverdi | Seksjonshode `sectionTitle` `linen` (`headerGap` 16) + én metaverdi eller «Tøm» |
-| `LunaSheetContainer` & Hurtigpanel | Ark `sheetPadding` 48 (`sheetNarrowW` 880 / `sheetWideW` 1240), `pageTitle` + maks én metalinje, `onExitCommand`; Hurtigpanel `Surface.glass` (740 / 920) | Flate rader uten egen bakgrunn; grupper skilt med `caption` `muted` |
-| `LunaInlineStateViews.swift` | `LunaLoadingRow` (48 pt, gutter-justert), `LunaEmptyState` (64 pt maskot + `pageTitle` + maks én sekundær), `LunaInlineError` (8 pt `coral` + `body` `linen` + «Prøv igjen»), `LunaToast` (nederst v. 90/60, 4 s), `PlayerStatusPill` (øverst midt y 60, kø) | Venstrejustert fra `x = 90`; ingen forklarende avsnitt |
+| Primær (`.primary`) | Kapsel, 56 pt, `#211A14` hvile med `#D6B77A`-tekst/ikon (`#292119` + `1.5 pt` `#D6B77A` ved fokus) | **Maks én per skjerm eller ark; alltid `hdrSafe: true` i spiller** |
+| Sekundær (`.glassPill`) | Kapsel, 56 / 48 pt, `#211A14` hvile / `#292119` fokus | Maks tre tekstknapper + ett `⋯` på handlingsrad; `badgeText` kun tall |
+| `LunaIconButton` / `.subtleChip` | 56 pt sirkel (SF Symbol) / 48 pt flatefri teksthandling (`sandMuted`) | `⋯`, tøm søk, toppbar / «Tøm», «Nullstill filtre» |
+| `LunaArtBadge` & formatmerker | Rammeløs `6 pt` micro-rektangel (`#292119` @ 88–92 %) | **Maks én `LunaArtBadge` per kort**; slanke formatmerker ved tittel |
+| Lagringsnivå & NAS-bars | 8 pt prikk (`tierNvme` / `tierArchive`); Innstillinger bruker `#D6B77A` (NVMe) & `#B8A997` (Arkiv) | Ingen skive oppå kunst; maks tre formater |
+| Fremdrift | 5 pt kapsel (`7 pt` / `9 pt` i spiller-tidslinje), spor `warmSpecular`, fyll `#D6B77A` | Kort viser kun når `2 % < p < 95 %`; spillerforheng uten kildepille |
+| `LunaListGroup` & `LunaListRow` | `#211A14` r18-flate, min. 72 pt rad (24×16), `#F4EBDD` @ 6 % skillelinje | Seksjonshode `sectionTitle` `linenPrimary` + én metaverdi |
+| `LunaSheetContainer` & Hurtigpanel | Ark `sheetPadding` 48 (`880` / `1240`), `#211A14` + `#D6B77A` @ 14 % kant; Hurtigpanel `960 pt` | Flate rader (`10 pt` radius); `hdrSafe: true` i spiller |
+| `LunaInlineStateViews.swift` | `LunaLoadingRow`, `LunaEmptyState`, `LunaInlineError`, `LunaToast`, `PlayerStatusPill` (`#211A14`) | Venstrejustert fra `x = 80`; ingen forklarende avsnitt |
 
 **Låste tvOS-tokendimensjoner (`design/tokens.json` → `platform.tvos`, regenereres med `./ops/bin/luna-design-tokens --sync`):**
 `typography`: `heroSerif: 64`, `titleSerif: 46`, `pageTitle: 40`, `sectionTitle: 34`, `cardTitle: 29`, `body: 29`, `subtitle: 25`, `caption: 23`, `badge: 22` · `radius`: `chip: 12`, `poster: 16`, `card: 18`, `panel: 24`, `pill: 999` · `motion`: `focusSelectDebounceMs: 180`.
@@ -110,9 +110,9 @@ Fokusskala `1.03` på et `260 pt`-kort gir `3.9 pt` vekst per side (`x = 86.1 > 
 
 ## 3. Akseptanseinvarianter (`31` opptak / `30` `PreviewScreenTarget`)
 
-1. **Fokus:** Kun `LunaFocusStyle` eller trykk-skala i `LunaChromelessButtonStyle` bruker `scaleEffect` (`1.0` / `1.02` / `1.03`).
-2. **Gull = fokus:** Ingen ufokusert kontroll har `playFocusGradient`- eller `primaryAmberGradient`-fyll; `amber` brukes kun til fokus, primærikon, valgt-hake, fremdrift og scrubbing.
-3. **Én ramme:** Ingen `strokeBorder` på flater i hvile i `Sources/Features/**`, unntatt primærens hårstrek og tekstfeltet.
+1. **Fokus:** Kun `LunaFocusStyle` (`1.048` / `1.045` / `1.015`) eller trykk-skala i `LunaChromelessButtonStyle` bruker `scaleEffect`.
+2. **Dempet fokus & HDR-sikkerhet:** Ingen knapp eller påslått bryter bruker skrikende gult/hvitt fyll; fokusert kontroll bruker `#292119` + `1.5 pt` `#D6B77A`, og `Sources/Features/Player/` bruker aldri `#FFFFFF`, `Color.white` eller rå `linenPrimary` (kun `hdrSafeTextPrimary` / `hdrSafe: true`).
+3. **Ren kinoscene:** `ResolvingCurtainView` viser ingen kilde-/lagringspille, og formatmerker bruker `6 pt` rammeløse rektangler.
 4. **Typografi:** 9 tekstroller + ikonroller i `allFixedPointSizes` (`>= 22 pt`). Ingen `.uppercased()` eller `.tracking(` på synlig tekst.
 5. **Størrelser:** To arkbredder (`880`/`1240`), to panelbredder (`740`/`920`), og vertikal rytme fra `sectionGap`/`headerGap`/`blockGap`/`gridRowGap`.
 6. **Romnavn:** `roomName` forekommer i `Text(...)` bare i toppbaren og romvelgeren.

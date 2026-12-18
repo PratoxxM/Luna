@@ -22,7 +22,11 @@ struct CoalescedSeekFeedbackPillView: View {
         .padding(.vertical, 16)
         .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.pill,
+            tintColor: LunaTheme.surfacePanel,
             opaqueBaseOpacity: 0.88,
+            specularOpacity: 0.03,
+            borderColor: LunaTheme.modalBorderColor,
+            borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true
         )
@@ -88,7 +92,8 @@ struct PlayerFatalErrorOverlayView: View {
                     LunaPillButton(
                         Self.primaryRetryTitle,
                         systemImage: "arrow.clockwise",
-                        prominence: .primary
+                        prominence: .primary,
+                        hdrSafe: true
                     ) {
                         onRetry()
                     }
@@ -96,13 +101,13 @@ struct PlayerFatalErrorOverlayView: View {
                     .prefersDefaultFocus(true, in: errorFocusNamespace)
 
                     if canPickSource {
-                        LunaPillButton("Velg utgave", systemImage: "film.stack", prominence: .glassPill) {
+                        LunaPillButton("Velg utgave", systemImage: "film.stack", prominence: .glassPill, hdrSafe: true) {
                             onPickSource()
                         }
                         .focused($focusedButton, equals: .pickSource)
                     }
 
-                    LunaPillButton("Avslutt", systemImage: "xmark", prominence: .glassPill) {
+                    LunaPillButton("Avslutt", systemImage: "xmark", prominence: .glassPill, hdrSafe: true) {
                         onDismiss()
                     }
                     .focused($focusedButton, equals: .dismiss)
@@ -113,7 +118,11 @@ struct PlayerFatalErrorOverlayView: View {
             .frame(maxWidth: LunaTokens.Layout.sheetNarrowW)
             .lunaGlassSurface(
                 cornerRadius: LunaTokens.Radius.panel,
+                tintColor: LunaTheme.surfacePanel,
                 opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
+                specularOpacity: 0.03,
+                borderColor: LunaTheme.modalBorderColor,
+                borderWidth: 1.0,
                 showsShadow: true,
                 clipsContent: true
             )

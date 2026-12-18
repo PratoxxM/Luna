@@ -412,6 +412,11 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertEqual(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .subtitles, selectedCategory: .audioAndVideo), .subtitles)
         XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .audioAndVideo, selectedCategory: .audioAndVideo))
         XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: false, focusedCategory: .subtitles, selectedCategory: .audioAndVideo))
+        XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: true, isSelected: true), LunaTheme.surfaceCard)
+        XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: true), LunaTheme.surfacePanel)
+        XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: false), .clear)
+        XCTAssertEqual(SettingsStorageCapacityCard.nvmeBarColor, LunaTheme.champagneLight)
+        XCTAssertEqual(SettingsStorageCapacityCard.archiveBarColor, LunaTheme.sandMuted)
 
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
         let host = UIHostingController(

@@ -39,6 +39,7 @@ struct SeriesSkipPromptPillView: View {
                 baseLabel,
                 systemImage: "forward.end.fill",
                 prominence: .glassPill,
+                hdrSafe: true,
                 action: onSkip
             )
             .focused(focusBinding, equals: .skipToPostCredits)
@@ -53,6 +54,7 @@ struct SeriesSkipPromptPillView: View {
 }
 
 struct SeriesNextEpisodeCardView: View {
+    nonisolated static let cardBorderColor: Color = LunaTheme.playerCardBorderColor
     static let cardWidth: CGFloat = 548
     static let thumbnailWidth: CGFloat = 152
     static let thumbnailHeight: CGFloat = 86
@@ -145,6 +147,7 @@ struct SeriesNextEpisodeCardView: View {
                     prominence: .primary,
                     size: .compact,
                     minWidth: autoPlayEnabled ? Self.playButtonMinWidthWithCountdown : nil,
+                    hdrSafe: true,
                     action: onPlayNow
                 )
                 .focused(focusBinding, equals: .playNext)
@@ -153,6 +156,7 @@ struct SeriesNextEpisodeCardView: View {
                     "Skjul",
                     prominence: .glassPill,
                     size: .compact,
+                    hdrSafe: true,
                     action: onDismiss
                 )
                 .focused(focusBinding, equals: .dismissNext)
@@ -162,7 +166,11 @@ struct SeriesNextEpisodeCardView: View {
         .frame(width: Self.cardWidth, alignment: .leading)
         .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.panel,
+            tintColor: LunaTheme.surfacePanel,
             opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
+            specularOpacity: 0.03,
+            borderColor: Self.cardBorderColor,
+            borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true
         )
@@ -196,6 +204,7 @@ struct SeriesResumeBannerView: View {
                     systemImage: "arrow.counterclockwise",
                     prominence: .glassPill,
                     size: .compact,
+                    hdrSafe: true,
                     action: onRestart
                 )
                 .focused(focusBinding, equals: .restartFromBeginning)
@@ -206,7 +215,11 @@ struct SeriesResumeBannerView: View {
         .padding(.vertical, 8)
         .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.pill,
-            opaqueBaseOpacity: 0.88,
+            tintColor: LunaTheme.surfacePanel,
+            opaqueBaseOpacity: 0.90,
+            specularOpacity: 0.03,
+            borderColor: LunaTheme.modalBorderColor,
+            borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true
         )

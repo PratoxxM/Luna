@@ -70,6 +70,7 @@ struct PlayerCurtainBackdropView: View {
 /// so already-prepared LAN sessions that decode their first frame within `180 ms` open directly
 /// into live video without flashing curtain chrome.
 struct ResolvingCurtainView: View {
+    nonisolated static let showsTechnicalSourcePill: Bool = PlaybackCurtainPresentationPolicy.showsTechnicalSourcePill
     static let statusLineMaxWidth: CGFloat = 800
 
     let viewModel: PlayerViewModel
@@ -231,7 +232,7 @@ private struct ResolvingProgressClusterLeafView: View {
                     .fill(LunaTheme.warmSpecular.opacity(0.14))
 
                 Capsule()
-                    .fill(LunaTheme.champagneGradient)
+                    .fill(LunaTheme.champagneLight)
                     .frame(width: max(20, Self.trackWidth * CGFloat(progress)))
                     .shadow(color: LunaTheme.champagneLight.opacity(0.22), radius: 8, x: 0, y: 0)
                     .animation(LunaFocusStyle.calmEaseOut(duration: 0.24, reduceMotion: reduceMotion), value: progress)
@@ -245,17 +246,6 @@ private struct ResolvingProgressClusterLeafView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: ResolvingCurtainView.statusLineMaxWidth)
-
-            if let headline = startupState.resolveHeadline, !headline.isEmpty {
-                LunaSmokedBadge(
-                    text: headline,
-                    textColor: LunaTheme.sandMuted,
-                    isCapsule: true,
-                    horizontalPadding: 18,
-                    verticalPadding: 7,
-                    tracking: LunaTheme.techBadgeTracking
-                )
-            }
         }
     }
 
@@ -270,26 +260,13 @@ private struct ResolvingProgressClusterLeafView: View {
     }
 
     private var statusLineText: String {
-        if isRestoringFromBackground {
-            if isAwaitingDisplaySwitch {
-                return "Tilpasser skjermen…"
-            }
-            return "Gjenoppretter avspilling…"
-        }
-        if isSwitchingSource {
-            let stage = startupState.resolveStageLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-            return stage.isEmpty ? "Bytter utgave…" : stage
-        }
-        if !isResolving {
-            if !hasFirstFrameReadyForDisplay {
-                return "Klargjør første bilde…"
-            }
-            if isAwaitingDisplaySwitch {
-                return "Tilpasser skjermen…"
-            }
-            return "Starter avspilling…"
-        }
-        let stage = startupState.resolveStageLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-        return stage.isEmpty ? "Klargjør avspilling…" : stage
+        PlaybackCurtainPresentationPolicy.statusLineText(
+            resolveStageLabel: startupState.resolveStageLabel,
+            isResolving: isResolving,
+            isSwitchingSource: isSwitchingSource,
+            hasFirstFrameReadyForDisplay: hasFirstFrameReadyForDisplay,
+            isAwaitingDisplaySwitch: isAwaitingDisplaySwitch,
+            isRestoringFromBackground: isRestoringFromBackground
+        )
     }
 }

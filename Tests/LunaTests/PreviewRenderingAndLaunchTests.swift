@@ -95,10 +95,15 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
             session: PreviewMockFixtures.playerSession(for: .playerPicture),
             client: nil
         )
+        XCTAssertFalse(ResolvingCurtainView.showsTechnicalSourcePill)
+        XCTAssertEqual(SeriesNextEpisodeCardView.cardBorderColor, LunaTheme.champagneLight.opacity(0.16))
+        playerVM.sessionController.startupState.resolveHeadline = "Utgave A · 4K Remux · På NVMe"
         let canvasBounds = CGSize(width: 1920, height: 1080)
         for view in [
             AnyView(ResolvingCurtainView(viewModel: playerVM, initialRequest: playerReq, client: nil)),
             AnyView(PlayerFatalErrorOverlayView(message: "Kunne ikke åpne videostrømmen.", canPickSource: true, onRetry: {}, onPickSource: {}, onDismiss: {})),
+            AnyView(PlayerBottomBarView(viewModel: playerVM, fallbackRequest: playerReq)),
+            AnyView(ScrubPreviewBubbleView(targetSeconds: 1200, originSeconds: 600, previewImage: nil, drawsInCompositorView: false, onMountCompositorView: { _ in })),
             AnyView(NerdHUDView(engine: engine, viewModel: playerVM)),
             AnyView(PlayerQuickPanelView(viewModel: playerVM, comfort: nerdStore.comfort, tab: .picture, onClose: { _ in })),
             AnyView(PlayerQuickPanelView(viewModel: playerVM, comfort: nerdStore.comfort, tab: .subtitles, onClose: { _ in })),

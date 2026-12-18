@@ -59,7 +59,7 @@ struct TimelineScrubberLeafView: View {
                             .frame(width: totalWidth * CGFloat(bufferRatio))
 
                         Capsule()
-                            .fill(LunaTheme.champagneGradient)
+                            .fill(LunaTheme.champagneLight)
                             .frame(width: totalWidth * CGFloat(progressRatio))
                     }
                     .frame(height: barHeight)

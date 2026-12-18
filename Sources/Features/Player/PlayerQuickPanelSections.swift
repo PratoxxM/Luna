@@ -136,7 +136,8 @@ extension PlayerQuickPanelView {
                     LunaSegmentedOption(true, title: "På"),
                 ],
                 selection: comfort.showNerdHUD,
-                compact: true
+                compact: true,
+                hdrSafe: true
             ) { enabled in
                 comfort.showNerdHUD = enabled
             }

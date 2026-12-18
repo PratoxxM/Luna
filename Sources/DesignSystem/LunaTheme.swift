@@ -142,6 +142,13 @@ enum LunaTheme {
     static let destructiveFocusedBorderColor: Color = terracottaAlert
     static let destructiveRestingBorderColor: Color = terracottaAlert.opacity(0.36)
     static let modalBorderColor: Color = champagneLight.opacity(0.14)
+    /// Muted warm bronze-champagne track for ON switches (`#705A38` resting / `#866C44` focused)
+    /// so active switches never glare in peripheral vision on OLED.
+    static let toggleOnTrackResting = Color(red: 112.0 / 255.0, green: 90.0 / 255.0, blue: 56.0 / 255.0)
+    static let toggleOnTrackFocused = Color(red: 134.0 / 255.0, green: 108.0 / 255.0, blue: 68.0 / 255.0)
+    static let toggleOffTrack = surfaceCard
+    /// Calm `#D6B77A` @ 16% border for floating player cards (e.g. `Neste episode`).
+    static let playerCardBorderColor: Color = champagneLight.opacity(0.16)
 
     static var topLitBorderGradient: LinearGradient {
         LinearGradient(
@@ -152,7 +159,7 @@ enum LunaTheme {
     }
 
     static let topLitBorderWidth: CGFloat = 0.8
-    static let rowSeparator = warmSpecular.opacity(0.05)
+    static let rowSeparator = linenPrimary.opacity(0.06)
     static let bodyTextPrimary = linenPrimary.opacity(0.86)
     static let hdrSafeTextPrimary = linenPrimary.opacity(0.86)
     static let bodyLineSpacing: CGFloat = 5.0

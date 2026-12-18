@@ -142,7 +142,11 @@ struct PlayerQuickPanelView: View {
         .frame(width: panelWidth, alignment: .leading)
         .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.panel,
+            tintColor: LunaTheme.surfacePanel,
             opaqueBaseOpacity: Self.glassBaseOpacity(for: tab),
+            specularOpacity: 0.03,
+            borderColor: LunaTheme.modalBorderColor,
+            borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true
         )

@@ -106,7 +106,8 @@ extension PlayerQuickPanelView {
                             isSelected: comfort.hdrSubtitlePreset == preset,
                             emphasizedSelection: true,
                             prominence: .glassPill,
-                            size: .compact
+                            size: .compact,
+                            hdrSafe: true
                         ) {
                             comfort.hdrSubtitlePreset = preset
                             onKveldslysChanged()
@@ -279,7 +280,8 @@ extension PlayerQuickPanelView {
                         isSelected: track.audioEnhancement == mode,
                         emphasizedSelection: true,
                         prominence: .glassPill,
-                        size: .compact
+                        size: .compact,
+                        hdrSafe: true
                     ) {
                         track.setAudioEnhancement(mode)
                     }
@@ -319,7 +321,8 @@ extension PlayerQuickPanelView {
                         isSelected: isSelected,
                         emphasizedSelection: true,
                         prominence: .glassPill,
-                        size: .compact
+                        size: .compact,
+                        hdrSafe: true
                     ) {
                         track.setSpeakerLayoutLive(mode)
                     }
@@ -385,7 +388,7 @@ extension PlayerQuickPanelView {
 
             HStack(spacing: 8) {
                 if isNonZero {
-                    LunaPillButton("Nullstill", isSelected: true, prominence: .glassPill, size: .compact) {
+                    LunaPillButton("Nullstill", isSelected: true, prominence: .glassPill, size: .compact, hdrSafe: true) {
                         focusedItemID = plusID
                         onReset()
                         syncResetFocusTask?.cancel()
@@ -410,11 +413,11 @@ extension PlayerQuickPanelView {
                     .focused($focusedItemID, equals: zeroID)
                 }
 
-                LunaPillButton(minusLabel, prominence: .glassPill, size: .compact, action: onMinus)
+                LunaPillButton(minusLabel, prominence: .glassPill, size: .compact, hdrSafe: true, action: onMinus)
                     .id(minusID)
                     .focused($focusedItemID, equals: minusID)
 
-                LunaPillButton(plusLabel, prominence: .glassPill, size: .compact, action: onPlus)
+                LunaPillButton(plusLabel, prominence: .glassPill, size: .compact, hdrSafe: true, action: onPlus)
                     .id(plusID)
                     .focused($focusedItemID, equals: plusID)
             }

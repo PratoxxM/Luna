@@ -77,8 +77,11 @@ struct ScrubPreviewBubbleView: View {
         .frame(width: preferredWidth)
         .lunaGlassSurface(
             cornerRadius: Self.cardCornerRadius,
-            opaqueBaseOpacity: 0.86,
-            specularOpacity: 0.08,
+            tintColor: LunaTheme.surfacePanel,
+            opaqueBaseOpacity: 0.90,
+            specularOpacity: 0.03,
+            borderColor: LunaTheme.champagneLight.opacity(0.24),
+            borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true
         )

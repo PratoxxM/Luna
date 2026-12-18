@@ -66,7 +66,11 @@ struct LunaListGroup<Content: View>: View {
         if showsSurface {
             stack.lunaGlassSurface(
                 cornerRadius: LunaTokens.Radius.card,
-                opaqueBaseOpacity: LunaGlassStyle.cardBaseOpacity,
+                tintColor: LunaTheme.surfacePanel,
+                opaqueBaseOpacity: 0.86,
+                specularOpacity: 0.03,
+                borderColor: LunaTheme.linenPrimary.opacity(0.08),
+                borderWidth: LunaTheme.topLitBorderWidth,
                 showsShadow: true
             )
         } else {
@@ -75,7 +79,7 @@ struct LunaListGroup<Content: View>: View {
     }
 }
 
-/// Subtle `1 pt` warm specular divider (`warmSpecular @ 4.5%`) between rows inside `LunaListGroup`.
+/// Subtle `1 pt` warm ivory divider (`linenPrimary @ 6%`) between rows inside `LunaListGroup`.
 struct LunaListDivider: View {
     init() {}
 
@@ -210,8 +214,8 @@ struct LunaQuickPanelSectionHeader: View {
     }
 }
 
-/// Canonical interactive row (`minH 72`, `1.015×` lift, `champagneLight @ 16%` + `3 pt` leading champagne bar on focus,
-/// zero orange 1px rectangular focus rings; `champagneLight @ 7%` + `✓` when selected unfocused).
+/// Canonical interactive row (`minH 72`, `1.015×` lift, `#292119` / `#31221C` surface + `3 pt` leading
+/// champagne/terracotta bar on focus, zero harsh orange focus rings; `champagneLight @ 7%` + `✓` when selected unfocused).
 struct LunaListRow: View {
     let title: String
     let subtitle: String?
@@ -413,6 +417,13 @@ private struct LunaListRowLabel: View {
         .padding(.vertical, compactVertical ? 10 : LunaTokens.Layout.listRowPadY)
         .frame(minHeight: compactVertical ? 58 : LunaTokens.Layout.listRowMinH)
         .background(shape.fill(rowBackgroundColor))
+        .overlay {
+            if trailingToggleState != nil && effectiveFocused {
+                shape
+                    .strokeBorder(LunaTheme.champagneLight.opacity(0.28), lineWidth: 1.0)
+                    .allowsHitTesting(false)
+            }
+        }
         .overlay(alignment: .leading) {
             if effectiveFocused {
                 Capsule()

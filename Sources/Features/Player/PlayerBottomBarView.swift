@@ -102,9 +102,10 @@ struct PlayerBottomBarView: View {
                                 LunaSmokedBadge(
                                     text: badge,
                                     textColor: LunaTheme.sandMuted,
-                                    cornerRadius: 8,
-                                    horizontalPadding: 12,
-                                    verticalPadding: 5,
+                                    cornerRadius: LunaTheme.cinemaTagRadius,
+                                    baseOpacity: 0.92,
+                                    horizontalPadding: 10,
+                                    verticalPadding: 4,
                                     tracking: LunaTheme.techBadgeTracking
                                 )
                                 .fixedSize(horizontal: true, vertical: false)
@@ -211,7 +212,8 @@ struct PlayerBottomBarView: View {
                     isSelected: isOpenPopover,
                     emphasizedSelection: true,
                     prominence: .glassPill,
-                    size: .compact
+                    size: .compact,
+                    hdrSafe: true
                 ) {
                     onOpenQuickPanel(tab)
                 }
@@ -235,7 +237,8 @@ struct PlayerBottomBarView: View {
                     systemImage: "forward.end.fill",
                     badgeText: "S\(next.season)E\(next.episode)",
                     prominence: .glassPill,
-                    size: .compact
+                    size: .compact,
+                    hdrSafe: true
                 ) {
                     onPlayNextEpisode(next)
                 }

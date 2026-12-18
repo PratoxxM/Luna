@@ -28,9 +28,9 @@ struct PairingOnboardingView: View {
                 .background {
                     RadialGradient(
                         stops: [
-                            .init(color: LunaTheme.walnutGlow.opacity(0.92), location: 0.0),
-                            .init(color: LunaTheme.walnutGlow.opacity(0.55), location: 0.38),
-                            .init(color: LunaTheme.champagneLight.opacity(0.06), location: 0.62),
+                            .init(color: LunaTheme.surfacePanel.opacity(0.85), location: 0.0),
+                            .init(color: LunaTheme.surfacePanel.opacity(0.45), location: 0.38),
+                            .init(color: LunaTheme.champagneLight.opacity(0.04), location: 0.62),
                             .init(color: .clear, location: 1.0),
                         ],
                         center: .center,
@@ -89,7 +89,7 @@ struct PairingOnboardingView: View {
                 VStack(spacing: 16) {
                     Text("Funnet på lokalnettet")
                         .font(LunaTheme.Font.subtitle)
-                        .foregroundStyle(LunaTheme.muted)
+                        .foregroundStyle(LunaTheme.sandMuted)
 
                     ForEach(Array(servers.enumerated()), id: \.element.id) { index, srv in
                         LunaPillButton(
@@ -161,7 +161,12 @@ struct PairingOnboardingView: View {
 
             LunaGlassSurface(
                 cornerRadius: LunaTokens.Radius.panel,
-                opaqueBaseOpacity: LunaGlassStyle.cardBaseOpacity
+                tintColor: LunaTheme.surfacePanel,
+                opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
+                specularOpacity: 0.03,
+                borderColor: LunaTheme.modalBorderColor,
+                borderWidth: 1.0,
+                showsShadow: true
             ) {
                 Text(isCodeExpired ? "------" : pairingInfo.displayCode)
                     .font(LunaTheme.Font.pairingCode.monospacedDigit())
@@ -177,7 +182,7 @@ struct PairingOnboardingView: View {
                     .lunaEditorialBodyStyle()
                 Text("Tilkobling: \(baseURL.absoluteString)")
                     .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
+                    .foregroundStyle(LunaTheme.sandMuted)
                     .padding(.top, 4)
             }
             .multilineTextAlignment(.center)

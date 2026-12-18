@@ -365,7 +365,11 @@ struct PlayerStatusPill: View {
                 .padding(.vertical, 12)
                 .lunaGlassSurface(
                     cornerRadius: LunaTokens.Radius.pill,
-                    opaqueBaseOpacity: 0.88,
+                    tintColor: LunaTheme.surfacePanel,
+                    opaqueBaseOpacity: 0.90,
+                    specularOpacity: 0.03,
+                    borderColor: LunaTheme.modalBorderColor,
+                    borderWidth: 1.0,
                     showsShadow: true,
                     clipsContent: true
                 )

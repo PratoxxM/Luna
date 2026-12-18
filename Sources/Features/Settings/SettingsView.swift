@@ -71,6 +71,12 @@ struct SettingsView: View {
         return focusedCategory
     }
 
+    nonisolated static func sidebarRowFillColor(isFocused: Bool, isSelected: Bool) -> Color {
+        if isFocused { return LunaTheme.surfaceCard }
+        if isSelected { return LunaTheme.surfacePanel }
+        return .clear
+    }
+
     var body: some View {
         let caps = AetherEngine.displayCapabilities
 
@@ -220,16 +226,14 @@ private struct SettingsCategoryRowButton: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-        let fillColor: Color = isFocused
-            ? LunaTheme.champagneLight.opacity(LunaSelectableRow.focusedFillOpacity)
-            : (isSelected ? LunaTheme.champagneLight.opacity(0.09) : .clear)
+        let shape = RoundedRectangle(cornerRadius: LunaTheme.modalRowRadius, style: .continuous)
+        let fillColor = SettingsView.sidebarRowFillColor(isFocused: isFocused, isSelected: isSelected)
         let iconColor: Color = (isFocused || isSelected)
             ? LunaTheme.champagneLight
-            : LunaTheme.sandMuted.opacity(0.75)
+            : LunaTheme.sandMuted
         let textColor: Color = (isFocused || isSelected)
             ? LunaTheme.linenPrimary
-            : LunaTheme.sandMuted.opacity(0.75)
+            : LunaTheme.sandMuted
 
         Button(action: action) {
             HStack(spacing: 14) {
@@ -248,10 +252,17 @@ private struct SettingsCategoryRowButton: View {
             .padding(.horizontal, LunaTokens.Layout.listRowPadX)
             .padding(.vertical, 16)
             .background(shape.fill(fillColor))
+            .overlay {
+                if isSelected && !isFocused {
+                    shape
+                        .strokeBorder(LunaTheme.linenPrimary.opacity(0.06), lineWidth: LunaTheme.topLitBorderWidth)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay(alignment: .leading) {
                 if isFocused || isSelected {
                     Capsule()
-                        .fill(LunaTheme.champagneLight)
+                        .fill(LunaTheme.champagneLight.opacity(isFocused ? 1.0 : 0.55))
                         .frame(width: 3)
                         .padding(.vertical, 12)
                         .padding(.leading, 6)

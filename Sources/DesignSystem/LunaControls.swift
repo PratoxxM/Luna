@@ -30,13 +30,50 @@ enum LunaSegmentedControlState: Equatable, Sendable {
     }
 
     var textColor: Color {
+        textColor(hdrSafe: false)
+    }
+
+    func textColor(hdrSafe: Bool) -> Color {
         switch self {
         case .selectedFocused, .unselectedFocused:
-            return LunaTheme.linenPrimary
+            return hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary
         case .selectedUnfocused:
             return LunaTheme.champagneLight
         case .unselectedUnfocused:
             return LunaTheme.sandMuted
+        }
+    }
+
+    var fillColor: Color {
+        switch self {
+        case .selectedFocused, .unselectedFocused:
+            return LunaTheme.controlFocusedFill
+        case .selectedUnfocused:
+            return LunaTheme.controlSelectedFill
+        case .unselectedUnfocused:
+            return .clear
+        }
+    }
+
+    var contourBorderColor: Color {
+        switch self {
+        case .selectedFocused, .unselectedFocused:
+            return LunaTheme.controlFocusedBorderColor
+        case .selectedUnfocused:
+            return LunaTheme.controlSelectedBorderColor
+        case .unselectedUnfocused:
+            return .clear
+        }
+    }
+
+    var contourBorderWidth: CGFloat {
+        switch self {
+        case .selectedFocused, .unselectedFocused:
+            return LunaTheme.controlFocusedBorderWidth
+        case .selectedUnfocused:
+            return LunaTheme.controlSelectedBorderWidth
+        case .unselectedUnfocused:
+            return 0
         }
     }
 
@@ -46,13 +83,14 @@ enum LunaSegmentedControlState: Equatable, Sendable {
     }
 }
 
-/// Horizontal tvOS segmented control inside a `#211A14` frame (`Nordic Cinema Lounge`).
+/// Horizontal tvOS segmented control inside a `#17130F` recessed well (`Nordic Cinema Lounge`).
 /// Selected unfocused uses `#292119` + `1.0 pt` `#D6B77A` @ 32% + `#D6B77A` text;
 /// focused segments lift with `#292119`, `1.5 pt` `#D6B77A`, `#F4EBDD` text, and two-layer focus lift.
 struct LunaSegmentedControl<Value: Hashable & Sendable>: View {
     let options: [LunaSegmentedOption<Value>]
     let selection: Value
     var compact: Bool = false
+    var hdrSafe: Bool = false
     let onSelect: (Value) -> Void
 
     @FocusState private var focusedValue: Value?
@@ -72,7 +110,8 @@ struct LunaSegmentedControl<Value: Hashable & Sendable>: View {
                     LunaSegmentedSegmentLabel(
                         title: option.title,
                         state: state,
-                        compact: compact
+                        compact: compact,
+                        hdrSafe: hdrSafe
                     )
                 }
                 .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTokens.Radius.chip - 2, style: .continuous))
@@ -92,11 +131,11 @@ struct LunaSegmentedControl<Value: Hashable & Sendable>: View {
         .padding(4)
         .background(
             RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .fill(LunaTheme.controlRestingFill)
+                .fill(LunaTheme.espressoBase.opacity(0.65))
         )
         .overlay(
             RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                .strokeBorder(LunaTheme.linenPrimary.opacity(0.08), lineWidth: LunaTheme.topLitBorderWidth)
                 .allowsHitTesting(false)
         )
         .focusSection()
@@ -107,6 +146,7 @@ private struct LunaSegmentedSegmentLabel: View {
     let title: String
     let state: LunaSegmentedControlState
     let compact: Bool
+    let hdrSafe: Bool
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.chip - 2, style: .continuous)
@@ -117,29 +157,20 @@ private struct LunaSegmentedSegmentLabel: View {
 
         Text(title)
             .font(font.monospacedDigit())
-            .foregroundStyle(state.textColor)
+            .foregroundStyle(state.textColor(hdrSafe: hdrSafe))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, compact ? 16 : 22)
             .frame(minHeight: compact ? 42 : 48)
             .background {
-                switch state {
-                case .selectedFocused, .unselectedFocused:
-                    shape.fill(LunaTheme.controlFocusedFill)
-                case .selectedUnfocused:
-                    shape.fill(LunaTheme.controlSelectedFill)
-                case .unselectedUnfocused:
-                    Color.clear
+                if state != .unselectedUnfocused {
+                    shape.fill(state.fillColor)
                 }
             }
             .overlay {
-                if isFocused {
+                if state.contourBorderWidth > 0 {
                     shape
-                        .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
-                        .allowsHitTesting(false)
-                } else if state == .selectedUnfocused {
-                    shape
-                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.controlSelectedBorderWidth)
+                        .strokeBorder(state.contourBorderColor, lineWidth: state.contourBorderWidth)
                         .allowsHitTesting(false)
                 }
             }
@@ -150,37 +181,51 @@ private struct LunaSegmentedSegmentLabel: View {
 
 // MARK: - Toggle Switch
 
-/// Warm champagne pill toggle switch (`78×42 pt`) without white outer focus rings.
+/// Muted warm bronze-champagne pill toggle switch (`78×42 pt`) calibrated for dark OLED viewing.
 struct LunaToggleSwitch: View {
     let isOn: Bool
     let isFocused: Bool
+    var hdrSafe: Bool = false
 
     nonisolated static func resolveTrackFill(isOn: Bool, isFocused: Bool) -> Color {
         if isOn {
-            return isFocused ? LunaTheme.ctaBronzeLight : LunaTheme.ctaBronzeDeep
+            return isFocused ? LunaTheme.toggleOnTrackFocused : LunaTheme.toggleOnTrackResting
         }
-        return isFocused ? LunaTheme.champagneDeep.opacity(0.26) : LunaTheme.surfaceElevated
+        return LunaTheme.toggleOffTrack
+    }
+
+    nonisolated static func resolveThumbFill(isOn: Bool, isFocused: Bool, hdrSafe: Bool = false) -> Color {
+        if isOn {
+            return isFocused ? (hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary) : LunaTheme.champagneLight
+        }
+        return isFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.76)
+    }
+
+    nonisolated static func resolveBorderColor(isOn: Bool, isFocused: Bool) -> Color {
+        if isFocused { return LunaTheme.controlFocusedBorderColor }
+        return isOn ? LunaTheme.champagneLight.opacity(0.36) : LunaTheme.linenPrimary.opacity(0.12)
+    }
+
+    nonisolated static func resolveBorderWidth(isOn: Bool, isFocused: Bool) -> CGFloat {
+        if isFocused { return LunaTheme.controlFocusedBorderWidth }
+        return isOn ? LunaTheme.controlSelectedBorderWidth : LunaTheme.topLitBorderWidth
     }
 
     var body: some View {
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
-                .fill(
-                    isOn
-                        ? AnyShapeStyle(LunaTheme.primaryCTAFocusedGradient)
-                        : AnyShapeStyle(Self.resolveTrackFill(isOn: isOn, isFocused: isFocused))
-                )
+                .fill(Self.resolveTrackFill(isOn: isOn, isFocused: isFocused))
                 .overlay(
                     Capsule()
                         .strokeBorder(
-                            LunaTheme.topLitBorderGradient,
-                            lineWidth: isOn ? 0 : LunaTheme.topLitBorderWidth
+                            Self.resolveBorderColor(isOn: isOn, isFocused: isFocused),
+                            lineWidth: Self.resolveBorderWidth(isOn: isOn, isFocused: isFocused)
                         )
                         .allowsHitTesting(false)
                 )
 
             Circle()
-                .fill(isOn ? LunaTheme.espressoInk : LunaTheme.hdrSafeTextPrimary)
+                .fill(Self.resolveThumbFill(isOn: isOn, isFocused: isFocused, hdrSafe: hdrSafe))
                 .frame(width: 34, height: 34)
                 .padding(4)
                 .shadow(color: Color.black.opacity(0.32), radius: 2, x: 0, y: 1)

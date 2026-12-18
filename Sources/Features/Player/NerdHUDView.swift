@@ -81,7 +81,11 @@ struct NerdHUDView: View {
         .frame(width: Self.cardWidth, alignment: .leading)
         .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.poster,
+            tintColor: LunaTheme.surfacePanel,
             opaqueBaseOpacity: Self.glassBaseOpacity,
+            specularOpacity: 0.025,
+            borderColor: LunaTheme.modalBorderColor,
+            borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true
         )

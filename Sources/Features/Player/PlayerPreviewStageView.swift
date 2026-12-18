@@ -102,7 +102,11 @@ struct KveldslysSubtitlePreviewView: View {
             .frame(maxWidth: .infinity)
             .lunaGlassSurface(
                 cornerRadius: LunaTokens.Radius.card,
-                opaqueBaseOpacity: 0.72,
+                tintColor: LunaTheme.surfacePanel,
+                opaqueBaseOpacity: 0.84,
+                specularOpacity: 0.03,
+                borderColor: LunaTheme.modalBorderColor,
+                borderWidth: 1.0,
                 showsShadow: true,
                 clipsContent: true
             )

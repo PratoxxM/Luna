@@ -162,6 +162,13 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldHoldSilentBlackGrace(hasWarmPreparedSession: true, isAwaitingDisplaySwitch: false, graceElapsed: false))
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldShowCurtainContent(hasWarmPreparedSession: false, isAwaitingDisplaySwitch: false, graceElapsed: false))
         XCTAssertTrue(PlaybackCurtainPresentationPolicy.shouldShowCurtainContent(hasWarmPreparedSession: true, isAwaitingDisplaySwitch: true, graceElapsed: false))
+        XCTAssertFalse(PlaybackCurtainPresentationPolicy.showsTechnicalSourcePill)
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.statusLineText(resolveStageLabel: "Klargjør Dolby Vision…", isResolving: true, isSwitchingSource: false, hasFirstFrameReadyForDisplay: false, isAwaitingDisplaySwitch: false, isRestoringFromBackground: false), "Klargjør Dolby Vision…")
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.statusLineText(resolveStageLabel: "  ", isResolving: true, isSwitchingSource: false, hasFirstFrameReadyForDisplay: false, isAwaitingDisplaySwitch: false, isRestoringFromBackground: false), "Klargjør avspilling…")
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.statusLineText(resolveStageLabel: "", isResolving: false, isSwitchingSource: true, hasFirstFrameReadyForDisplay: false, isAwaitingDisplaySwitch: false, isRestoringFromBackground: false), "Bytter utgave…")
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.statusLineText(resolveStageLabel: "", isResolving: false, isSwitchingSource: false, hasFirstFrameReadyForDisplay: false, isAwaitingDisplaySwitch: false, isRestoringFromBackground: false), "Klargjør første bilde…")
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.statusLineText(resolveStageLabel: "", isResolving: false, isSwitchingSource: false, hasFirstFrameReadyForDisplay: true, isAwaitingDisplaySwitch: true, isRestoringFromBackground: false), "Tilpasser skjermen…")
+        XCTAssertEqual(PlaybackCurtainPresentationPolicy.statusLineText(resolveStageLabel: "", isResolving: false, isSwitchingSource: false, hasFirstFrameReadyForDisplay: false, isAwaitingDisplaySwitch: false, isRestoringFromBackground: true), "Gjenoppretter avspilling…")
 
         // Curtain watchdog readiness & held-picture fallback bounds
         XCTAssertFalse(PlaybackCurtainWatchdog.isPictureReadyForReveal(hasFatalError: true, isSwitchingSource: true, isResolving: false, isRestoringFromBackground: false, needsForegroundVideoRestore: false, firstFrameFallbackUnlocked: true, hasFirstFrameReadyForDisplay: true, isAwaitingDisplaySwitch: false, isReplacingSourceItem: false, isHoldingOutgoingPicture: true))

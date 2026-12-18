@@ -233,6 +233,7 @@ struct LunaPillButton: View {
     let minWidth: CGFloat?
     let leadingDotColor: Color?
     let trailingSystemImage: String?
+    let hdrSafe: Bool
     let action: () -> Void
 
     @FocusState private var isDirectFocused: Bool
@@ -250,6 +251,7 @@ struct LunaPillButton: View {
         minWidth: CGFloat? = nil,
         leadingDotColor: Color? = nil,
         trailingSystemImage: String? = nil,
+        hdrSafe: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -264,6 +266,7 @@ struct LunaPillButton: View {
         self.minWidth = minWidth
         self.leadingDotColor = leadingDotColor
         self.trailingSystemImage = trailingSystemImage
+        self.hdrSafe = hdrSafe
         self.action = action
     }
 
@@ -272,16 +275,18 @@ struct LunaPillButton: View {
         isSelected: Bool,
         emphasizedSelection: Bool,
         prominence: LunaButtonProminence,
-        accent: LunaButtonAccent
+        accent: LunaButtonAccent,
+        hdrSafe: Bool = false
     ) -> Color {
+        let focusedInk = hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary
         if accent == .coral && prominence != .primary {
-            return isFocused ? LunaTheme.linenPrimary : LunaTheme.terracottaAlert
+            return isFocused ? focusedInk : LunaTheme.terracottaAlert
         }
         if prominence == .primary {
-            return isFocused ? LunaTheme.linenPrimary : LunaTheme.champagneLight
+            return isFocused ? focusedInk : LunaTheme.champagneLight
         }
         if isFocused {
-            return LunaTheme.linenPrimary
+            return focusedInk
         }
         if isSelected || (emphasizedSelection && isSelected) {
             return LunaTheme.champagneLight
@@ -294,14 +299,16 @@ struct LunaPillButton: View {
         isSelected: Bool,
         emphasizedSelection: Bool = false,
         prominence: LunaButtonProminence,
-        accent: LunaButtonAccent
+        accent: LunaButtonAccent,
+        hdrSafe: Bool = false
     ) -> Color {
         resolveContentForeground(
             isFocused: isFocused,
             isSelected: isSelected,
             emphasizedSelection: emphasizedSelection,
             prominence: prominence,
-            accent: accent
+            accent: accent,
+            hdrSafe: hdrSafe
         )
     }
 
@@ -310,14 +317,16 @@ struct LunaPillButton: View {
         isSelected: Bool,
         emphasizedSelection: Bool = false,
         prominence: LunaButtonProminence,
-        accent: LunaButtonAccent
+        accent: LunaButtonAccent,
+        hdrSafe: Bool = false
     ) -> Color {
         resolveContentForeground(
             isFocused: isFocused,
             isSelected: isSelected,
             emphasizedSelection: emphasizedSelection,
             prominence: prominence,
-            accent: accent
+            accent: accent,
+            hdrSafe: hdrSafe
         )
     }
 
@@ -346,13 +355,15 @@ struct LunaPillButton: View {
     nonisolated static func resolveTrailingDotColor(
         isFocused: Bool,
         prominence: LunaButtonProminence = .glassPill,
-        accent: LunaButtonAccent = .amber
+        accent: LunaButtonAccent = .amber,
+        hdrSafe: Bool = false
     ) -> Color {
+        let focusedInk = hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary
         if accent == .coral && prominence != .primary {
-            return isFocused ? LunaTheme.linenPrimary : LunaTheme.terracottaAlert
+            return isFocused ? focusedInk : LunaTheme.terracottaAlert
         }
         if prominence == .primary {
-            return isFocused ? LunaTheme.linenPrimary : LunaTheme.champagneLight
+            return isFocused ? focusedInk : LunaTheme.champagneLight
         }
         return isFocused ? LunaTheme.champagneLight : LunaTheme.sandMuted
     }
@@ -372,6 +383,7 @@ struct LunaPillButton: View {
                 accent: accent,
                 size: size,
                 minWidth: minWidth,
+                hdrSafe: hdrSafe,
                 externalFocus: isDirectFocused
             )
         }
@@ -396,6 +408,7 @@ private struct LunaPillLabel: View {
     let accent: LunaButtonAccent
     let size: LunaButtonSize
     let minWidth: CGFloat?
+    let hdrSafe: Bool
     let externalFocus: Bool
 
     private var effectiveFocused: Bool {
@@ -404,6 +417,10 @@ private struct LunaPillLabel: View {
 
     private var isDestructive: Bool {
         accent == .coral && prominence != .primary
+    }
+
+    private var focusedInkColor: Color {
+        hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary
     }
 
     var body: some View {
@@ -415,7 +432,7 @@ private struct LunaPillLabel: View {
                 Circle()
                     .fill(
                         isDestructive
-                            ? (effectiveFocused ? LunaTheme.linenPrimary : LunaTheme.terracottaAlert)
+                            ? (effectiveFocused ? focusedInkColor : LunaTheme.terracottaAlert)
                             : leadingDotColor
                     )
                     .frame(width: 8, height: 8)
@@ -450,7 +467,8 @@ private struct LunaPillLabel: View {
                         LunaPillButton.resolveTrailingDotColor(
                             isFocused: effectiveFocused,
                             prominence: prominence,
-                            accent: accent
+                            accent: accent,
+                            hdrSafe: hdrSafe
                         )
                     )
                     .frame(width: 8, height: 8)
@@ -526,7 +544,8 @@ private struct LunaPillLabel: View {
             isSelected: isSelected,
             emphasizedSelection: emphasizedSelection,
             prominence: prominence,
-            accent: accent
+            accent: accent,
+            hdrSafe: hdrSafe
         )
     }
 
@@ -536,19 +555,20 @@ private struct LunaPillLabel: View {
             isSelected: isSelected,
             emphasizedSelection: emphasizedSelection,
             prominence: prominence,
-            accent: accent
+            accent: accent,
+            hdrSafe: hdrSafe
         )
     }
 
     private var badgeForegroundColor: Color {
         if isDestructive {
-            return effectiveFocused ? LunaTheme.linenPrimary : LunaTheme.terracottaAlert
+            return effectiveFocused ? focusedInkColor : LunaTheme.terracottaAlert
         }
         if prominence == .primary {
-            return effectiveFocused ? LunaTheme.linenPrimary : LunaTheme.champagneLight
+            return effectiveFocused ? focusedInkColor : LunaTheme.champagneLight
         }
         if effectiveFocused {
-            return LunaTheme.linenPrimary
+            return focusedInkColor
         }
         if isSelected {
             return LunaTheme.champagneLight
