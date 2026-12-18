@@ -96,6 +96,24 @@ final class DesignSystemControlsTests: XCTestCase {
         let font = LunaTheme.Font.searchFieldUIFont()
         XCTAssertGreaterThanOrEqual(font.pointSize, LunaTheme.Font.minimumPointSizeFloor)
         XCTAssertEqual(font.pointSize, 30.0, accuracy: 0.1)
+
+        // Non-UIView UIFocusEnvironment parented to searchController/searchBar counts as search header,
+        // while resultsHostingController descendants and external environments (e.g. top bar) do not.
+        let resultsHost = UIHostingController(rootView: AnyView(EmptyView()))
+        let searchController = UISearchController(searchResultsController: resultsHost)
+        let container = ObsidianSearchContainerViewController(
+            searchController: searchController,
+            resultsHostingController: resultsHost,
+            placeholder: "Søk..."
+        )
+        let barEnv = MockSearchFocusEnvironment(parent: searchController.searchBar)
+        let controllerEnv = MockSearchFocusEnvironment(parent: searchController)
+        let resultsEnv = MockSearchFocusEnvironment(parent: resultsHost)
+        let externalEnv = MockSearchFocusEnvironment(parent: nil)
+        XCTAssertTrue(container.isEnvironmentInSearchHeader(barEnv))
+        XCTAssertTrue(container.isEnvironmentInSearchHeader(controllerEnv))
+        XCTAssertFalse(container.isEnvironmentInSearchHeader(resultsEnv))
+        XCTAssertFalse(container.isEnvironmentInSearchHeader(externalEnv))
     }
 
     @MainActor
@@ -246,4 +264,21 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertEqual(Double(cg), g / 255.0, accuracy: 0.01, file: file, line: line)
         XCTAssertEqual(Double(cb), b / 255.0, accuracy: 0.01, file: file, line: line)
     }
+}
+
+@MainActor
+private final class MockSearchFocusEnvironment: NSObject, UIFocusEnvironment {
+    weak var parentFocusEnvironment: (any UIFocusEnvironment)?
+    var preferredFocusEnvironments: [any UIFocusEnvironment] { [] }
+    var focusItemContainer: (any UIFocusItemContainer)? { nil }
+
+    init(parent: (any UIFocusEnvironment)?) {
+        self.parentFocusEnvironment = parent
+        super.init()
+    }
+
+    func setNeedsFocusUpdate() {}
+    func updateFocusIfNeeded() {}
+    func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool { true }
+    func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {}
 }

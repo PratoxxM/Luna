@@ -208,6 +208,9 @@ struct SearchView: View {
             isActiveTab: isActiveTab,
             focusRequestNonce: searchBarFocusRequestNonce,
             previewFocusSearchField: previewFocusSearchField,
+            previewFocusResults: PreviewLaunchConfiguration.current?.screen == .search
+                && !previewFocusSearchField
+                && !trimmedQuery.isEmpty,
             onSubmit: {
                 viewModel.commitRecentSearch(session: sessionStore)
                 viewModel.triggerRetry()

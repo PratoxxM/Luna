@@ -11,6 +11,7 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
     let isActiveTab: Bool
     let focusRequestNonce: Int
     let previewFocusSearchField: Bool
+    var previewFocusResults: Bool = false
     let onSubmit: @MainActor () -> Void
     let onRevealTopBar: @MainActor () -> Void
     @ViewBuilder let resultsContent: () -> ResultsContent
@@ -48,6 +49,8 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
         container.onRevealTopBar = onRevealTopBar
         if previewFocusSearchField {
             container.requestSearchBarFocusOnAppear()
+        } else if previewFocusResults {
+            container.requestResultsFocusOnAppear()
         }
         return container
     }
@@ -137,6 +140,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private var placeholderText: String
     private var shouldFocusSearchBarOnAppear: Bool = false
     private var shouldPreferSearchBarFocus: Bool = false
+    private var shouldFocusResultsOnAppear: Bool = false
+    private var shouldPreferResultsFocus: Bool = false
     private var isSearchHeaderFocused: Bool = false
     private var isApplyingSearchChrome: Bool = false
     private var hasConfiguredSearchBarStaticChrome: Bool = false
@@ -166,9 +171,13 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     override var preferredFocusEnvironments: [any UIFocusEnvironment] {
-        shouldPreferSearchBarFocus
-            ? ([searchController.searchBar] + super.preferredFocusEnvironments)
-            : super.preferredFocusEnvironments
+        if shouldPreferSearchBarFocus {
+            return [searchController.searchBar] + super.preferredFocusEnvironments
+        }
+        if shouldPreferResultsFocus {
+            return [resultsHostingController] + super.preferredFocusEnvironments
+        }
+        return super.preferredFocusEnvironments
     }
 
     override func viewDidLoad() {
@@ -212,6 +221,9 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if shouldFocusSearchBarOnAppear {
             shouldFocusSearchBarOnAppear = false
             focusSearchBar()
+        } else if shouldFocusResultsOnAppear {
+            shouldFocusResultsOnAppear = false
+            focusResults()
         }
     }
 
@@ -223,17 +235,24 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
-        if context.nextFocusedView?.isDescendant(of: view) == true {
-            shouldPreferSearchBarFocus = false
-        }
         if context.nextFocusedView === topEscapeSentinel {
             isSearchHeaderFocused = false
             topEscapeSentinel.isEscapeArmed = false
+            NativeTVSearchChromeStyler.styleSearchTextFields(
+                in: searchController.searchBar,
+                placeholderText: placeholderText,
+                isHeaderFocused: false
+            )
             onRevealTopBar()
             return
         }
-        if let nextView = context.nextFocusedView {
-            let inHeader = isViewInSearchHeader(nextView)
+        if let nextItem = context.nextFocusedItem {
+            let inHeader = isEnvironmentInSearchHeader(nextItem)
+            let inResults = isEnvironmentInResults(nextItem)
+            if inHeader || inResults {
+                shouldPreferSearchBarFocus = false
+                shouldPreferResultsFocus = false
+            }
             isSearchHeaderFocused = inHeader
             topEscapeSentinel.isEscapeArmed = inHeader
             NativeTVSearchChromeStyler.styleSearchTextFields(
@@ -259,7 +278,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         let isUpPress = presses.contains { $0.type == .upArrow }
         let previousFocused = UIFocusSystem.focusSystem(for: self)?.focusedItem
         super.pressesBegan(presses, with: event)
-        guard isUpPress, let previousFocused, isItemInSearchHeader(previousFocused) else { return }
+        guard isUpPress, let previousFocused, isEnvironmentInSearchHeader(previousFocused) else { return }
 
         Task { @MainActor [weak self] in
             await Task.yield()
@@ -275,17 +294,64 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     func requestSearchBarFocusOnAppear() {
+        shouldPreferResultsFocus = false
+        shouldFocusResultsOnAppear = false
+        shouldPreferSearchBarFocus = true
         shouldFocusSearchBarOnAppear = true
     }
 
+    func requestResultsFocusOnAppear() {
+        shouldPreferSearchBarFocus = false
+        shouldFocusSearchBarOnAppear = false
+        shouldPreferResultsFocus = true
+        shouldFocusResultsOnAppear = true
+    }
+
     func focusSearchBar() {
+        shouldPreferResultsFocus = false
+        shouldFocusResultsOnAppear = false
         shouldPreferSearchBarFocus = true
         if view.window == nil {
             shouldFocusSearchBarOnAppear = true
             return
         }
-        setNeedsFocusUpdate()
-        updateFocusIfNeeded()
+        if let focusSystem = UIFocusSystem.focusSystem(for: self) {
+            focusSystem.requestFocusUpdate(to: self)
+            focusSystem.updateFocusIfNeeded()
+        } else {
+            setNeedsFocusUpdate()
+            updateFocusIfNeeded()
+        }
+        isSearchHeaderFocused = resolveCurrentHeaderFocusState()
+        NativeTVSearchChromeStyler.styleSearchTextFields(
+            in: searchController.searchBar,
+            placeholderText: placeholderText,
+            isHeaderFocused: isSearchHeaderFocused
+        )
+        scheduleDeferredChromeStrip()
+    }
+
+    func focusResults() {
+        shouldPreferSearchBarFocus = false
+        shouldFocusSearchBarOnAppear = false
+        shouldPreferResultsFocus = true
+        guard view.window != nil else {
+            shouldFocusResultsOnAppear = true
+            return
+        }
+        if let focusSystem = UIFocusSystem.focusSystem(for: self) {
+            focusSystem.requestFocusUpdate(to: resultsHostingController)
+            focusSystem.updateFocusIfNeeded()
+        } else {
+            setNeedsFocusUpdate()
+            updateFocusIfNeeded()
+        }
+        isSearchHeaderFocused = resolveCurrentHeaderFocusState()
+        NativeTVSearchChromeStyler.styleSearchTextFields(
+            in: searchController.searchBar,
+            placeholderText: placeholderText,
+            isHeaderFocused: isSearchHeaderFocused
+        )
         scheduleDeferredChromeStrip()
     }
 
@@ -467,29 +533,69 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     private func resolveCurrentHeaderFocusState() -> Bool {
-        guard let focusedItem = UIFocusSystem.focusSystem(for: self)?.focusedItem else {
-            return false
+        if let focusedItem = UIFocusSystem.focusSystem(for: self)?.focusedItem {
+            return isEnvironmentInSearchHeader(focusedItem)
         }
-        if let focusedView = focusedItem as? UIView {
-            return isViewInSearchHeader(focusedView)
+        return shouldPreferSearchBarFocus && !shouldPreferResultsFocus
+    }
+
+    func isEnvironmentInSearchHeader(_ candidate: any UIFocusEnvironment) -> Bool {
+        var current: (any UIFocusEnvironment)? = candidate
+        for _ in 0..<32 {
+            guard let env = current else { return false }
+            let ref = env as AnyObject
+            if ref === topEscapeSentinel
+                || ref === resultsHostingController
+                || ref === resultsHostingController.view {
+                return false
+            }
+            if let envView = env as? UIView {
+                if envView === topEscapeSentinel
+                    || envView === resultsHostingController.view
+                    || envView.isDescendant(of: resultsHostingController.view) {
+                    return false
+                }
+                if envView.isDescendant(of: searchController.searchBar)
+                    || envView.isDescendant(of: view) {
+                    return true
+                }
+                if let searchView = searchController.viewIfLoaded,
+                   envView.isDescendant(of: searchView) {
+                    return true
+                }
+            }
+            if ref === searchController.searchBar
+                || ref === searchController
+                || ref === self {
+                return true
+            }
+            let typeName = String(describing: type(of: env))
+            if typeName.contains("KBKey")
+                || typeName.contains("Keyplane")
+                || typeName.contains("SystemInput")
+                || typeName.contains("SearchTextField")
+                || typeName.contains("SearchBar") {
+                return true
+            }
+            current = env.parentFocusEnvironment
         }
         return false
     }
 
-    private func isItemInSearchHeader(_ item: any UIFocusEnvironment) -> Bool {
-        if let itemView = item as? UIView {
-            return isViewInSearchHeader(itemView)
+    private func isEnvironmentInResults(_ candidate: any UIFocusEnvironment) -> Bool {
+        var current: (any UIFocusEnvironment)? = candidate
+        for _ in 0..<32 {
+            guard let env = current else { return false }
+            let ref = env as AnyObject
+            if ref === resultsHostingController || ref === resultsHostingController.view {
+                return true
+            }
+            if let envView = env as? UIView, envView.isDescendant(of: resultsHostingController.view) {
+                return true
+            }
+            current = env.parentFocusEnvironment
         }
         return false
-    }
-
-    private func isViewInSearchHeader(_ candidate: UIView) -> Bool {
-        guard candidate !== topEscapeSentinel,
-              candidate.isDescendant(of: view),
-              !candidate.isDescendant(of: resultsHostingController.view) else {
-            return false
-        }
-        return true
     }
 }
 
