@@ -88,7 +88,7 @@ enum LunaSegmentedControlState: Equatable, Sendable {
 /// focused segments lift with vertical mahogany gradient (`#2E2319` -> `#1D1610`),
 /// directional specular bronze rim, `#F4EBDD` text, and two-layer focus lift.
 struct LunaSegmentedControl<Value: Hashable & Sendable>: View {
-    nonisolated static let wellFillColor: Color = LunaTheme.segmentedWellFill
+    nonisolated static var wellFillColor: Color { LunaTheme.segmentedWellFill }
 
     let options: [LunaSegmentedOption<Value>]
     let selection: Value

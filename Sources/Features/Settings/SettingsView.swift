@@ -306,7 +306,7 @@ private struct SettingsCategoryRowButton: View {
 }
 
 struct SettingsSectionPanel<Content: View>: View {
-    nonisolated static let headerFont: SwiftUI.Font = LunaTheme.Font.sectionSerif
+    nonisolated static var headerFont: SwiftUI.Font { LunaTheme.Font.sectionSerif }
 
     let title: String
     @ViewBuilder let content: () -> Content
