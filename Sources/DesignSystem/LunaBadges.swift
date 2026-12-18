@@ -37,34 +37,51 @@ struct LunaArtBadge: View {
                 .lunaSmokedSurface(isCapsule: true)
                 .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
         } else if let label {
-            LunaSmokedBadge(
-                text: label,
-                dotColor: dotColor,
-                textColor: LunaTheme.linenPrimary,
-                cornerRadius: LunaTheme.cinemaTagRadius,
-                baseOpacity: 0.88,
-                horizontalPadding: 10,
-                verticalPadding: 4,
-                tracking: 0.2
-            )
-            .shadow(color: Color.black.opacity(0.40), radius: 3, x: 0, y: 1)
+            let badgeShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+            HStack(spacing: 6) {
+                if let dotColor {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 6, height: 6)
+                }
+                Text(label)
+                    .font(LunaTheme.Font.badge.weight(.medium))
+                    .tracking(0.25)
+                    .foregroundStyle(LunaTheme.linenPrimary.opacity(0.92))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background {
+                ZStack {
+                    badgeShape.fill(LunaTheme.espressoBase.opacity(0.64))
+                    badgeShape.fill(LunaTheme.surfaceCard.opacity(0.28))
+                }
+            }
+            .overlay {
+                badgeShape
+                    .strokeBorder(
+                        LunaTheme.topLightEdgeGradient(
+                            topColor: LunaTheme.warmSpecular.opacity(0.18),
+                            sideColor: LunaTheme.warmSpecular.opacity(0.03)
+                        ),
+                        lineWidth: 0.75
+                    )
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: Color.black.opacity(0.36), radius: 6, x: 0, y: 2)
         }
     }
 }
 
-/// Top-right frameless micro-rectangle (`• Ny ep.`) with soft champagne dot.
+/// Top-right frameless smoked-glass `Ny ep.` badge without leading bullet dot.
 struct LunaNewEpisodeCornerBadge: View {
+    nonisolated static let labelText: String = "Ny ep."
+    nonisolated static let showsLeadingDot: Bool = false
+
     var body: some View {
-        LunaSmokedBadge(
-            text: "Ny ep.",
-            dotColor: LunaTheme.champagneLight,
-            textColor: LunaTheme.linenPrimary,
-            cornerRadius: LunaTheme.cinemaTagRadius,
-            baseOpacity: 0.88,
-            horizontalPadding: 10,
-            verticalPadding: 4,
-            tracking: 0.2
-        )
+        LunaArtBadge(label: Self.labelText)
     }
 }
 
@@ -167,13 +184,15 @@ struct LunaCardMetaTextView: View {
     }
 }
 
-/// Shared thin `champagneLight` playback progress capsule (`2% < pct < 95%`) across poster, backdrop & episode cards.
+/// Shared thin muted beeswax/bronze (`#B59867`) playback progress capsule (`2% < pct < 95%`) across poster, backdrop & episode cards.
 struct LunaCardProgressBar: View {
+    nonisolated static let fillColor: Color = LunaTheme.progressBronze
+
     let percent: Double
     let trackWidth: CGFloat
     let height: CGFloat
 
-    init(percent: Double?, trackWidth: CGFloat, height: CGFloat = 5) {
+    init(percent: Double?, trackWidth: CGFloat, height: CGFloat = 4.5) {
         self.percent = min(100.0, max(0.0, percent ?? 0))
         self.trackWidth = max(0, trackWidth)
         self.height = max(2, height)
@@ -192,9 +211,9 @@ struct LunaCardProgressBar: View {
     var body: some View {
         if isVisible {
             ZStack(alignment: .leading) {
-                Capsule().fill(LunaTheme.warmSpecular.opacity(0.20))
+                Capsule().fill(LunaTheme.warmSpecular.opacity(0.18))
                 Capsule()
-                    .fill(LunaTheme.champagneLight)
+                    .fill(Self.fillColor)
                     .frame(width: Self.filledWidth(percent: percent, trackWidth: trackWidth))
             }
             .frame(width: trackWidth, height: height)
@@ -284,7 +303,7 @@ struct LunaIconButton: View {
         if isFocused {
             return LunaTheme.linenPrimary
         }
-        return isSelected ? LunaTheme.champagneLight : LunaTheme.sandMuted
+        return isSelected ? LunaTheme.primaryRestingIconColor : LunaTheme.sandMuted
     }
 
     nonisolated static func resolveBorderColor(
@@ -333,25 +352,25 @@ private struct LunaIconButtonLabel: View {
             .frame(width: LunaTokens.Layout.iconButton, height: LunaTokens.Layout.iconButton)
             .background {
                 if effectiveFocused {
-                    Circle().fill(LunaTheme.controlFocusedFill)
+                    Circle().fill(LunaTheme.controlFocusedGradient)
                 } else if isSelected {
-                    Circle().fill(LunaTheme.controlSelectedFill)
+                    Circle().fill(LunaTheme.primaryCTARestingFill)
                 } else {
-                    Circle().fill(LunaTheme.controlRestingFill)
+                    Circle().fill(LunaTheme.secondaryRestingFill)
                 }
             }
             .overlay {
                 if effectiveFocused {
                     Circle()
-                        .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
+                        .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth)
                         .allowsHitTesting(false)
                 } else if isSelected {
                     Circle()
-                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.controlSelectedBorderWidth)
+                        .strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 1.0)
                         .allowsHitTesting(false)
                 } else {
                     Circle()
-                        .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(LunaTheme.controlRestingRimGradient, lineWidth: LunaTheme.topLitBorderWidth)
                         .allowsHitTesting(false)
                 }
             }

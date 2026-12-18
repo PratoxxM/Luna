@@ -392,7 +392,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertFalse(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, isOnTopSearchField: false))
         XCTAssertEqual(
             TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: false, isBarFocused: false, isIconOnly: true),
-            LunaTheme.champagneLight
+            LunaTheme.primaryRestingIconColor
         )
         XCTAssertEqual(
             TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: true, isBarFocused: true, isIconOnly: true),

@@ -161,6 +161,24 @@ public enum PlayerQuickPanelTab: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public enum TvCandidateTagTone: Equatable, Hashable, Sendable {
+    case nvme
+    case archive
+    case stream
+    case language
+    case neutral
+}
+
+public struct TvCandidateMicroTag: Equatable, Hashable, Sendable {
+    public let label: String
+    public let tone: TvCandidateTagTone
+
+    public init(label: String, tone: TvCandidateTagTone) {
+        self.label = label
+        self.tone = tone
+    }
+}
+
 public extension TvCandidateInfo {
     var formattedSize: String? {
         guard let sizeBytes, sizeBytes > 0 else { return nil }
@@ -415,6 +433,43 @@ public extension TvCandidateInfo {
             }
         }
         return result
+    }
+
+    var storageTagTone: TvCandidateTagTone {
+        switch compactSourceStorageLabel {
+        case "På NVMe", "Lokalt": return .nvme
+        case "I Arkiv": return .archive
+        default: return .stream
+        }
+    }
+
+    func technicalSubtitle(compactForQuickPanel: Bool = false) -> String {
+        var parts: [String] = []
+        if let size = formattedSize, !size.isEmpty { parts.append(size) }
+        if let codec = uppercasedVideoCodec { parts.append(codec) }
+        if let group = trimmedReleaseGroup { parts.append(group) }
+        var existingTokens = Set(parts.map { $0.lowercased() })
+        for tok in ["norsk", "norwegian", "på nvme", "i arkiv", "strømmes", "strømmes ved start", "arkiv-strøm", "arkiv-strøm (https)"] {
+            existingTokens.insert(tok)
+        }
+        let titleSources = [formattedSourceHeadline, humanVideoSummary, humanAudioSummary ?? "", resolvedResolutionLabel ?? "", resolvedSourceType ?? "", resolvedDynamicRangeLabel ?? ""]
+        for source in titleSources {
+            for seg in source.replacingOccurrences(of: "\u{00A0}", with: " ").components(separatedBy: " · ") {
+                let norm = seg.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if !norm.isEmpty { existingTokens.insert(norm) }
+            }
+        }
+        parts.append(contentsOf: deduplicatedExplanationChips(excluding: existingTokens, maxCount: compactForQuickPanel ? 1 : 2))
+        return parts.joined(separator: "\u{00A0}· ")
+    }
+
+    func structuredTrailingTags(compactForQuickPanel: Bool = false) -> [TvCandidateMicroTag] {
+        var tags: [TvCandidateMicroTag] = []
+        if isNorwegian == true {
+            tags.append(TvCandidateMicroTag(label: "Norsk", tone: .language))
+        }
+        tags.append(TvCandidateMicroTag(label: compactSourceStorageLabel, tone: storageTagTone))
+        return tags
     }
 
     func richRowSubtitle(

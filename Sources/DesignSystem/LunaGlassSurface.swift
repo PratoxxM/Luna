@@ -16,6 +16,7 @@ struct LunaGlassSurface<Content: View>: View {
     let opaqueBaseOpacity: Double
     let specularOpacity: Double
     let borderColor: Color?
+    let borderGradient: LinearGradient?
     let borderWidth: CGFloat
     let showsShadow: Bool
     let clipsContent: Bool
@@ -27,6 +28,7 @@ struct LunaGlassSurface<Content: View>: View {
         opaqueBaseOpacity: Double = LunaGlassStyle.cardBaseOpacity,
         specularOpacity: Double = LunaGlassStyle.defaultSpecularOpacity,
         borderColor: Color? = nil,
+        borderGradient: LinearGradient? = nil,
         borderWidth: CGFloat = LunaTheme.topLitBorderWidth,
         showsShadow: Bool = true,
         clipsContent: Bool = true,
@@ -37,6 +39,7 @@ struct LunaGlassSurface<Content: View>: View {
         self.opaqueBaseOpacity = opaqueBaseOpacity
         self.specularOpacity = specularOpacity
         self.borderColor = borderColor
+        self.borderGradient = borderGradient
         self.borderWidth = borderWidth
         self.showsShadow = showsShadow
         self.clipsContent = clipsContent
@@ -51,6 +54,7 @@ struct LunaGlassSurface<Content: View>: View {
                 opaqueBaseOpacity: opaqueBaseOpacity,
                 specularOpacity: specularOpacity,
                 borderColor: borderColor,
+                borderGradient: borderGradient,
                 borderWidth: borderWidth,
                 showsShadow: showsShadow,
                 clipsContent: clipsContent
@@ -64,6 +68,7 @@ private struct LunaGlassSurfaceModifier: ViewModifier {
     let opaqueBaseOpacity: Double
     let specularOpacity: Double
     let borderColor: Color?
+    let borderGradient: LinearGradient?
     let borderWidth: CGFloat
     let showsShadow: Bool
     let clipsContent: Bool
@@ -80,7 +85,11 @@ private struct LunaGlassSurfaceModifier: ViewModifier {
         }
         let layered = clipped(content.background(glassBacking), shape: shape)
             .overlay {
-                if let borderColor {
+                if let borderGradient {
+                    shape
+                        .strokeBorder(borderGradient, lineWidth: borderWidth)
+                        .allowsHitTesting(false)
+                } else if let borderColor {
                     shape
                         .strokeBorder(borderColor, lineWidth: borderWidth)
                         .allowsHitTesting(false)
@@ -120,6 +129,7 @@ extension View {
         opaqueBaseOpacity: Double = LunaGlassStyle.modalBaseOpacity,
         specularOpacity: Double = LunaGlassStyle.defaultSpecularOpacity,
         borderColor: Color? = nil,
+        borderGradient: LinearGradient? = nil,
         borderWidth: CGFloat = LunaTheme.topLitBorderWidth,
         showsShadow: Bool = true,
         clipsContent: Bool = true
@@ -131,6 +141,7 @@ extension View {
                 opaqueBaseOpacity: opaqueBaseOpacity,
                 specularOpacity: specularOpacity,
                 borderColor: borderColor,
+                borderGradient: borderGradient,
                 borderWidth: borderWidth,
                 showsShadow: showsShadow,
                 clipsContent: clipsContent

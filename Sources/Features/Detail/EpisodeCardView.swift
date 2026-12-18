@@ -90,9 +90,9 @@ struct EpisodeCardView: View {
                         Spacer(minLength: 0)
 
                         if hasProgressBar {
-                            LunaCardProgressBar(percent: pct, trackWidth: cardWidth - 32, height: 5)
+                            LunaCardProgressBar(percent: pct, trackWidth: cardWidth - 32, height: 4.5)
                                 .padding(.horizontal, 16)
-                                .padding(.bottom, 12)
+                                .padding(.bottom, 15)
                         }
                     }
                 }

@@ -13,8 +13,8 @@ struct LunaSelectableRowDivider: View {
 }
 
 /// Canonical Section 2B selectable row/grid cell used in modals, source pickers, and player popovers.
-/// Focused state uses `#292119` (`#31221C` when destructive), a `3 pt` leading rounded bar, `linenPrimary`
-/// (or `hdrSafeTextPrimary`) text, warm champagne glow, and `1.015×` scale — zero sharp orange rectangular frames.
+/// Focused state uses a rounded `12 pt` mahogany/espresso card (`#2C2219` -> `#1F1812`, or `#31201A` -> `#1E1410`
+/// when destructive) with a directional beeswax/bronze specular rim and soft warm drop shadow — zero leading bar.
 struct LunaSelectableRow: View {
     nonisolated static let focusedScale: CGFloat = 1.015
     nonisolated static let focusedFillOpacity: Double = 0.16
@@ -33,6 +33,7 @@ struct LunaSelectableRow: View {
     let hdrSafe: Bool
     let externalIsFocused: Bool?
     let cornerRadius: CGFloat
+    let usesRestingCardSurface: Bool
     let action: () -> Void
 
     init(
@@ -49,6 +50,7 @@ struct LunaSelectableRow: View {
         hdrSafe: Bool = false,
         externalIsFocused: Bool? = nil,
         cornerRadius: CGFloat = LunaTheme.modalRowRadius,
+        usesRestingCardSurface: Bool = false,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -64,22 +66,27 @@ struct LunaSelectableRow: View {
         self.hdrSafe = hdrSafe
         self.externalIsFocused = externalIsFocused
         self.cornerRadius = cornerRadius
+        self.usesRestingCardSurface = usesRestingCardSurface
         self.action = action
     }
 
     nonisolated static func resolveBackgroundColor(
         isFocused: Bool,
         isSelected: Bool,
-        isDestructive: Bool
+        isDestructive: Bool,
+        usesRestingCardSurface: Bool = false
     ) -> Color {
         if isFocused {
             return isDestructive ? LunaTheme.destructiveFocusedSurface : LunaTheme.surfaceCard
         }
         if isSelected {
+            if usesRestingCardSurface && !isDestructive {
+                return LunaTheme.primaryCTARestingFill
+            }
             return (isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight)
                 .opacity(selectedUnfocusedFillOpacity)
         }
-        return .clear
+        return usesRestingCardSurface ? LunaTheme.gridCellRestingFill : .clear
     }
 
     nonisolated static func resolveTitleColor(
@@ -119,7 +126,8 @@ struct LunaSelectableRow: View {
                 isDestructive: isDestructive,
                 hdrSafe: hdrSafe,
                 externalIsFocused: externalIsFocused,
-                cornerRadius: cornerRadius
+                cornerRadius: cornerRadius,
+                usesRestingCardSurface: usesRestingCardSurface
             )
         )
         .focusEffectDisabled(true)
@@ -216,12 +224,13 @@ private struct LunaSelectableRowContent: View {
     }
 }
 
-private struct LunaSelectableRowButtonStyle: ButtonStyle {
+internal struct LunaSelectableRowButtonStyle: ButtonStyle {
     let isSelected: Bool
     let isDestructive: Bool
     let hdrSafe: Bool
     let externalIsFocused: Bool?
     let cornerRadius: CGFloat
+    var usesRestingCardSurface: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
         LunaSelectableRowStyledBody(
@@ -230,7 +239,8 @@ private struct LunaSelectableRowButtonStyle: ButtonStyle {
             isDestructive: isDestructive,
             hdrSafe: hdrSafe,
             externalIsFocused: externalIsFocused,
-            cornerRadius: cornerRadius
+            cornerRadius: cornerRadius,
+            usesRestingCardSurface: usesRestingCardSurface
         )
     }
 }
@@ -245,6 +255,7 @@ private struct LunaSelectableRowStyledBody: View {
     let hdrSafe: Bool
     let externalIsFocused: Bool?
     let cornerRadius: CGFloat
+    let usesRestingCardSurface: Bool
 
     private var effectiveFocused: Bool {
         externalIsFocused ?? envFocused
@@ -252,11 +263,12 @@ private struct LunaSelectableRowStyledBody: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let accentColor = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
-        let bgColor = LunaSelectableRow.resolveBackgroundColor(
-            isFocused: effectiveFocused,
+        let glowTint = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.focusUnderGlowColor
+        let restingBgColor = LunaSelectableRow.resolveBackgroundColor(
+            isFocused: false,
             isSelected: isSelected,
-            isDestructive: isDestructive
+            isDestructive: isDestructive,
+            usesRestingCardSurface: usesRestingCardSurface
         )
         let titleColor = LunaSelectableRow.resolveTitleColor(
             isFocused: effectiveFocused,
@@ -269,23 +281,48 @@ private struct LunaSelectableRowStyledBody: View {
 
         configuration.label
             .foregroundStyle(titleColor)
-            .background(shape.fill(bgColor))
-            .overlay(alignment: .leading) {
+            .background {
                 if effectiveFocused {
-                    Capsule()
-                        .fill(accentColor)
-                        .frame(width: 3)
-                        .padding(.vertical, 10)
-                        .padding(.leading, 6)
+                    if isDestructive {
+                        shape.fill(LunaTheme.destructiveFocusedGradient)
+                    } else {
+                        shape.fill(LunaTheme.modalRowFocusedGradient)
+                    }
+                } else {
+                    shape.fill(restingBgColor)
+                }
+            }
+            .overlay {
+                if effectiveFocused {
+                    shape
+                        .strokeBorder(
+                            isDestructive
+                                ? LunaTheme.destructiveSpecularFocusRimGradient
+                                : LunaTheme.specularFocusRimGradient,
+                            lineWidth: LunaTheme.controlFocusedBorderWidth
+                        )
+                        .allowsHitTesting(false)
+                } else if usesRestingCardSurface {
+                    shape
+                        .strokeBorder(
+                            isSelected ? LunaTheme.selectedRestingRimGradient : LunaTheme.gridCellRestingRimGradient,
+                            lineWidth: isSelected ? 0.9 : LunaTheme.topLitBorderWidth
+                        )
                         .allowsHitTesting(false)
                 }
             }
             .contentShape(shape)
             .shadow(
-                color: effectiveFocused ? accentColor.opacity(0.20) : .clear,
-                radius: 16,
+                color: effectiveFocused ? Color.black.opacity(0.54) : .clear,
+                radius: 18,
                 x: 0,
-                y: 4
+                y: 8
+            )
+            .shadow(
+                color: effectiveFocused ? glowTint.opacity(0.12) : .clear,
+                radius: 18,
+                x: 0,
+                y: 6
             )
             .scaleEffect(focusScale * pressScale)
             .focusEffectDisabled(true)

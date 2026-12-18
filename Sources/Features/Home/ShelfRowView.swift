@@ -1,10 +1,12 @@
 import SwiftUI
 
 struct ShelfRowView: View {
-    static let continueBackdropWidth: CGFloat = 536
-    static let continueBackdropHeight: CGFloat = 302
+    static let continueBackdropWidth: CGFloat = 564
+    static let continueBackdropHeight: CGFloat = 317
+    static let continueCardSpacing: CGFloat = 34
     static let compactBackdropWidth: CGFloat = 416
     static let compactBackdropHeight: CGFloat = 234
+    static let compactBackdropSpacing: CGFloat = 32
 
     let row: TvShelfRow
     var tonightReasonLabel: String? = nil
@@ -96,15 +98,20 @@ struct ShelfRowView: View {
             tonightReasonLabel: tonightReasonLabel
         )
 
+        let rowSpacing: CGFloat = isContinue
+            ? Self.continueCardSpacing
+            : (isBackdrop ? Self.compactBackdropSpacing : LunaTokens.Layout.cardGap)
+
         VStack(alignment: .leading, spacing: 12) {
             LunaSectionHeader(
                 title: row.title,
-                metaText: headerMetaText
+                metaText: headerMetaText,
+                usesSerif: true
             )
             .padding(.horizontal, LunaTheme.horizontalGutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: LunaTokens.Layout.cardGap) {
+                LazyHStack(alignment: .top, spacing: rowSpacing) {
                     ForEach(Array(row.items.enumerated()), id: \.element.id) { idx, card in
                         let cardKey = DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: card.itemId)
                         let directNonce = cardKey == entryCardKey ? entryFocusNonce : 0
@@ -245,7 +252,12 @@ struct ShelfRowView: View {
             }
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
-            .lunaTrailingEdgeFade(width: 96, verticalBleed: 64, leadingBleed: 48)
+            .lunaTrailingEdgeFade(
+                width: isBackdrop ? 16 : 96,
+                clearTailWidth: isBackdrop ? 48 : 0,
+                verticalBleed: 64,
+                leadingBleed: 48
+            )
             .focusSection()
             .onDisappear {
                 ArtworkPipeline.shared.cancelPrefetch(scope: "home:\(row.id)")

@@ -4,11 +4,14 @@ struct DetailHeroHeaderView: View {
     enum HeroActionFocus: Hashable, Sendable {
         case play
         case edition
-        case monitor
         case watchlist
         case watched
         case more
     }
+
+    nonisolated static let heroActionOrder: [HeroActionFocus] = [
+        .play, .edition, .watchlist, .watched, .more
+    ]
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -22,7 +25,6 @@ struct DetailHeroHeaderView: View {
 
     let onPlay: () -> Void
     let onToggleWatchlist: () -> Void
-    var onToggleMonitor: () -> Void = {}
     var onToggleWatched: () -> Void = {}
     var onPickSource: () -> Void = {}
     var onOpenMore: () -> Void = {}
@@ -59,7 +61,7 @@ struct DetailHeroHeaderView: View {
     }
 
     nonisolated static func watchlistIconName(inWatchlist: Bool) -> String {
-        inWatchlist ? "text.badge.checkmark" : "plus"
+        inWatchlist ? "checkmark" : "plus"
     }
 
     nonisolated static func watchedIconName(watched: Bool) -> String {
@@ -77,7 +79,7 @@ struct DetailHeroHeaderView: View {
             return item.watched ? "Marker som usett" : "Marker som sett"
         case .more:
             return "Flere valg"
-        case .play, .edition, .monitor, .none:
+        case .play, .edition, .none:
             return nil
         }
     }
@@ -142,7 +144,7 @@ struct DetailHeroHeaderView: View {
                     .frame(maxWidth: 960, alignment: .leading)
             }
 
-            // Action row: Calm Primary Play + Utgave (+ Auto-hent on series) + circular icon actions with reserved helper line
+            // Unified 5-button action row: Calm Primary Play + Utgave + circular icon actions with reserved helper line
             HStack(alignment: .top, spacing: 12) {
                 LunaPillButton(
                     primaryPlayTitle,
@@ -167,20 +169,6 @@ struct DetailHeroHeaderView: View {
                 }
                 .focusEffectDisabled(true)
                 .focused($focusedHeroAction, equals: .edition)
-
-                if !isMovie {
-                    LunaPillButton(
-                        "Auto-hent",
-                        systemImage: item.isMonitoredFlag ? "arrow.down.circle.fill" : "arrow.down.circle",
-                        isSelected: item.isMonitoredFlag,
-                        prominence: .glassPill
-                    ) {
-                        onHeroInteracted?()
-                        onToggleMonitor()
-                    }
-                    .focusEffectDisabled(true)
-                    .focused($focusedHeroAction, equals: .monitor)
-                }
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {

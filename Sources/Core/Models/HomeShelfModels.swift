@@ -77,11 +77,11 @@ public extension TvMediaCard {
     var continueTopBadge: (label: String, showsAmberDot: Bool)? {
         if origin == "phone" {
             let trimmed = (originLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return (trimmed.isEmpty ? "Fra iPhone" : trimmed, true)
+            return (trimmed.isEmpty ? "Fra iPhone" : trimmed, false)
         }
         if origin == "tonight" {
             let trimmed = (originLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return (trimmed.isEmpty ? "I kveld" : trimmed, true)
+            return (trimmed.isEmpty ? "I kveld" : trimmed, false)
         }
         if mediaType == "series" && !isResumeContinue && spacedEpisodeCode != nil {
             return ("Neste episode", false)

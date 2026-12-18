@@ -62,10 +62,12 @@ enum LunaCrescentGeometry {
 struct LunaCrescentMarkView: View {
     var size: CGFloat
     var color: Color
+    var sculpted: Bool
 
-    init(size: CGFloat = 28, color: Color = LunaTheme.amber) {
+    init(size: CGFloat = 28, color: Color = LunaTheme.amber, sculpted: Bool = true) {
         self.size = size
         self.color = color
+        self.sculpted = sculpted
     }
 
     var body: some View {
@@ -81,9 +83,56 @@ struct LunaCrescentMarkView: View {
                 path.addLine(to: pt)
             }
             path.closeSubpath()
-            context.fill(path, with: .color(color), style: FillStyle(eoFill: false))
+
+            if sculpted {
+                let gradient = Gradient(stops: [
+                    .init(color: Color(red: 228.0 / 255.0, green: 204.0 / 255.0, blue: 153.0 / 255.0), location: 0.0),
+                    .init(color: Color(red: 197.0 / 255.0, green: 164.0 / 255.0, blue: 107.0 / 255.0), location: 0.52),
+                    .init(color: Color(red: 127.0 / 255.0, green: 98.0 / 255.0, blue: 59.0 / 255.0), location: 1.0),
+                ])
+                context.fill(
+                    path,
+                    with: .linearGradient(
+                        gradient,
+                        startPoint: CGPoint(x: 0, y: 0),
+                        endPoint: CGPoint(x: canvasSize.width, y: canvasSize.height)
+                    ),
+                    style: FillStyle(eoFill: false)
+                )
+                context.clip(to: path)
+                context.stroke(
+                    path,
+                    with: .linearGradient(
+                        Gradient(colors: [
+                            LunaTheme.linenPrimary.opacity(0.24),
+                            .clear,
+                        ]),
+                        startPoint: CGPoint(x: 0, y: 0),
+                        endPoint: CGPoint(x: canvasSize.width * 0.85, y: canvasSize.height * 0.85)
+                    ),
+                    lineWidth: 0.6
+                )
+            } else {
+                context.fill(path, with: .color(color), style: FillStyle(eoFill: false))
+            }
         }
         .frame(width: size, height: size)
+        .background {
+            if sculpted {
+                RadialGradient(
+                    stops: [
+                        .init(color: LunaTheme.champagneLight.opacity(0.14), location: 0.0),
+                        .init(color: LunaTheme.specularRimTop.opacity(0.04), location: 0.52),
+                        .init(color: .clear, location: 1.0),
+                    ],
+                    center: .center,
+                    startRadius: size * 0.12,
+                    endRadius: size * 1.18
+                )
+                .frame(width: size * 2.4, height: size * 2.4)
+                .allowsHitTesting(false)
+            }
+        }
         .accessibilityHidden(true)
     }
 }

@@ -136,9 +136,6 @@ struct MediaDetailView: View {
                             onToggleWatchlist: {
                                 Task { await viewModel.toggleWatchlist() }
                             },
-                            onToggleMonitor: {
-                                Task { await viewModel.toggleMonitor() }
-                            },
                             onToggleWatched: {
                                 Task { await viewModel.handleHeroWatchedTap() }
                             },

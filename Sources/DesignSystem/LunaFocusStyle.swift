@@ -10,14 +10,14 @@ enum LunaFocusStyle {
     static let springResponse: Double = 0.26
     static let springDamping: Double = 0.80
     static let borderWidth: CGFloat = LunaTheme.topLitBorderWidth
-    static let cardBorderWidth: CGFloat = 1.5
+    static let cardBorderWidth: CGFloat = 1.25
     static let borderOpacity: Double = 0.95
-    static let glowBlur: CGFloat = 22.0
-    static let glowY: CGFloat = 4.0
-    static let glowOpacity: Double = 0.22
-    static let dropShadowColor: Color = Color.black.opacity(0.62)
-    static let dropShadowRadius: CGFloat = 24.0
-    static let dropShadowY: CGFloat = 12.0
+    static let glowBlur: CGFloat = 24.0
+    static let glowY: CGFloat = 10.0
+    static let glowOpacity: Double = 0.14
+    static let dropShadowColor: Color = Color.black.opacity(0.68)
+    static let dropShadowRadius: CGFloat = 26.0
+    static let dropShadowY: CGFloat = 14.0
     static let restingCardShadowColor: Color = Color.black.opacity(0.34)
     static let restingCardShadowRadius: CGFloat = 12.0
     static let restingCardShadowY: CGFloat = 6.0
@@ -83,7 +83,7 @@ private struct LunaTwoLayerFocusLiftModifier: ViewModifier {
     let isDestructive: Bool
 
     func body(content: Content) -> some View {
-        let glowTint = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
+        let glowTint = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.focusUnderGlowColor
         content
             .scaleEffect(reduceMotion ? 1.0 : (isFocused ? scale : 1.0))
             .shadow(
@@ -126,7 +126,7 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
     func body(content: Content) -> some View {
         let isDestructive = customAccent && (accentColor == LunaTheme.terracottaAlert || accentColor == LunaTheme.coral)
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let markerColor = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
+        let rimGradient = isDestructive ? LunaTheme.destructiveSpecularFocusRimGradient : LunaTheme.specularFocusRimGradient
         let targetScale = LunaFocusStyle.scaleEffect(for: kind, isFocused: true)
 
         content
@@ -134,21 +134,18 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
                 if isFocused {
                     switch kind {
                     case .listRow:
-                        HStack {
-                            Capsule()
-                                .fill(markerColor)
-                                .frame(width: LunaFocusStyle.listMarkerWidth)
-                                .padding(.vertical, 10)
-                                .padding(.leading, 6)
-                            Spacer(minLength: 0)
-                        }
-                        .allowsHitTesting(false)
+                        shape
+                            .strokeBorder(
+                                rimGradient,
+                                lineWidth: LunaTheme.controlFocusedBorderWidth
+                            )
+                            .allowsHitTesting(false)
                     case .control:
                         EmptyView()
                     case .card:
                         shape
                             .strokeBorder(
-                                markerColor,
+                                rimGradient,
                                 lineWidth: LunaFocusStyle.cardBorderWidth
                             )
                             .allowsHitTesting(false)
@@ -164,7 +161,7 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
 }
 
 /// Inner focus frame applied to card labels: subtle resting edge + shadow,
-/// calm `#D6B77A` (`1.5 pt`) champagne border + two-layer focus lift (`1.048×`) on focus.
+/// top-lit beeswax/bronze specular rim (`1.25 pt`) + warm two-layer focus lift (`1.048×`) on focus.
 @MainActor
 private struct LunaCardFocusFrameModifier: ViewModifier {
     let cornerRadius: CGFloat
@@ -179,8 +176,8 @@ private struct LunaCardFocusFrameModifier: ViewModifier {
                 shape
                     .strokeBorder(
                         isFocused
-                            ? LunaTheme.champagneLight
-                            : LunaTheme.warmSpecular.opacity(0.08),
+                            ? LunaTheme.specularFocusRimGradient
+                            : LunaTheme.topLitBorderGradient,
                         lineWidth: isFocused ? LunaFocusStyle.cardBorderWidth : LunaTheme.topLitBorderWidth
                     )
                     .allowsHitTesting(false)
@@ -365,8 +362,10 @@ extension View {
 
     /// Soft trailing-edge fade with negative outer bleed so focus zoom and warm under-glow
     /// along the top, bottom, and leading edges are never clipped by the mask.
+    /// Pass `clearTailWidth > 0` on exact-width 16:9 shelves to hide the off-margin next card cleanly.
     func lunaTrailingEdgeFade(
         width: CGFloat = 96,
+        clearTailWidth: CGFloat = 0,
         verticalBleed: CGFloat = 64,
         leadingBleed: CGFloat = 48
     ) -> some View {
@@ -387,6 +386,10 @@ extension View {
                         endPoint: .trailing
                     )
                     .frame(width: width)
+                    if clearTailWidth > 0 {
+                        Color.clear
+                            .frame(width: clearTailWidth)
+                    }
                 }
             }
             .padding(.top, -verticalBleed)

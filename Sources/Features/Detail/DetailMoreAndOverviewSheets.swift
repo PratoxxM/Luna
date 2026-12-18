@@ -58,9 +58,14 @@ struct DetailMoreSheetView: View {
 
     nonisolated static func monitorTitle(item: TvItemDetail) -> String {
         if item.mediaType == "series" {
-            return item.isMonitoredFlag ? "Slå av auto-hent" : "Auto-hent nye episoder"
+            return "Auto-hent nye episoder"
         }
         return item.isMonitoredFlag ? "Avbryt henting" : "Hent"
+    }
+
+    nonisolated static func monitorStatusLabel(item: TvItemDetail) -> String? {
+        guard item.mediaType == "series" else { return nil }
+        return item.isMonitoredFlag ? "Aktiv" : "Av"
     }
 
     nonisolated static func monitorIcon(item: TvItemDetail) -> String {
@@ -135,6 +140,8 @@ struct DetailMoreSheetView: View {
                     LunaSelectableRow(
                         title: monitorTitle,
                         leadingSystemImage: monitorIcon,
+                        trailingText: Self.monitorStatusLabel(item: item),
+                        trailingTextProminent: item.isMonitoredFlag,
                         isSelected: item.isMonitoredFlag,
                         externalIsFocused: focusedAction == .monitor
                     ) {
@@ -276,7 +283,7 @@ struct DetailOverviewSheetView: View {
                 .padding(.vertical, 6)
                 .overlay(alignment: .leading) {
                     Capsule()
-                        .fill(LunaTheme.champagneLight.opacity(0.75))
+                        .fill(LunaTheme.tabActiveThread.opacity(0.60))
                         .frame(width: 3)
                         .padding(.vertical, 10)
                         .allowsHitTesting(false)

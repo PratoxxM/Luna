@@ -14,6 +14,7 @@ extension LunaTheme {
             ("titleSerif", LunaTokens.Typography.titleSerif),
             ("pageTitle", LunaTokens.Typography.pageTitle),
             ("sectionTitle", LunaTokens.Typography.sectionTitle),
+            ("sectionSerif", LunaTokens.Typography.sectionTitle),
             ("cardTitle", LunaTokens.Typography.cardTitle),
             ("body", LunaTokens.Typography.body),
             ("subtitle", LunaTokens.Typography.subtitle),
@@ -66,6 +67,14 @@ extension LunaTheme {
             .system(
                 size: LunaTokens.Typography.sectionTitle,
                 weight: .semibold
+            )
+        }
+
+        static var sectionSerif: SwiftUI.Font {
+            .system(
+                size: LunaTokens.Typography.sectionTitle,
+                weight: .semibold,
+                design: .serif
             )
         }
 

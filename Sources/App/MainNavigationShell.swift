@@ -517,14 +517,14 @@ private struct TopBarOverlayHostView: View {
         ZStack(alignment: .topLeading) {
             LinearGradient(
                 stops: [
-                    .init(color: LunaTheme.surfacePanel.opacity(0.56), location: 0.0),
-                    .init(color: LunaTheme.espressoBase.opacity(0.22), location: 0.58),
+                    .init(color: LunaTheme.espressoBase.opacity(0.68), location: 0.0),
+                    .init(color: LunaTheme.espressoBase.opacity(0.24), location: 0.55),
                     .init(color: .clear, location: 1.0),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: 132)
+            .frame(height: 146)
             .ignoresSafeArea(edges: [.top, .horizontal])
             .opacity(hideTopBar ? 0 : 1)
             .allowsHitTesting(false)

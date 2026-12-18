@@ -143,7 +143,8 @@ struct DetailSeasonsSectionView: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, detailGutter)
+                .padding(.leading, detailGutter - 18)
+                .padding(.trailing, detailGutter)
                 .focusScope(seasonsFocusNamespace)
                 .focusSection()
             } else {
@@ -169,7 +170,8 @@ struct DetailSeasonsSectionView: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, detailGutter)
+                .padding(.leading, detailGutter - 18)
+                .padding(.trailing, detailGutter)
                 .focusScope(seasonsFocusNamespace)
                 .focusSection()
             }
@@ -329,7 +331,8 @@ private struct DetailSeasonPickerSheetView: View {
                             title: season.localizedName,
                             subtitle: season.episodeCount > 0 ? LunaCopy.episodesCount(season.episodeCount) : nil,
                             isSelected: isSelected,
-                            externalIsFocused: focusedSeasonNumber == season.seasonNumber
+                            externalIsFocused: focusedSeasonNumber == season.seasonNumber,
+                            usesRestingCardSurface: true
                         ) {
                             onPickSeason(season.seasonNumber)
                         }
@@ -339,6 +342,7 @@ private struct DetailSeasonPickerSheetView: View {
                     }
                 }
                 .scrollTargetLayout()
+                .padding(.horizontal, 6)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { geo in

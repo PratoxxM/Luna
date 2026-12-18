@@ -126,11 +126,160 @@ enum LunaTheme {
         )
     }
 
+    // MARK: - Directional Lampelys & Tactile Surface Tokens
+
+    /// Top-lit muted beeswax/champagne specular rim (`#C2A36E`).
+    static let specularRimTop = Color(red: 194.0 / 255.0, green: 163.0 / 255.0, blue: 110.0 / 255.0)
+    /// Patinated mid-bronze rim stop (`#7A603E`).
+    static let specularRimMid = Color(red: 122.0 / 255.0, green: 96.0 / 255.0, blue: 62.0 / 255.0)
+    /// Deep dark-bronze lower rim stop (`#3D2F1F`).
+    static let specularRimBottom = Color(red: 61.0 / 255.0, green: 47.0 / 255.0, blue: 31.0 / 255.0)
+
+    /// Focused control vertical mahogany/espresso gradient stops (`#2E2319` -> `#1D1610`).
+    static let controlFocusedTop = Color(red: 46.0 / 255.0, green: 35.0 / 255.0, blue: 25.0 / 255.0)
+    static let controlFocusedBottom = Color(red: 29.0 / 255.0, green: 22.0 / 255.0, blue: 16.0 / 255.0)
+    /// Focused destructive control stops (`#31201A` -> `#1E1410`).
+    static let destructiveFocusedTop = Color(red: 49.0 / 255.0, green: 32.0 / 255.0, blue: 26.0 / 255.0)
+    static let destructiveFocusedBottom = Color(red: 30.0 / 255.0, green: 20.0 / 255.0, blue: 16.0 / 255.0)
+    /// Focused modal row stops (`#2C2219` -> `#1F1812`).
+    static let modalRowFocusedTop = Color(red: 44.0 / 255.0, green: 34.0 / 255.0, blue: 25.0 / 255.0)
+    static let modalRowFocusedBottom = Color(red: 31.0 / 255.0, green: 24.0 / 255.0, blue: 18.0 / 255.0)
+
+    /// Resting primary CTA fill (`#251C15`), muted gold icon (`#C8AC78`) & warm ivory label (`#E8DECE`).
+    static let primaryCTARestingFill = Color(red: 37.0 / 255.0, green: 28.0 / 255.0, blue: 21.0 / 255.0)
+    static let primaryRestingIconColor = Color(red: 200.0 / 255.0, green: 172.0 / 255.0, blue: 120.0 / 255.0)
+    static let primaryRestingLabelColor = Color(red: 232.0 / 255.0, green: 222.0 / 255.0, blue: 206.0 / 255.0)
+    /// Quiet resting secondary control fill (`#1C1611`) and recessed grid cell fill (`#1A140F`).
+    static let secondaryRestingFill = Color(red: 28.0 / 255.0, green: 22.0 / 255.0, blue: 17.0 / 255.0)
+    static let gridCellRestingFill = Color(red: 26.0 / 255.0, green: 20.0 / 255.0, blue: 15.0 / 255.0)
+    /// Top bar focused pill top stop (`#281F17`) & resting active thread (`#B89B6A`).
+    static let tabFocusedTop = Color(red: 40.0 / 255.0, green: 31.0 / 255.0, blue: 23.0 / 255.0)
+    static let tabActiveThread = Color(red: 184.0 / 255.0, green: 155.0 / 255.0, blue: 106.0 / 255.0)
+    /// Calibrated muted beeswax/bronze progress bar fill (`#B59867`).
+    static let progressBronze = Color(red: 181.0 / 255.0, green: 152.0 / 255.0, blue: 103.0 / 255.0)
+    /// Soft warm bronze under-glow tint beneath focused surfaces.
+    static let focusUnderGlowColor = Color(red: 168.0 / 255.0, green: 132.0 / 255.0, blue: 82.0 / 255.0)
+
+    static var specularFocusRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: specularRimTop.opacity(0.78), location: 0.0),
+                .init(color: specularRimMid.opacity(0.38), location: 0.48),
+                .init(color: specularRimBottom.opacity(0.22), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var destructiveSpecularFocusRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: terracottaAlert.opacity(0.72), location: 0.0),
+                .init(color: Color(red: 150.0 / 255.0, green: 74.0 / 255.0, blue: 52.0 / 255.0).opacity(0.36), location: 0.48),
+                .init(color: Color(red: 72.0 / 255.0, green: 36.0 / 255.0, blue: 26.0 / 255.0).opacity(0.22), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var primaryRestingRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: primaryRestingIconColor.opacity(0.28), location: 0.0),
+                .init(color: specularRimMid.opacity(0.11), location: 0.50),
+                .init(color: specularRimBottom.opacity(0.06), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var selectedRestingRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: specularRimTop.opacity(0.36), location: 0.0),
+                .init(color: specularRimMid.opacity(0.16), location: 0.52),
+                .init(color: specularRimBottom.opacity(0.10), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var controlRestingRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: warmSpecular.opacity(0.13), location: 0.0),
+                .init(color: warmSpecular.opacity(0.04), location: 0.55),
+                .init(color: warmSpecular.opacity(0.02), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var gridCellRestingRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: warmSpecular.opacity(0.09), location: 0.0),
+                .init(color: warmSpecular.opacity(0.025), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var modalShellRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: warmSpecular.opacity(0.16), location: 0.0),
+                .init(color: specularRimMid.opacity(0.10), location: 0.45),
+                .init(color: warmSpecular.opacity(0.03), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var controlFocusedGradient: LinearGradient {
+        LinearGradient(
+            colors: [controlFocusedTop, controlFocusedBottom],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var destructiveFocusedGradient: LinearGradient {
+        LinearGradient(
+            colors: [destructiveFocusedTop, destructiveFocusedBottom],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var modalRowFocusedGradient: LinearGradient {
+        LinearGradient(
+            colors: [modalRowFocusedTop, modalRowFocusedBottom],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var tabFocusedPillGradient: LinearGradient {
+        LinearGradient(
+            colors: [tabFocusedTop, controlFocusedBottom],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
     static let controlFocusedFill: Color = surfaceCard
-    static let controlRestingFill: Color = surfacePanel
+    static let controlRestingFill: Color = secondaryRestingFill
     static let controlSelectedFill: Color = surfaceCard
-    static let controlFocusedBorderColor: Color = champagneLight
-    static let controlFocusedBorderWidth: CGFloat = 1.5
+    static let controlFocusedBorderColor: Color = specularRimTop.opacity(0.78)
+    static let controlFocusedBorderWidth: CGFloat = 1.25
 
     static let controlSelectedBorderColor: Color = champagneLight.opacity(0.32)
     static let controlSelectedBorderWidth: CGFloat = 1.0
@@ -138,8 +287,8 @@ enum LunaTheme {
 
     static let primaryCTARestingBorderColor: Color = champagneLight.opacity(0.24)
 
-    static let destructiveFocusedSurface = Color(red: 49.0 / 255.0, green: 34.0 / 255.0, blue: 28.0 / 255.0)
-    static let destructiveFocusedBorderColor: Color = terracottaAlert
+    static let destructiveFocusedSurface: Color = destructiveFocusedTop
+    static let destructiveFocusedBorderColor: Color = terracottaAlert.opacity(0.72)
     static let destructiveRestingBorderColor: Color = terracottaAlert.opacity(0.36)
     static let modalBorderColor: Color = champagneLight.opacity(0.14)
     /// Muted warm bronze-champagne track for ON switches (`#705A38` resting / `#866C44` focused)
@@ -165,7 +314,7 @@ enum LunaTheme {
     static let bodyLineSpacing: CGFloat = 5.0
     static let techBadgeTracking: CGFloat = 0.75
     static let cinemaTagRadius: CGFloat = 6.0
-    static let modalRowRadius: CGFloat = 10.0
+    static let modalRowRadius: CGFloat = 12.0
 
     // MARK: - Semantic Surface & Ink Aliases
 

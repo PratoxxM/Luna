@@ -117,7 +117,7 @@ private struct BackdropCardFocusContentView: View {
 
     var body: some View {
         let effectivePercent: Double? = variant == .upcomingEpisode ? nil : card.progress?.percent
-        let progressBar = LunaCardProgressBar(percent: effectivePercent, trackWidth: width - 32)
+        let progressBar = LunaCardProgressBar(percent: effectivePercent, trackWidth: width - 36)
         let isCompactWidth = width < 400
         let showsFocusedPlayBadge = BackdropCardView.showsFocusedContinuePlayBadge(variant: variant, isFocused: isFocused)
 
@@ -164,10 +164,7 @@ private struct BackdropCardFocusContentView: View {
                         HStack(spacing: 8) {
                             if variant == .continueWatching,
                                let badge = BackdropCardView.resolvedContinueTopBadge(for: card) {
-                                LunaArtBadge(
-                                    label: badge.label,
-                                    dotColor: badge.showsAmberDot ? LunaTheme.champagneLight : nil
-                                )
+                                LunaArtBadge(label: badge.label)
                             } else if variant == .upcomingEpisode {
                                 LunaArtBadge(label: card.upcomingPillText)
                             }
@@ -179,32 +176,48 @@ private struct BackdropCardFocusContentView: View {
                         Spacer(minLength: 0)
 
                         if variant == .continueWatching {
-                            VStack(alignment: .leading, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 12) {
                                 HStack {
                                     Spacer(minLength: 0)
 
                                     Image(systemName: "play.fill")
                                         .font(LunaTheme.Font.pillIcon)
-                                        .foregroundStyle(LunaTheme.linenPrimary)
+                                        .foregroundStyle(LunaTheme.linenPrimary.opacity(0.88))
                                         .offset(x: 1.5)
                                         .frame(
                                             width: LunaTokens.Layout.playBadgeSize,
                                             height: LunaTokens.Layout.playBadgeSize
                                         )
-                                        .background(LunaTheme.surfaceCard.opacity(0.94), in: Circle())
+                                        .background {
+                                            ZStack {
+                                                Circle().fill(LunaTheme.espressoBase.opacity(0.68))
+                                                Circle().fill(LunaTheme.surfaceCard.opacity(0.32))
+                                            }
+                                        }
                                         .overlay(
                                             Circle()
-                                                .strokeBorder(LunaTheme.champagneLight, lineWidth: 1.5)
+                                                .strokeBorder(
+                                                    LinearGradient(
+                                                        stops: [
+                                                            .init(color: LunaTheme.specularRimTop.opacity(0.68), location: 0.0),
+                                                            .init(color: LunaTheme.specularRimMid.opacity(0.34), location: 0.50),
+                                                            .init(color: LunaTheme.specularRimBottom.opacity(0.20), location: 1.0),
+                                                        ],
+                                                        startPoint: .top,
+                                                        endPoint: .bottom
+                                                    ),
+                                                    lineWidth: 1.0
+                                                )
+                                                .allowsHitTesting(false)
                                         )
-                                        .shadow(color: LunaTheme.champagneLight.opacity(0.18), radius: 10, x: 0, y: 2)
                                         .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
                                         .opacity(showsFocusedPlayBadge ? 1.0 : 0.0)
                                 }
 
                                 progressBar
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, progressBar.isVisible ? 12 : 14)
+                            .padding(.horizontal, 18)
+                            .padding(.bottom, 16)
                         }
                     }
                 }

@@ -18,54 +18,73 @@ struct NordicStarSpec: Sendable, Equatable {
     let radius: Double
     let opacity: Double
     let isChampagne: Bool
+    let layer: Int
+    let isFourPointGlint: Bool
+
+    init(
+        x: Double,
+        y: Double,
+        radius: Double,
+        opacity: Double,
+        isChampagne: Bool,
+        layer: Int = 1,
+        isFourPointGlint: Bool = false
+    ) {
+        self.x = x
+        self.y = y
+        self.radius = radius
+        self.opacity = opacity
+        self.isChampagne = isChampagne
+        self.layer = layer
+        self.isFourPointGlint = isFourPointGlint
+    }
 }
 
-/// Static, calm Nordic Cinema Lounge backdrop: warm `#211A14` → `#17130F` upper atmosphere with
-/// a subtle starfield veil and an OLED-friendly perimeter vignette — paused down to a flat base during playback.
+/// Static, calm Nordic Cinema Lounge backdrop: silky diagonal moonlight sky veil and layered fine stardust
+/// fading 100% seamlessly into `#17130F` before the first content row begins, plus an OLED perimeter vignette.
 struct AmbientBackdropView: View {
     @Environment(\.lunaRoomAtmosphere) private var room
 
     nonisolated static let nordicStars: [NordicStarSpec] = [
-        NordicStarSpec(x: 0.068, y: 0.042, radius: 0.90, opacity: 0.09, isChampagne: false),
-        NordicStarSpec(x: 0.095, y: 0.118, radius: 1.15, opacity: 0.11, isChampagne: false),
-        NordicStarSpec(x: 0.128, y: 0.056, radius: 0.85, opacity: 0.13, isChampagne: false),
-        NordicStarSpec(x: 0.154, y: 0.184, radius: 1.05, opacity: 0.08, isChampagne: false),
-        NordicStarSpec(x: 0.182, y: 0.032, radius: 1.30, opacity: 0.16, isChampagne: true),
-        NordicStarSpec(x: 0.215, y: 0.092, radius: 0.80, opacity: 0.12, isChampagne: false),
-        NordicStarSpec(x: 0.244, y: 0.226, radius: 0.95, opacity: 0.07, isChampagne: false),
-        NordicStarSpec(x: 0.272, y: 0.048, radius: 1.05, opacity: 0.15, isChampagne: false),
-        NordicStarSpec(x: 0.304, y: 0.146, radius: 1.25, opacity: 0.12, isChampagne: false),
-        NordicStarSpec(x: 0.332, y: 0.024, radius: 0.85, opacity: 0.14, isChampagne: false),
-        NordicStarSpec(x: 0.362, y: 0.104, radius: 1.40, opacity: 0.19, isChampagne: true),
-        NordicStarSpec(x: 0.394, y: 0.268, radius: 0.85, opacity: 0.06, isChampagne: false),
-        NordicStarSpec(x: 0.418, y: 0.062, radius: 0.90, opacity: 0.14, isChampagne: false),
-        NordicStarSpec(x: 0.448, y: 0.172, radius: 1.10, opacity: 0.10, isChampagne: false),
-        NordicStarSpec(x: 0.476, y: 0.034, radius: 1.00, opacity: 0.17, isChampagne: false),
-        NordicStarSpec(x: 0.506, y: 0.122, radius: 0.85, opacity: 0.12, isChampagne: false),
-        NordicStarSpec(x: 0.532, y: 0.214, radius: 1.00, opacity: 0.08, isChampagne: false),
-        NordicStarSpec(x: 0.558, y: 0.046, radius: 1.35, opacity: 0.18, isChampagne: true),
-        NordicStarSpec(x: 0.586, y: 0.154, radius: 0.85, opacity: 0.11, isChampagne: false),
-        NordicStarSpec(x: 0.614, y: 0.082, radius: 1.15, opacity: 0.14, isChampagne: false),
-        NordicStarSpec(x: 0.642, y: 0.288, radius: 0.80, opacity: 0.06, isChampagne: false),
-        NordicStarSpec(x: 0.668, y: 0.028, radius: 0.95, opacity: 0.15, isChampagne: false),
-        NordicStarSpec(x: 0.696, y: 0.132, radius: 1.10, opacity: 0.11, isChampagne: false),
-        NordicStarSpec(x: 0.724, y: 0.058, radius: 1.35, opacity: 0.17, isChampagne: true),
-        NordicStarSpec(x: 0.752, y: 0.196, radius: 0.90, opacity: 0.08, isChampagne: false),
-        NordicStarSpec(x: 0.778, y: 0.088, radius: 1.00, opacity: 0.13, isChampagne: false),
-        NordicStarSpec(x: 0.808, y: 0.242, radius: 0.85, opacity: 0.07, isChampagne: false),
-        NordicStarSpec(x: 0.834, y: 0.040, radius: 1.20, opacity: 0.14, isChampagne: false),
-        NordicStarSpec(x: 0.862, y: 0.144, radius: 0.90, opacity: 0.10, isChampagne: false),
-        NordicStarSpec(x: 0.888, y: 0.072, radius: 1.25, opacity: 0.12, isChampagne: true),
-        NordicStarSpec(x: 0.916, y: 0.168, radius: 0.85, opacity: 0.08, isChampagne: false),
-        NordicStarSpec(x: 0.942, y: 0.052, radius: 0.90, opacity: 0.09, isChampagne: false),
-        NordicStarSpec(x: 0.228, y: 0.160, radius: 0.80, opacity: 0.09, isChampagne: false),
-        NordicStarSpec(x: 0.348, y: 0.212, radius: 0.95, opacity: 0.08, isChampagne: false),
-        NordicStarSpec(x: 0.492, y: 0.298, radius: 0.80, opacity: 0.06, isChampagne: false),
-        NordicStarSpec(x: 0.626, y: 0.194, radius: 1.00, opacity: 0.08, isChampagne: false),
-        NordicStarSpec(x: 0.742, y: 0.118, radius: 0.85, opacity: 0.11, isChampagne: false),
-        NordicStarSpec(x: 0.848, y: 0.218, radius: 0.90, opacity: 0.07, isChampagne: false),
-        NordicStarSpec(x: 0.116, y: 0.264, radius: 0.80, opacity: 0.06, isChampagne: false),
-        NordicStarSpec(x: 0.574, y: 0.318, radius: 0.80, opacity: 0.06, isChampagne: false),
+        // Layer 1: distant fine stardust drifting diagonally across the upper sky veil
+        NordicStarSpec(x: 0.048, y: 0.024, radius: 0.55, opacity: 0.07, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.076, y: 0.068, radius: 0.50, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.112, y: 0.042, radius: 0.60, opacity: 0.08, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.146, y: 0.096, radius: 0.55, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.174, y: 0.022, radius: 0.50, opacity: 0.07, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.218, y: 0.074, radius: 0.60, opacity: 0.08, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.252, y: 0.036, radius: 0.55, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.288, y: 0.108, radius: 0.55, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.324, y: 0.052, radius: 0.50, opacity: 0.07, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.372, y: 0.092, radius: 0.60, opacity: 0.07, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.416, y: 0.028, radius: 0.55, opacity: 0.08, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.454, y: 0.078, radius: 0.50, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.496, y: 0.044, radius: 0.60, opacity: 0.07, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.542, y: 0.114, radius: 0.50, opacity: 0.05, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.594, y: 0.062, radius: 0.55, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.648, y: 0.032, radius: 0.50, opacity: 0.06, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.708, y: 0.086, radius: 0.55, opacity: 0.05, isChampagne: false, layer: 1),
+        NordicStarSpec(x: 0.784, y: 0.048, radius: 0.50, opacity: 0.05, isChampagne: false, layer: 1),
+        // Layer 2: mid-depth fine stardust
+        NordicStarSpec(x: 0.094, y: 0.030, radius: 0.80, opacity: 0.10, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.132, y: 0.076, radius: 0.75, opacity: 0.09, isChampagne: true, layer: 2),
+        NordicStarSpec(x: 0.196, y: 0.054, radius: 0.85, opacity: 0.11, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.236, y: 0.112, radius: 0.75, opacity: 0.08, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.308, y: 0.026, radius: 0.80, opacity: 0.11, isChampagne: true, layer: 2),
+        NordicStarSpec(x: 0.348, y: 0.068, radius: 0.80, opacity: 0.10, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.438, y: 0.056, radius: 0.75, opacity: 0.10, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.518, y: 0.088, radius: 0.85, opacity: 0.09, isChampagne: true, layer: 2),
+        NordicStarSpec(x: 0.574, y: 0.034, radius: 0.75, opacity: 0.09, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.672, y: 0.066, radius: 0.80, opacity: 0.08, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.746, y: 0.038, radius: 0.75, opacity: 0.08, isChampagne: false, layer: 2),
+        NordicStarSpec(x: 0.832, y: 0.072, radius: 0.70, opacity: 0.07, isChampagne: false, layer: 2),
+        // Layer 3: warm foreground pinpoints & 3 faint four-pointed glints
+        NordicStarSpec(x: 0.162, y: 0.044, radius: 1.05, opacity: 0.12, isChampagne: true, layer: 3),
+        NordicStarSpec(x: 0.274, y: 0.066, radius: 4.8, opacity: 0.13, isChampagne: true, layer: 3, isFourPointGlint: true),
+        NordicStarSpec(x: 0.396, y: 0.048, radius: 1.00, opacity: 0.11, isChampagne: true, layer: 3),
+        NordicStarSpec(x: 0.478, y: 0.028, radius: 5.2, opacity: 0.14, isChampagne: true, layer: 3, isFourPointGlint: true),
+        NordicStarSpec(x: 0.622, y: 0.052, radius: 0.95, opacity: 0.10, isChampagne: false, layer: 3),
+        NordicStarSpec(x: 0.728, y: 0.064, radius: 4.4, opacity: 0.11, isChampagne: true, layer: 3, isFourPointGlint: true),
     ]
 
     var isPaused: Bool
@@ -79,62 +98,122 @@ struct AmbientBackdropView: View {
             LunaTheme.espressoBase
 
             if !isPaused {
-                LinearGradient(
-                    stops: [
-                        .init(color: LunaTheme.surfacePanel, location: 0.0),
-                        .init(color: LunaTheme.surfacePanel.opacity(0.60), location: 0.18),
-                        .init(color: LunaTheme.surfacePanel.opacity(0.16), location: 0.34),
-                        .init(color: .clear, location: 0.48),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+                ZStack {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(red: 34.0 / 255.0, green: 27.0 / 255.0, blue: 21.0 / 255.0).opacity(0.72), location: 0.0),
+                            .init(color: Color(red: 28.0 / 255.0, green: 22.0 / 255.0, blue: 17.0 / 255.0).opacity(0.26), location: 0.42),
+                            .init(color: .clear, location: 0.78),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: UnitPoint(x: 0.76, y: 0.24)
+                    )
 
-                RadialGradient(
-                    colors: [
-                        LunaTheme.champagneLight.opacity(room.ambientOpacity * 0.42),
-                        LunaTheme.champagneDeep.opacity(room.ambientOpacity * 0.14),
-                        .clear,
-                    ],
-                    center: UnitPoint(x: 0.50, y: -0.06),
-                    startRadius: 20,
-                    endRadius: 860
-                )
+                    RadialGradient(
+                        colors: [
+                            LunaTheme.specularRimTop.opacity(room.ambientOpacity * 0.56),
+                            LunaTheme.champagneDeep.opacity(room.ambientOpacity * 0.18),
+                            .clear,
+                        ],
+                        center: UnitPoint(x: 0.12, y: 0.04),
+                        startRadius: 10,
+                        endRadius: 560
+                    )
 
-                Canvas { context, size in
-                    for star in Self.nordicStars {
-                        let px = star.x * size.width
-                        let py = star.y * size.height
-                        let edgeFade = min(1.0, min(star.x, 1.0 - star.x) / 0.12)
-                        let verticalFade = max(0.0, min(1.0, (0.35 - star.y) / 0.18))
-                        let effectiveOpacity = star.opacity * edgeFade * verticalFade
-                        guard effectiveOpacity > 0.005 else { continue }
+                    RadialGradient(
+                        colors: [
+                            LunaTheme.champagneLight.opacity(room.ambientOpacity * 0.42),
+                            LunaTheme.champagneDeep.opacity(room.ambientOpacity * 0.12),
+                            .clear,
+                        ],
+                        center: UnitPoint(x: 0.36, y: -0.02),
+                        startRadius: 16,
+                        endRadius: 680
+                    )
 
-                        let tint = star.isChampagne ? LunaTheme.champagneLight : LunaTheme.linenPrimary
-                        if star.isChampagne {
-                            let haloRadius = star.radius * 3.2
-                            let haloRect = CGRect(
-                                x: px - haloRadius,
-                                y: py - haloRadius,
-                                width: haloRadius * 2.0,
-                                height: haloRadius * 2.0
-                            )
-                            context.fill(
-                                Path(ellipseIn: haloRect),
-                                with: .color(LunaTheme.champagneLight.opacity(effectiveOpacity * 0.28))
-                            )
+                    Canvas { context, size in
+                        for star in Self.nordicStars {
+                            let px = star.x * size.width
+                            let py = star.y * size.height
+                            let edgeFade = min(1.0, min(star.x, 1.0 - star.x) / 0.10)
+                            let verticalFade = max(0.0, min(1.0, (0.155 - star.y) / 0.075))
+                            let effectiveOpacity = star.opacity * edgeFade * verticalFade
+                            guard effectiveOpacity > 0.004 else { continue }
+
+                            let tint = star.isChampagne ? LunaTheme.champagneLight : LunaTheme.linenPrimary
+                            if star.isFourPointGlint {
+                                let glowRadius = star.radius * 1.35
+                                let glowRect = CGRect(
+                                    x: px - glowRadius,
+                                    y: py - glowRadius,
+                                    width: glowRadius * 2.0,
+                                    height: glowRadius * 2.0
+                                )
+                                context.fill(
+                                    Path(ellipseIn: glowRect),
+                                    with: .color(LunaTheme.champagneLight.opacity(effectiveOpacity * 0.28))
+                                )
+                                let arm = star.radius
+                                let waist = arm * 0.16
+                                var glintPath = Path()
+                                glintPath.move(to: CGPoint(x: px, y: py - arm))
+                                glintPath.addQuadCurve(
+                                    to: CGPoint(x: px + arm, y: py),
+                                    control: CGPoint(x: px + waist, y: py - waist)
+                                )
+                                glintPath.addQuadCurve(
+                                    to: CGPoint(x: px, y: py + arm),
+                                    control: CGPoint(x: px + waist, y: py + waist)
+                                )
+                                glintPath.addQuadCurve(
+                                    to: CGPoint(x: px - arm, y: py),
+                                    control: CGPoint(x: px - waist, y: py + waist)
+                                )
+                                glintPath.addQuadCurve(
+                                    to: CGPoint(x: px, y: py - arm),
+                                    control: CGPoint(x: px - waist, y: py - waist)
+                                )
+                                glintPath.closeSubpath()
+                                context.fill(glintPath, with: .color(tint.opacity(effectiveOpacity)))
+                            } else {
+                                if star.isChampagne && star.layer >= 3 {
+                                    let haloRadius = star.radius * 2.8
+                                    let haloRect = CGRect(
+                                        x: px - haloRadius,
+                                        y: py - haloRadius,
+                                        width: haloRadius * 2.0,
+                                        height: haloRadius * 2.0
+                                    )
+                                    context.fill(
+                                        Path(ellipseIn: haloRect),
+                                        with: .color(LunaTheme.champagneLight.opacity(effectiveOpacity * 0.24))
+                                    )
+                                }
+                                let dotRect = CGRect(
+                                    x: px - star.radius,
+                                    y: py - star.radius,
+                                    width: star.radius * 2.0,
+                                    height: star.radius * 2.0
+                                )
+                                context.fill(
+                                    Path(ellipseIn: dotRect),
+                                    with: .color(tint.opacity(effectiveOpacity))
+                                )
+                            }
                         }
-                        let dotRect = CGRect(
-                            x: px - star.radius,
-                            y: py - star.radius,
-                            width: star.radius * 2.0,
-                            height: star.radius * 2.0
-                        )
-                        context.fill(
-                            Path(ellipseIn: dotRect),
-                            with: .color(tint.opacity(effectiveOpacity))
-                        )
                     }
+                }
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: LunaTheme.pureBlack, location: 0.0),
+                            .init(color: LunaTheme.pureBlack.opacity(0.82), location: 0.08),
+                            .init(color: LunaTheme.pureBlack.opacity(0.28), location: 0.135),
+                            .init(color: .clear, location: 0.17),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                 }
 
                 RadialGradient(

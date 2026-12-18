@@ -26,8 +26,8 @@ private struct LunaChromelessButtonBody: View {
 }
 
 /// Shared primary CTA button style (`▶ Spill av`, `▶ Fortsett`, `↻ Ny kode`):
-/// - Unfocused: calm `#211A14` surface, subtle border, `#D6B77A` champagne label/icon, zero glow.
-/// - Focused: warm `#292119` surface, crisp `1.5 pt` `#D6B77A` champagne border, `#F4EBDD` ivory label/icon & two-layer focus lift (`1.045×`).
+/// - Unfocused: calm `#251C15` surface, subtle top-lit rim, warm ivory label (`#E8DECE`), zero glow.
+/// - Focused: vertical mahogany/espresso gradient (`#2E2319` -> `#1D1610`), directional beeswax/bronze specular rim (`1.25 pt`), `#F4EBDD` ivory label & soft focus lift (`1.045×`).
 struct LunaPrimaryCTAButtonStyle: ButtonStyle {
     let minWidth: CGFloat?
     let minHeight: CGFloat
@@ -66,16 +66,20 @@ private struct LunaPrimaryCTAButtonBody: View {
         let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
         configuration.label
             .font(LunaTheme.Font.primaryPlayLabel.monospacedDigit())
-            .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.champagneLight)
+            .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.primaryRestingLabelColor)
             .padding(.horizontal, horizontalPadding)
             .frame(minWidth: minWidth, minHeight: minHeight)
             .background {
-                Capsule().fill(isFocused ? LunaTheme.controlFocusedFill : LunaTheme.controlRestingFill)
+                if isFocused {
+                    Capsule().fill(LunaTheme.controlFocusedGradient)
+                } else {
+                    Capsule().fill(LunaTheme.primaryCTARestingFill)
+                }
             }
             .overlay {
                 Capsule()
                     .strokeBorder(
-                        isFocused ? LunaTheme.controlFocusedBorderColor : LunaTheme.primaryCTARestingBorderColor,
+                        isFocused ? LunaTheme.specularFocusRimGradient : LunaTheme.primaryRestingRimGradient,
                         lineWidth: isFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
                     )
                     .allowsHitTesting(false)
@@ -149,34 +153,44 @@ private struct LunaFilterPillButtonBody: View {
             .frame(minHeight: minHeight)
             .background {
                 if isDestructive {
-                    Capsule().fill(isFocused ? LunaTheme.destructiveFocusedSurface : LunaTheme.controlRestingFill)
+                    if isFocused {
+                        Capsule().fill(LunaTheme.destructiveFocusedGradient)
+                    } else {
+                        Capsule().fill(LunaTheme.secondaryRestingFill)
+                    }
                 } else if isFocused {
-                    Capsule().fill(LunaTheme.controlFocusedFill)
+                    Capsule().fill(LunaTheme.controlFocusedGradient)
                 } else if isSelected {
-                    Capsule().fill(LunaTheme.controlSelectedFill)
+                    Capsule().fill(LunaTheme.primaryCTARestingFill)
                 } else {
-                    Capsule().fill(LunaTheme.controlRestingFill)
+                    Capsule().fill(LunaTheme.secondaryRestingFill)
                 }
             }
             .overlay {
                 if isDestructive {
-                    Capsule()
-                        .strokeBorder(
-                            isFocused ? LunaTheme.destructiveFocusedBorderColor : LunaTheme.destructiveRestingBorderColor,
-                            lineWidth: isFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
-                        )
-                        .allowsHitTesting(false)
+                    if isFocused {
+                        Capsule()
+                            .strokeBorder(
+                                LunaTheme.destructiveSpecularFocusRimGradient,
+                                lineWidth: LunaTheme.controlFocusedBorderWidth
+                            )
+                            .allowsHitTesting(false)
+                    } else {
+                        Capsule()
+                            .strokeBorder(LunaTheme.destructiveRestingBorderColor, lineWidth: 1.0)
+                            .allowsHitTesting(false)
+                    }
                 } else if isFocused {
                     Capsule()
-                        .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
+                        .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth)
                         .allowsHitTesting(false)
                 } else if isSelected {
                     Capsule()
-                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.controlSelectedBorderWidth)
+                        .strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 1.0)
                         .allowsHitTesting(false)
                 } else {
                     Capsule()
-                        .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(LunaTheme.controlRestingRimGradient, lineWidth: LunaTheme.topLitBorderWidth)
                         .allowsHitTesting(false)
                 }
             }
@@ -302,7 +316,10 @@ struct LunaPillButton: View {
         accent: LunaButtonAccent,
         hdrSafe: Bool = false
     ) -> Color {
-        resolveContentForeground(
+        if prominence == .primary && !isFocused {
+            return LunaTheme.primaryRestingIconColor
+        }
+        return resolveContentForeground(
             isFocused: isFocused,
             isSelected: isSelected,
             emphasizedSelection: emphasizedSelection,
@@ -320,7 +337,10 @@ struct LunaPillButton: View {
         accent: LunaButtonAccent,
         hdrSafe: Bool = false
     ) -> Color {
-        resolveContentForeground(
+        if prominence == .primary && !isFocused {
+            return hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.primaryRestingLabelColor
+        }
+        return resolveContentForeground(
             isFocused: isFocused,
             isSelected: isSelected,
             emphasizedSelection: emphasizedSelection,
@@ -499,26 +519,28 @@ private struct LunaPillLabel: View {
     @ViewBuilder
     private var borderOverlay: some View {
         if isDestructive {
-            Capsule()
-                .strokeBorder(
-                    effectiveFocused ? LunaTheme.destructiveFocusedBorderColor : LunaTheme.destructiveRestingBorderColor,
-                    lineWidth: effectiveFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
-                )
-        } else if prominence == .primary {
-            Capsule()
-                .strokeBorder(
-                    effectiveFocused ? LunaTheme.controlFocusedBorderColor : LunaTheme.primaryCTARestingBorderColor,
-                    lineWidth: effectiveFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
-                )
+            if effectiveFocused {
+                Capsule()
+                    .strokeBorder(
+                        LunaTheme.destructiveSpecularFocusRimGradient,
+                        lineWidth: LunaTheme.controlFocusedBorderWidth
+                    )
+            } else {
+                Capsule()
+                    .strokeBorder(LunaTheme.destructiveRestingBorderColor, lineWidth: 1.0)
+            }
         } else if effectiveFocused {
             Capsule()
-                .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
+                .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth)
+        } else if prominence == .primary {
+            Capsule()
+                .strokeBorder(LunaTheme.primaryRestingRimGradient, lineWidth: 1.0)
         } else if isSelected {
             Capsule()
-                .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.controlSelectedBorderWidth)
+                .strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 1.0)
         } else {
             Capsule()
-                .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                .strokeBorder(LunaTheme.controlRestingRimGradient, lineWidth: LunaTheme.topLitBorderWidth)
         }
     }
 
@@ -579,13 +601,17 @@ private struct LunaPillLabel: View {
     private var backgroundView: some View {
         Group {
             if isDestructive {
-                Capsule().fill(effectiveFocused ? LunaTheme.destructiveFocusedSurface : LunaTheme.controlRestingFill)
+                if effectiveFocused {
+                    Capsule().fill(LunaTheme.destructiveFocusedGradient)
+                } else {
+                    Capsule().fill(LunaTheme.secondaryRestingFill)
+                }
             } else if effectiveFocused {
-                Capsule().fill(LunaTheme.controlFocusedFill)
-            } else if isSelected {
-                Capsule().fill(LunaTheme.controlSelectedFill)
+                Capsule().fill(LunaTheme.controlFocusedGradient)
+            } else if prominence == .primary || isSelected {
+                Capsule().fill(LunaTheme.primaryCTARestingFill)
             } else {
-                Capsule().fill(LunaTheme.controlRestingFill)
+                Capsule().fill(LunaTheme.secondaryRestingFill)
             }
         }
         .transaction { $0.animation = nil }

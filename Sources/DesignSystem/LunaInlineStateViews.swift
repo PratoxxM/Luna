@@ -71,7 +71,7 @@ struct LunaEmptyState<FocusValue: Hashable>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            LunaCrescentMarkView(size: 64, color: LunaTheme.moonlight.opacity(0.50))
+            LunaCrescentMarkView(size: 64, color: LunaTheme.moonlight.opacity(0.50), sculpted: false)
 
             Text(headline)
                 .font(LunaTheme.Font.pageTitle)

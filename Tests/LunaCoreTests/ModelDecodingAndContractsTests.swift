@@ -99,7 +99,11 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         let tonightContinue = TvMediaCard(itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen", episodeCode: "S05E13", episodeTitle: "Finaleuke", origin: "tonight", originLabel: "I kveld", nextUp: TvNextUpPointer(season: 5, episode: 13), progress: TvWatchProgress(positionSeconds: 600, durationSeconds: 2700, percent: 22.0, season: 5, episode: 13, watched: false))
         XCTAssertEqual(tonightContinue.continueTopBadge?.label, "I kveld")
-        XCTAssertEqual(tonightContinue.continueTopBadge?.showsAmberDot, true)
+        XCTAssertEqual(tonightContinue.continueTopBadge?.showsAmberDot, false)
+
+        let phoneContinue = TvMediaCard(itemId: "series:tmdb:107", mediaType: "series", ids: TvMediaIds(tmdb: 107), title: "Eksempelserie", episodeCode: "S01E02", origin: "phone", originLabel: "Fra iPhone", nextUp: TvNextUpPointer(season: 1, episode: 2))
+        XCTAssertEqual(phoneContinue.continueTopBadge?.label, "Fra iPhone")
+        XCTAssertEqual(phoneContinue.continueTopBadge?.showsAmberDot, false)
 
         let namedContinue = TvMediaCard(itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen", episodeCode: "S05E13", episodeTitle: "Finaleuke", nextUp: TvNextUpPointer(season: 5, episode: 13))
         XCTAssertEqual(namedContinue.cleanContinueSubtitle, "S5 · E13\u{00A0}· Neste episode")
@@ -387,6 +391,23 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(cands[4].tvScore, 980)
         XCTAssertEqual(cands[4].quickRowTitle(isRecommended: true), "4K\u{00A0}· HDR10+\u{00A0}· Dolby Digital+ 5.1")
         XCTAssertTrue(cands[4].requiresSoftwareVideoDecode(supportsHardwareAV1: true))
+
+        // Structured Velg utgave subtitle & trailing micro-tags (generic placeholder release names)
+        let structuredNvme = TvCandidateInfo(
+            candidateId: "cand-struct-nvme", displayHeadline: "4K DV P7 FEL TrueHD Atmos", releaseTitle: "Eksempelfilm.2026.2160p.UHD.BluRay.REMUX",
+            source: "nvme", tier: "nvme", resolution: "2160p", videoRangeType: "DolbyVision", dvProfile: 7, dvEnhancementLayer: "fel",
+            audioCodec: "TrueHD Atmos", sizeBytes: 53_687_091_200, tvScore: 1000, isActive: true,
+            explanationChips: ["På NVMe", "Norsk", "4K UHD"], releaseGroup: "FraMeSToR", isNorwegian: true, videoCodec: "hevc", sourceQuality: "Remux"
+        )
+        let structSub = structuredNvme.technicalSubtitle()
+        XCTAssertEqual(structSub, "50,0 GB\u{00A0}· HEVC\u{00A0}· FraMeSToR")
+        XCTAssertFalse(structSub.contains("På NVMe"))
+        XCTAssertFalse(structSub.contains("Norsk"))
+        XCTAssertEqual(structuredNvme.structuredTrailingTags(), [TvCandidateMicroTag(label: "Norsk", tone: .language), TvCandidateMicroTag(label: "På NVMe", tone: .nvme)])
+        let structArchive = TvCandidateInfo(candidateId: "cand-struct-arch", displayHeadline: "4K HDR10", releaseTitle: "Eksempel.Arkiv", source: "archive", tier: "archive", resolution: "2160p", videoRangeType: "HDR10", dvProfile: nil, dvEnhancementLayer: nil, audioCodec: nil, sizeBytes: nil, tvScore: 800, isActive: false, explanationChips: nil, releaseGroup: "GruppeA", isNorwegian: false, videoCodec: "hevc")
+        XCTAssertEqual(structArchive.structuredTrailingTags(), [TvCandidateMicroTag(label: "I Arkiv", tone: .archive)])
+        let structStream = TvCandidateInfo(candidateId: "cand-struct-vfs", displayHeadline: "4K HDR10", releaseTitle: "Eksempel.VFS", source: "infinidysk", tier: "vfs", resolution: "2160p", videoRangeType: "HDR10", dvProfile: nil, dvEnhancementLayer: nil, audioCodec: nil, sizeBytes: nil, tvScore: 780, isActive: false, explanationChips: nil, releaseGroup: "GruppeB", isNorwegian: true, videoCodec: "hevc")
+        XCTAssertEqual(structStream.structuredTrailingTags(), [TvCandidateMicroTag(label: "Norsk", tone: .language), TvCandidateMicroTag(label: "Strømmes", tone: .stream)])
 
         // Strict 4.0.0 decoding rejects missing required fields and legacy flex types
         for malformed in [

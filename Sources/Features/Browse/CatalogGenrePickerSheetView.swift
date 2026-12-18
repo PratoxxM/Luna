@@ -70,7 +70,8 @@ struct CatalogGenrePickerSheetView: View {
                         title: "Alle sjangre",
                         subtitle: allGenresSubtitle,
                         isSelected: allSelected,
-                        externalIsFocused: focusedSlug == "__all__"
+                        externalIsFocused: focusedSlug == "__all__",
+                        usesRestingCardSurface: true
                     ) {
                         onSelectGenre(nil, nil)
                     }
@@ -84,7 +85,8 @@ struct CatalogGenrePickerSheetView: View {
                             title: option.localizedLabel,
                             subtitle: option.countSubtitle,
                             isSelected: isSelected,
-                            externalIsFocused: focusedSlug == option.chip.slug
+                            externalIsFocused: focusedSlug == option.chip.slug,
+                            usesRestingCardSurface: true
                         ) {
                             onSelectGenre(option.chip.slug, option.localizedLabel)
                         }
@@ -94,6 +96,7 @@ struct CatalogGenrePickerSheetView: View {
                     }
                 }
                 .scrollTargetLayout()
+                .padding(.horizontal, 6)
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { geo in

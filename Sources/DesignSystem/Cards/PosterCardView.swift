@@ -142,10 +142,10 @@ private struct PosterCardFocusContentView: View {
                         LunaCardProgressBar(
                             percent: card.progress?.percent,
                             trackWidth: width - 28,
-                            height: 5
+                            height: 4.5
                         )
                         .padding(.horizontal, 14)
-                        .padding(.bottom, 12)
+                        .padding(.bottom, 15)
                     }
                 }
                 .frame(width: width, height: height)

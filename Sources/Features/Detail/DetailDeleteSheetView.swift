@@ -72,12 +72,12 @@ struct DetailDeleteSheetView: View {
                             )
                         }
                         .background(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(LunaTheme.surfaceCard)
+                            RoundedRectangle(cornerRadius: LunaTheme.modalRowRadius, style: .continuous)
+                                .fill(LunaTheme.gridCellRestingFill)
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .strokeBorder(LunaTheme.warmSpecular.opacity(0.08), lineWidth: LunaTheme.topLitBorderWidth)
+                            RoundedRectangle(cornerRadius: LunaTheme.modalRowRadius, style: .continuous)
+                                .strokeBorder(LunaTheme.gridCellRestingRimGradient, lineWidth: LunaTheme.topLitBorderWidth)
                                 .allowsHitTesting(false)
                         )
 

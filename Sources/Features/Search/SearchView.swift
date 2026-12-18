@@ -394,7 +394,7 @@ struct SearchView: View {
                 .padding(.horizontal, LunaTheme.horizontalGutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 24) {
+                LazyHStack(alignment: .top, spacing: ShelfRowView.compactBackdropSpacing) {
                     ForEach(items) { card in
                         BackdropCardView(
                             card: card,

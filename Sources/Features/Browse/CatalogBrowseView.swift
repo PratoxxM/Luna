@@ -65,7 +65,7 @@ struct CatalogBrowseView: View {
             VStack(alignment: .leading, spacing: LunaTokens.Layout.blockGap) {
                 if !isRootTab {
                     Text(viewModel.headerTitle)
-                        .font(LunaTheme.Font.pageTitle)
+                        .font(LunaTheme.Font.titleSerif)
                         .foregroundStyle(LunaTheme.linen)
                         .padding(.horizontal, LunaTheme.horizontalGutter)
                 }

@@ -163,14 +163,20 @@ private struct LunaSegmentedSegmentLabel: View {
             .padding(.horizontal, compact ? 16 : 22)
             .frame(minHeight: compact ? 42 : 48)
             .background {
-                if state != .unselectedUnfocused {
-                    shape.fill(state.fillColor)
+                if isFocused {
+                    shape.fill(LunaTheme.controlFocusedGradient)
+                } else if state == .selectedUnfocused {
+                    shape.fill(LunaTheme.primaryCTARestingFill)
                 }
             }
             .overlay {
-                if state.contourBorderWidth > 0 {
+                if isFocused {
                     shape
-                        .strokeBorder(state.contourBorderColor, lineWidth: state.contourBorderWidth)
+                        .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth)
+                        .allowsHitTesting(false)
+                } else if state == .selectedUnfocused {
+                    shape
+                        .strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 1.0)
                         .allowsHitTesting(false)
                 }
             }
@@ -215,14 +221,30 @@ struct LunaToggleSwitch: View {
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
                 .fill(Self.resolveTrackFill(isOn: isOn, isFocused: isFocused))
-                .overlay(
-                    Capsule()
-                        .strokeBorder(
-                            Self.resolveBorderColor(isOn: isOn, isFocused: isFocused),
-                            lineWidth: Self.resolveBorderWidth(isOn: isOn, isFocused: isFocused)
-                        )
-                        .allowsHitTesting(false)
-                )
+                .overlay {
+                    if isFocused {
+                        Capsule()
+                            .strokeBorder(
+                                LunaTheme.specularFocusRimGradient,
+                                lineWidth: LunaTheme.controlFocusedBorderWidth
+                            )
+                            .allowsHitTesting(false)
+                    } else if isOn {
+                        Capsule()
+                            .strokeBorder(
+                                LunaTheme.selectedRestingRimGradient,
+                                lineWidth: 1.0
+                            )
+                            .allowsHitTesting(false)
+                    } else {
+                        Capsule()
+                            .strokeBorder(
+                                LunaTheme.controlRestingRimGradient,
+                                lineWidth: LunaTheme.topLitBorderWidth
+                            )
+                            .allowsHitTesting(false)
+                    }
+                }
 
             Circle()
                 .fill(Self.resolveThumbFill(isOn: isOn, isFocused: isFocused, hdrSafe: hdrSafe))
@@ -239,7 +261,8 @@ struct LunaToggleSwitch: View {
 
 // MARK: - Underlined Text Tab & Smoked Badge
 
-/// Soft glass tab underlined by a brushed champagne bar when active (`Sesong 1`, etc.), zero harsh borders.
+/// Editorial serif section tab underlined by a full-width thin matte-bronze thread when active
+/// (`Sesong 28 ⌄`, inline seasons), lifting into a dark bronze specular pill on focus.
 struct LunaUnderlineTabButton: View {
     let title: String
     var trailingSystemImage: String? = nil
@@ -248,15 +271,16 @@ struct LunaUnderlineTabButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Text(title)
-                    .font(LunaTheme.Font.cardTitle.weight(.semibold))
+                    .font(LunaTheme.Font.sectionSerif)
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
 
                 if let trailingSystemImage {
                     Image(systemName: trailingSystemImage)
                         .font(LunaTheme.Font.pillIcon)
+                        .opacity(0.84)
                 }
             }
         }
@@ -288,28 +312,28 @@ private struct LunaUnderlineTabBody: View {
 
         configuration.label
             .foregroundStyle(textColor)
-            .padding(.horizontal, 20)
+            .overlay(alignment: .bottom) {
+                if isActive && !isFocused {
+                    Capsule()
+                        .fill(LunaTheme.tabActiveThread.opacity(0.85))
+                        .frame(height: 1.75)
+                        .shadow(color: LunaTheme.tabActiveThread.opacity(0.22), radius: 4, x: 0, y: 1)
+                        .offset(y: 7)
+                        .allowsHitTesting(false)
+                }
+            }
+            .padding(.horizontal, 18)
             .padding(.top, 8)
-            .padding(.bottom, 13)
+            .padding(.bottom, 14)
             .background {
                 if isFocused {
-                    shape.fill(LunaTheme.controlFocusedFill)
+                    shape.fill(LunaTheme.controlFocusedGradient)
                 }
             }
             .overlay {
                 if isFocused {
                     shape
-                        .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
-                        .allowsHitTesting(false)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if isActive && !isFocused {
-                    Capsule()
-                        .fill(LunaTheme.champagneLight)
-                        .frame(width: 28, height: 3)
-                        .shadow(color: LunaTheme.champagneLight.opacity(0.50), radius: 6, x: 0, y: 0)
-                        .padding(.bottom, 4)
+                        .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth)
                         .allowsHitTesting(false)
                 }
             }

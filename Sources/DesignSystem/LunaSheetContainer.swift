@@ -96,7 +96,8 @@ struct LunaSheetContainer<Content: View>: View {
                 tintColor: LunaTheme.surfacePanel,
                 opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
                 specularOpacity: 0.03,
-                borderColor: LunaTheme.modalBorderColor,
+                borderColor: nil,
+                borderGradient: LunaTheme.modalShellRimGradient,
                 borderWidth: 1.0,
                 showsShadow: true,
                 clipsContent: true

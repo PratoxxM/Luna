@@ -59,11 +59,17 @@ struct PersonPillButton: View {
             .padding(.vertical, 12)
             .frame(minHeight: 88)
             .frame(maxWidth: 440, alignment: .leading)
-            .background(Capsule().fill(LunaTheme.surfaceCard))
+            .background {
+                if isFocused {
+                    Capsule().fill(LunaTheme.controlFocusedGradient)
+                } else {
+                    Capsule().fill(LunaTheme.secondaryRestingFill)
+                }
+            }
             .overlay {
                 Capsule()
                     .strokeBorder(
-                        isFocused ? LunaTheme.controlFocusedBorderColor : LunaTheme.warmSpecular.opacity(0.08),
+                        isFocused ? LunaTheme.specularFocusRimGradient : LunaTheme.controlRestingRimGradient,
                         lineWidth: isFocused ? LunaTheme.controlFocusedBorderWidth : LunaTheme.topLitBorderWidth
                     )
                     .allowsHitTesting(false)

@@ -15,7 +15,7 @@ struct DetailCastSectionView: View {
         let members = Array(castMembers.prefix(12))
         if !members.isEmpty {
             VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
-                LunaSectionHeader(title: sectionTitle)
+                LunaSectionHeader(title: sectionTitle, usesSerif: true)
                     .padding(.horizontal, detailGutter)
 
                 ScrollView(.horizontal, showsIndicators: false) {

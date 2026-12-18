@@ -1,25 +1,32 @@
 import SwiftUI
 
-/// Canonical sentence-case section header with optional muted trailing metadata or action.
+/// Canonical sentence-case section header with optional editorial serif styling and muted trailing metadata or action.
 struct LunaSectionHeader<Trailing: View>: View {
     let title: String
     let metaText: String?
+    let usesSerif: Bool
     @ViewBuilder let trailing: () -> Trailing
 
     init(
         title: String,
         metaText: String? = nil,
+        usesSerif: Bool = false,
         @ViewBuilder trailing: @escaping () -> Trailing
     ) {
         self.title = title
         self.metaText = metaText
+        self.usesSerif = usesSerif
         self.trailing = trailing
+    }
+
+    nonisolated static func resolveTitleFont(usesSerif: Bool) -> SwiftUI.Font {
+        usesSerif ? LunaTheme.Font.sectionSerif : LunaTheme.Font.sectionTitle
     }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(title)
-                .font(LunaTheme.Font.sectionTitle)
+                .font(Self.resolveTitleFont(usesSerif: usesSerif))
                 .foregroundStyle(LunaTheme.linenPrimary)
                 .lineLimit(1)
 
@@ -39,8 +46,8 @@ struct LunaSectionHeader<Trailing: View>: View {
 }
 
 extension LunaSectionHeader where Trailing == EmptyView {
-    init(title: String, metaText: String? = nil) {
-        self.init(title: title, metaText: metaText) {
+    init(title: String, metaText: String? = nil, usesSerif: Bool = false) {
+        self.init(title: title, metaText: metaText, usesSerif: usesSerif) {
             EmptyView()
         }
     }
@@ -214,8 +221,9 @@ struct LunaQuickPanelSectionHeader: View {
     }
 }
 
-/// Canonical interactive row (`minH 72`, `1.015×` lift, `#292119` / `#31221C` surface + `3 pt` leading
-/// champagne/terracotta bar on focus, zero harsh orange focus rings; `champagneLight @ 7%` + `✓` when selected unfocused).
+/// Canonical interactive row (`minH 72`, `1.015×` lift, rounded `12 pt` mahogany/espresso card
+/// `#2C2219` -> `#1F1812` or `#31201A` -> `#1E1410` with directional specular rim on focus, zero leading bar;
+/// `champagneLight @ 7%` + `✓` when selected unfocused).
 struct LunaListRow: View {
     let title: String
     let subtitle: String?
@@ -343,6 +351,7 @@ private struct LunaListRowLabel: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: LunaTheme.modalRowRadius, style: .continuous)
         let accentColor = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
+        let glowTint = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.focusUnderGlowColor
 
         HStack(spacing: 16) {
             if let leadingSystemImage {
@@ -416,29 +425,40 @@ private struct LunaListRowLabel: View {
         .padding(.horizontal, LunaTokens.Layout.listRowPadX)
         .padding(.vertical, compactVertical ? 10 : LunaTokens.Layout.listRowPadY)
         .frame(minHeight: compactVertical ? 58 : LunaTokens.Layout.listRowMinH)
-        .background(shape.fill(rowBackgroundColor))
-        .overlay {
-            if trailingToggleState != nil && effectiveFocused {
-                shape
-                    .strokeBorder(LunaTheme.champagneLight.opacity(0.28), lineWidth: 1.0)
-                    .allowsHitTesting(false)
+        .background {
+            if effectiveFocused {
+                if isDestructive {
+                    shape.fill(LunaTheme.destructiveFocusedGradient)
+                } else {
+                    shape.fill(LunaTheme.modalRowFocusedGradient)
+                }
+            } else {
+                shape.fill(rowBackgroundColor)
             }
         }
-        .overlay(alignment: .leading) {
+        .overlay {
             if effectiveFocused {
-                Capsule()
-                    .fill(accentColor)
-                    .frame(width: 3)
-                    .padding(.vertical, 10)
-                    .padding(.leading, 6)
+                shape
+                    .strokeBorder(
+                        isDestructive
+                            ? LunaTheme.destructiveSpecularFocusRimGradient
+                            : LunaTheme.specularFocusRimGradient,
+                        lineWidth: LunaTheme.controlFocusedBorderWidth
+                    )
                     .allowsHitTesting(false)
             }
         }
         .shadow(
-            color: effectiveFocused ? accentColor.opacity(0.20) : .clear,
-            radius: 16,
+            color: effectiveFocused ? Color.black.opacity(0.54) : .clear,
+            radius: 18,
             x: 0,
-            y: 4
+            y: 8
+        )
+        .shadow(
+            color: effectiveFocused ? glowTint.opacity(0.12) : .clear,
+            radius: 18,
+            x: 0,
+            y: 6
         )
         .scaleEffect(reduceMotion ? 1.0 : (effectiveFocused ? LunaFocusStyle.listRowScale : 1.0))
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: effectiveFocused)

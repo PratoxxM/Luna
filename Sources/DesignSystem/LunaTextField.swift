@@ -149,13 +149,17 @@ private struct LunaTextFieldLabel<HiddenField: View>: View {
         .background {
             ZStack {
                 hiddenField()
-                shape.fill(LunaTextField.resolveSurfaceColor(isFocused: effectiveFocused))
+                if effectiveFocused {
+                    shape.fill(LunaTheme.controlFocusedGradient)
+                } else {
+                    shape.fill(LunaTheme.surfacePanel)
+                }
             }
         }
         .overlay {
             shape.strokeBorder(
-                LunaTextField.resolveBorderColor(isFocused: effectiveFocused),
-                lineWidth: effectiveFocused ? LunaFocusStyle.borderWidth : 1.0
+                effectiveFocused ? LunaTheme.specularFocusRimGradient : LunaTheme.controlRestingRimGradient,
+                lineWidth: effectiveFocused ? LunaTheme.controlFocusedBorderWidth : LunaTheme.topLitBorderWidth
             )
             .transaction { $0.animation = nil }
         }
