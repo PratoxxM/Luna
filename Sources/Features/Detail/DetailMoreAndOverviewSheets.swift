@@ -67,6 +67,10 @@ struct DetailMoreSheetView: View {
         item.isMonitoredFlag ? "arrow.down.circle.fill" : "arrow.down.circle"
     }
 
+    nonisolated static func watchedIcon(isWatched: Bool) -> String {
+        isWatched ? "eye.slash" : "eye"
+    }
+
     nonisolated static func deleteTitle(mediaType: String) -> String {
         "Slett fra bibliotek…"
     }
@@ -100,7 +104,7 @@ struct DetailMoreSheetView: View {
 
                 LunaSelectableRow(
                     title: watchedActionTitle,
-                    leadingSystemImage: item.watched ? "checkmark.circle.fill" : "checkmark",
+                    leadingSystemImage: Self.watchedIcon(isWatched: item.watched),
                     isSelected: item.watched,
                     externalIsFocused: focusedAction == .toggleWatched
                 ) {
@@ -116,7 +120,7 @@ struct DetailMoreSheetView: View {
 
                     LunaSelectableRow(
                         title: seasonWatchedActionTitle,
-                        leadingSystemImage: isSelectedSeasonWatched ? "checkmark.circle.fill" : "checkmark.circle",
+                        leadingSystemImage: Self.watchedIcon(isWatched: isSelectedSeasonWatched),
                         isSelected: isSelectedSeasonWatched,
                         externalIsFocused: focusedAction == .toggleSeasonWatched
                     ) {

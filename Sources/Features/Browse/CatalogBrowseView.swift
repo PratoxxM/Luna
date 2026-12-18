@@ -161,7 +161,6 @@ struct CatalogBrowseView: View {
                                     card: card,
                                     client: client,
                                     width: LunaTokens.Layout.gridPosterW,
-                                    showStorageBadge: true,
                                     showRestingTitle: true,
                                     focusRequestNonce: focusHandoff.nonce(for: card.id),
                                     zoomTransitionID: card.id,

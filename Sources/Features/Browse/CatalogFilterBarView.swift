@@ -365,7 +365,7 @@ private struct FilterBarAccentDot: View {
 
     var body: some View {
         Circle()
-            .fill(isFocused ? LunaTheme.espressoInk : (isActive ? LunaTheme.champagneLight : LunaTheme.muted))
+            .fill((isFocused || isActive) ? LunaTheme.champagneLight : LunaTheme.sandMuted)
             .frame(width: 8, height: 8)
     }
 }

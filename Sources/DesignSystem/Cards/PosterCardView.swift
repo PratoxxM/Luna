@@ -7,9 +7,9 @@ struct PosterCardView: View {
     let card: TvMediaCard
     let client: LunaCoreClient?
     let width: CGFloat
-    let showStorageBadge: Bool
     let showTechnicalMeta: Bool
     let showRestingTitle: Bool
+    let isSiblingDimmed: Bool
     let focusRequestNonce: Int
     let zoomTransitionID: String?
     let zoomTransitionNamespace: Namespace.ID?
@@ -19,9 +19,9 @@ struct PosterCardView: View {
 
     static let minimumCaptionHeight: CGFloat = 46
     static let shelfCaptionSpacing: CGFloat = 14
-    static let shelfCaptionHeight: CGFloat = 52
-    static let gridCaptionSpacing: CGFloat = 12
-    static let gridCaptionHeight: CGFloat = 58
+    static let shelfCaptionHeight: CGFloat = 56
+    static let gridCaptionSpacing: CGFloat = 14
+    static let gridCaptionHeight: CGFloat = 62
 
     @State private var urlMemo = ArtworkURLMemoBox()
 
@@ -29,9 +29,9 @@ struct PosterCardView: View {
         card: TvMediaCard,
         client: LunaCoreClient?,
         width: CGFloat = LunaTokens.Layout.posterW,
-        showStorageBadge: Bool = false,
         showTechnicalMeta: Bool = false,
         showRestingTitle: Bool = false,
+        isSiblingDimmed: Bool = false,
         focusRequestNonce: Int = 0,
         zoomTransitionID: String? = nil,
         zoomTransitionNamespace: Namespace.ID? = nil,
@@ -42,9 +42,9 @@ struct PosterCardView: View {
         self.card = card
         self.client = client
         self.width = width
-        self.showStorageBadge = showStorageBadge
         self.showTechnicalMeta = showTechnicalMeta
         self.showRestingTitle = showRestingTitle
+        self.isSiblingDimmed = isSiblingDimmed
         self.focusRequestNonce = focusRequestNonce
         self.zoomTransitionID = zoomTransitionID
         self.zoomTransitionNamespace = zoomTransitionNamespace
@@ -70,9 +70,9 @@ struct PosterCardView: View {
             posterURL: posterURL,
             width: width,
             height: height,
-            showStorageBadge: showStorageBadge,
             showTechnicalMeta: showTechnicalMeta,
             showRestingTitle: showRestingTitle,
+            isSiblingDimmed: isSiblingDimmed,
             focusRequestNonce: focusRequestNonce,
             zoomTransitionID: zoomTransitionID,
             zoomTransitionNamespace: zoomTransitionNamespace,
@@ -84,14 +84,16 @@ struct PosterCardView: View {
 }
 
 private struct PosterCardFocusContentView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let card: TvMediaCard
     let client: LunaCoreClient?
     let posterURL: URL?
     let width: CGFloat
     let height: CGFloat
-    let showStorageBadge: Bool
     let showTechnicalMeta: Bool
     let showRestingTitle: Bool
+    let isSiblingDimmed: Bool
     let focusRequestNonce: Int
     let zoomTransitionID: String?
     let zoomTransitionNamespace: Namespace.ID?
@@ -109,7 +111,7 @@ private struct PosterCardFocusContentView: View {
         VStack(alignment: .leading, spacing: outerSpacing) {
             Button(action: onSelect) {
                 ZStack {
-                    LunaTheme.surface
+                    LunaTheme.surfaceCard
 
                     CachedArtworkView(
                         url: posterURL,
@@ -122,7 +124,7 @@ private struct PosterCardFocusContentView: View {
                     )
                     .equatable()
                     .frame(width: width, height: height)
-                    .opacity(isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness)
+                    .opacity(isFocused ? 1.0 : 0.96)
                     .clipped()
 
                     VStack {
@@ -130,22 +132,6 @@ private struct PosterCardFocusContentView: View {
                             Spacer(minLength: 4)
                             if !showTechnicalMeta && card.hasNewEpisode == true {
                                 LunaNewEpisodeCornerBadge()
-                            } else if showStorageBadge,
-                               let avail = card.availability,
-                               avail.isPhysicalLocal {
-                                LunaStorageCornerBadge(
-                                    availability: avail,
-                                    showsWatchedPrefix: !showRestingTitle && card.isCardWatched
-                                )
-                            } else if !showRestingTitle && card.isCardWatched {
-                                LunaSmokedBadge(
-                                    text: "✓",
-                                    textColor: LunaTheme.champagneLight,
-                                    cornerRadius: 8,
-                                    horizontalPadding: 10,
-                                    verticalPadding: 4,
-                                    tracking: 0
-                                )
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -181,10 +167,10 @@ private struct PosterCardFocusContentView: View {
                 onPlayShortcut?()
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(card.title)
                     .font(showRestingTitle ? LunaTheme.Font.subtitle : LunaTheme.Font.cardTitle)
-                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : (showRestingTitle ? LunaTheme.linenPrimary.opacity(0.88) : LunaTheme.linenPrimary))
+                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : (showRestingTitle ? LunaTheme.linenPrimary.opacity(0.90) : LunaTheme.linenPrimary))
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -209,5 +195,7 @@ private struct PosterCardFocusContentView: View {
             )
             .lunaFocusCaptionReveal(isVisible: showCaption, isFocused: isFocused, animate: !showRestingTitle)
         }
+        .opacity((isSiblingDimmed && !isFocused) ? 0.90 : 1.0)
+        .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: isSiblingDimmed && !isFocused)
     }
 }

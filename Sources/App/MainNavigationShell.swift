@@ -307,7 +307,6 @@ struct MainNavigationShell: View {
             TopBarOverlayHostView(
                 navBarVisibility: navBarVisibility,
                 selectedTab: $selectedTab,
-                roomName: sessionStore.isRoomUnassigned ? "Velg rom i Innstillinger" : sessionStore.roomName,
                 isPlaybackActive: isPlaybackActive,
                 onClearColdHomeCardFocus: {
                     if allowColdHomeCardFocus {
@@ -505,7 +504,6 @@ private struct TopBarOverlayHostView: View {
 
     let navBarVisibility: LunaNavigationBarVisibility
     @Binding var selectedTab: MainNavigationTab
-    let roomName: String
     let isPlaybackActive: Bool
     let onClearColdHomeCardFocus: @MainActor () -> Void
 
@@ -519,14 +517,14 @@ private struct TopBarOverlayHostView: View {
         ZStack(alignment: .topLeading) {
             LinearGradient(
                 stops: [
-                    .init(color: LunaTheme.canvas.opacity(0.92), location: 0.0),
-                    .init(color: LunaTheme.canvas.opacity(0.50), location: 0.62),
+                    .init(color: LunaTheme.surfacePanel.opacity(0.56), location: 0.0),
+                    .init(color: LunaTheme.espressoBase.opacity(0.22), location: 0.58),
                     .init(color: .clear, location: 1.0),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(height: LunaTokens.Layout.contentTop)
+            .frame(height: 132)
             .ignoresSafeArea(edges: [.top, .horizontal])
             .opacity(hideTopBar ? 0 : 1)
             .allowsHitTesting(false)
@@ -537,7 +535,6 @@ private struct TopBarOverlayHostView: View {
 
             LunaTopBarView(
                 selectedTab: $selectedTab,
-                roomName: roomName,
                 focusRequestNonce: navBarVisibility.focusRequestNonce,
                 isUpwardBridgeEnabled: isUpwardBridgeEnabled,
                 onFocusPresenceChanged: { isFocused in

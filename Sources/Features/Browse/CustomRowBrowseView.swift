@@ -84,8 +84,6 @@ struct CustomRowBrowseView: View {
         )
 
         ZStack(alignment: .topLeading) {
-            walnutTopGlow
-
             if isPersonRow {
                 VStack(alignment: .leading, spacing: 0) {
                     personFixedHeader
@@ -204,22 +202,6 @@ struct CustomRowBrowseView: View {
         }
     }
 
-    private var walnutTopGlow: some View {
-        LinearGradient(
-            stops: [
-                .init(color: LunaTheme.walnutGlow.opacity(0.68), location: 0.0),
-                .init(color: LunaTheme.walnutGlow.opacity(0.22), location: 0.45),
-                .init(color: .clear, location: 1.0),
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .frame(height: 380)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
-
     private var personFixedHeader: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -229,7 +211,11 @@ struct CustomRowBrowseView: View {
                     .lineLimit(1)
 
                 if !items.isEmpty {
-                    LunaCounterCapsule(text: LunaCopy.titlesCount(items.count))
+                    Text(LunaCopy.titlesCount(items.count))
+                        .font(LunaTheme.Font.subtitle.monospacedDigit())
+                        .foregroundStyle(LunaTheme.sandMuted)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
 
                 if isLoading && !items.isEmpty {
@@ -325,7 +311,6 @@ struct CustomRowBrowseView: View {
                         card: card,
                         client: client,
                         width: LunaTokens.Layout.gridPosterW,
-                        showStorageBadge: true,
                         showRestingTitle: true,
                         focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
                         zoomTransitionID: card.id,

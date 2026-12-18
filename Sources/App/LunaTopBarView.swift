@@ -16,7 +16,6 @@ struct LunaTopBarView: View {
     static let focusDebounceNanoseconds: UInt64 = LunaTokens.Motion.focusSelectDebounceNanoseconds
 
     @Binding var selectedTab: MainNavigationTab
-    var roomName: String? = nil
     var focusRequestNonce: Int = 0
     var isUpwardBridgeEnabled: Bool = false
     var onFocusPresenceChanged: (Bool) -> Void = { _ in }
@@ -29,14 +28,12 @@ struct LunaTopBarView: View {
 
     init(
         selectedTab: Binding<MainNavigationTab>,
-        roomName: String? = nil,
         focusRequestNonce: Int = 0,
         isUpwardBridgeEnabled: Bool = false,
         onFocusPresenceChanged: @escaping (Bool) -> Void = { _ in },
         onRequestDownwardContentFocus: @escaping (MainNavigationTab) -> Void = { _ in }
     ) {
         self._selectedTab = selectedTab
-        self.roomName = roomName
         self.focusRequestNonce = focusRequestNonce
         self.isUpwardBridgeEnabled = isUpwardBridgeEnabled
         self.onFocusPresenceChanged = onFocusPresenceChanged
@@ -46,19 +43,34 @@ struct LunaTopBarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 28) {
-                emblemView
+            HStack(spacing: 24) {
+                HStack(spacing: 22) {
+                    emblemView
 
-                HStack(spacing: 10) {
-                    ForEach(MainNavigationTab.primaryTabs) { tab in
-                        tabButton(for: tab, isIconOnly: false)
+                    HStack(spacing: 8) {
+                        ForEach(MainNavigationTab.primaryTabs) { tab in
+                            tabButton(for: tab, isIconOnly: false)
+                        }
                     }
+                    .fixedSize(horizontal: true, vertical: false)
                 }
-                .fixedSize(horizontal: true, vertical: false)
+                .padding(.leading, 22)
+                .padding(.trailing, 10)
+                .padding(.vertical, 5)
+                .lunaGlassSurface(
+                    cornerRadius: LunaTokens.Radius.pill,
+                    tintColor: LunaTheme.surfacePanel,
+                    opaqueBaseOpacity: 0.82,
+                    specularOpacity: 0.04,
+                    borderColor: LunaTheme.modalBorderColor,
+                    borderWidth: 1.0,
+                    showsShadow: true,
+                    clipsContent: false
+                )
 
-                Spacer(minLength: 32)
+                Spacer(minLength: 40)
 
-                HStack(spacing: 12) {
+                HStack(spacing: 16) {
                     ForEach(MainNavigationTab.utilityTabs) { tab in
                         tabButton(for: tab, isIconOnly: true)
                     }
@@ -192,21 +204,8 @@ struct LunaTopBarView: View {
     }
 
     private var emblemView: some View {
-        let displayLabel: String = {
-            let trimmed = (roomName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "Luna" : trimmed
-        }()
-
-        return HStack(spacing: 14) {
-            LunaCrescentMarkView(size: 34, color: LunaTheme.champagneLight)
-
-            Text(displayLabel)
-                .font(LunaTheme.Font.brandSerif)
-                .foregroundStyle(LunaTheme.linenPrimary)
-                .lineLimit(1)
-        }
-        .fixedSize(horizontal: true, vertical: false)
-        .allowsHitTesting(false)
+        LunaCrescentMarkView(size: 30, color: LunaTheme.champagneLight)
+            .allowsHitTesting(false)
     }
 }
 
@@ -218,8 +217,9 @@ struct TopBarTabPillButton: View {
     var isIconOnly: Bool = false
     let action: () -> Void
 
+    nonisolated static let primaryTabHeight: CGFloat = 50
     nonisolated static let utilityButtonSize: CGFloat = 56
-    nonisolated static let restingIndicatorWidth: CGFloat = 26
+    nonisolated static let restingIndicatorWidth: CGFloat = 28
     nonisolated static let restingIndicatorHeight: CGFloat = 3.0
 
     nonisolated static func shouldShowRestingActiveIndicator(
@@ -252,14 +252,14 @@ struct TopBarTabPillButton: View {
             Group {
                 if isIconOnly {
                     Image(systemName: tab.systemImage)
-                        .font(LunaTheme.Font.tabIcon)
+                        .font(LunaTheme.Font.tabIcon.weight(tab == .search ? .semibold : .medium))
                         .frame(width: Self.utilityButtonSize, height: Self.utilityButtonSize)
                 } else {
                     Text(tab.title)
                         .font(LunaTheme.Font.tabTitle)
                         .lineLimit(1)
                         .padding(.horizontal, 22)
-                        .frame(height: Self.utilityButtonSize)
+                        .frame(height: Self.primaryTabHeight)
                 }
             }
         }
@@ -309,12 +309,10 @@ private struct TopBarTabButtonBody: View {
 
     var body: some View {
         let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
-        let showUnderline = !isIconOnly && (
-            effectiveFocused || TopBarTabPillButton.shouldShowRestingActiveIndicator(
-                isActive: isActive,
-                isFocused: effectiveFocused,
-                isBarFocused: isBarFocused
-            )
+        let showRestingUnderline = !isIconOnly && TopBarTabPillButton.shouldShowRestingActiveIndicator(
+            isActive: isActive,
+            isFocused: effectiveFocused,
+            isBarFocused: isBarFocused
         )
         let textColor = TopBarTabPillButton.resolveTextColor(
             isActive: isActive,
@@ -324,71 +322,66 @@ private struct TopBarTabButtonBody: View {
         )
         let dimmedInactivePrimary = (!isIconOnly && !effectiveFocused && !(isActive && !isBarFocused))
 
-        configuration.label
-            .foregroundStyle(dimmedInactivePrimary ? textColor.opacity(0.72) : textColor)
+        let iconBorderColor: Color = effectiveFocused
+            ? LunaTheme.controlFocusedBorderColor
+            : (isActive ? LunaTheme.controlSelectedBorderColor : LunaTheme.modalBorderColor)
+        let iconBorderWidth: CGFloat = effectiveFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
+
+        let labelView = configuration.label
+            .foregroundStyle(dimmedInactivePrimary ? textColor.opacity(0.84) : textColor)
             .transaction { $0.animation = nil }
-            .background {
-                if isIconOnly {
+
+        if isIconOnly {
+            labelView
+                .lunaGlassSurface(
+                    cornerRadius: LunaTokens.Radius.pill,
+                    tintColor: (effectiveFocused || isActive) ? LunaTheme.surfaceCard : LunaTheme.surfacePanel,
+                    opaqueBaseOpacity: effectiveFocused ? 0.94 : 0.82,
+                    specularOpacity: 0.04,
+                    borderColor: iconBorderColor,
+                    borderWidth: iconBorderWidth,
+                    showsShadow: !effectiveFocused,
+                    clipsContent: false
+                )
+                .contentShape(Circle())
+                .scaleEffect(pressScale)
+                .lunaTwoLayerFocusLift(isFocused: effectiveFocused, scale: LunaFocusStyle.controlScale)
+                .focusEffectDisabled(true)
+        } else {
+            labelView
+                .background {
                     if effectiveFocused {
-                        ZStack {
-                            Circle().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlFocusedBaseOpacity))
-                            Circle().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlFocusedTintOpacity))
-                            Circle().fill(LunaTheme.warmSpecular.opacity(LunaTheme.controlFocusedSpecularOpacity))
-                        }
-                    } else if isActive {
-                        ZStack {
-                            Circle().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlSelectedBaseOpacity))
-                            Circle().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlSelectedTintOpacity))
-                        }
-                    } else {
-                        ZStack {
-                            Circle().fill(LunaTheme.espressoBase.opacity(0.65))
-                            Circle().fill(LunaTheme.warmSpecular.opacity(0.06))
-                        }
+                        Capsule().fill(LunaTheme.controlFocusedFill)
                     }
-                } else if effectiveFocused {
-                    Capsule().fill(LunaTheme.champagneLight.opacity(0.16))
-                } else if showUnderline {
-                    Capsule().fill(LunaTheme.warmSpecular.opacity(0.09))
                 }
-            }
-            .overlay {
-                if isIconOnly {
+                .overlay {
                     if effectiveFocused {
-                        Circle()
-                            .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
-                            .allowsHitTesting(false)
-                    } else if isActive {
-                        Circle()
-                            .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
-                            .allowsHitTesting(false)
-                    } else {
-                        Circle()
-                            .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        Capsule()
+                            .strokeBorder(
+                                LunaTheme.controlFocusedBorderColor,
+                                lineWidth: LunaTheme.controlFocusedBorderWidth
+                            )
                             .allowsHitTesting(false)
                     }
-                } else if effectiveFocused || showUnderline {
-                    Capsule()
-                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
-                        .allowsHitTesting(false)
                 }
-            }
-            .overlay(alignment: .bottom) {
-                if showUnderline {
-                    Capsule()
-                        .fill(LunaTheme.champagneGradient)
-                        .frame(
-                            width: TopBarTabPillButton.restingIndicatorWidth,
-                            height: TopBarTabPillButton.restingIndicatorHeight
-                        )
-                        .padding(.bottom, 5)
-                        .allowsHitTesting(false)
+                .overlay(alignment: .bottom) {
+                    if showRestingUnderline {
+                        Capsule()
+                            .fill(LunaTheme.champagneLight)
+                            .frame(
+                                width: TopBarTabPillButton.restingIndicatorWidth,
+                                height: TopBarTabPillButton.restingIndicatorHeight
+                            )
+                            .shadow(color: LunaTheme.champagneLight.opacity(0.55), radius: 6, x: 0, y: 0)
+                            .padding(.bottom, 4)
+                            .allowsHitTesting(false)
+                    }
                 }
-            }
-            .contentShape(Capsule())
-            .scaleEffect(pressScale)
-            .lunaTwoLayerFocusLift(isFocused: effectiveFocused, scale: LunaFocusStyle.controlScale)
-            .focusEffectDisabled(true)
+                .contentShape(Capsule())
+                .scaleEffect(pressScale)
+                .lunaTwoLayerFocusLift(isFocused: effectiveFocused, scale: LunaFocusStyle.controlScale)
+                .focusEffectDisabled(true)
+        }
     }
 }
 

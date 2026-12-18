@@ -400,8 +400,7 @@ struct SearchView: View {
                             card: card,
                             client: client,
                             variant: .standard,
-                            width: 328,
-                            showStorageBadge: false,
+                            width: ShelfRowView.compactBackdropWidth,
                             focusRequestNonce: focusHandoff.nonce(for: card.id),
                             onFocusChanged: { focused in
                                 if focused, let target = focusHandoff.targetID, target != card.id {
@@ -480,7 +479,6 @@ struct SearchView: View {
                         card: card,
                         client: client,
                         width: LunaTokens.Layout.gridPosterW,
-                        showStorageBadge: true,
                         showRestingTitle: true,
                         focusRequestNonce: focusHandoff.nonce(for: card.id),
                         onFocusChanged: { focused in

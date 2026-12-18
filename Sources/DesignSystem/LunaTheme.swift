@@ -77,34 +77,38 @@ extension EnvironmentValues {
 }
 
 enum LunaTheme {
-    // MARK: - Canonical "Warm Boutique Cinema" Palette
+    // MARK: - Canonical "Nordic Cinema Lounge" Palette
 
     /// Pure OLED black (`#000000`) — reserved exclusively for `player-curtain`.
     static let oledBlack = Color(red: 0.0, green: 0.0, blue: 0.0)
-    /// Primary warm espresso base (`#0F0B09`) across all app screens.
-    static let espressoBase = Color(red: 15.0 / 255.0, green: 11.0 / 255.0, blue: 9.0 / 255.0)
-    /// Warm radial room glow (`#261911`) in background canvas & onboarding backdrop.
-    static let walnutGlow = Color(red: 38.0 / 255.0, green: 25.0 / 255.0, blue: 17.0 / 255.0)
-    /// Brushed champagne light stop (`#E8CFA6`) for primary accents, active stars & focus lift.
-    static let champagneLight = Color(red: 232.0 / 255.0, green: 207.0 / 255.0, blue: 166.0 / 255.0)
-    /// Brushed bronze/champagne deep stop (`#C69E68`) for primary accent gradients.
-    static let champagneDeep = Color(red: 198.0 / 255.0, green: 158.0 / 255.0, blue: 104.0 / 255.0)
-    /// Calibrated brushed bronze-gold light stop (`#C2A070`) for focused primary CTAs.
+    /// Primary warm Nordic charcoal-espresso base (`#17130F`) across all app screens.
+    static let espressoBase = Color(red: 23.0 / 255.0, green: 19.0 / 255.0, blue: 15.0 / 255.0)
+    /// Secondary background, panel, modal, and resting control surface (`#211A14`).
+    static let surfacePanel = Color(red: 33.0 / 255.0, green: 26.0 / 255.0, blue: 20.0 / 255.0)
+    /// Elevated card and focused control surface (`#292119`).
+    static let surfaceCard = Color(red: 41.0 / 255.0, green: 33.0 / 255.0, blue: 25.0 / 255.0)
+    /// Subtle upper atmospheric panel tone (`#211A14`).
+    static let walnutGlow = surfacePanel
+    /// Soft champagne accent (`#D6B77A`) for focus edges, progress & active icons.
+    static let champagneLight = Color(red: 214.0 / 255.0, green: 183.0 / 255.0, blue: 122.0 / 255.0)
+    /// Deep champagne stop (`#B59254`) for accent gradients.
+    static let champagneDeep = Color(red: 181.0 / 255.0, green: 146.0 / 255.0, blue: 84.0 / 255.0)
+    /// Calibrated brushed bronze-gold light stop (`#C2A070`) for switches & highlights.
     static let ctaBronzeLight = Color(red: 194.0 / 255.0, green: 160.0 / 255.0, blue: 112.0 / 255.0)
-    /// Calibrated brushed bronze-gold deep stop (`#A27E50`) for focused primary CTAs.
+    /// Calibrated brushed bronze-gold deep stop (`#A27E50`) for switches & highlights.
     static let ctaBronzeDeep = Color(red: 162.0 / 255.0, green: 126.0 / 255.0, blue: 80.0 / 255.0)
-    /// Deep espresso ink (`#1A1109`) for text & icons over primary champagne buttons.
+    /// Deep espresso ink (`#1A1109`) for high-contrast dark ink over bright surfaces.
     static let espressoInk = Color(red: 26.0 / 255.0, green: 17.0 / 255.0, blue: 9.0 / 255.0)
-    /// Warm linen primary text (`#F4EFEA`; capped at 85–86% opacity for body copy & HDR player).
-    static let linenPrimary = Color(red: 244.0 / 255.0, green: 239.0 / 255.0, blue: 234.0 / 255.0)
-    /// Muted warm sand (`#CFC3B8`) for secondary copy, metadata & resting controls.
-    static let sandMuted = Color(red: 207.0 / 255.0, green: 195.0 / 255.0, blue: 184.0 / 255.0)
-    /// Warm specular highlight (`#FFF4E8`) for top-lit glass surfaces & edge refraction.
+    /// Warm ivory primary text (`#F4EBDD`; capped at 86% opacity for body copy & HDR player).
+    static let linenPrimary = Color(red: 244.0 / 255.0, green: 235.0 / 255.0, blue: 221.0 / 255.0)
+    /// Warm sand (`#B8A997`) for secondary copy, metadata & resting controls.
+    static let sandMuted = Color(red: 184.0 / 255.0, green: 169.0 / 255.0, blue: 151.0 / 255.0)
+    /// Warm specular highlight (`#FFF4E8`) for subtle edge refraction.
     static let warmSpecular = Color(red: 255.0 / 255.0, green: 244.0 / 255.0, blue: 232.0 / 255.0)
     /// Warm copper/terracotta (`#D97757`) for destructive actions, maintenance & error indicators.
     static let terracottaAlert = Color(red: 217.0 / 255.0, green: 119.0 / 255.0, blue: 87.0 / 255.0)
 
-    // MARK: - Warm Boutique Cinema Gradients & Typography Constants
+    // MARK: - Nordic Cinema Lounge Gradients & Control Surfaces
 
     static var champagneGradient: LinearGradient {
         LinearGradient(
@@ -122,59 +126,57 @@ enum LunaTheme {
         )
     }
 
-    // MARK: - Calibrated Dark Bronze-Glass Control Surfaces
+    static let controlFocusedFill: Color = surfaceCard
+    static let controlRestingFill: Color = surfacePanel
+    static let controlSelectedFill: Color = surfaceCard
+    static let controlFocusedBorderColor: Color = champagneLight
+    static let controlFocusedBorderWidth: CGFloat = 1.5
 
-    static let controlFocusedBaseOpacity: Double = 0.88
-    static let controlFocusedTintOpacity: Double = 0.32
-    static let controlFocusedSpecularOpacity: Double = 0.06
-    static let controlFocusedBorderColor: Color = champagneLight.opacity(0.62)
-    static let controlFocusedBorderWidth: CGFloat = 1.25
+    static let controlSelectedBorderColor: Color = champagneLight.opacity(0.32)
+    static let controlSelectedBorderWidth: CGFloat = 1.0
+    static let controlRestingBorderColor: Color = warmSpecular.opacity(0.11)
 
-    static let controlSelectedBaseOpacity: Double = 0.84
-    static let controlSelectedTintOpacity: Double = 0.20
-    static let controlSelectedBorderColor: Color = champagneLight.opacity(0.28)
+    static let primaryCTARestingBorderColor: Color = champagneLight.opacity(0.24)
 
-    static let primaryCTARestingBaseOpacity: Double = 0.86
-    static let primaryCTARestingTintOpacity: Double = 0.24
-    static let primaryCTARestingBorderColor: Color = champagneLight.opacity(0.40)
-
-    static let destructiveFocusedTintOpacity: Double = 0.34
-    static let destructiveFocusedBorderColor: Color = terracottaAlert.opacity(0.75)
-    static let destructiveRestingTintOpacity: Double = 0.16
-    static let destructiveRestingBorderColor: Color = terracottaAlert.opacity(0.32)
+    static let destructiveFocusedSurface = Color(red: 49.0 / 255.0, green: 34.0 / 255.0, blue: 28.0 / 255.0)
+    static let destructiveFocusedBorderColor: Color = terracottaAlert
+    static let destructiveRestingBorderColor: Color = terracottaAlert.opacity(0.36)
+    static let modalBorderColor: Color = champagneLight.opacity(0.14)
 
     static var topLitBorderGradient: LinearGradient {
         LinearGradient(
-            colors: [warmSpecular.opacity(0.15), warmSpecular.opacity(0.02)],
+            colors: [warmSpecular.opacity(0.14), warmSpecular.opacity(0.03)],
             startPoint: .top,
             endPoint: .bottom
         )
     }
 
     static let topLitBorderWidth: CGFloat = 0.8
-    static let rowSeparator = warmSpecular.opacity(0.045)
+    static let rowSeparator = warmSpecular.opacity(0.05)
     static let bodyTextPrimary = linenPrimary.opacity(0.86)
     static let hdrSafeTextPrimary = linenPrimary.opacity(0.86)
     static let bodyLineSpacing: CGFloat = 5.0
-    static let techBadgeTracking: CGFloat = 0.5
+    static let techBadgeTracking: CGFloat = 0.75
+    static let cinemaTagRadius: CGFloat = 6.0
+    static let modalRowRadius: CGFloat = 10.0
 
     // MARK: - Semantic Surface & Ink Aliases
 
     static let canvas = espressoBase
     static let pureBlack = oledBlack
-    static let surface = Color(red: 25.0 / 255.0, green: 19.0 / 255.0, blue: 15.0 / 255.0)
-    static let surfaceRaised = Color(red: 34.0 / 255.0, green: 25.0 / 255.0, blue: 20.0 / 255.0)
-    static let surfaceElevated = Color(red: 43.0 / 255.0, green: 32.0 / 255.0, blue: 25.0 / 255.0)
-    static let surfaceSelected = Color(red: 52.0 / 255.0, green: 38.0 / 255.0, blue: 30.0 / 255.0)
-    static let cinemaGlass = espressoBase.opacity(0.90)
-    static let pillSurface = espressoBase.opacity(0.78)
-    static let badgeDarkGlass = espressoBase.opacity(0.78)
+    static let surface = surfacePanel
+    static let surfaceRaised = surfaceCard
+    static let surfaceElevated = surfaceCard
+    static let surfaceSelected = Color(red: 50.0 / 255.0, green: 40.0 / 255.0, blue: 30.0 / 255.0)
+    static let cinemaGlass = surfacePanel.opacity(0.92)
+    static let pillSurface = surfacePanel.opacity(0.90)
+    static let badgeDarkGlass = surfaceCard.opacity(0.92)
     static let focusOuterContour = champagneLight.opacity(0.45)
 
     static let linen = linenPrimary
     static let moonlight = sandMuted
-    /// Calibrated warm taupe (`#A4998F`) for subtle resting metadata (~70% luminance on `#0F0B09`).
-    static let muted = Color(red: 164.0 / 255.0, green: 153.0 / 255.0, blue: 143.0 / 255.0)
+    /// Calibrated warm taupe (`#A69786`) harmonized with `#B8A997` (`6.5:1` on `#17130F`).
+    static let muted = Color(red: 166.0 / 255.0, green: 151.0 / 255.0, blue: 134.0 / 255.0)
     static let pauseWarmLine = linenPrimary.opacity(0.86)
 
     static let amber = champagneLight
@@ -197,8 +199,8 @@ enum LunaTheme {
 
     /// Unified 80 pt side margin across all tvOS screens (action-safe & clipping-free).
     static let horizontalGutter: CGFloat = 80.0
-    static let posterRadius: CGFloat = LunaTokens.Radius.poster
-    static let cardRadius: CGFloat = LunaTokens.Radius.card
+    static let posterRadius: CGFloat = 14.0
+    static let cardRadius: CGFloat = 14.0
     static let posterGridColumns: [GridItem] = Array(
         repeating: GridItem(.fixed(LunaTokens.Layout.gridPosterW), spacing: LunaTokens.Layout.gridCardGap, alignment: .topLeading),
         count: 6
@@ -224,7 +226,7 @@ enum LunaTheme {
     }
 
     static func cardSubtitleColor(isFocused: Bool) -> Color {
-        isFocused ? sandMuted : muted
+        isFocused ? sandMuted : sandMuted.opacity(0.82)
     }
 
     static func color(fromHex rawHex: String?) -> Color? {

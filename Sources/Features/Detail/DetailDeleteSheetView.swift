@@ -72,8 +72,13 @@ struct DetailDeleteSheetView: View {
                             )
                         }
                         .background(
-                            RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
-                                .fill(LunaTheme.warmSpecular.opacity(0.04))
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(LunaTheme.surfaceCard)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(LunaTheme.warmSpecular.opacity(0.08), lineWidth: LunaTheme.topLitBorderWidth)
+                                .allowsHitTesting(false)
                         )
 
                         Text(confirmationDescription(preflight: preflight, freedText: freedText))

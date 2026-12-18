@@ -41,51 +41,29 @@ struct LunaArtBadge: View {
                 text: label,
                 dotColor: dotColor,
                 textColor: LunaTheme.linenPrimary,
-                cornerRadius: 8,
-                horizontalPadding: 12,
-                verticalPadding: 5,
-                tracking: 0
+                cornerRadius: LunaTheme.cinemaTagRadius,
+                baseOpacity: 0.88,
+                horizontalPadding: 10,
+                verticalPadding: 4,
+                tracking: 0.2
             )
             .shadow(color: Color.black.opacity(0.40), radius: 3, x: 0, y: 1)
         }
     }
 }
 
-/// Top-right Tier 2 smoked glass storage pill (`[NVMe]`, `[Arkiv]`, or `[✓ · Arkiv]` on compact shelves) with `.tracking(0.5)`.
-struct LunaStorageCornerBadge: View {
-    let availability: TvAvailabilityInfo
-    var showsWatchedPrefix: Bool = false
-
-    var body: some View {
-        let style = LunaTierDotView.resolveIndicatorStyle(for: availability)
-        if style != .none {
-            let baseLabel = style == .archive ? LunaCopy.storageCompactArchiveLabel : LunaCopy.storageCompactNvmeLabel
-            let label = showsWatchedPrefix ? "✓ · \(baseLabel)" : baseLabel
-
-            LunaSmokedBadge(
-                text: label,
-                textColor: LunaTheme.linenPrimary,
-                cornerRadius: 8,
-                horizontalPadding: 10,
-                verticalPadding: 4,
-                tracking: LunaTheme.techBadgeTracking
-            )
-            .accessibilityLabel(availability.resolvedBenefitLabel)
-        }
-    }
-}
-
-/// Top-right smoked glass pill (`[● Ny ep.]`) with golden dot — never a solid yellow brick.
+/// Top-right frameless micro-rectangle (`• Ny ep.`) with soft champagne dot.
 struct LunaNewEpisodeCornerBadge: View {
     var body: some View {
         LunaSmokedBadge(
             text: "Ny ep.",
             dotColor: LunaTheme.champagneLight,
             textColor: LunaTheme.linenPrimary,
-            cornerRadius: 8,
+            cornerRadius: LunaTheme.cinemaTagRadius,
+            baseOpacity: 0.88,
             horizontalPadding: 10,
             verticalPadding: 4,
-            tracking: 0
+            tracking: 0.2
         )
     }
 }
@@ -273,11 +251,13 @@ struct LunaTierDotView: View {
     }
 }
 
-/// Canonical `56×56 pt` circular icon button with frameless smoked glass at rest,
-/// `champagneLight @ 18%` when active unfocused, and `champagneGradient` + two-layer focus lift when focused.
+/// Canonical `56×56 pt` circular icon button:
+/// - Unfocused: `#211A14` surface + `#B8A997` icon (or `#292119` + `#D6B77A` when selected)
+/// - Focused: `#292119` surface + `1.5 pt` `#D6B77A` border + `#F4EBDD` icon + two-layer focus lift.
 struct LunaIconButton: View {
     let systemImage: String
     let isSelected: Bool
+    let externalIsFocused: Bool?
     let accessibilityLabel: String
     let action: () -> Void
 
@@ -286,11 +266,13 @@ struct LunaIconButton: View {
     init(
         systemImage: String,
         isSelected: Bool = false,
+        externalIsFocused: Bool? = nil,
         accessibilityLabel: String,
         action: @escaping () -> Void
     ) {
         self.systemImage = systemImage
         self.isSelected = isSelected
+        self.externalIsFocused = externalIsFocused
         self.accessibilityLabel = accessibilityLabel
         self.action = action
     }
@@ -317,7 +299,7 @@ struct LunaIconButton: View {
             LunaIconButtonLabel(
                 systemImage: systemImage,
                 isSelected: isSelected,
-                externalFocus: isDirectFocused
+                externalFocus: externalIsFocused ?? isDirectFocused
             )
         }
         .lunaChromelessButton(Circle())
@@ -351,21 +333,11 @@ private struct LunaIconButtonLabel: View {
             .frame(width: LunaTokens.Layout.iconButton, height: LunaTokens.Layout.iconButton)
             .background {
                 if effectiveFocused {
-                    ZStack {
-                        Circle().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlFocusedBaseOpacity))
-                        Circle().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlFocusedTintOpacity))
-                        Circle().fill(LunaTheme.warmSpecular.opacity(LunaTheme.controlFocusedSpecularOpacity))
-                    }
+                    Circle().fill(LunaTheme.controlFocusedFill)
                 } else if isSelected {
-                    ZStack {
-                        Circle().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlSelectedBaseOpacity))
-                        Circle().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlSelectedTintOpacity))
-                    }
+                    Circle().fill(LunaTheme.controlSelectedFill)
                 } else {
-                    ZStack {
-                        Circle().fill(LunaTheme.espressoBase.opacity(LunaSmokedBadge.defaultBaseOpacity))
-                        Circle().fill(LunaTheme.warmSpecular.opacity(LunaSmokedBadge.defaultSpecularOpacity))
-                    }
+                    Circle().fill(LunaTheme.controlRestingFill)
                 }
             }
             .overlay {
@@ -375,11 +347,11 @@ private struct LunaIconButtonLabel: View {
                         .allowsHitTesting(false)
                 } else if isSelected {
                     Circle()
-                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.controlSelectedBorderWidth)
                         .allowsHitTesting(false)
                 } else {
                     Circle()
-                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
                         .allowsHitTesting(false)
                 }
             }

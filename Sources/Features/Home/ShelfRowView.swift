@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct ShelfRowView: View {
-    static let homeBackdropWidth: CGFloat = 432
-    static let homeBackdropHeight: CGFloat = 243
+    static let continueBackdropWidth: CGFloat = 536
+    static let continueBackdropHeight: CGFloat = 302
+    static let compactBackdropWidth: CGFloat = 416
+    static let compactBackdropHeight: CGFloat = 234
 
     let row: TvShelfRow
     var tonightReasonLabel: String? = nil
@@ -24,6 +26,8 @@ struct ShelfRowView: View {
     let onRemoveFromOngoing: (TvMediaCard) -> Void
     let onRemoveFromList: (TvMediaCard, TvShelfRow) -> Void
     let onSeeAllRow: (TvShelfRow) -> Void
+
+    @State private var focusedRowItemKey: String?
 
     private var isOngoingRow: Bool {
         CustomRowContextPolicy.isOngoingList(
@@ -80,7 +84,10 @@ struct ShelfRowView: View {
             || row.sourceKind == "upcoming"
         )
         let isBackdrop = isContinue || isUpcoming || row.rowStyle == "backdrop"
-        let seeAllHeight = isBackdrop ? Self.homeBackdropHeight : LunaTokens.Layout.posterH
+        let backdropWidth = isContinue ? Self.continueBackdropWidth : Self.compactBackdropWidth
+        let seeAllHeight = isContinue
+            ? Self.continueBackdropHeight
+            : (isBackdrop ? Self.compactBackdropHeight : LunaTokens.Layout.posterH)
         let seeAllRadius = isBackdrop ? LunaTheme.cardRadius : LunaTheme.posterRadius
         let removeTitle = rowRemoveActionTitle
         let headerMetaText = Self.resolvedHeaderMetaText(
@@ -101,6 +108,7 @@ struct ShelfRowView: View {
                     ForEach(Array(row.items.enumerated()), id: \.element.id) { idx, card in
                         let cardKey = DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: card.itemId)
                         let directNonce = cardKey == entryCardKey ? entryFocusNonce : 0
+                        let isSiblingDimmed = focusedRowItemKey != nil && focusedRowItemKey != cardKey
 
                         Group {
                             if isContinue {
@@ -108,11 +116,13 @@ struct ShelfRowView: View {
                                     card: card,
                                     client: client,
                                     variant: .continueWatching,
-                                    width: Self.homeBackdropWidth,
+                                    width: backdropWidth,
+                                    isSiblingDimmed: isSiblingDimmed,
                                     focusRequestNonce: directNonce,
                                     zoomTransitionID: cardKey,
                                     zoomTransitionNamespace: zoomTransitionNamespace,
                                     onFocusChanged: { focused in
+                                        updateRowFocus(key: cardKey, isFocused: focused)
                                         if focused {
                                             onCardFocusedKey?(cardKey)
                                             onFocusArtworkURL?(
@@ -130,11 +140,13 @@ struct ShelfRowView: View {
                                     card: card,
                                     client: client,
                                     variant: .upcomingEpisode,
-                                    width: Self.homeBackdropWidth,
+                                    width: backdropWidth,
+                                    isSiblingDimmed: isSiblingDimmed,
                                     focusRequestNonce: directNonce,
                                     zoomTransitionID: cardKey,
                                     zoomTransitionNamespace: zoomTransitionNamespace,
                                     onFocusChanged: { focused in
+                                        updateRowFocus(key: cardKey, isFocused: focused)
                                         if focused {
                                             onCardFocusedKey?(cardKey)
                                             onFocusArtworkURL?(
@@ -152,12 +164,13 @@ struct ShelfRowView: View {
                                     card: card,
                                     client: client,
                                     variant: .standard,
-                                    width: Self.homeBackdropWidth,
-                                    showStorageBadge: true,
+                                    width: backdropWidth,
+                                    isSiblingDimmed: isSiblingDimmed,
                                     focusRequestNonce: directNonce,
                                     zoomTransitionID: cardKey,
                                     zoomTransitionNamespace: zoomTransitionNamespace,
                                     onFocusChanged: { focused in
+                                        updateRowFocus(key: cardKey, isFocused: focused)
                                         if focused {
                                             onCardFocusedKey?(cardKey)
                                             onFocusArtworkURL?(
@@ -176,12 +189,13 @@ struct ShelfRowView: View {
                                     card: card,
                                     client: client,
                                     width: LunaTokens.Layout.posterW,
-                                    showStorageBadge: true,
                                     showRestingTitle: false,
+                                    isSiblingDimmed: isSiblingDimmed,
                                     focusRequestNonce: directNonce,
                                     zoomTransitionID: cardKey,
                                     zoomTransitionNamespace: zoomTransitionNamespace,
                                     onFocusChanged: { focused in
+                                        updateRowFocus(key: cardKey, isFocused: focused)
                                         if focused {
                                             onCardFocusedKey?(cardKey)
                                             onFocusArtworkURL?(
@@ -212,10 +226,15 @@ struct ShelfRowView: View {
                     }
 
                     if row.hasMore == true {
+                        let seeAllKey = "\(row.rowId)#see-all"
                         SeeAllShelfCardButton(
                             width: LunaTokens.Layout.posterW,
                             height: seeAllHeight,
-                            cornerRadius: seeAllRadius
+                            cornerRadius: seeAllRadius,
+                            isSiblingDimmed: focusedRowItemKey != nil && focusedRowItemKey != seeAllKey,
+                            onFocusChanged: { focused in
+                                updateRowFocus(key: seeAllKey, isFocused: focused)
+                            }
                         ) {
                             onSeeAllRow(row)
                         }
@@ -300,12 +319,24 @@ struct ShelfRowView: View {
             }
         )
     }
+
+    private func updateRowFocus(key: String, isFocused: Bool) {
+        if isFocused {
+            focusedRowItemKey = key
+        } else if focusedRowItemKey == key {
+            focusedRowItemKey = nil
+        }
+    }
 }
 
 private struct SeeAllShelfCardButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let width: CGFloat
     let height: CGFloat
     let cornerRadius: CGFloat
+    var isSiblingDimmed: Bool = false
+    var onFocusChanged: ((Bool) -> Void)? = nil
     let action: () -> Void
 
     @FocusState private var isFocused: Bool
@@ -324,11 +355,16 @@ private struct SeeAllShelfCardButton: View {
             .frame(width: width, height: height)
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(isFocused ? LunaTheme.surfaceElevated : LunaTheme.surface)
+                    .fill(isFocused ? LunaTheme.surfaceCard : LunaTheme.surfacePanel)
             )
             .lunaFocusSurface(.card, isFocused: isFocused, cornerRadius: cornerRadius)
         }
         .lunaChromelessButton(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .focused($isFocused)
+        .onChange(of: isFocused) { _, focused in
+            onFocusChanged?(focused)
+        }
+        .opacity((isSiblingDimmed && !isFocused) ? 0.90 : 1.0)
+        .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: isSiblingDimmed && !isFocused)
     }
 }

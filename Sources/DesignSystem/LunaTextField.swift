@@ -45,11 +45,11 @@ struct LunaTextField: View {
     }
 
     nonisolated static func resolveSurfaceColor(isFocused: Bool) -> Color {
-        isFocused ? LunaTheme.surfaceRaised : LunaTheme.surface
+        isFocused ? LunaTheme.surfaceCard : LunaTheme.surfacePanel
     }
 
     nonisolated static func resolveBorderColor(isFocused: Bool) -> Color {
-        isFocused ? LunaTheme.amber : LunaTheme.warmBorderStrong
+        isFocused ? LunaTheme.champagneLight : LunaTheme.controlRestingBorderColor
     }
 
     var body: some View {

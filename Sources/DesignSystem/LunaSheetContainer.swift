@@ -50,7 +50,9 @@ struct LunaSheetContainer<Content: View>: View {
 
     var body: some View {
         ZStack {
-            LunaTheme.espressoBase.opacity(0.78).ignoresSafeArea()
+            Color(red: 8.0 / 255.0, green: 6.0 / 255.0, blue: 5.0 / 255.0)
+                .opacity(0.84)
+                .ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -91,7 +93,11 @@ struct LunaSheetContainer<Content: View>: View {
             .frame(maxWidth: width.maxWidth, maxHeight: maxHeight, alignment: .topLeading)
             .lunaGlassSurface(
                 cornerRadius: LunaTokens.Radius.panel,
+                tintColor: LunaTheme.surfacePanel,
                 opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
+                specularOpacity: 0.03,
+                borderColor: LunaTheme.modalBorderColor,
+                borderWidth: 1.0,
                 showsShadow: true,
                 clipsContent: true
             )

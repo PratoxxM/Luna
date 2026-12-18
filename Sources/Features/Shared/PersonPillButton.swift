@@ -17,7 +17,7 @@ struct PersonPillButton: View {
         Button(action: action) {
             HStack(spacing: 16) {
                 ZStack {
-                    LunaTheme.surfaceRaised
+                    LunaTheme.surfacePanel
 
                     CachedArtworkView(
                         url: profileURL,
@@ -34,7 +34,7 @@ struct PersonPillButton: View {
                 .clipShape(Circle())
                 .overlay(
                     Circle()
-                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
                         .allowsHitTesting(false)
                 )
 
@@ -48,7 +48,7 @@ struct PersonPillButton: View {
                     if let role, !role.isEmpty {
                         Text(role)
                             .font(LunaTheme.Font.badge)
-                            .foregroundStyle(isFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.72))
+                            .foregroundStyle(isFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.82))
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -59,21 +59,21 @@ struct PersonPillButton: View {
             .padding(.vertical, 12)
             .frame(minHeight: 88)
             .frame(maxWidth: 440, alignment: .leading)
-            .lunaSmokedSurface(
-                isCapsule: true,
-                baseOpacity: isFocused ? 0.86 : LunaSmokedBadge.defaultBaseOpacity,
-                specularOpacity: isFocused ? 0.09 : LunaSmokedBadge.defaultSpecularOpacity
-            )
+            .background(Capsule().fill(LunaTheme.surfaceCard))
             .overlay {
-                if isFocused {
-                    Capsule()
-                        .fill(LunaTheme.champagneLight.opacity(0.16))
-                        .allowsHitTesting(false)
-                    Capsule()
-                        .strokeBorder(LunaTheme.champagneLight.opacity(0.42), lineWidth: 1.0)
-                        .allowsHitTesting(false)
-                }
+                Capsule()
+                    .strokeBorder(
+                        isFocused ? LunaTheme.controlFocusedBorderColor : LunaTheme.warmSpecular.opacity(0.08),
+                        lineWidth: isFocused ? LunaTheme.controlFocusedBorderWidth : LunaTheme.topLitBorderWidth
+                    )
+                    .allowsHitTesting(false)
             }
+            .shadow(
+                color: isFocused ? .clear : LunaFocusStyle.restingCardShadowColor,
+                radius: LunaFocusStyle.restingCardShadowRadius,
+                x: 0,
+                y: LunaFocusStyle.restingCardShadowY
+            )
             .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.cardScale)
         }
         .lunaChromelessButton(Capsule())

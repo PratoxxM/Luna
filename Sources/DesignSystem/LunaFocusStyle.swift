@@ -10,15 +10,19 @@ enum LunaFocusStyle {
     static let springResponse: Double = 0.26
     static let springDamping: Double = 0.80
     static let borderWidth: CGFloat = LunaTheme.topLitBorderWidth
-    static let borderOpacity: Double = 0.45
-    static let glowBlur: CGFloat = 20.0
+    static let cardBorderWidth: CGFloat = 1.5
+    static let borderOpacity: Double = 0.95
+    static let glowBlur: CGFloat = 22.0
     static let glowY: CGFloat = 4.0
-    static let glowOpacity: Double = 0.14
-    static let dropShadowColor: Color = Color.black.opacity(0.55)
-    static let dropShadowRadius: CGFloat = 22.0
+    static let glowOpacity: Double = 0.22
+    static let dropShadowColor: Color = Color.black.opacity(0.62)
+    static let dropShadowRadius: CGFloat = 24.0
     static let dropShadowY: CGFloat = 12.0
-    static let cardScale: CGFloat = 1.04
-    static let controlScale: CGFloat = 1.05
+    static let restingCardShadowColor: Color = Color.black.opacity(0.34)
+    static let restingCardShadowRadius: CGFloat = 12.0
+    static let restingCardShadowY: CGFloat = 6.0
+    static let cardScale: CGFloat = 1.048
+    static let controlScale: CGFloat = 1.045
     static let listRowScale: CGFloat = 1.015
     static let fadeSeconds: Double = LunaTokens.Motion.focusFadeSeconds
     static let listMarkerWidth: CGFloat = 3.0
@@ -144,8 +148,8 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
                     case .card:
                         shape
                             .strokeBorder(
-                                markerColor.opacity(LunaFocusStyle.borderOpacity),
-                                lineWidth: 1.2
+                                markerColor,
+                                lineWidth: LunaFocusStyle.cardBorderWidth
                             )
                             .allowsHitTesting(false)
                     }
@@ -159,8 +163,8 @@ private struct LunaFocusSurfaceModifier: ViewModifier {
     }
 }
 
-/// Inner focus frame applied to card labels: subtle `0.8 pt` top-lit specular border at rest,
-/// calm champagne highlight + two-layer focus lift (`1.04×`, drop shadow + champagne glow) on focus.
+/// Inner focus frame applied to card labels: subtle resting edge + shadow,
+/// calm `#D6B77A` (`1.5 pt`) champagne border + two-layer focus lift (`1.048×`) on focus.
 @MainActor
 private struct LunaCardFocusFrameModifier: ViewModifier {
     let cornerRadius: CGFloat
@@ -175,12 +179,18 @@ private struct LunaCardFocusFrameModifier: ViewModifier {
                 shape
                     .strokeBorder(
                         isFocused
-                            ? AnyShapeStyle(LunaTheme.champagneLight.opacity(LunaFocusStyle.borderOpacity))
-                            : AnyShapeStyle(LunaTheme.topLitBorderGradient),
-                        lineWidth: isFocused ? 1.2 : LunaTheme.topLitBorderWidth
+                            ? LunaTheme.champagneLight
+                            : LunaTheme.warmSpecular.opacity(0.08),
+                        lineWidth: isFocused ? LunaFocusStyle.cardBorderWidth : LunaTheme.topLitBorderWidth
                     )
                     .allowsHitTesting(false)
             }
+            .shadow(
+                color: isFocused ? .clear : LunaFocusStyle.restingCardShadowColor,
+                radius: LunaFocusStyle.restingCardShadowRadius,
+                x: 0,
+                y: LunaFocusStyle.restingCardShadowY
+            )
             .lunaTwoLayerFocusLift(
                 isFocused: isFocused,
                 scale: LunaFocusStyle.cardScale,

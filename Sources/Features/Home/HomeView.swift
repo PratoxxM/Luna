@@ -99,7 +99,7 @@ struct HomeView: View {
         let isPreviewMode = PreviewLaunchConfiguration.current != nil
 
         ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 34) {
+            LazyVStack(alignment: .leading, spacing: 28) {
                 if rows.isEmpty && viewModel.isInitialColdFetch {
                     LunaLoadingRow(message: "Henter innhold…")
                         .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -185,7 +185,7 @@ struct HomeView: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.top, 150)
+            .padding(.top, 142)
             .padding(.bottom, 96)
         }
         .scrollPosition($scrollPosition)

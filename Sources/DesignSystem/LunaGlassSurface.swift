@@ -12,23 +12,32 @@ enum LunaGlassStyle {
 /// on top so system material never casts a cold gray tint.
 struct LunaGlassSurface<Content: View>: View {
     let cornerRadius: CGFloat
+    let tintColor: Color
     let opaqueBaseOpacity: Double
     let specularOpacity: Double
+    let borderColor: Color?
+    let borderWidth: CGFloat
     let showsShadow: Bool
     let clipsContent: Bool
     @ViewBuilder let content: () -> Content
 
     init(
         cornerRadius: CGFloat = LunaTokens.Radius.panel,
+        tintColor: Color = LunaTheme.surfacePanel,
         opaqueBaseOpacity: Double = LunaGlassStyle.cardBaseOpacity,
         specularOpacity: Double = LunaGlassStyle.defaultSpecularOpacity,
+        borderColor: Color? = nil,
+        borderWidth: CGFloat = LunaTheme.topLitBorderWidth,
         showsShadow: Bool = true,
         clipsContent: Bool = true,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.cornerRadius = cornerRadius
+        self.tintColor = tintColor
         self.opaqueBaseOpacity = opaqueBaseOpacity
         self.specularOpacity = specularOpacity
+        self.borderColor = borderColor
+        self.borderWidth = borderWidth
         self.showsShadow = showsShadow
         self.clipsContent = clipsContent
         self.content = content
@@ -38,8 +47,11 @@ struct LunaGlassSurface<Content: View>: View {
         content()
             .lunaGlassSurface(
                 cornerRadius: cornerRadius,
+                tintColor: tintColor,
                 opaqueBaseOpacity: opaqueBaseOpacity,
                 specularOpacity: specularOpacity,
+                borderColor: borderColor,
+                borderWidth: borderWidth,
                 showsShadow: showsShadow,
                 clipsContent: clipsContent
             )
@@ -48,8 +60,11 @@ struct LunaGlassSurface<Content: View>: View {
 
 private struct LunaGlassSurfaceModifier: ViewModifier {
     let cornerRadius: CGFloat
+    let tintColor: Color
     let opaqueBaseOpacity: Double
     let specularOpacity: Double
+    let borderColor: Color?
+    let borderWidth: CGFloat
     let showsShadow: Bool
     let clipsContent: Bool
 
@@ -58,18 +73,23 @@ private struct LunaGlassSurfaceModifier: ViewModifier {
         let clampedBaseOpacity = min(1.0, max(0.0, opaqueBaseOpacity))
         let glassBacking = ZStack {
             shape.fill(.ultraThinMaterial)
-            shape.fill(LunaTheme.espressoBase.opacity(clampedBaseOpacity))
-            shape.fill(LunaTheme.warmSpecular.opacity(specularOpacity))
+            shape.fill(tintColor.opacity(clampedBaseOpacity))
+            if specularOpacity > 0 {
+                shape.fill(LunaTheme.warmSpecular.opacity(specularOpacity))
+            }
         }
         let layered = clipped(content.background(glassBacking), shape: shape)
-            .overlay(
-                shape
-                    .strokeBorder(
-                        LunaTheme.topLitBorderGradient,
-                        lineWidth: LunaTheme.topLitBorderWidth
-                    )
-                    .allowsHitTesting(false)
-            )
+            .overlay {
+                if let borderColor {
+                    shape
+                        .strokeBorder(borderColor, lineWidth: borderWidth)
+                        .allowsHitTesting(false)
+                } else {
+                    shape
+                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: borderWidth)
+                        .allowsHitTesting(false)
+                }
+            }
         if showsShadow {
             layered.shadow(
                 color: Color.black.opacity(0.55),
@@ -93,19 +113,25 @@ private struct LunaGlassSurfaceModifier: ViewModifier {
 }
 
 extension View {
-    /// Applies the Tier 1 top-lit warm glass surface (`espressoBase` over `.ultraThinMaterial` + `warmSpecular` + `0.8 pt` top edge).
+    /// Applies the Tier 1 top-lit warm glass surface (`#211A14` over `.ultraThinMaterial` + `warmSpecular`).
     func lunaGlassSurface(
         cornerRadius: CGFloat = LunaTokens.Radius.panel,
+        tintColor: Color = LunaTheme.surfacePanel,
         opaqueBaseOpacity: Double = LunaGlassStyle.modalBaseOpacity,
         specularOpacity: Double = LunaGlassStyle.defaultSpecularOpacity,
+        borderColor: Color? = nil,
+        borderWidth: CGFloat = LunaTheme.topLitBorderWidth,
         showsShadow: Bool = true,
         clipsContent: Bool = true
     ) -> some View {
         modifier(
             LunaGlassSurfaceModifier(
                 cornerRadius: cornerRadius,
+                tintColor: tintColor,
                 opaqueBaseOpacity: opaqueBaseOpacity,
                 specularOpacity: specularOpacity,
+                borderColor: borderColor,
+                borderWidth: borderWidth,
                 showsShadow: showsShadow,
                 clipsContent: clipsContent
             )

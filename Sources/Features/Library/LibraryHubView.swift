@@ -269,7 +269,6 @@ struct LibraryHubView: View {
                         card: card,
                         client: client,
                         width: LunaTokens.Layout.gridPosterW,
-                        showStorageBadge: true,
                         showTechnicalMeta: false,
                         showRestingTitle: true,
                         focusRequestNonce: focusHandoff.nonce(for: card.id),

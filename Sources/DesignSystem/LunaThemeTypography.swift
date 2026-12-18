@@ -34,6 +34,7 @@ extension LunaTheme {
             ("pairingCode", 88.0),
             ("modalTitleSerif", LunaTokens.Typography.titleSerif),
             ("roundedTimeBadge", LunaTokens.Typography.badge),
+            ("iconHelperLabel", LunaTokens.Typography.badge),
         ]
 
         // MARK: - 9 Canonical Text Roles
@@ -213,6 +214,13 @@ extension LunaTheme {
                 design: .rounded
             )
             .monospacedDigit()
+        }
+
+        static var iconHelperLabel: SwiftUI.Font {
+            .system(
+                size: LunaTokens.Typography.badge,
+                weight: .regular
+            )
         }
 
         static func subtitleCueCTFont(

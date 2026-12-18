@@ -7,13 +7,13 @@ enum BackdropCardVariant: Sendable {
 }
 
 struct BackdropCardView: View {
-    static let captionSpacing: CGFloat = 8
+    static let captionSpacing: CGFloat = 10
 
     let card: TvMediaCard
     let client: LunaCoreClient?
     let variant: BackdropCardVariant
     let width: CGFloat
-    let showStorageBadge: Bool
+    let isSiblingDimmed: Bool
     let focusRequestNonce: Int
     let zoomTransitionID: String?
     let zoomTransitionNamespace: Namespace.ID?
@@ -28,7 +28,7 @@ struct BackdropCardView: View {
         client: LunaCoreClient?,
         variant: BackdropCardVariant,
         width: CGFloat = LunaTokens.Layout.backdropW,
-        showStorageBadge: Bool = false,
+        isSiblingDimmed: Bool = false,
         focusRequestNonce: Int = 0,
         zoomTransitionID: String? = nil,
         zoomTransitionNamespace: Namespace.ID? = nil,
@@ -40,13 +40,20 @@ struct BackdropCardView: View {
         self.client = client
         self.variant = variant
         self.width = width
-        self.showStorageBadge = showStorageBadge
+        self.isSiblingDimmed = isSiblingDimmed
         self.focusRequestNonce = focusRequestNonce
         self.zoomTransitionID = zoomTransitionID
         self.zoomTransitionNamespace = zoomTransitionNamespace
         self.onFocusChanged = onFocusChanged
         self.onPrimaryAction = onPrimaryAction
         self.onPlayShortcut = onPlayShortcut
+    }
+
+    nonisolated static func showsFocusedContinuePlayBadge(
+        variant: BackdropCardVariant,
+        isFocused: Bool
+    ) -> Bool {
+        variant == .continueWatching && isFocused
     }
 
     nonisolated static func resolvedContinueTopBadge(
@@ -78,7 +85,7 @@ struct BackdropCardView: View {
             variant: variant,
             width: width,
             height: height,
-            showStorageBadge: showStorageBadge,
+            isSiblingDimmed: isSiblingDimmed,
             focusRequestNonce: focusRequestNonce,
             zoomTransitionID: zoomTransitionID,
             zoomTransitionNamespace: zoomTransitionNamespace,
@@ -90,13 +97,15 @@ struct BackdropCardView: View {
 }
 
 private struct BackdropCardFocusContentView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let card: TvMediaCard
     let client: LunaCoreClient?
     let artworkURL: URL?
     let variant: BackdropCardVariant
     let width: CGFloat
     let height: CGFloat
-    let showStorageBadge: Bool
+    let isSiblingDimmed: Bool
     let focusRequestNonce: Int
     let zoomTransitionID: String?
     let zoomTransitionNamespace: Namespace.ID?
@@ -110,11 +119,12 @@ private struct BackdropCardFocusContentView: View {
         let effectivePercent: Double? = variant == .upcomingEpisode ? nil : card.progress?.percent
         let progressBar = LunaCardProgressBar(percent: effectivePercent, trackWidth: width - 32)
         let isCompactWidth = width < 400
+        let showsFocusedPlayBadge = BackdropCardView.showsFocusedContinuePlayBadge(variant: variant, isFocused: isFocused)
 
         VStack(alignment: .leading, spacing: BackdropCardView.captionSpacing) {
             Button(action: onPrimaryAction) {
                 ZStack {
-                    LunaTheme.surface
+                    LunaTheme.surfaceCard
 
                     CachedArtworkView(
                         url: artworkURL,
@@ -127,7 +137,7 @@ private struct BackdropCardFocusContentView: View {
                     )
                     .equatable()
                     .frame(width: width, height: height)
-                    .opacity(isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness)
+                    .opacity(isFocused ? 1.0 : 0.96)
                     .clipped()
 
                     if variant == .continueWatching {
@@ -163,12 +173,6 @@ private struct BackdropCardFocusContentView: View {
                             }
 
                             Spacer(minLength: 4)
-
-                            if variant != .upcomingEpisode && (showStorageBadge || variant == .continueWatching),
-                               let avail = card.availability,
-                               avail.isPhysicalLocal {
-                                LunaStorageCornerBadge(availability: avail)
-                            }
                         }
                         .padding(14)
 
@@ -181,14 +185,20 @@ private struct BackdropCardFocusContentView: View {
 
                                     Image(systemName: "play.fill")
                                         .font(LunaTheme.Font.pillIcon)
-                                        .foregroundStyle(LunaTheme.espressoInk)
+                                        .foregroundStyle(LunaTheme.linenPrimary)
+                                        .offset(x: 1.5)
                                         .frame(
                                             width: LunaTokens.Layout.playBadgeSize,
                                             height: LunaTokens.Layout.playBadgeSize
                                         )
-                                        .background(LunaTheme.champagneGradient, in: Circle())
+                                        .background(LunaTheme.surfaceCard.opacity(0.94), in: Circle())
+                                        .overlay(
+                                            Circle()
+                                                .strokeBorder(LunaTheme.champagneLight, lineWidth: 1.5)
+                                        )
+                                        .shadow(color: LunaTheme.champagneLight.opacity(0.18), radius: 10, x: 0, y: 2)
                                         .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
-                                        .opacity(isFocused ? 1.0 : 0.0)
+                                        .opacity(showsFocusedPlayBadge ? 1.0 : 0.0)
                                 }
 
                                 progressBar
@@ -223,7 +233,7 @@ private struct BackdropCardFocusContentView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(card.title)
                     .font(isCompactWidth ? LunaTheme.Font.subtitle.weight(.semibold) : LunaTheme.Font.cardTitle)
                     .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.linenPrimary.opacity(0.90))
@@ -235,6 +245,7 @@ private struct BackdropCardFocusContentView: View {
                         year: card.year,
                         rating: card.imdbRating,
                         fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",
+                        showsWatchedCheckmark: card.isCardWatched,
                         isFocused: isFocused,
                         font: isCompactWidth ? LunaTheme.Font.caption : LunaTheme.Font.subtitle
                     )
@@ -248,6 +259,8 @@ private struct BackdropCardFocusContentView: View {
             }
             .frame(width: width, alignment: .leading)
         }
+        .opacity((isSiblingDimmed && !isFocused) ? 0.90 : 1.0)
+        .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: isSiblingDimmed && !isFocused)
     }
 
     private var subtitleLine: String {

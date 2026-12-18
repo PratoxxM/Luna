@@ -228,11 +228,13 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if let nextView = context.nextFocusedView {
             let inHeader = isViewInSearchHeader(nextView)
             topEscapeSentinel.isEscapeArmed = inHeader
+            styleSearchTextFields(in: searchController.searchBar, depth: 0)
             if inHeader {
                 stripSystemChromeAndDividers(force: true)
             }
         } else {
             topEscapeSentinel.isEscapeArmed = false
+            styleSearchTextFields(in: searchController.searchBar, depth: 0)
         }
     }
 
@@ -300,6 +302,14 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
                 excluding: resultsHostingController.view,
                 containerWidth: containerWidth,
                 visited: &visited
+            )
+        }
+        var keyVisited = Set<ObjectIdentifier>()
+        for root in roots {
+            styleSearchKeyboardSpecialKeys(
+                in: root,
+                excluding: resultsHostingController.view,
+                visited: &keyVisited
             )
         }
     }
@@ -379,29 +389,108 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         guard depth < 6 else { return }
         for subview in view.subviews {
             if let textField = subview as? UITextField {
+                let isFieldFocused = textField.isFocused || textField.isFirstResponder
                 textField.overrideUserInterfaceStyle = .dark
                 textField.keyboardAppearance = .dark
                 textField.borderStyle = .none
                 textField.backgroundColor = UIColor(
                     red: 33.0 / 255.0,
-                    green: 25.0 / 255.0,
+                    green: 26.0 / 255.0,
                     blue: 20.0 / 255.0,
-                    alpha: 0.86
+                    alpha: 0.94
                 )
                 textField.layer.cornerRadius = 18
                 textField.layer.cornerCurve = .continuous
                 textField.layer.masksToBounds = true
-                textField.layer.borderWidth = LunaTheme.topLitBorderWidth
-                textField.layer.borderColor = UIColor(LunaTheme.warmSpecular.opacity(0.14)).cgColor
+                textField.layer.borderWidth = isFieldFocused ? 1.25 : 1.0
+                textField.layer.borderColor = isFieldFocused
+                    ? UIColor(LunaTheme.champagneLight.opacity(0.88)).cgColor
+                    : UIColor(LunaTheme.warmSpecular.opacity(0.12)).cgColor
                 textField.textColor = UIColor(LunaTheme.linenPrimary)
                 textField.tintColor = UIColor(LunaTheme.champagneLight)
                 textField.attributedPlaceholder = NSAttributedString(
                     string: placeholderText,
-                    attributes: [.foregroundColor: UIColor(LunaTheme.sandMuted.opacity(0.68))]
+                    attributes: [.foregroundColor: UIColor(LunaTheme.sandMuted.opacity(0.75))]
                 )
                 stripTextFieldColdMaterial(in: textField)
             }
             styleSearchTextFields(in: subview, depth: depth + 1)
+        }
+    }
+
+    nonisolated static func isSpecialKeyboardKeyLabel(_ raw: String?) -> Bool {
+        guard let raw else { return false }
+        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return ["123", "abc", "#+=", "space", "mellomrom", "slett", "delete", "tøm", "clear", "tidligere", "recent"].contains(normalized)
+    }
+
+    private func styleSearchKeyboardSpecialKeys(
+        in target: UIView,
+        excluding resultsView: UIView,
+        visited: inout Set<ObjectIdentifier>
+    ) {
+        guard visited.insert(ObjectIdentifier(target)).inserted else { return }
+        if target === resultsView || target === topEscapeSentinel { return }
+        if target is UIButton || target is UICollectionViewCell {
+            let width = max(target.bounds.width, target.frame.width)
+            let height = max(target.bounds.height, target.frame.height)
+            if (36...360).contains(width), (28...96).contains(height) {
+                var labels: [UILabel] = []
+                var images: [UIImageView] = []
+                var effects: [UIVisualEffectView] = []
+                collectKeyChromeSubviews(in: target, labels: &labels, images: &images, effects: &effects)
+                let hasSpecialText = labels.contains { Self.isSpecialKeyboardKeyLabel($0.text) }
+                let hasSymbolWithoutChar = images.contains { $0.image != nil } && labels.allSatisfy {
+                    ($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count != 1
+                }
+                if hasSpecialText || hasSymbolWithoutChar {
+                    let hostSurface = (target as? UICollectionViewCell)?.contentView ?? target
+                    if target.isFocused {
+                        hostSurface.backgroundColor = nil
+                        effects.forEach {
+                            $0.isHidden = false
+                            $0.contentView.backgroundColor = nil
+                        }
+                    } else {
+                        effects.forEach { effect in
+                            let hasTextOrIcon = labels.contains { $0.isDescendant(of: effect) }
+                                || images.contains { $0.isDescendant(of: effect) }
+                            if hasTextOrIcon {
+                                effect.isHidden = false
+                                effect.contentView.backgroundColor = UIColor(LunaTheme.surfaceCard)
+                            } else {
+                                effect.isHidden = true
+                            }
+                        }
+                        hostSurface.backgroundColor = UIColor(LunaTheme.surfaceCard)
+                        hostSurface.layer.cornerRadius = min(height * 0.5, 10)
+                        hostSurface.layer.cornerCurve = .continuous
+                        hostSurface.layer.masksToBounds = true
+                        let sandColor = UIColor(LunaTheme.sandMuted)
+                        labels.forEach { $0.textColor = sandColor }
+                        (target as? UIButton)?.setTitleColor(sandColor, for: .normal)
+                        images.forEach { $0.tintColor = sandColor }
+                    }
+                    return
+                }
+            }
+        }
+        for subview in target.subviews {
+            styleSearchKeyboardSpecialKeys(in: subview, excluding: resultsView, visited: &visited)
+        }
+    }
+
+    private func collectKeyChromeSubviews(
+        in root: UIView,
+        labels: inout [UILabel],
+        images: inout [UIImageView],
+        effects: inout [UIVisualEffectView]
+    ) {
+        for child in root.subviews {
+            if let label = child as? UILabel { labels.append(label) }
+            else if let image = child as? UIImageView { images.append(image) }
+            else if let effect = child as? UIVisualEffectView { effects.append(effect) }
+            collectKeyChromeSubviews(in: child, labels: &labels, images: &images, effects: &effects)
         }
     }
 

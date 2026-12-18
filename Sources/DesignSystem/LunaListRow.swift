@@ -1,20 +1,5 @@
 import SwiftUI
 
-struct LunaCounterCapsule: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(LunaTheme.Font.badge.monospacedDigit())
-            .foregroundStyle(LunaTheme.sandMuted)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 5)
-            .lunaSmokedSurface(isCapsule: true)
-    }
-}
-
 /// Canonical sentence-case section header with optional muted trailing metadata or action.
 struct LunaSectionHeader<Trailing: View>: View {
     let title: String
@@ -41,7 +26,11 @@ struct LunaSectionHeader<Trailing: View>: View {
             Spacer(minLength: 16)
 
             if let metaText, !metaText.isEmpty {
-                LunaCounterCapsule(text: metaText)
+                Text(metaText)
+                    .font(LunaTheme.Font.subtitle.monospacedDigit())
+                    .foregroundStyle(LunaTheme.sandMuted)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
 
             trailing()
@@ -320,7 +309,7 @@ struct LunaListRow: View {
                 compactVertical: compactVertical
             )
         }
-        .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous))
+        .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.modalRowRadius, style: .continuous))
         .focused($isDirectFocused)
     }
 }
@@ -348,7 +337,7 @@ private struct LunaListRowLabel: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.card, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: LunaTheme.modalRowRadius, style: .continuous)
         let accentColor = isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight
 
         HStack(spacing: 16) {

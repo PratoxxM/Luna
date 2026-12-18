@@ -228,6 +228,8 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertEqual(client.lock.withLock { $0.queries }, ["Dune"])
         XCTAssertEqual(client.lock.withLock { $0.kinds }, ["all"])
         XCTAssertEqual(vm.results.first?.title, "Dune: Dune")
+        XCTAssertEqual(vm.localCount, 1)
+        XCTAssertEqual(vm.resultsSummaryText, "1 treff")
         XCTAssertTrue(session.recent.isEmpty)
 
         // Kind filter triggers wire query with kind=series

@@ -59,9 +59,7 @@ public final class SearchViewModel {
     }
 
     public var resultsSummaryText: String {
-        localCount > 0
-            ? "\(LunaCopy.searchHits(results.count)) · \(localCount) lokalt"
-            : LunaCopy.searchHits(results.count)
+        LunaCopy.searchHits(results.count)
     }
 
     public func loadRecentSearches(session: any SearchSessionContext) {

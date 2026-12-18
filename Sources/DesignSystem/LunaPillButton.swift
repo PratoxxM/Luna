@@ -26,8 +26,8 @@ private struct LunaChromelessButtonBody: View {
 }
 
 /// Shared primary CTA button style (`▶ Spill av`, `▶ Fortsett`, `↻ Ny kode`):
-/// brushed champagne gradient + `espressoInk` foreground + two-layer focus lift (`1.05×`),
-/// reading `@Environment(\.isFocused)` inside a private inner view with `.focusEffectDisabled(true)`.
+/// - Unfocused: calm `#211A14` surface, subtle border, `#D6B77A` champagne label/icon, zero glow.
+/// - Focused: warm `#292119` surface, crisp `1.5 pt` `#D6B77A` champagne border, `#F4EBDD` ivory label/icon & two-layer focus lift (`1.045×`).
 struct LunaPrimaryCTAButtonStyle: ButtonStyle {
     let minWidth: CGFloat?
     let minHeight: CGFloat
@@ -66,25 +66,19 @@ private struct LunaPrimaryCTAButtonBody: View {
         let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
         configuration.label
             .font(LunaTheme.Font.primaryPlayLabel.monospacedDigit())
-            .foregroundStyle(isFocused ? LunaTheme.espressoInk : LunaTheme.champagneLight)
+            .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.champagneLight)
             .padding(.horizontal, horizontalPadding)
             .frame(minWidth: minWidth, minHeight: minHeight)
             .background {
-                if isFocused {
-                    Capsule().fill(LunaTheme.primaryCTAFocusedGradient)
-                } else {
-                    ZStack {
-                        Capsule().fill(LunaTheme.espressoBase.opacity(LunaTheme.primaryCTARestingBaseOpacity))
-                        Capsule().fill(LunaTheme.champagneDeep.opacity(LunaTheme.primaryCTARestingTintOpacity))
-                    }
-                }
+                Capsule().fill(isFocused ? LunaTheme.controlFocusedFill : LunaTheme.controlRestingFill)
             }
             .overlay {
-                if !isFocused {
-                    Capsule()
-                        .strokeBorder(LunaTheme.primaryCTARestingBorderColor, lineWidth: 1.0)
-                        .allowsHitTesting(false)
-                }
+                Capsule()
+                    .strokeBorder(
+                        isFocused ? LunaTheme.controlFocusedBorderColor : LunaTheme.primaryCTARestingBorderColor,
+                        lineWidth: isFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
+                    )
+                    .allowsHitTesting(false)
             }
             .contentShape(Capsule())
             .scaleEffect(pressScale)
@@ -98,10 +92,10 @@ private struct LunaPrimaryCTAButtonBody: View {
 }
 
 /// Shared filter/toggle/segment pill button style:
-/// - Unselected unfocused: lightweight smoked glass (`lunaSmokedSurface`)
-/// - Selected unfocused: calm `champagneLight @ 18%` capsule + `champagneLight` foreground
-/// - Focused: brushed `champagneGradient` + `espressoInk` + two-layer focus lift (`1.05×`)
-/// - Destructive: frameless `terracottaAlert @ 16%` + `terracottaAlert` text
+/// - Unselected unfocused: `#211A14` surface + `#B8A997` text + subtle border
+/// - Selected unfocused: `#292119` surface + `#D6B77A` text + `1.0 pt` `#D6B77A` @ 32% border
+/// - Focused: `#292119` surface + `1.5 pt` `#D6B77A` border + `#F4EBDD` text + two-layer focus lift (`1.045×`)
+/// - Destructive: dark `#31221C` focused / `#211A14` resting surface + `terracottaAlert` edge/glow
 struct LunaFilterPillButtonStyle: ButtonStyle {
     let isSelected: Bool
     let isDestructive: Bool
@@ -155,26 +149,13 @@ private struct LunaFilterPillButtonBody: View {
             .frame(minHeight: minHeight)
             .background {
                 if isDestructive {
-                    ZStack {
-                        Capsule().fill(LunaTheme.espressoBase.opacity(isFocused ? LunaTheme.controlFocusedBaseOpacity : LunaTheme.primaryCTARestingBaseOpacity))
-                        Capsule().fill(LunaTheme.terracottaAlert.opacity(isFocused ? LunaTheme.destructiveFocusedTintOpacity : LunaTheme.destructiveRestingTintOpacity))
-                    }
+                    Capsule().fill(isFocused ? LunaTheme.destructiveFocusedSurface : LunaTheme.controlRestingFill)
                 } else if isFocused {
-                    ZStack {
-                        Capsule().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlFocusedBaseOpacity))
-                        Capsule().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlFocusedTintOpacity))
-                        Capsule().fill(LunaTheme.warmSpecular.opacity(LunaTheme.controlFocusedSpecularOpacity))
-                    }
+                    Capsule().fill(LunaTheme.controlFocusedFill)
                 } else if isSelected {
-                    ZStack {
-                        Capsule().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlSelectedBaseOpacity))
-                        Capsule().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlSelectedTintOpacity))
-                    }
+                    Capsule().fill(LunaTheme.controlSelectedFill)
                 } else {
-                    ZStack {
-                        Capsule().fill(LunaTheme.espressoBase.opacity(LunaSmokedBadge.defaultBaseOpacity))
-                        Capsule().fill(LunaTheme.warmSpecular.opacity(LunaSmokedBadge.defaultSpecularOpacity))
-                    }
+                    Capsule().fill(LunaTheme.controlRestingFill)
                 }
             }
             .overlay {
@@ -182,7 +163,7 @@ private struct LunaFilterPillButtonBody: View {
                     Capsule()
                         .strokeBorder(
                             isFocused ? LunaTheme.destructiveFocusedBorderColor : LunaTheme.destructiveRestingBorderColor,
-                            lineWidth: isFocused ? LunaTheme.controlFocusedBorderWidth : LunaTheme.topLitBorderWidth
+                            lineWidth: isFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
                         )
                         .allowsHitTesting(false)
                 } else if isFocused {
@@ -191,11 +172,11 @@ private struct LunaFilterPillButtonBody: View {
                         .allowsHitTesting(false)
                 } else if isSelected {
                     Capsule()
-                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.controlSelectedBorderWidth)
                         .allowsHitTesting(false)
                 } else {
                     Capsule()
-                        .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
                         .allowsHitTesting(false)
                 }
             }
@@ -297,7 +278,7 @@ struct LunaPillButton: View {
             return isFocused ? LunaTheme.linenPrimary : LunaTheme.terracottaAlert
         }
         if prominence == .primary {
-            return isFocused ? LunaTheme.espressoInk : LunaTheme.champagneLight
+            return isFocused ? LunaTheme.linenPrimary : LunaTheme.champagneLight
         }
         if isFocused {
             return LunaTheme.linenPrimary
@@ -371,7 +352,7 @@ struct LunaPillButton: View {
             return isFocused ? LunaTheme.linenPrimary : LunaTheme.terracottaAlert
         }
         if prominence == .primary {
-            return isFocused ? LunaTheme.espressoInk : LunaTheme.champagneLight
+            return isFocused ? LunaTheme.linenPrimary : LunaTheme.champagneLight
         }
         return isFocused ? LunaTheme.champagneLight : LunaTheme.sandMuted
     }
@@ -435,7 +416,7 @@ private struct LunaPillLabel: View {
                     .fill(
                         isDestructive
                             ? (effectiveFocused ? LunaTheme.linenPrimary : LunaTheme.terracottaAlert)
-                            : ((prominence == .primary && effectiveFocused) ? LunaTheme.espressoInk : leadingDotColor)
+                            : leadingDotColor
                     )
                     .frame(width: 8, height: 8)
             }
@@ -503,22 +484,23 @@ private struct LunaPillLabel: View {
             Capsule()
                 .strokeBorder(
                     effectiveFocused ? LunaTheme.destructiveFocusedBorderColor : LunaTheme.destructiveRestingBorderColor,
-                    lineWidth: effectiveFocused ? LunaTheme.controlFocusedBorderWidth : LunaTheme.topLitBorderWidth
+                    lineWidth: effectiveFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
                 )
         } else if prominence == .primary {
-            if !effectiveFocused {
-                Capsule()
-                    .strokeBorder(LunaTheme.primaryCTARestingBorderColor, lineWidth: 1.0)
-            }
+            Capsule()
+                .strokeBorder(
+                    effectiveFocused ? LunaTheme.controlFocusedBorderColor : LunaTheme.primaryCTARestingBorderColor,
+                    lineWidth: effectiveFocused ? LunaTheme.controlFocusedBorderWidth : 1.0
+                )
         } else if effectiveFocused {
             Capsule()
                 .strokeBorder(LunaTheme.controlFocusedBorderColor, lineWidth: LunaTheme.controlFocusedBorderWidth)
         } else if isSelected {
             Capsule()
-                .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
-        } else if prominence == .glassPill {
+                .strokeBorder(LunaTheme.controlSelectedBorderColor, lineWidth: LunaTheme.controlSelectedBorderWidth)
+        } else {
             Capsule()
-                .strokeBorder(LunaTheme.topLitBorderGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
         }
     }
 
@@ -563,44 +545,27 @@ private struct LunaPillLabel: View {
             return effectiveFocused ? LunaTheme.linenPrimary : LunaTheme.terracottaAlert
         }
         if prominence == .primary {
-            return effectiveFocused ? LunaTheme.espressoInk : LunaTheme.champagneLight
+            return effectiveFocused ? LunaTheme.linenPrimary : LunaTheme.champagneLight
         }
-        if effectiveFocused || isSelected {
+        if effectiveFocused {
+            return LunaTheme.linenPrimary
+        }
+        if isSelected {
             return LunaTheme.champagneLight
         }
-        return LunaTheme.muted
+        return LunaTheme.sandMuted
     }
 
     private var backgroundView: some View {
-        ZStack {
+        Group {
             if isDestructive {
-                Capsule().fill(LunaTheme.espressoBase.opacity(effectiveFocused ? LunaTheme.controlFocusedBaseOpacity : LunaTheme.primaryCTARestingBaseOpacity))
-                Capsule().fill(LunaTheme.terracottaAlert.opacity(effectiveFocused ? LunaTheme.destructiveFocusedTintOpacity : LunaTheme.destructiveRestingTintOpacity))
-            } else if prominence == .primary {
-                if effectiveFocused {
-                    Capsule().fill(LunaTheme.primaryCTAFocusedGradient)
-                } else {
-                    Capsule().fill(LunaTheme.espressoBase.opacity(LunaTheme.primaryCTARestingBaseOpacity))
-                    Capsule().fill(LunaTheme.champagneDeep.opacity(LunaTheme.primaryCTARestingTintOpacity))
-                }
+                Capsule().fill(effectiveFocused ? LunaTheme.destructiveFocusedSurface : LunaTheme.controlRestingFill)
             } else if effectiveFocused {
-                Capsule().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlFocusedBaseOpacity))
-                Capsule().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlFocusedTintOpacity))
-                Capsule().fill(LunaTheme.warmSpecular.opacity(LunaTheme.controlFocusedSpecularOpacity))
+                Capsule().fill(LunaTheme.controlFocusedFill)
             } else if isSelected {
-                Capsule().fill(LunaTheme.espressoBase.opacity(LunaTheme.controlSelectedBaseOpacity))
-                Capsule().fill(LunaTheme.champagneDeep.opacity(LunaTheme.controlSelectedTintOpacity))
+                Capsule().fill(LunaTheme.controlSelectedFill)
             } else {
-                switch prominence {
-                case .primary:
-                    Capsule().fill(LunaTheme.primaryCTAFocusedGradient)
-                case .glassPill:
-                    Capsule().fill(LunaTheme.espressoBase.opacity(LunaSmokedBadge.defaultBaseOpacity))
-                    Capsule().fill(LunaTheme.warmSpecular.opacity(LunaSmokedBadge.defaultSpecularOpacity))
-                case .subtleChip:
-                    Capsule().fill(LunaTheme.espressoBase.opacity(0.64))
-                    Capsule().fill(LunaTheme.warmSpecular.opacity(0.05))
-                }
+                Capsule().fill(LunaTheme.controlRestingFill)
             }
         }
         .transaction { $0.animation = nil }
@@ -608,17 +573,14 @@ private struct LunaPillLabel: View {
 
     private var badgeBackground: Color {
         if isDestructive {
-            return LunaTheme.terracottaAlert.opacity(effectiveFocused ? 0.28 : 0.16)
+            return LunaTheme.terracottaAlert.opacity(effectiveFocused ? 0.24 : 0.14)
         }
         if prominence == .primary {
-            return effectiveFocused ? LunaTheme.espressoInk.opacity(0.16) : LunaTheme.champagneDeep.opacity(0.22)
+            return effectiveFocused ? LunaTheme.surfacePanel : LunaTheme.surfaceCard
         }
-        if effectiveFocused {
-            return LunaTheme.espressoBase.opacity(0.45)
+        if effectiveFocused || isSelected {
+            return LunaTheme.surfacePanel
         }
-        if isSelected {
-            return LunaTheme.champagneDeep.opacity(0.22)
-        }
-        return LunaTheme.warmSpecular.opacity(0.07)
+        return LunaTheme.surfaceCard
     }
 }

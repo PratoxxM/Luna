@@ -1,6 +1,17 @@
 import SwiftUI
 
 struct DetailHeroHeaderView: View {
+    enum HeroActionFocus: Hashable, Sendable {
+        case play
+        case edition
+        case monitor
+        case watchlist
+        case watched
+        case more
+    }
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let item: TvItemDetail
     let client: LunaCoreClient?
     let primaryPlayTitle: String
@@ -16,7 +27,7 @@ struct DetailHeroHeaderView: View {
     var onPickSource: () -> Void = {}
     var onOpenMore: () -> Void = {}
 
-    @FocusState private var isAnyHeroButtonFocused: Bool
+    @FocusState private var focusedHeroAction: HeroActionFocus?
 
     private var heroMinHeight: CGFloat {
         Self.heroMinHeight(for: item.mediaType)
@@ -38,15 +49,47 @@ struct DetailHeroHeaderView: View {
         return trimmed
     }
 
+    nonisolated static func isAccentFormatBadge(_ raw: String) -> Bool {
+        let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower.contains("dolby vision")
+            || lower == "dv"
+            || lower.hasPrefix("dv ")
+            || lower == "dovi"
+            || lower.contains("hdr")
+    }
+
+    nonisolated static func watchlistIconName(inWatchlist: Bool) -> String {
+        inWatchlist ? "text.badge.checkmark" : "plus"
+    }
+
+    nonisolated static func watchedIconName(watched: Bool) -> String {
+        watched ? "eye.fill" : "eye"
+    }
+
+    nonisolated static func iconHelperText(
+        for focusedAction: HeroActionFocus?,
+        item: TvItemDetail
+    ) -> String? {
+        switch focusedAction {
+        case .watchlist:
+            return item.inWatchlist ? "Fjern fra huskeliste" : "Legg til i huskeliste"
+        case .watched:
+            return item.watched ? "Marker som usett" : "Marker som sett"
+        case .more:
+            return "Flere valg"
+        case .play, .edition, .monitor, .none:
+            return nil
+        }
+    }
+
     var body: some View {
         let landscapeURL = client?.resolveArtworkURL(item.backdropUrl ?? item.cardBackdropUrl, target: .backdrop)
         let fallbackPosterURL = landscapeURL == nil ? client?.resolveArtworkURL(item.posterUrl, target: .poster2x) : nil
         let isMovie = (item.mediaType == "movie")
         let formatBadges = Array(displayedBadges.prefix(4))
-        let storageText = Self.storageLabel(for: item.availability)
         let originalTitleLine = Self.distinctOriginalTitle(for: item)
         let creditsLine = item.compactCreditsLine
-        let isNvmeHighlight = item.availability?.isLocalNvme == true || item.availability?.isLocalSplit == true
+        let helperText = Self.iconHelperText(for: focusedHeroAction, item: item)
 
         VStack(alignment: .leading, spacing: isMovie ? 16 : 10) {
             DetailHeroTitleLogoView(
@@ -58,43 +101,22 @@ struct DetailHeroHeaderView: View {
                 maxHeight: isMovie ? 150 : 112
             )
 
-            // Single calm metadata line with amber star (watched status shown on ✓ Sett action pill)
+            // Single calm metadata line with champagne star
             heroMetadataView
                 .frame(maxWidth: 960, alignment: .leading)
 
-            // Frameless warm smoked glass technical & storage pills
-            if storageText != nil || !formatBadges.isEmpty {
+            // Sleek, frameless 6 pt cinema format micro-rectangles
+            if !formatBadges.isEmpty {
                 HStack(spacing: 10) {
-                    if let storageText {
-                        if isNvmeHighlight {
-                            LunaSmokedBadge(
-                                text: storageText,
-                                dotColor: LunaTheme.champagneLight,
-                                textColor: LunaTheme.champagneLight,
-                                isCapsule: true,
-                                horizontalPadding: 14,
-                                verticalPadding: 6,
-                                tracking: LunaTheme.techBadgeTracking
-                            )
-                        } else {
-                            LunaSmokedBadge(
-                                text: storageText,
-                                textColor: LunaTheme.sandMuted,
-                                isCapsule: true,
-                                horizontalPadding: 14,
-                                verticalPadding: 6,
-                                tracking: LunaTheme.techBadgeTracking
-                            )
-                        }
-                    }
-
                     ForEach(formatBadges, id: \.self) { badge in
                         LunaSmokedBadge(
                             text: Self.formattedBadgeLabel(badge),
-                            textColor: LunaTheme.sandMuted,
-                            isCapsule: true,
-                            horizontalPadding: 14,
-                            verticalPadding: 6,
+                            textColor: Self.isAccentFormatBadge(badge) ? LunaTheme.champagneLight : LunaTheme.sandMuted,
+                            cornerRadius: LunaTheme.cinemaTagRadius,
+                            isCapsule: false,
+                            isUppercase: true,
+                            horizontalPadding: 10,
+                            verticalPadding: 4,
                             tracking: LunaTheme.techBadgeTracking
                         )
                     }
@@ -120,8 +142,8 @@ struct DetailHeroHeaderView: View {
                     .frame(maxWidth: 960, alignment: .leading)
             }
 
-            // Action row: Brushed champagne Primary Play + Utgave (+ Auto-hent on series) + circular icon actions
-            HStack(spacing: 12) {
+            // Action row: Calm Primary Play + Utgave (+ Auto-hent on series) + circular icon actions with reserved helper line
+            HStack(alignment: .top, spacing: 12) {
                 LunaPillButton(
                     primaryPlayTitle,
                     systemImage: "play.fill",
@@ -132,6 +154,7 @@ struct DetailHeroHeaderView: View {
                     onPlay()
                 }
                 .focusEffectDisabled(true)
+                .focused($focusedHeroAction, equals: .play)
                 .prefersDefaultFocus(prefersDefaultPlayFocus, in: focusNamespace)
 
                 LunaPillButton(
@@ -143,6 +166,7 @@ struct DetailHeroHeaderView: View {
                     onPickSource()
                 }
                 .focusEffectDisabled(true)
+                .focused($focusedHeroAction, equals: .edition)
 
                 if !isMovie {
                     LunaPillButton(
@@ -155,41 +179,68 @@ struct DetailHeroHeaderView: View {
                         onToggleMonitor()
                     }
                     .focusEffectDisabled(true)
+                    .focused($focusedHeroAction, equals: .monitor)
                 }
 
-                LunaIconButton(
-                    systemImage: item.inWatchlist ? "bookmark.fill" : "bookmark",
-                    isSelected: item.inWatchlist,
-                    accessibilityLabel: item.inWatchlist ? "Fjern fra huskeliste" : "Huskeliste"
-                ) {
-                    onHeroInteracted?()
-                    onToggleWatchlist()
-                }
-                .focusEffectDisabled(true)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        LunaIconButton(
+                            systemImage: Self.watchlistIconName(inWatchlist: item.inWatchlist),
+                            isSelected: item.inWatchlist,
+                            externalIsFocused: focusedHeroAction == .watchlist,
+                            accessibilityLabel: item.inWatchlist ? "Fjern fra huskeliste" : "Legg til i huskeliste"
+                        ) {
+                            onHeroInteracted?()
+                            onToggleWatchlist()
+                        }
+                        .focusEffectDisabled(true)
+                        .focused($focusedHeroAction, equals: .watchlist)
 
-                LunaIconButton(
-                    systemImage: "checkmark",
-                    isSelected: item.watched,
-                    accessibilityLabel: watchedButtonAccessibilityLabel
-                ) {
-                    onHeroInteracted?()
-                    onToggleWatched()
-                }
-                .focusEffectDisabled(true)
+                        LunaIconButton(
+                            systemImage: Self.watchedIconName(watched: item.watched),
+                            isSelected: item.watched,
+                            externalIsFocused: focusedHeroAction == .watched,
+                            accessibilityLabel: watchedButtonAccessibilityLabel
+                        ) {
+                            onHeroInteracted?()
+                            onToggleWatched()
+                        }
+                        .focusEffectDisabled(true)
+                        .focused($focusedHeroAction, equals: .watched)
 
-                LunaIconButton(
-                    systemImage: "ellipsis",
-                    isSelected: false,
-                    accessibilityLabel: "Flere valg"
-                ) {
-                    onHeroInteracted?()
-                    onOpenMore()
+                        LunaIconButton(
+                            systemImage: "ellipsis",
+                            isSelected: false,
+                            externalIsFocused: focusedHeroAction == .more,
+                            accessibilityLabel: "Flere valg"
+                        ) {
+                            onHeroInteracted?()
+                            onOpenMore()
+                        }
+                        .focusEffectDisabled(true)
+                        .focused($focusedHeroAction, equals: .more)
+                    }
+
+                    Color.clear
+                        .frame(width: 192, height: 28)
+                        .overlay(alignment: .leading) {
+                            Text(helperText ?? " ")
+                                .font(LunaTheme.Font.iconHelperLabel)
+                                .foregroundStyle(LunaTheme.sandMuted)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .opacity(helperText == nil ? 0.0 : 1.0)
+                                .animation(
+                                    LunaFocusStyle.calmEaseOut(duration: 0.16, reduceMotion: reduceMotion),
+                                    value: helperText
+                                )
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
-                .focusEffectDisabled(true)
             }
-            .focused($isAnyHeroButtonFocused)
-            .onChange(of: isAnyHeroButtonFocused) { _, focused in
-                if focused {
+            .onChange(of: focusedHeroAction) { _, focused in
+                if focused != nil {
                     onHeroInteracted?()
                 }
             }
@@ -200,8 +251,8 @@ struct DetailHeroHeaderView: View {
                 onPlay()
             }
         }
-        .padding(.top, isMovie ? 120 : 144)
-        .padding(.bottom, isMovie ? 64 : 12)
+        .padding(.top, isMovie ? 120 : 132)
+        .padding(.bottom, isMovie ? 44 : 0)
         .padding(.horizontal, horizontalGutter)
         .frame(maxWidth: .infinity, minHeight: heroMinHeight, alignment: .bottomLeading)
         .background(alignment: .top) {
@@ -357,15 +408,6 @@ struct DetailHeroHeaderView: View {
             return ["Ny episode \(normalizedLeading)"]
         }
         return []
-    }
-
-    nonisolated static func storageLabel(for availability: TvAvailabilityInfo?) -> String? {
-        guard let availability else { return nil }
-        if availability.state == "upcoming" { return "Kommer" }
-        if availability.isLocalSplit { return LunaCopy.storageCompactSplitLabel }
-        if availability.isLocalNvme { return "På NVMe" }
-        if availability.isLocalArchive { return "I Arkiv" }
-        return nil
     }
 
     nonisolated static func distinctOriginalTitle(for item: TvItemDetail) -> String? {

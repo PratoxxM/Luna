@@ -48,7 +48,7 @@ struct LunaSelectableRow: View {
         compact: Bool = false,
         hdrSafe: Bool = false,
         externalIsFocused: Bool? = nil,
-        cornerRadius: CGFloat = LunaTokens.Radius.card,
+        cornerRadius: CGFloat = LunaTheme.modalRowRadius,
         action: @escaping () -> Void
     ) {
         self.title = title
@@ -73,8 +73,7 @@ struct LunaSelectableRow: View {
         isDestructive: Bool
     ) -> Color {
         if isFocused {
-            return (isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight)
-                .opacity(focusedFillOpacity)
+            return isDestructive ? LunaTheme.destructiveFocusedSurface : LunaTheme.surfaceCard
         }
         if isSelected {
             return (isDestructive ? LunaTheme.terracottaAlert : LunaTheme.champagneLight)

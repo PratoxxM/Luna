@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct EpisodeCardView: View {
-    static let captionSpacing: CGFloat = 8
+    static let captionSpacing: CGFloat = 10
     static let spoilerBlurRadius: CGFloat = 24
     static let spoilerOverlayOpacity: Double = 0.30
 
@@ -32,7 +32,7 @@ struct EpisodeCardView: View {
         VStack(alignment: .leading, spacing: Self.captionSpacing) {
             Button(action: onPlay) {
                 ZStack {
-                    LunaTheme.surface
+                    LunaTheme.surfaceCard
 
                     CachedArtworkView(
                         url: stillURL,
@@ -48,7 +48,7 @@ struct EpisodeCardView: View {
                     .opacity(
                         shouldMaskSpoilers
                             ? 0.85
-                            : (upcoming ? 0.65 : (isFocused ? 1.0 : LunaTokens.Layout.restPosterBrightness))
+                            : (upcoming ? 0.65 : (isFocused ? 1.0 : 0.96))
                     )
                     .frame(width: cardWidth, height: cardHeight)
                     .clipped()
@@ -138,7 +138,7 @@ struct EpisodeCardView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(displayTitle)
                     .font(LunaTheme.Font.subtitle.weight(.semibold))
                     .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.linenPrimary.opacity(0.90))

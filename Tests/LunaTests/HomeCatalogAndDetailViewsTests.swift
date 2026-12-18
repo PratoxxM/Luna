@@ -172,8 +172,18 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: richSeries), ["4K HDR10+", "TrueHD Atmos", "DV"])
         XCTAssertEqual(DetailHeroHeaderView.distinctOriginalTitle(for: richSeries), "Severance")
         XCTAssertEqual(DetailHeroHeaderView.detailLeadingMetadataParts(for: richSeries), ["2022", "Sci-Fi og fantasy, Drama"])
-        XCTAssertEqual(DetailHeroHeaderView.storageLabel(for: richSeries.availability), "På NVMe")
-        XCTAssertNil(DetailHeroHeaderView.storageLabel(for: TvAvailabilityInfo(state: "remote", tier: "vfs")))
+        XCTAssertEqual(DetailHeroHeaderView.watchlistIconName(inWatchlist: false), "plus")
+        XCTAssertEqual(DetailHeroHeaderView.watchlistIconName(inWatchlist: true), "text.badge.checkmark")
+        XCTAssertEqual(DetailHeroHeaderView.watchedIconName(watched: false), "eye")
+        XCTAssertEqual(DetailHeroHeaderView.watchedIconName(watched: true), "eye.fill")
+        XCTAssertEqual(DetailHeroHeaderView.iconHelperText(for: .watchlist, item: richSeries), "Fjern fra huskeliste")
+        XCTAssertEqual(DetailHeroHeaderView.iconHelperText(for: .watched, item: richSeries), "Marker som sett")
+        XCTAssertEqual(DetailHeroHeaderView.iconHelperText(for: .more, item: richSeries), "Flere valg")
+        XCTAssertNil(DetailHeroHeaderView.iconHelperText(for: .play, item: richSeries))
+        XCTAssertTrue(DetailHeroHeaderView.isAccentFormatBadge("Dolby Vision"))
+        XCTAssertFalse(DetailHeroHeaderView.isAccentFormatBadge("Atmos"))
+        XCTAssertEqual(DetailMoreSheetView.watchedIcon(isWatched: false), "eye")
+        XCTAssertEqual(DetailMoreSheetView.watchedIcon(isWatched: true), "eye.slash")
         XCTAssertEqual(LunaIconButton.resolveBorderColor(isFocused: false, isSelected: false), .clear)
         XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: false, isSelected: true), LunaTheme.champagneLight)
         XCTAssertEqual(LunaIconButton.resolveIconForeground(isFocused: true, isSelected: true), LunaTheme.linenPrimary)
@@ -208,6 +218,8 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: kjellerstuaBadgesSeries), ["4K", "Dolby Vision", "Atmos", "7.1"])
         let stuaBadgesSeries = TvItemDetail(itemId: "series:tmdb:95398", mediaType: "series", ids: TvMediaIds(tmdb: 95398), title: "Øygarden", badges: ["4K", "HDR10+", "Atmos", "5.1.2", "I Arkiv"], inWatchlist: false, watched: false)
         XCTAssertEqual(DetailHeroHeaderView.displayedBadges(for: stuaBadgesSeries), ["4K", "HDR10+", "Atmos", "5.1.2"])
+        XCTAssertEqual(DetailHeroHeaderView.iconHelperText(for: .watchlist, item: stuaBadgesSeries), "Legg til i huskeliste")
+        XCTAssertEqual(DetailHeroHeaderView.iconHelperText(for: .watched, item: kjellerstuaBadgesSeries), "Marker som usett")
         let longHero = DetailHeroHeaderView(
             item: kjellerstuaBadgesSeries,
             client: nil,
@@ -460,9 +472,16 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertNil(BackdropCardView.resolvedContinueTopBadge(for: PreviewMockFixtures.luksusfellenCard))
         XCTAssertEqual(BackdropCardView.resolvedContinueTopBadge(for: PreviewMockFixtures.lykkelandCard)?.label, "Fra iPhone")
         XCTAssertEqual(BackdropCardView.resolvedContinueTopBadge(for: PreviewMockFixtures.severanceCard)?.label, "I kveld")
-        let ssdPoster = PosterCardView(card: ssdCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
-        let archivePoster = PosterCardView(card: archiveCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
-        let splitPoster = PosterCardView(card: splitCard, client: nil, width: LunaTokens.Layout.gridPosterW, showStorageBadge: true, showRestingTitle: true, onSelect: {})
+        XCTAssertEqual(ShelfRowView.continueBackdropWidth, 536)
+        XCTAssertEqual(ShelfRowView.continueBackdropHeight, 302)
+        XCTAssertEqual(ShelfRowView.compactBackdropWidth, 416)
+        XCTAssertEqual(ShelfRowView.compactBackdropHeight, 234)
+        XCTAssertTrue(BackdropCardView.showsFocusedContinuePlayBadge(variant: .continueWatching, isFocused: true))
+        XCTAssertFalse(BackdropCardView.showsFocusedContinuePlayBadge(variant: .continueWatching, isFocused: false))
+        XCTAssertFalse(BackdropCardView.showsFocusedContinuePlayBadge(variant: .upcomingEpisode, isFocused: true))
+        let ssdPoster = PosterCardView(card: ssdCard, client: nil, width: LunaTokens.Layout.gridPosterW, showRestingTitle: true, onSelect: {})
+        let archivePoster = PosterCardView(card: archiveCard, client: nil, width: LunaTokens.Layout.gridPosterW, showRestingTitle: true, onSelect: {})
+        let splitPoster = PosterCardView(card: splitCard, client: nil, width: LunaTokens.Layout.gridPosterW, showRestingTitle: true, onSelect: {})
 
         let posterRowHost = UIHostingController(
             rootView: HStack(spacing: LunaTokens.Layout.gridCardGap) {
@@ -541,6 +560,9 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertEqual(searchContainers.first?.searchController.obscuresBackgroundDuringPresentation, false)
         XCTAssertEqual(searchContainers.first?.searchController.searchBar.keyboardAppearance, .dark)
         XCTAssertEqual(searchContainers.first?.resultsHostingController.safeAreaRegions, [.container, .keyboard])
+        XCTAssertTrue(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("123"))
+        XCTAssertTrue(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("SPACE"))
+        XCTAssertFalse(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("a"))
         searchVM.query = "Severance"
         XCTAssertEqual(searchVM.trimmedQuery, "Severance")
 
@@ -573,7 +595,7 @@ final class HomeCatalogAndDetailViewsTests: XCTestCase {
         XCTAssertGreaterThan(spoilerFit.height, LunaTokens.Layout.episodeH)
         XCTAssertEqual(EpisodeCardView.spoilerBlurRadius, 24)
         XCTAssertEqual(EpisodeCardView.spoilerOverlayOpacity, 0.30, accuracy: 0.001)
-        XCTAssertEqual(EpisodeCardView.captionSpacing, 8)
+        XCTAssertEqual(EpisodeCardView.captionSpacing, 10)
 
         let personHost = UIHostingController(
             rootView: NavigationStack {
