@@ -207,12 +207,12 @@ enum NativeTVSearchChromeStyler {
                 if imageView.contentMode != .center {
                     imageView.contentMode = .center
                 }
-                if max(img.size.width, img.size.height) > 30.0,
+                if max(img.size.width, img.size.height) > 34.0,
                    let resized = UIImage(systemName: "magnifyingglass", withConfiguration: targetConfig)?
                        .withRenderingMode(.alwaysTemplate) {
                     imageView.image = resized
                 }
-                if max(imageView.image?.size.width ?? 0, imageView.image?.size.height ?? 0) <= 30.0,
+                if max(imageView.image?.size.width ?? 0, imageView.image?.size.height ?? 0) <= 34.0,
                    imageView.contentMode == .center,
                    !CATransform3DIsIdentity(imageView.layer.transform) {
                     CATransaction.begin()
@@ -227,7 +227,7 @@ enum NativeTVSearchChromeStyler {
                     imageView.bounds.width,
                     imageView.bounds.height
                 )
-                if measured > 30.0 {
+                if measured > 34.0 {
                     let scale = min(1.0, max(0.42, targetSearchIconPointSize / measured))
                     if abs(imageView.layer.transform.m11 - scale) > 0.01 {
                         CATransaction.begin()
