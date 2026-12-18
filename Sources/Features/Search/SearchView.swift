@@ -350,7 +350,7 @@ struct SearchView: View {
 
     private var recentSearchesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            LunaSectionHeader(title: LunaCopy.searchRecentSectionTitle)
+            LunaSectionHeader(title: LunaCopy.searchRecentSectionTitle, usesSerif: true)
                 .padding(.horizontal, LunaTheme.horizontalGutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -390,7 +390,7 @@ struct SearchView: View {
 
     private func popularShelfSection(items: [TvMediaCard], client: LunaCoreClient?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            LunaSectionHeader(title: "Populært akkurat nå")
+            LunaSectionHeader(title: "Populært akkurat nå", usesSerif: true)
                 .padding(.horizontal, LunaTheme.horizontalGutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -436,7 +436,8 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
             LunaSectionHeader(
                 title: LunaCopy.searchPeopleSectionTitle,
-                metaText: LunaCopy.plural(people.count, "person", "personer")
+                metaText: LunaCopy.plural(people.count, "person", "personer"),
+                usesSerif: true
             )
             .padding(.horizontal, LunaTheme.horizontalGutter)
 
@@ -469,7 +470,8 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
             LunaSectionHeader(
                 title: LunaCopy.searchTitlesSectionTitle,
-                metaText: viewModel.resultsSummaryText
+                metaText: viewModel.resultsSummaryText,
+                usesSerif: true
             )
             .padding(.horizontal, LunaTheme.horizontalGutter)
 

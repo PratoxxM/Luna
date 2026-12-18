@@ -2,7 +2,6 @@ import SwiftUI
 
 #if os(tvOS)
 import UIKit
-import QuartzCore
 
 @MainActor
 struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
@@ -142,6 +141,10 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private let topEscapeGuide = UIFocusGuide()
     private var deferredStripTask: Task<Void, Never>?
 
+    nonisolated static func isSpecialKeyboardKeyLabel(_ raw: String?) -> Bool {
+        NativeTVSearchChromeStyler.isSpecialKeyboardKeyLabel(raw)
+    }
+
     init(
         searchController: UISearchController,
         resultsHostingController: UIHostingController<AnyView>,
@@ -228,14 +231,17 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if let nextView = context.nextFocusedView {
             let inHeader = isViewInSearchHeader(nextView)
             topEscapeSentinel.isEscapeArmed = inHeader
-            styleSearchTextFields(in: searchController.searchBar, depth: 0)
-            if inHeader {
-                stripSystemChromeAndDividers(force: true)
-            }
+            NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
+            stripSystemChromeAndDividers(force: inHeader)
         } else {
             topEscapeSentinel.isEscapeArmed = false
-            styleSearchTextFields(in: searchController.searchBar, depth: 0)
+            NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
         }
+        coordinator.addCoordinatedAnimations({ [weak self] in
+            self?.stripSystemChromeAndDividers(force: true)
+        }, completion: { [weak self] in
+            self?.stripSystemChromeAndDividers(force: true)
+        })
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
@@ -275,7 +281,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     func updatePlaceholder(_ placeholder: String) {
         guard placeholder != placeholderText else { return }
         placeholderText = placeholder
-        applyPlaceholderStyling(to: searchController.searchBar)
+        searchController.searchBar.placeholder = placeholderText
+        NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
     }
 
     func stripSystemChromeAndDividers(force: Bool = false) {
@@ -283,7 +290,47 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         view.backgroundColor = .clear
         resultsHostingController.view.backgroundColor = .clear
         let containerWidth = max(view.bounds.width, 1200)
+        let roots = collectStylingRoots()
+
         var visited = Set<ObjectIdentifier>()
+        for root in roots {
+            NativeTVSearchChromeStyler.stripChromeRecursively(
+                in: root,
+                containerView: view,
+                excluding: resultsHostingController.view,
+                sentinel: topEscapeSentinel,
+                containerWidth: containerWidth,
+                visited: &visited
+            )
+        }
+        NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText)
+
+        var keyVisited = Set<ObjectIdentifier>()
+        var styledKeyCount = 0
+        for root in roots {
+            NativeTVSearchChromeStyler.styleSearchKeyboardSpecialKeys(
+                in: root,
+                excluding: resultsHostingController.view,
+                sentinel: topEscapeSentinel,
+                visited: &keyVisited,
+                styledKeyCount: &styledKeyCount
+            )
+        }
+        if styledKeyCount == 0 {
+            var planeVisited = Set<ObjectIdentifier>()
+            for root in roots {
+                NativeTVSearchChromeStyler.applyKeyplaneFallbackIfNeeded(
+                    in: root,
+                    excluding: resultsHostingController.view,
+                    sentinel: topEscapeSentinel,
+                    styledKeyCount: styledKeyCount,
+                    visited: &planeVisited
+                )
+            }
+        }
+    }
+
+    private func collectStylingRoots() -> [UIView] {
         var roots: [UIView] = [view]
         if let searchView = searchController.viewIfLoaded {
             roots.append(searchView)
@@ -293,25 +340,26 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
            !(view.isDescendant(of: barSuperview) && barSuperview !== view) {
             roots.append(barSuperview)
         }
+        if let inputView = searchController.inputViewController?.viewIfLoaded {
+            roots.append(inputView)
+        }
+        if let accessoryView = searchController.inputAccessoryViewController?.viewIfLoaded {
+            roots.append(accessoryView)
+        }
         collectChildRoots(from: self, into: &roots)
         collectChildRoots(from: searchController, into: &roots)
 
-        for root in roots {
-            stripChromeRecursively(
-                in: root,
-                excluding: resultsHostingController.view,
-                containerWidth: containerWidth,
-                visited: &visited
-            )
+        if let window = view.window {
+            let searchBarBottom = searchController.searchBar.convert(searchController.searchBar.bounds, to: window).maxY
+            for subview in window.subviews {
+                let className = String(describing: type(of: subview))
+                let isKeyboardHost = className.contains("Keyboard") || className.contains("Input")
+                if isKeyboardHost && subview !== resultsHostingController.view && subview.convert(subview.bounds, to: window).minY >= searchBarBottom - 20 {
+                    roots.append(subview)
+                }
+            }
         }
-        var keyVisited = Set<ObjectIdentifier>()
-        for root in roots {
-            styleSearchKeyboardSpecialKeys(
-                in: root,
-                excluding: resultsHostingController.view,
-                visited: &keyVisited
-            )
-        }
+        return roots
     }
 
     private func collectChildRoots(from controller: UIViewController, into roots: inout [UIView]) {
@@ -329,7 +377,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             await Task.yield()
             guard !Task.isCancelled else { return }
             self?.stripSystemChromeAndDividers(force: true)
-            for delayNs: UInt64 in [80_000_000, 300_000_000] {
+            for delayNs: UInt64 in [80_000_000, 300_000_000, 700_000_000] {
                 try? await Task.sleep(nanoseconds: delayNs)
                 guard !Task.isCancelled else { return }
                 self?.stripSystemChromeAndDividers(force: true)
@@ -377,136 +425,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         bar.autocapitalizationType = .none
         bar.autocorrectionType = .no
         bar.spellCheckingType = .no
-        applyPlaceholderStyling(to: bar)
-    }
-
-    private func applyPlaceholderStyling(to bar: UISearchBar) {
         bar.placeholder = placeholderText
-        styleSearchTextFields(in: bar, depth: 0)
-    }
-
-    private func styleSearchTextFields(in view: UIView, depth: Int) {
-        guard depth < 6 else { return }
-        for subview in view.subviews {
-            if let textField = subview as? UITextField {
-                let isFieldFocused = textField.isFocused || textField.isFirstResponder
-                textField.overrideUserInterfaceStyle = .dark
-                textField.keyboardAppearance = .dark
-                textField.borderStyle = .none
-                textField.backgroundColor = UIColor(
-                    red: 33.0 / 255.0,
-                    green: 26.0 / 255.0,
-                    blue: 20.0 / 255.0,
-                    alpha: 0.94
-                )
-                textField.layer.cornerRadius = 18
-                textField.layer.cornerCurve = .continuous
-                textField.layer.masksToBounds = true
-                textField.layer.borderWidth = isFieldFocused ? 1.25 : 1.0
-                textField.layer.borderColor = isFieldFocused
-                    ? UIColor(LunaTheme.champagneLight.opacity(0.88)).cgColor
-                    : UIColor(LunaTheme.warmSpecular.opacity(0.12)).cgColor
-                textField.textColor = UIColor(LunaTheme.linenPrimary)
-                textField.tintColor = UIColor(LunaTheme.champagneLight)
-                textField.attributedPlaceholder = NSAttributedString(
-                    string: placeholderText,
-                    attributes: [.foregroundColor: UIColor(LunaTheme.sandMuted.opacity(0.75))]
-                )
-                stripTextFieldColdMaterial(in: textField)
-            }
-            styleSearchTextFields(in: subview, depth: depth + 1)
-        }
-    }
-
-    nonisolated static func isSpecialKeyboardKeyLabel(_ raw: String?) -> Bool {
-        guard let raw else { return false }
-        let normalized = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return ["123", "abc", "#+=", "space", "mellomrom", "slett", "delete", "tøm", "clear", "tidligere", "recent"].contains(normalized)
-    }
-
-    private func styleSearchKeyboardSpecialKeys(
-        in target: UIView,
-        excluding resultsView: UIView,
-        visited: inout Set<ObjectIdentifier>
-    ) {
-        guard visited.insert(ObjectIdentifier(target)).inserted else { return }
-        if target === resultsView || target === topEscapeSentinel { return }
-        if target is UIButton || target is UICollectionViewCell {
-            let width = max(target.bounds.width, target.frame.width)
-            let height = max(target.bounds.height, target.frame.height)
-            if (36...360).contains(width), (28...96).contains(height) {
-                var labels: [UILabel] = []
-                var images: [UIImageView] = []
-                var effects: [UIVisualEffectView] = []
-                collectKeyChromeSubviews(in: target, labels: &labels, images: &images, effects: &effects)
-                let hasSpecialText = labels.contains { Self.isSpecialKeyboardKeyLabel($0.text) }
-                let hasSymbolWithoutChar = images.contains { $0.image != nil } && labels.allSatisfy {
-                    ($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).count != 1
-                }
-                if hasSpecialText || hasSymbolWithoutChar {
-                    let hostSurface = (target as? UICollectionViewCell)?.contentView ?? target
-                    if target.isFocused {
-                        hostSurface.backgroundColor = nil
-                        effects.forEach {
-                            $0.isHidden = false
-                            $0.contentView.backgroundColor = nil
-                        }
-                    } else {
-                        effects.forEach { effect in
-                            let hasTextOrIcon = labels.contains { $0.isDescendant(of: effect) }
-                                || images.contains { $0.isDescendant(of: effect) }
-                            if hasTextOrIcon {
-                                effect.isHidden = false
-                                effect.contentView.backgroundColor = UIColor(LunaTheme.surfaceCard)
-                            } else {
-                                effect.isHidden = true
-                            }
-                        }
-                        hostSurface.backgroundColor = UIColor(LunaTheme.surfaceCard)
-                        hostSurface.layer.cornerRadius = min(height * 0.5, 10)
-                        hostSurface.layer.cornerCurve = .continuous
-                        hostSurface.layer.masksToBounds = true
-                        let sandColor = UIColor(LunaTheme.sandMuted)
-                        labels.forEach { $0.textColor = sandColor }
-                        (target as? UIButton)?.setTitleColor(sandColor, for: .normal)
-                        images.forEach { $0.tintColor = sandColor }
-                    }
-                    return
-                }
-            }
-        }
-        for subview in target.subviews {
-            styleSearchKeyboardSpecialKeys(in: subview, excluding: resultsView, visited: &visited)
-        }
-    }
-
-    private func collectKeyChromeSubviews(
-        in root: UIView,
-        labels: inout [UILabel],
-        images: inout [UIImageView],
-        effects: inout [UIVisualEffectView]
-    ) {
-        for child in root.subviews {
-            if let label = child as? UILabel { labels.append(label) }
-            else if let image = child as? UIImageView { images.append(image) }
-            else if let effect = child as? UIVisualEffectView { effects.append(effect) }
-            collectKeyChromeSubviews(in: child, labels: &labels, images: &images, effects: &effects)
-        }
-    }
-
-    private func stripTextFieldColdMaterial(in textField: UITextField) {
-        for child in textField.subviews {
-            let className = String(describing: type(of: child))
-            if let visualEffect = child as? UIVisualEffectView {
-                visualEffect.effect = nil
-                visualEffect.backgroundColor = .clear
-                visualEffect.contentView.backgroundColor = .clear
-                visualEffect.isHidden = true
-            } else if className.contains("Background") {
-                child.backgroundColor = .clear
-                child.isHidden = true
-            }
-        }
+        NativeTVSearchChromeStyler.styleSearchTextFields(in: bar, placeholderText: placeholderText)
     }
 
     private func isItemInSearchHeader(_ item: any UIFocusEnvironment) -> Bool {
@@ -523,155 +443,6 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             return false
         }
         return true
-    }
-
-    private func stripChromeRecursively(
-        in target: UIView,
-        excluding resultsView: UIView,
-        containerWidth: CGFloat,
-        visited: inout Set<ObjectIdentifier>
-    ) {
-        guard visited.insert(ObjectIdentifier(target)).inserted else {
-            return
-        }
-        if target === resultsView || target === topEscapeSentinel {
-            return
-        }
-        if target is UITextField || target is UICollectionViewCell {
-            return
-        }
-
-        stripThinDividerSublayers(
-            in: target.layer,
-            excludingLayer: resultsView.layer,
-            containerWidth: containerWidth,
-            depth: 0
-        )
-
-        if target !== view {
-            let className = String(describing: type(of: target))
-            let width = max(target.bounds.width, target.frame.width)
-            let boundsHeight = target.bounds.height
-            let frameHeight = target.frame.height
-
-            if width >= containerWidth * 0.5, target.layer.borderWidth > 0 {
-                target.layer.borderWidth = 0
-                target.layer.borderColor = nil
-            }
-
-            if ((boundsHeight > 0 && boundsHeight <= 6.0) || (frameHeight > 0 && frameHeight <= 6.0))
-                && width >= 160
-                && !isDescendantOfTextFieldOrCell(target) {
-                target.isHidden = true
-                target.alpha = 0
-                target.layer.opacity = 0
-                target.backgroundColor = .clear
-                return
-            }
-
-            if let imageView = target as? UIImageView,
-               let image = imageView.image,
-               image.size.height > 0,
-               image.size.height <= 4.0,
-               width >= 160,
-               !isDescendantOfTextFieldOrCell(imageView) {
-                imageView.isHidden = true
-                imageView.alpha = 0
-                imageView.layer.opacity = 0
-                return
-            }
-
-            if className.contains("UISearchBarBackground")
-                || className.contains("Separator")
-                || className.contains("Hairline")
-                || className.contains("Divider")
-                || className.contains("BarBackground")
-                || className.contains("Rule")
-                || className.contains("LineView") {
-                target.isHidden = true
-                target.alpha = 0
-                target.layer.opacity = 0
-                return
-            }
-
-            if let visualEffect = target as? UIVisualEffectView {
-                if !isDescendantOfTextFieldOrCell(visualEffect),
-                   width >= containerWidth * 0.65 || boundsHeight >= 120 || className.contains("Backdrop") {
-                    visualEffect.effect = nil
-                    visualEffect.backgroundColor = .clear
-                    visualEffect.contentView.backgroundColor = .clear
-                    visualEffect.isHidden = true
-                    return
-                }
-            } else if !(target is UIScrollView), width >= containerWidth * 0.75, boundsHeight >= 90 {
-                target.backgroundColor = .clear
-            }
-        }
-
-        for subview in target.subviews {
-            stripChromeRecursively(
-                in: subview,
-                excluding: resultsView,
-                containerWidth: containerWidth,
-                visited: &visited
-            )
-        }
-    }
-
-    private func stripThinDividerSublayers(
-        in layer: CALayer,
-        excludingLayer: CALayer,
-        containerWidth: CGFloat,
-        depth: Int
-    ) {
-        guard depth < 4, let sublayers = layer.sublayers else { return }
-        for sublayer in sublayers {
-            if sublayer === excludingLayer || sublayer.delegate is UIView {
-                continue
-            }
-            let width = max(sublayer.bounds.width, sublayer.frame.width)
-            let boundsHeight = sublayer.bounds.height
-            let frameHeight = sublayer.frame.height
-            if width >= containerWidth * 0.5, sublayer.borderWidth > 0 {
-                sublayer.borderWidth = 0
-                sublayer.borderColor = nil
-            }
-            let isThinLayer = ((boundsHeight > 0 && boundsHeight <= 6.0) || (frameHeight > 0 && frameHeight <= 6.0))
-                && width >= 160
-            let isThinShapePath: Bool = {
-                guard let shape = sublayer as? CAShapeLayer, let path = shape.path else { return false }
-                let bbox = path.boundingBoxOfPath
-                return !bbox.isNull && bbox.width >= 160 && bbox.height <= 6.0
-            }()
-            let layerName = (sublayer.name ?? "").lowercased()
-            let hasDividerName = layerName.contains("separator")
-                || layerName.contains("hairline")
-                || layerName.contains("divider")
-                || layerName.contains("rule")
-            if isThinLayer || isThinShapePath || hasDividerName {
-                sublayer.isHidden = true
-                sublayer.opacity = 0
-                sublayer.backgroundColor = nil
-                continue
-            }
-            stripThinDividerSublayers(
-                in: sublayer,
-                excludingLayer: excludingLayer,
-                containerWidth: containerWidth,
-                depth: depth + 1
-            )
-        }
-    }
-
-    private func isDescendantOfTextFieldOrCell(_ candidate: UIView) -> Bool {
-        var current: UIView? = candidate
-        while let node = current {
-            if node is UITextField || node is UICollectionViewCell {
-                return true
-            }
-            current = node.superview
-        }
-        return false
     }
 }
 

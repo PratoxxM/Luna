@@ -135,6 +135,30 @@ public struct TvPairingRequestResponse: Codable, Equatable, Sendable {
     public let displayCode: String
     public let expiresAt: String
     public let pollIntervalSeconds: Int?
+
+    public static func codeTileGroups(from displayCode: String, isExpired: Bool) -> [String] {
+        if isExpired {
+            return ["–––", "–––"]
+        }
+        let compact = displayCode.filter { $0.isLetter || $0.isNumber }
+        if compact.count == 6 {
+            let splitIdx = compact.index(compact.startIndex, offsetBy: 3)
+            return [String(compact[..<splitIdx]), String(compact[splitIdx...])]
+        }
+        let parts = displayCode
+            .split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "–" })
+            .map(String.init)
+            .filter { !$0.isEmpty }
+        if !parts.isEmpty {
+            return parts
+        }
+        let trimmed = displayCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? ["–––", "–––"] : [trimmed]
+    }
+
+    public func codeTileGroups(isExpired: Bool) -> [String] {
+        Self.codeTileGroups(from: displayCode, isExpired: isExpired)
+    }
 }
 
 public struct TvDeviceCapabilities: Codable, Equatable, Sendable {

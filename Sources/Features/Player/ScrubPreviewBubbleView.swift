@@ -65,7 +65,7 @@ struct ScrubPreviewBubbleView: View {
                 if abs(delta) >= 1.0 {
                     Text(Self.formatSignedDelta(delta))
                         .font(LunaTheme.Font.badge.monospacedDigit())
-                        .foregroundStyle(LunaTheme.champagneLight)
+                        .foregroundStyle(LunaTheme.primaryRestingIconColor)
                         .lineLimit(1)
                 }
             }
@@ -79,8 +79,9 @@ struct ScrubPreviewBubbleView: View {
             cornerRadius: Self.cardCornerRadius,
             tintColor: LunaTheme.surfacePanel,
             opaqueBaseOpacity: 0.90,
-            specularOpacity: 0.03,
-            borderColor: LunaTheme.champagneLight.opacity(0.24),
+            specularOpacity: 0.025,
+            borderColor: nil,
+            borderGradient: LunaTheme.playerOverlayRimGradient,
             borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true

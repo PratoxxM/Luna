@@ -529,6 +529,13 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
 
     @MainActor
     func testSearchFailoverRecovery() async throws {
+        XCTAssertEqual(TvPairingRequestResponse.codeTileGroups(from: "482 917", isExpired: false), ["482", "917"])
+        XCTAssertEqual(TvPairingRequestResponse.codeTileGroups(from: "482-917", isExpired: false), ["482", "917"])
+        XCTAssertEqual(TvPairingRequestResponse.codeTileGroups(from: "482917", isExpired: false), ["482", "917"])
+        XCTAssertEqual(TvPairingRequestResponse.codeTileGroups(from: "482 917", isExpired: true), ["–––", "–––"])
+        XCTAssertEqual(TvPairingRequestResponse.codeTileGroups(from: "12 34", isExpired: false), ["12", "34"])
+        XCTAssertEqual(TvPairingRequestResponse.codeTileGroups(from: "  ", isExpired: false), ["–––", "–––"])
+
         // SearchViewModel recovers via probeAndFailoverServerURLIfNeeded on transport errors
         let searchClient = MockSearchClient()
         searchClient.lock.withLock { $0.nextSearchError = URLError(.cannotConnectToHost) }

@@ -84,7 +84,8 @@ struct NerdHUDView: View {
             tintColor: LunaTheme.surfacePanel,
             opaqueBaseOpacity: Self.glassBaseOpacity,
             specularOpacity: 0.025,
-            borderColor: LunaTheme.modalBorderColor,
+            borderColor: nil,
+            borderGradient: LunaTheme.playerOverlayRimGradient,
             borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true

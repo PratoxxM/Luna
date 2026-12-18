@@ -160,6 +160,67 @@ enum LunaTheme {
     /// Soft warm bronze under-glow tint beneath focused surfaces.
     static let focusUnderGlowColor = Color(red: 168.0 / 255.0, green: 132.0 / 255.0, blue: 82.0 / 255.0)
 
+    /// Recessed dark capsule rail fill (`#14100C`) for segmented controls and sync steppers.
+    static let segmentedWellFill = Color(red: 20.0 / 255.0, green: 16.0 / 255.0, blue: 12.0 / 255.0)
+    /// Selected-unfocused pill/sidebar fill (`#261D15`) resting quietly with zero glow.
+    static let segmentSelectedFill = Color(red: 38.0 / 255.0, green: 29.0 / 255.0, blue: 21.0 / 255.0)
+    /// Pairing plaque vertical mahogany/espresso gradient stops (`#211A14` -> `#18130E`).
+    static let pairingTileTop = Color(red: 33.0 / 255.0, green: 26.0 / 255.0, blue: 20.0 / 255.0)
+    static let pairingTileBottom = Color(red: 24.0 / 255.0, green: 19.0 / 255.0, blue: 14.0 / 255.0)
+    /// Muted champagne numeral ink (`#D2B47E`) inside onboarding pairing plaques.
+    static let pairingDigitChampagne = Color(red: 210.0 / 255.0, green: 180.0 / 255.0, blue: 126.0 / 255.0)
+
+    /// Subtle recessed inner bevel for capsule segmented/stepper rails.
+    static var segmentedWellRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: Color.black.opacity(0.42), location: 0.0),
+                .init(color: warmSpecular.opacity(0.08), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// Razor-thin warm top reflection for Settings group cards.
+    static var settingsGroupRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: warmSpecular.opacity(0.16), location: 0.0),
+                .init(color: specularRimMid.opacity(0.09), location: 0.38),
+                .init(color: warmSpecular.opacity(0.025), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// Calm top-lit bronze specular edge for HDR-safe player overlays and floating cards.
+    static var playerOverlayRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: specularRimTop.opacity(0.24), location: 0.0),
+                .init(color: specularRimMid.opacity(0.11), location: 0.45),
+                .init(color: warmSpecular.opacity(0.03), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    /// Jewel-like top-lit bronze rim for onboarding pairing plaques.
+    static var pairingTileRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: specularRimTop.opacity(0.46), location: 0.0),
+                .init(color: specularRimMid.opacity(0.18), location: 0.48),
+                .init(color: specularRimBottom.opacity(0.08), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
     static var specularFocusRimGradient: LinearGradient {
         LinearGradient(
             stops: [
@@ -291,10 +352,12 @@ enum LunaTheme {
     static let destructiveFocusedBorderColor: Color = terracottaAlert.opacity(0.72)
     static let destructiveRestingBorderColor: Color = terracottaAlert.opacity(0.36)
     static let modalBorderColor: Color = champagneLight.opacity(0.14)
-    /// Muted warm bronze-champagne track for ON switches (`#705A38` resting / `#866C44` focused)
-    /// so active switches never glare in peripheral vision on OLED.
-    static let toggleOnTrackResting = Color(red: 112.0 / 255.0, green: 90.0 / 255.0, blue: 56.0 / 255.0)
-    static let toggleOnTrackFocused = Color(red: 134.0 / 255.0, green: 108.0 / 255.0, blue: 68.0 / 255.0)
+    /// Deep patinated antique-bronze track for ON switches (`#6E5638` resting / `#7D6240` focused)
+    /// paired with a soft warm ivory thumb (`#E6DACA` / HDR-safe ivory) so active switches never glare on OLED.
+    static let toggleOnTrackResting = Color(red: 110.0 / 255.0, green: 86.0 / 255.0, blue: 56.0 / 255.0)
+    static let toggleOnTrackFocused = Color(red: 125.0 / 255.0, green: 98.0 / 255.0, blue: 64.0 / 255.0)
+    static let toggleOnThumbResting = Color(red: 230.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
+    static let toggleOnThumbHDRSafe = Color(red: 214.0 / 255.0, green: 202.0 / 255.0, blue: 186.0 / 255.0)
     static let toggleOffTrack = surfaceCard
     /// Calm `#D6B77A` @ 16% border for floating player cards (e.g. `Neste episode`).
     static let playerCardBorderColor: Color = champagneLight.opacity(0.16)
@@ -315,6 +378,7 @@ enum LunaTheme {
     static let techBadgeTracking: CGFloat = 0.75
     static let cinemaTagRadius: CGFloat = 6.0
     static let modalRowRadius: CGFloat = 12.0
+    static let settingsSidebarRowRadius: CGFloat = 13.0
 
     // MARK: - Semantic Surface & Ink Aliases
 

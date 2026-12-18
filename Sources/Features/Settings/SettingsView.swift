@@ -71,9 +71,11 @@ struct SettingsView: View {
         return focusedCategory
     }
 
+    nonisolated static let sidebarRowCornerRadius: CGFloat = LunaTheme.settingsSidebarRowRadius
+
     nonisolated static func sidebarRowFillColor(isFocused: Bool, isSelected: Bool) -> Color {
-        if isFocused { return LunaTheme.surfaceCard }
-        if isSelected { return LunaTheme.surfacePanel }
+        if isFocused { return LunaTheme.controlFocusedTop }
+        if isSelected { return LunaTheme.segmentSelectedFill }
         return .clear
     }
 
@@ -226,14 +228,13 @@ private struct SettingsCategoryRowButton: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: LunaTheme.modalRowRadius, style: .continuous)
-        let fillColor = SettingsView.sidebarRowFillColor(isFocused: isFocused, isSelected: isSelected)
-        let iconColor: Color = (isFocused || isSelected)
+        let shape = RoundedRectangle(cornerRadius: SettingsView.sidebarRowCornerRadius, style: .continuous)
+        let iconColor: Color = isFocused
             ? LunaTheme.champagneLight
-            : LunaTheme.sandMuted
-        let textColor: Color = (isFocused || isSelected)
+            : (isSelected ? LunaTheme.primaryRestingIconColor : LunaTheme.sandMuted)
+        let textColor: Color = isFocused
             ? LunaTheme.linenPrimary
-            : LunaTheme.sandMuted
+            : (isSelected ? LunaTheme.primaryRestingLabelColor : LunaTheme.sandMuted)
 
         Button(action: action) {
             HStack(spacing: 14) {
@@ -251,30 +252,44 @@ private struct SettingsCategoryRowButton: View {
             }
             .padding(.horizontal, LunaTokens.Layout.listRowPadX)
             .padding(.vertical, 16)
-            .background(shape.fill(fillColor))
-            .overlay {
-                if isSelected && !isFocused {
-                    shape
-                        .strokeBorder(LunaTheme.linenPrimary.opacity(0.06), lineWidth: LunaTheme.topLitBorderWidth)
-                        .allowsHitTesting(false)
+            .background {
+                if isFocused {
+                    shape.fill(LunaTheme.controlFocusedGradient)
+                } else if isSelected {
+                    shape.fill(LunaTheme.segmentSelectedFill)
+                } else {
+                    shape.fill(Color.clear)
                 }
             }
-            .overlay(alignment: .leading) {
-                if isFocused || isSelected {
-                    Capsule()
-                        .fill(LunaTheme.champagneLight.opacity(isFocused ? 1.0 : 0.55))
-                        .frame(width: 3)
-                        .padding(.vertical, 12)
-                        .padding(.leading, 6)
+            .overlay {
+                if isFocused {
+                    shape
+                        .strokeBorder(
+                            LunaTheme.specularFocusRimGradient,
+                            lineWidth: LunaTheme.controlFocusedBorderWidth
+                        )
+                        .allowsHitTesting(false)
+                } else if isSelected {
+                    shape
+                        .strokeBorder(
+                            LunaTheme.selectedRestingRimGradient,
+                            lineWidth: 1.0
+                        )
                         .allowsHitTesting(false)
                 }
             }
             .contentShape(shape)
             .shadow(
-                color: isFocused ? LunaTheme.champagneLight.opacity(0.20) : .clear,
-                radius: 16,
+                color: isFocused ? Color.black.opacity(0.54) : (isSelected ? Color.black.opacity(0.28) : .clear),
+                radius: isFocused ? 18 : 10,
                 x: 0,
-                y: 4
+                y: isFocused ? 8 : 4
+            )
+            .shadow(
+                color: isFocused ? LunaTheme.focusUnderGlowColor.opacity(0.12) : .clear,
+                radius: 18,
+                x: 0,
+                y: 6
             )
             .scaleEffect(reduceMotion ? 1.0 : (isFocused ? LunaSelectableRow.focusedScale : 1.0))
             .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
@@ -291,14 +306,16 @@ private struct SettingsCategoryRowButton: View {
 }
 
 struct SettingsSectionPanel<Content: View>: View {
+    nonisolated static let headerFont: SwiftUI.Font = LunaTheme.Font.sectionSerif
+
     let title: String
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title)
-                .font(LunaTheme.Font.sectionTitle)
-                .foregroundStyle(LunaTheme.linen)
+                .font(Self.headerFont)
+                .foregroundStyle(LunaTheme.linenPrimary)
                 .lineLimit(1)
                 .padding(.leading, 4)
 

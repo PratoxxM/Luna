@@ -137,7 +137,9 @@ extension PlayerQuickPanelView {
                 ],
                 selection: comfort.showNerdHUD,
                 compact: true,
-                hdrSafe: true
+                hdrSafe: true,
+                externalFocus: $focusedItemID,
+                focusID: { "pic-hud-\($0 ? "on" : "off")" }
             ) { enabled in
                 comfort.showNerdHUD = enabled
             }

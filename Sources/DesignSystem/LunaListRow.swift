@@ -75,9 +75,10 @@ struct LunaListGroup<Content: View>: View {
                 cornerRadius: LunaTokens.Radius.card,
                 tintColor: LunaTheme.surfacePanel,
                 opaqueBaseOpacity: 0.86,
-                specularOpacity: 0.03,
-                borderColor: LunaTheme.linenPrimary.opacity(0.08),
-                borderWidth: LunaTheme.topLitBorderWidth,
+                specularOpacity: 0.025,
+                borderColor: nil,
+                borderGradient: LunaTheme.settingsGroupRimGradient,
+                borderWidth: 0.9,
                 showsShadow: true
             )
         } else {
@@ -92,7 +93,7 @@ struct LunaListDivider: View {
 
     var body: some View {
         Rectangle()
-            .fill(LunaTheme.rowSeparator)
+            .fill(LunaTheme.rowSeparator.opacity(0.75))
             .frame(height: 1)
             .padding(.horizontal, LunaTokens.Layout.listRowPadX)
     }

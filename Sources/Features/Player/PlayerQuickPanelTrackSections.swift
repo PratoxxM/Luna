@@ -99,21 +99,18 @@ extension PlayerQuickPanelView {
 
                 Spacer(minLength: 12)
 
-                HStack(spacing: 8) {
-                    ForEach(HDRSubtitlePreset.allCases) { preset in
-                        LunaPillButton(
-                            preset.compactPillLabel,
-                            isSelected: comfort.hdrSubtitlePreset == preset,
-                            emphasizedSelection: true,
-                            prominence: .glassPill,
-                            size: .compact,
-                            hdrSafe: true
-                        ) {
-                            comfort.hdrSubtitlePreset = preset
-                            onKveldslysChanged()
-                        }
-                        .focused($focusedItemID, equals: "sub-kveldslys-\(preset.rawValue)")
-                    }
+                LunaSegmentedControl(
+                    options: HDRSubtitlePreset.allCases.map {
+                        LunaSegmentedOption($0, title: $0.compactPillLabel)
+                    },
+                    selection: comfort.hdrSubtitlePreset,
+                    compact: true,
+                    hdrSafe: true,
+                    externalFocus: $focusedItemID,
+                    focusID: { "sub-kveldslys-\($0.rawValue)" }
+                ) { preset in
+                    comfort.hdrSubtitlePreset = preset
+                    onKveldslysChanged()
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
@@ -272,23 +269,19 @@ extension PlayerQuickPanelView {
 
             Spacer(minLength: 12)
 
-            HStack(spacing: 8) {
-                ForEach(AudioEnhancementMode.allCases) { mode in
-                    let rowID = "aud-mode-\(mode.rawValue)"
-                    LunaPillButton(
-                        mode.displayTitle,
-                        isSelected: track.audioEnhancement == mode,
-                        emphasizedSelection: true,
-                        prominence: .glassPill,
-                        size: .compact,
-                        hdrSafe: true
-                    ) {
-                        track.setAudioEnhancement(mode)
-                    }
-                    .id(rowID)
-                    .focused($focusedItemID, equals: rowID)
-                    .prefersDefaultFocus(preferredActiveItemID == rowID, in: panelFocusNamespace)
-                }
+            LunaSegmentedControl(
+                options: AudioEnhancementMode.allCases.map {
+                    LunaSegmentedOption($0, title: $0.displayTitle)
+                },
+                selection: track.audioEnhancement,
+                compact: true,
+                hdrSafe: true,
+                externalFocus: $focusedItemID,
+                focusID: { "aud-mode-\($0.rawValue)" },
+                defaultFocusID: preferredActiveItemID,
+                defaultFocusNamespace: panelFocusNamespace
+            ) { mode in
+                track.setAudioEnhancement(mode)
             }
             .fixedSize(horizontal: true, vertical: false)
         }
@@ -313,21 +306,17 @@ extension PlayerQuickPanelView {
 
             Spacer(minLength: 12)
 
-            HStack(spacing: 8) {
-                ForEach(SpeakerLayoutOverrideMode.quickPanelCases) { mode in
-                    let isSelected = (comfort.speakerLayoutOverride == mode)
-                    LunaPillButton(
-                        mode.quickPillTitle,
-                        isSelected: isSelected,
-                        emphasizedSelection: true,
-                        prominence: .glassPill,
-                        size: .compact,
-                        hdrSafe: true
-                    ) {
-                        track.setSpeakerLayoutLive(mode)
-                    }
-                    .focused($focusedItemID, equals: "aud-layout-\(mode.rawValue)")
-                }
+            LunaSegmentedControl(
+                options: SpeakerLayoutOverrideMode.quickPanelCases.map {
+                    LunaSegmentedOption($0, title: $0.quickPillTitle)
+                },
+                selection: comfort.speakerLayoutOverride,
+                compact: true,
+                hdrSafe: true,
+                externalFocus: $focusedItemID,
+                focusID: { "aud-layout-\($0.rawValue)" }
+            ) { mode in
+                track.setSpeakerLayoutLive(mode)
             }
             .fixedSize(horizontal: true, vertical: false)
         }
@@ -365,10 +354,6 @@ extension PlayerQuickPanelView {
         onReset: @escaping () -> Void,
         onPlus: @escaping () -> Void
     ) -> some View {
-        let minusID = "\(focusPrefix)-minus"
-        let zeroID = "\(focusPrefix)-zero"
-        let plusID = "\(focusPrefix)-plus"
-
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headerTitle)
@@ -386,45 +371,21 @@ extension PlayerQuickPanelView {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 8) {
-                if isNonZero {
-                    LunaPillButton("Nullstill", isSelected: true, prominence: .glassPill, size: .compact, hdrSafe: true) {
-                        focusedItemID = plusID
-                        onReset()
-                        syncResetFocusTask?.cancel()
-                        syncResetFocusTask = Task { @MainActor in
-                            await Task.yield()
-                            guard !Task.isCancelled else { return }
-                            if focusedItemID != plusID && focusedItemID != minusID {
-                                focusedItemID = plusID
-                            }
-                            for delayNs: UInt64 in [16_000_000, 48_000_000] {
-                                try? await Task.sleep(nanoseconds: delayNs)
-                                guard !Task.isCancelled else { return }
-                                if focusedItemID != plusID && focusedItemID != minusID {
-                                    focusedItemID = plusID
-                                } else {
-                                    return
-                                }
-                            }
-                        }
-                    }
-                    .id(zeroID)
-                    .focused($focusedItemID, equals: zeroID)
-                }
-
-                LunaPillButton(minusLabel, prominence: .glassPill, size: .compact, hdrSafe: true, action: onMinus)
-                    .id(minusID)
-                    .focused($focusedItemID, equals: minusID)
-
-                LunaPillButton(plusLabel, prominence: .glassPill, size: .compact, hdrSafe: true, action: onPlus)
-                    .id(plusID)
-                    .focused($focusedItemID, equals: plusID)
-            }
+            LunaSyncStepperControl(
+                minusLabel: minusLabel,
+                plusLabel: plusLabel,
+                resetTitle: "Nullstill",
+                isNonZero: isNonZero,
+                compact: true,
+                hdrSafe: true,
+                isEnabled: isEnabled,
+                externalFocus: $focusedItemID,
+                focusPrefix: focusPrefix,
+                onMinus: onMinus,
+                onReset: onReset,
+                onPlus: onPlus
+            )
             .fixedSize(horizontal: true, vertical: false)
-            .focusSection()
-            .disabled(!isEnabled)
-            .opacity(isEnabled ? 1.0 : 0.45)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)

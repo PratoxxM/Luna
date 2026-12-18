@@ -1,8 +1,17 @@
 import SwiftUI
 
 struct PairingOnboardingView: View {
+    private enum PairingCodeAction: Hashable {
+        case refreshCode
+        case switchServer
+    }
+
+    nonisolated static let digitColor: Color = LunaTheme.pairingDigitChampagne
+
     @Environment(AppSessionStore.self) private var sessionStore
     @State private var viewModel: PairingViewModel
+    @FocusState private var focusedCodeAction: PairingCodeAction?
+    @Namespace private var pairingCodeNamespace
 
     init(isPreviewMode: Bool = false) {
         let discovery: any ServerDiscoveryProviding = isPreviewMode
@@ -18,24 +27,24 @@ struct PairingOnboardingView: View {
             AmbientBackdropView()
 
             VStack(spacing: 36) {
-                VStack(spacing: 14) {
-                    LunaCrescentMarkView(size: 68, color: LunaTheme.champagneLight)
+                VStack(spacing: 16) {
+                    LunaCrescentMarkView(size: 68, color: LunaTheme.champagneLight, sculpted: true)
 
                     Text("Luna")
                         .font(LunaTheme.Font.heroSerif)
+                        .tracking(1.0)
                         .foregroundStyle(LunaTheme.linenPrimary)
                 }
                 .background {
                     RadialGradient(
                         stops: [
-                            .init(color: LunaTheme.surfacePanel.opacity(0.85), location: 0.0),
-                            .init(color: LunaTheme.surfacePanel.opacity(0.45), location: 0.38),
-                            .init(color: LunaTheme.champagneLight.opacity(0.04), location: 0.62),
+                            .init(color: LunaTheme.specularRimTop.opacity(0.09), location: 0.0),
+                            .init(color: LunaTheme.champagneDeep.opacity(0.03), location: 0.48),
                             .init(color: .clear, location: 1.0),
                         ],
                         center: .center,
-                        startRadius: 10,
-                        endRadius: 250
+                        startRadius: 16,
+                        endRadius: 280
                     )
                     .frame(width: 560, height: 560)
                     .allowsHitTesting(false)
@@ -153,26 +162,17 @@ struct PairingOnboardingView: View {
 
     private func pairingCodePanel(pairingInfo: TvPairingRequestResponse, baseURL: URL) -> some View {
         let isCodeExpired = viewModel.isCodeExpired
+        let groups = pairingInfo.codeTileGroups(isExpired: isCodeExpired)
 
-        return VStack(spacing: 28) {
+        return VStack(spacing: 30) {
             Text(isCodeExpired ? "Paringskoden er utløpt" : "Godkjenn TV-en i LunaCore")
-                .font(LunaTheme.Font.sectionTitle)
+                .font(LunaTheme.Font.sectionSerif)
                 .foregroundStyle(isCodeExpired ? LunaTheme.warn : LunaTheme.linenPrimary)
 
-            LunaGlassSurface(
-                cornerRadius: LunaTokens.Radius.panel,
-                tintColor: LunaTheme.surfacePanel,
-                opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
-                specularOpacity: 0.03,
-                borderColor: LunaTheme.modalBorderColor,
-                borderWidth: 1.0,
-                showsShadow: true
-            ) {
-                Text(isCodeExpired ? "------" : pairingInfo.displayCode)
-                    .font(LunaTheme.Font.pairingCode.monospacedDigit())
-                    .foregroundStyle(isCodeExpired ? LunaTheme.sandMuted.opacity(0.65) : LunaTheme.champagneLight)
-                    .padding(.horizontal, 56)
-                    .padding(.vertical, 28)
+            HStack(spacing: 28) {
+                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                    pairingCodeTile(group: group, isExpired: isCodeExpired)
+                }
             }
 
             VStack(spacing: 8) {
@@ -201,14 +201,53 @@ struct PairingOnboardingView: View {
                     )
                 }
                 .disabled(viewModel.isRequestingCode)
+                .focused($focusedCodeAction, equals: .refreshCode)
+                .prefersDefaultFocus(true, in: pairingCodeNamespace)
 
                 LunaPillButton("Bytt server", systemImage: "network", prominence: .glassPill) {
                     viewModel.resetServerSelection()
                 }
+                .focused($focusedCodeAction, equals: .switchServer)
             }
+            .focusScope(pairingCodeNamespace)
+        }
+        .onAppear {
+            focusedCodeAction = .refreshCode
         }
         .onExitCommand {
             viewModel.resetServerSelection()
+        }
+    }
+
+    private func pairingCodeTile(group: String, isExpired: Bool) -> some View {
+        let chars = Array(group)
+        return LunaGlassSurface(
+            cornerRadius: 20,
+            tintColor: LunaTheme.surfacePanel,
+            opaqueBaseOpacity: 0.78,
+            specularOpacity: 0.02,
+            borderColor: nil,
+            borderGradient: LunaTheme.pairingTileRimGradient,
+            borderWidth: 1.0,
+            showsShadow: true
+        ) {
+            HStack(spacing: 18) {
+                ForEach(Array(chars.enumerated()), id: \.offset) { _, ch in
+                    Text(String(ch))
+                        .font(LunaTheme.Font.pairingCode.monospacedDigit())
+                        .foregroundStyle(isExpired ? LunaTheme.sandMuted.opacity(0.55) : Self.digitColor)
+                }
+            }
+            .padding(.horizontal, 38)
+            .padding(.vertical, 24)
+            .frame(minWidth: 296)
+            .background(
+                LinearGradient(
+                    colors: [LunaTheme.pairingTileTop, LunaTheme.pairingTileBottom],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            )
         }
     }
 }

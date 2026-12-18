@@ -38,7 +38,7 @@ enum LunaSegmentedControlState: Equatable, Sendable {
         case .selectedFocused, .unselectedFocused:
             return hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary
         case .selectedUnfocused:
-            return LunaTheme.champagneLight
+            return LunaTheme.primaryRestingIconColor
         case .unselectedUnfocused:
             return LunaTheme.sandMuted
         }
@@ -49,7 +49,7 @@ enum LunaSegmentedControlState: Equatable, Sendable {
         case .selectedFocused, .unselectedFocused:
             return LunaTheme.controlFocusedFill
         case .selectedUnfocused:
-            return LunaTheme.controlSelectedFill
+            return LunaTheme.segmentSelectedFill
         case .unselectedUnfocused:
             return .clear
         }
@@ -83,62 +83,105 @@ enum LunaSegmentedControlState: Equatable, Sendable {
     }
 }
 
-/// Horizontal tvOS segmented control inside a `#17130F` recessed well (`Nordic Cinema Lounge`).
-/// Selected unfocused uses `#292119` + `1.0 pt` `#D6B77A` @ 32% + `#D6B77A` text;
-/// focused segments lift with `#292119`, `1.5 pt` `#D6B77A`, `#F4EBDD` text, and two-layer focus lift.
+/// Unified recessed dark capsule rail (`#14100C` well, subtle inner bevel).
+/// Selected unfocused rests quietly in `#261D15` with `#C8AC78` ink and zero glow;
+/// focused segments lift with vertical mahogany gradient (`#2E2319` -> `#1D1610`),
+/// directional specular bronze rim, `#F4EBDD` text, and two-layer focus lift.
 struct LunaSegmentedControl<Value: Hashable & Sendable>: View {
+    nonisolated static let wellFillColor: Color = LunaTheme.segmentedWellFill
+
     let options: [LunaSegmentedOption<Value>]
     let selection: Value
     var compact: Bool = false
     var hdrSafe: Bool = false
+    var externalFocus: FocusState<String?>.Binding? = nil
+    var focusID: ((Value) -> String)? = nil
+    var defaultFocusID: String? = nil
+    var defaultFocusNamespace: Namespace.ID? = nil
     let onSelect: (Value) -> Void
 
-    @FocusState private var focusedValue: Value?
+    @FocusState private var internalFocusedValue: Value?
+
+    private func isOptionFocused(_ option: LunaSegmentedOption<Value>) -> Bool {
+        if let externalFocus, let focusID {
+            return externalFocus.wrappedValue == focusID(option.value)
+        }
+        return internalFocusedValue == option.value
+    }
+
+    private func isOptionSelected(_ option: LunaSegmentedOption<Value>) -> Bool {
+        option.value == selection
+    }
 
     var body: some View {
-        let outerRadius = LunaTokens.Radius.chip + 2
-
         HStack(spacing: 4) {
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                let isSelected = option.value == selection
-                let isFocused = focusedValue == option.value
+                let isSelected = isOptionSelected(option)
+                let isFocused = isOptionFocused(option)
                 let state = LunaSegmentedControlState.resolve(isSelected: isSelected, isFocused: isFocused)
+                let resolvedID = focusID?(option.value)
 
-                Button {
-                    onSelect(option.value)
-                } label: {
-                    LunaSegmentedSegmentLabel(
-                        title: option.title,
-                        state: state,
-                        compact: compact,
-                        hdrSafe: hdrSafe
-                    )
-                }
-                .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTokens.Radius.chip - 2, style: .continuous))
-                .focused($focusedValue, equals: option.value)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                segmentButton(
+                    option: option,
+                    isSelected: isSelected,
+                    state: state,
+                    resolvedID: resolvedID
+                )
 
                 if index < options.count - 1 {
-                    let nextSelected = options[index + 1].value == selection
-                    let nextFocused = focusedValue == options[index + 1].value
-                    let hideDivider = isSelected || isFocused || nextSelected || nextFocused
+                    let nextOption = options[index + 1]
+                    let hideDivider = isSelected || isFocused || isOptionSelected(nextOption) || isOptionFocused(nextOption)
                     Rectangle()
-                        .fill(LunaTheme.rowSeparator.opacity(hideDivider ? 0 : 1))
-                        .frame(width: 1, height: compact ? 22 : 26)
+                        .fill(LunaTheme.rowSeparator.opacity(hideDivider ? 0 : 0.85))
+                        .frame(width: 1, height: compact ? 20 : 24)
                 }
             }
         }
         .padding(4)
         .background(
-            RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .fill(LunaTheme.espressoBase.opacity(0.65))
+            Capsule()
+                .fill(Self.wellFillColor)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
-                .strokeBorder(LunaTheme.linenPrimary.opacity(0.08), lineWidth: LunaTheme.topLitBorderWidth)
+            Capsule()
+                .strokeBorder(LunaTheme.segmentedWellRimGradient, lineWidth: 0.9)
                 .allowsHitTesting(false)
         )
         .focusSection()
+    }
+
+    @ViewBuilder
+    private func segmentButton(
+        option: LunaSegmentedOption<Value>,
+        isSelected: Bool,
+        state: LunaSegmentedControlState,
+        resolvedID: String?
+    ) -> some View {
+        let base = Button {
+            onSelect(option.value)
+        } label: {
+            LunaSegmentedSegmentLabel(
+                title: option.title,
+                state: state,
+                compact: compact,
+                hdrSafe: hdrSafe
+            )
+        }
+        .lunaChromelessButton(Capsule())
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+
+        if let externalFocus, let resolvedID {
+            let focusedBase = base
+                .id(resolvedID)
+                .focused(externalFocus, equals: resolvedID)
+            if let defaultFocusNamespace, let defaultFocusID {
+                focusedBase.prefersDefaultFocus(resolvedID == defaultFocusID, in: defaultFocusNamespace)
+            } else {
+                focusedBase
+            }
+        } else {
+            base.focused($internalFocusedValue, equals: option.value)
+        }
     }
 }
 
@@ -149,7 +192,6 @@ private struct LunaSegmentedSegmentLabel: View {
     let hdrSafe: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: LunaTokens.Radius.chip - 2, style: .continuous)
         let isFocused = (state == .selectedFocused || state == .unselectedFocused)
         let font: SwiftUI.Font = compact
             ? LunaTheme.Font.badge.weight(.semibold)
@@ -160,28 +202,190 @@ private struct LunaSegmentedSegmentLabel: View {
             .foregroundStyle(state.textColor(hdrSafe: hdrSafe))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, compact ? 16 : 22)
+            .padding(.horizontal, compact ? 18 : 22)
             .frame(minHeight: compact ? 42 : 48)
             .background {
                 if isFocused {
-                    shape.fill(LunaTheme.controlFocusedGradient)
+                    Capsule().fill(LunaTheme.controlFocusedGradient)
                 } else if state == .selectedUnfocused {
-                    shape.fill(LunaTheme.primaryCTARestingFill)
+                    Capsule().fill(LunaTheme.segmentSelectedFill)
                 }
             }
             .overlay {
                 if isFocused {
-                    shape
+                    Capsule()
                         .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth)
                         .allowsHitTesting(false)
                 } else if state == .selectedUnfocused {
-                    shape
-                        .strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 1.0)
+                    Capsule()
+                        .strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 0.9)
                         .allowsHitTesting(false)
                 }
             }
             .transaction { $0.animation = nil }
             .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
+    }
+}
+
+// MARK: - Sync Stepper Rail
+
+/// Unified recessed dark capsule stepper group (`Nullstill` optional + `−25 ms` / `+25 ms`)
+/// matching `LunaSegmentedControl` visually across Settings and Player drawers.
+struct LunaSyncStepperControl: View {
+    private enum InternalFocus: Hashable {
+        case reset
+        case minus
+        case plus
+    }
+
+    let minusLabel: String
+    let plusLabel: String
+    var resetTitle: String = "Nullstill"
+    let isNonZero: Bool
+    var compact: Bool = true
+    var hdrSafe: Bool = false
+    var isEnabled: Bool = true
+    var externalFocus: FocusState<String?>.Binding? = nil
+    var focusPrefix: String = "sync"
+    let onMinus: () -> Void
+    let onReset: () -> Void
+    let onPlus: () -> Void
+
+    @FocusState private var internalFocus: InternalFocus?
+    @State private var resetFocusTask: Task<Void, Never>? = nil
+
+    private var resetID: String { "\(focusPrefix)-zero" }
+    private var minusID: String { "\(focusPrefix)-minus" }
+    private var plusID: String { "\(focusPrefix)-plus" }
+
+    private var isResetFocused: Bool {
+        if let externalFocus { return externalFocus.wrappedValue == resetID }
+        return internalFocus == .reset
+    }
+
+    private var isMinusFocused: Bool {
+        if let externalFocus { return externalFocus.wrappedValue == minusID }
+        return internalFocus == .minus
+    }
+
+    private var isPlusFocused: Bool {
+        if let externalFocus { return externalFocus.wrappedValue == plusID }
+        return internalFocus == .plus
+    }
+
+    var body: some View {
+        let hideFirstDivider = isResetFocused || isMinusFocused || isNonZero
+        let hideSecondDivider = isMinusFocused || isPlusFocused
+
+        HStack(spacing: 4) {
+            if isNonZero {
+                stepperButton(
+                    title: resetTitle,
+                    state: LunaSegmentedControlState.resolve(isSelected: true, isFocused: isResetFocused),
+                    externalID: resetID,
+                    internalTarget: .reset,
+                    action: handleReset
+                )
+
+                Rectangle()
+                    .fill(LunaTheme.rowSeparator.opacity(hideFirstDivider ? 0 : 0.85))
+                    .frame(width: 1, height: compact ? 20 : 24)
+            }
+
+            stepperButton(
+                title: minusLabel,
+                state: LunaSegmentedControlState.resolve(isSelected: false, isFocused: isMinusFocused),
+                externalID: minusID,
+                internalTarget: .minus,
+                action: onMinus
+            )
+
+            Rectangle()
+                .fill(LunaTheme.rowSeparator.opacity(hideSecondDivider ? 0 : 0.85))
+                .frame(width: 1, height: compact ? 20 : 24)
+
+            stepperButton(
+                title: plusLabel,
+                state: LunaSegmentedControlState.resolve(isSelected: false, isFocused: isPlusFocused),
+                externalID: plusID,
+                internalTarget: .plus,
+                action: onPlus
+            )
+        }
+        .padding(4)
+        .background(
+            Capsule()
+                .fill(LunaTheme.segmentedWellFill)
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(LunaTheme.segmentedWellRimGradient, lineWidth: 0.9)
+                .allowsHitTesting(false)
+        )
+        .focusSection()
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1.0 : 0.45)
+        .onDisappear {
+            resetFocusTask?.cancel()
+            resetFocusTask = nil
+        }
+    }
+
+    @ViewBuilder
+    private func stepperButton(
+        title: String,
+        state: LunaSegmentedControlState,
+        externalID: String,
+        internalTarget: InternalFocus,
+        action: @escaping () -> Void
+    ) -> some View {
+        let base = Button(action: action) {
+            LunaSegmentedSegmentLabel(
+                title: title,
+                state: state,
+                compact: compact,
+                hdrSafe: hdrSafe
+            )
+        }
+        .lunaChromelessButton(Capsule())
+
+        if let externalFocus {
+            base
+                .id(externalID)
+                .focused(externalFocus, equals: externalID)
+        } else {
+            base.focused($internalFocus, equals: internalTarget)
+        }
+    }
+
+    private func handleReset() {
+        moveFocusToPlus()
+        onReset()
+        resetFocusTask?.cancel()
+        resetFocusTask = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            if !isPlusFocused && !isMinusFocused {
+                moveFocusToPlus()
+            }
+            for delayNs: UInt64 in [16_000_000, 48_000_000] {
+                try? await Task.sleep(nanoseconds: delayNs)
+                guard !Task.isCancelled else { return }
+                if !isPlusFocused && !isMinusFocused {
+                    moveFocusToPlus()
+                } else {
+                    return
+                }
+            }
+        }
+    }
+
+    private func moveFocusToPlus() {
+        if let externalFocus {
+            externalFocus.wrappedValue = plusID
+        } else {
+            internalFocus = .plus
+        }
     }
 }
 
@@ -202,7 +406,10 @@ struct LunaToggleSwitch: View {
 
     nonisolated static func resolveThumbFill(isOn: Bool, isFocused: Bool, hdrSafe: Bool = false) -> Color {
         if isOn {
-            return isFocused ? (hdrSafe ? LunaTheme.hdrSafeTextPrimary : LunaTheme.linenPrimary) : LunaTheme.champagneLight
+            if hdrSafe {
+                return isFocused ? LunaTheme.hdrSafeTextPrimary : LunaTheme.toggleOnThumbHDRSafe
+            }
+            return isFocused ? LunaTheme.linenPrimary : LunaTheme.toggleOnThumbResting
         }
         return isFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.76)
     }

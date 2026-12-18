@@ -1,14 +1,9 @@
 import SwiftUI
 
 struct SettingsAdvancedSectionView: View {
-    private enum AudioSyncFocus: Hashable {
-        case minus
-        case reset
-        case plus
-    }
+    nonisolated static let audioSyncRowAxis: Axis = .horizontal
 
     @Environment(ComfortPreferences.self) private var comfort
-    @FocusState private var syncFocus: AudioSyncFocus?
 
     var body: some View {
         @Bindable var comfort = comfort
@@ -91,48 +86,19 @@ struct SettingsAdvancedSectionView: View {
                 LunaControlRow(
                     title: syncTitle,
                     subtitle: "Negativ verdi sender lyden tidligere · gjelder alle avspillinger på denne Apple TV-en",
-                    axis: .vertical
+                    axis: Self.audioSyncRowAxis
                 ) {
-                    HStack(spacing: 10) {
-                        LunaPillButton("−25 ms", prominence: .glassPill, size: .compact) {
-                            comfort.adjustAudioDelay(byMs: -PlaybackSyncTimingPolicy.audioStepMs)
-                        }
-                        .focused($syncFocus, equals: .minus)
-
-                        if isNonZeroDelay {
-                            LunaPillButton(
-                                LunaCopy.audioSyncResetTitle,
-                                isSelected: true,
-                                prominence: .glassPill,
-                                size: .compact
-                            ) {
-                                syncFocus = .plus
-                                comfort.resetAudioDelay()
-                                Task { @MainActor in
-                                    await Task.yield()
-                                    if syncFocus != .plus && syncFocus != .minus {
-                                        syncFocus = .plus
-                                    }
-                                    for delayNs: UInt64 in [16_000_000, 48_000_000] {
-                                        try? await Task.sleep(nanoseconds: delayNs)
-                                        guard !Task.isCancelled else { return }
-                                        if syncFocus != .plus && syncFocus != .minus {
-                                            syncFocus = .plus
-                                        } else {
-                                            return
-                                        }
-                                    }
-                                }
-                            }
-                            .focused($syncFocus, equals: .reset)
-                        }
-
-                        LunaPillButton("+25 ms", prominence: .glassPill, size: .compact) {
-                            comfort.adjustAudioDelay(byMs: PlaybackSyncTimingPolicy.audioStepMs)
-                        }
-                        .focused($syncFocus, equals: .plus)
-                    }
-                    .focusSection()
+                    LunaSyncStepperControl(
+                        minusLabel: "−25 ms",
+                        plusLabel: "+25 ms",
+                        resetTitle: LunaCopy.audioSyncResetTitle,
+                        isNonZero: isNonZeroDelay,
+                        compact: true,
+                        focusPrefix: "settings-audio-sync",
+                        onMinus: { comfort.adjustAudioDelay(byMs: -PlaybackSyncTimingPolicy.audioStepMs) },
+                        onReset: { comfort.resetAudioDelay() },
+                        onPlus: { comfort.adjustAudioDelay(byMs: PlaybackSyncTimingPolicy.audioStepMs) }
+                    )
                 }
 
                 LunaListDivider()

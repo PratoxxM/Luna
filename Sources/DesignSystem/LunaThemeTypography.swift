@@ -203,7 +203,7 @@ extension LunaTheme {
         static var pairingCode: SwiftUI.Font {
             .system(
                 size: 88,
-                weight: .heavy,
+                weight: .semibold,
                 design: .monospaced
             )
         }
@@ -230,6 +230,10 @@ extension LunaTheme {
                 size: LunaTokens.Typography.badge,
                 weight: .regular
             )
+        }
+
+        static func searchFieldUIFont(weight: UIFont.Weight = .medium) -> UIFont {
+            UIFont.systemFont(ofSize: max(minimumPointSizeFloor, 30.0), weight: weight)
         }
 
         static func subtitleCueCTFont(

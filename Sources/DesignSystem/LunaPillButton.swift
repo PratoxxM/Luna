@@ -303,7 +303,7 @@ struct LunaPillButton: View {
             return focusedInk
         }
         if isSelected || (emphasizedSelection && isSelected) {
-            return LunaTheme.champagneLight
+            return hdrSafe ? LunaTheme.primaryRestingIconColor : LunaTheme.champagneLight
         }
         return LunaTheme.sandMuted
     }

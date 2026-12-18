@@ -67,6 +67,7 @@ let package = Package(
                 "Features/Library/LibraryHubView.swift",
                 "Features/Onboarding/PairingOnboardingView.swift",
                 "Features/Player",
+                "Features/Search/NativeTVSearchChromeStyler.swift",
                 "Features/Search/NativeTVSearchHost.swift",
                 "Features/Search/SearchView.swift",
                 "Features/Settings",

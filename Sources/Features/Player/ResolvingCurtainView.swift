@@ -232,9 +232,9 @@ private struct ResolvingProgressClusterLeafView: View {
                     .fill(LunaTheme.warmSpecular.opacity(0.14))
 
                 Capsule()
-                    .fill(LunaTheme.champagneLight)
+                    .fill(LunaTheme.progressBronze)
                     .frame(width: max(20, Self.trackWidth * CGFloat(progress)))
-                    .shadow(color: LunaTheme.champagneLight.opacity(0.22), radius: 8, x: 0, y: 0)
+                    .shadow(color: LunaTheme.progressBronze.opacity(0.18), radius: 8, x: 0, y: 0)
                     .animation(LunaFocusStyle.calmEaseOut(duration: 0.24, reduceMotion: reduceMotion), value: progress)
             }
             .frame(width: Self.trackWidth, height: Self.trackHeight)

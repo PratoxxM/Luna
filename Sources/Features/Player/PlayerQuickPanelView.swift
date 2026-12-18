@@ -18,7 +18,6 @@ struct PlayerQuickPanelView: View {
 
     @FocusState var focusedItemID: String?
     @State private var contentHeight: CGFloat = 280
-    @State var syncResetFocusTask: Task<Void, Never>? = nil
     @Namespace var panelFocusNamespace
 
     private static let topScrollFadeHeight: CGFloat = 20
@@ -144,8 +143,9 @@ struct PlayerQuickPanelView: View {
             cornerRadius: LunaTokens.Radius.panel,
             tintColor: LunaTheme.surfacePanel,
             opaqueBaseOpacity: Self.glassBaseOpacity(for: tab),
-            specularOpacity: 0.03,
-            borderColor: LunaTheme.modalBorderColor,
+            specularOpacity: 0.025,
+            borderColor: nil,
+            borderGradient: LunaTheme.playerOverlayRimGradient,
             borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true
@@ -160,10 +160,6 @@ struct PlayerQuickPanelView: View {
                 return
             }
             await viewModel.loadAlternatives()
-        }
-        .onDisappear {
-            syncResetFocusTask?.cancel()
-            syncResetFocusTask = nil
         }
     }
 

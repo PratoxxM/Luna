@@ -367,8 +367,9 @@ struct PlayerStatusPill: View {
                     cornerRadius: LunaTokens.Radius.pill,
                     tintColor: LunaTheme.surfacePanel,
                     opaqueBaseOpacity: 0.90,
-                    specularOpacity: 0.03,
-                    borderColor: LunaTheme.modalBorderColor,
+                    specularOpacity: 0.025,
+                    borderColor: nil,
+                    borderGradient: LunaTheme.playerOverlayRimGradient,
                     borderWidth: 1.0,
                     showsShadow: true,
                     clipsContent: true

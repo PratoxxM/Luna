@@ -24,8 +24,9 @@ struct CoalescedSeekFeedbackPillView: View {
             cornerRadius: LunaTokens.Radius.pill,
             tintColor: LunaTheme.surfacePanel,
             opaqueBaseOpacity: 0.88,
-            specularOpacity: 0.03,
-            borderColor: LunaTheme.modalBorderColor,
+            specularOpacity: 0.025,
+            borderColor: nil,
+            borderGradient: LunaTheme.playerOverlayRimGradient,
             borderWidth: 1.0,
             showsShadow: true,
             clipsContent: true
@@ -120,8 +121,9 @@ struct PlayerFatalErrorOverlayView: View {
                 cornerRadius: LunaTokens.Radius.panel,
                 tintColor: LunaTheme.surfacePanel,
                 opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
-                specularOpacity: 0.03,
-                borderColor: LunaTheme.modalBorderColor,
+                specularOpacity: 0.025,
+                borderColor: nil,
+                borderGradient: LunaTheme.playerOverlayRimGradient,
                 borderWidth: 1.0,
                 showsShadow: true,
                 clipsContent: true
