@@ -166,6 +166,14 @@ struct SearchView: View {
                 if previewFocusFirstResult, !didApplyPreviewResultFocus, let firstID = viewModel.results.first?.id {
                     didApplyPreviewResultFocus = true
                     focusHandoff.handoff(to: firstID)
+                } else if PreviewLaunchConfiguration.current?.screen == .search,
+                          !previewFocusSearchField,
+                          !didApplyPreviewResultFocus,
+                          !trimmedQuery.isEmpty {
+                    didApplyPreviewResultFocus = true
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    controlFocus = .kindFilter(.all)
                 }
             }
             .onChange(of: handoffDismissNonce) { _, _ in

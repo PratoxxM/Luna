@@ -15,6 +15,7 @@ struct MainNavigationShell: View {
     @State private var lastBootstrapRefreshAt: Date = .distantPast
     @State private var bootstrapRefreshNonce: Int = 0
     @State private var allowColdHomeCardFocus: Bool
+    @State private var isTopBarPreviewFocusDeferred: Bool
     @State private var capabilitySettleTask: Task<Void, Never>?
     @State private var playerExitVeilOpacity: Double = 0.0
     @State private var playerExitVeilTask: Task<Void, Never>?
@@ -55,6 +56,10 @@ struct MainNavigationShell: View {
             || previewConfiguration?.screen == .homePoster)
             && previewConfiguration?.focusDirection != .up
         _allowColdHomeCardFocus = State(initialValue: shouldAllowColdFocus)
+        let deferTopBarFocus = previewConfiguration != nil
+            && previewConfiguration?.focusDirection != .up
+            && (initialTab == .search || initialTab == .settings)
+        _isTopBarPreviewFocusDeferred = State(initialValue: deferTopBarFocus)
 
         let defaults = UserDefaults.standard
         let initialHost = (previewConfiguration != nil)
@@ -313,6 +318,7 @@ struct MainNavigationShell: View {
                 selectedTab: $selectedTab,
                 isPlaybackActive: isPlaybackActive,
                 suppressesInitialDefaultFocus: suppressesTopBarInitialFocus,
+                isPreviewFocusDeferred: isTopBarPreviewFocusDeferred,
                 onClearColdHomeCardFocus: {
                     if allowColdHomeCardFocus {
                         allowColdHomeCardFocus = false
@@ -405,11 +411,18 @@ struct MainNavigationShell: View {
             navBarVisibility.syncActiveTab(selectedTab)
             if previewConfiguration?.focusDirection == .up {
                 navBarVisibility.handleMenuPressToRevealTopBar()
-            } else if suppressesTopBarInitialFocus && (selectedTab == .settings || previewConfiguration?.focusDirection == .select) {
+            } else if isTopBarPreviewFocusDeferred {
                 let targetTab = selectedTab
+                let shouldRequestContentFocus = (targetTab == .settings || previewConfiguration?.focusDirection == .select)
                 Task { @MainActor in
-                    await Task.yield()
-                    navBarVisibility.requestContentEntryFocus(for: targetTab)
+                    if shouldRequestContentFocus {
+                        await Task.yield()
+                        navBarVisibility.requestContentEntryFocus(for: targetTab)
+                    }
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    guard !Task.isCancelled else { return }
+                    isTopBarPreviewFocusDeferred = false
+                    return
                 }
             }
             if previewConfiguration == nil {
@@ -517,12 +530,15 @@ private struct TopBarOverlayHostView: View {
     @Binding var selectedTab: MainNavigationTab
     let isPlaybackActive: Bool
     var suppressesInitialDefaultFocus: Bool = false
+    var isPreviewFocusDeferred: Bool = false
     let onClearColdHomeCardFocus: @MainActor () -> Void
 
     var body: some View {
         let hideTopBar = navBarVisibility.isTopBarHidden
         let showTopBarScrim = !hideTopBar && navBarVisibility.isActiveTabScrolledAwayFromTop
         let isUpwardBridgeEnabled = !hideTopBar
+            && !isPreviewFocusDeferred
+            && selectedTab != .search
             && !navBarVisibility.isTopBarFocused
             && !navBarVisibility.isModalActive
             && !isPlaybackActive
@@ -565,7 +581,7 @@ private struct TopBarOverlayHostView: View {
             .opacity(hideTopBar ? 0 : 1)
             .offset(y: (!reduceMotion && hideTopBar) ? -24 : 0)
             .allowsHitTesting(!hideTopBar)
-            .disabled(hideTopBar)
+            .disabled(hideTopBar || isPreviewFocusDeferred)
             .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: hideTopBar)
         }
     }

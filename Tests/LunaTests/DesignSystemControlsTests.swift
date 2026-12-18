@@ -79,7 +79,10 @@ final class DesignSystemControlsTests: XCTestCase {
         let restingMask = try XCTUnwrap(restingRim.mask as? CAShapeLayer)
         XCTAssertEqual(restingMask.lineWidth, 0.9, accuracy: 0.05)
         XCTAssertLessThanOrEqual(max(existingLeftView.image?.size.width ?? 0, existingLeftView.image?.size.height ?? 0), 30.0)
-        XCTAssertEqual(existingLeftView.preferredSymbolConfiguration?.pointSize ?? 0, 25.0, accuracy: 0.1)
+        XCTAssertEqual(
+            existingLeftView.preferredSymbolConfiguration,
+            UIImage.SymbolConfiguration(pointSize: 25.0, weight: .medium, scale: .medium)
+        )
 
         // Idempotent focused styling updates rim width and tint without mutating frame or replacing leftView
         NativeTVSearchChromeStyler.applySearchFieldStyling(to: textField, placeholderText: "Søk...", isHeaderFocused: true)

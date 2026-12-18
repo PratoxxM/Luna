@@ -467,11 +467,13 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     private func resolveCurrentHeaderFocusState() -> Bool {
-        if let focusedItem = UIFocusSystem.focusSystem(for: self)?.focusedItem,
-           let focusedView = focusedItem as? UIView {
+        guard let focusedItem = UIFocusSystem.focusSystem(for: self)?.focusedItem else {
+            return false
+        }
+        if let focusedView = focusedItem as? UIView {
             return isViewInSearchHeader(focusedView)
         }
-        return shouldPreferSearchBarFocus
+        return false
     }
 
     private func isItemInSearchHeader(_ item: any UIFocusEnvironment) -> Bool {
