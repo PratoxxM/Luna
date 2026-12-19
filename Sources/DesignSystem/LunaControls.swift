@@ -618,8 +618,8 @@ private struct LunaUnderlineTabBody: View {
 /// Recessed `#14100C` capsule filter rail (`48 pt` outer height) shared across Library, Person & Search
 /// without adding `.focusSection()` so horizontal navigation flows freely to adjacent pills.
 struct LunaFilterSegmentedRail<Value: Hashable & Sendable, FocusID: Hashable>: View {
-    nonisolated static let outerHeight: CGFloat = LunaTokens.Layout.compactControlH
-    nonisolated static let segmentHeight: CGFloat = 40
+    nonisolated static var outerHeight: CGFloat { LunaTokens.Layout.compactControlH }
+    nonisolated static var segmentHeight: CGFloat { 40 }
 
     let options: [LunaSegmentedOption<Value>]
     let selection: Value
