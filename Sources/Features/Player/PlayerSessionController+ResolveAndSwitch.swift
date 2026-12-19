@@ -318,7 +318,7 @@ extension PlayerSessionController {
                 throw error
             }
             let mountErrInfo = engine.errorInfo
-            let mountCategory = mountErrInfo.map { PlayerResolvePipeline.errorCategory(for: $0.kind) } ?? .unknown
+            let mountCategory = mountErrInfo?.kind ?? .unknown
             let serverCode: Int? = if case LunaCoreError.serverMessage(let code, _) = error { code } else { nil }
             let underlyingCode = mountErrInfo?.underlyingCode ?? (error as? URLError)?.errorCode ?? serverCode
             let rawMessage = mountErrInfo?.message ?? error.localizedDescription

@@ -146,7 +146,6 @@ enum PlayerEngineConfigurator {
 
         applyUpscaleSettings(
             lowResMode: comfort.lowResUpscaleMode,
-            upscalesFullHDVideo: comfort.upscalesFullHDVideo,
             to: &options
         )
         options.externalSubtitles = externalSubtitleTracks(for: session, client: client)
@@ -227,7 +226,6 @@ enum PlayerEngineConfigurator {
 
     struct ReloadComfortSnapshot {
         let lowResUpscaleMode: LowResUpscaleMode
-        let upscalesFullHDVideo: Bool
         let recognizesBitmapSubtitleText: Bool
         let audioDelaySeconds: Double
         let baseProfileInput: LunaRoomProfileInput
@@ -263,7 +261,6 @@ enum PlayerEngineConfigurator {
         )
         return ReloadComfortSnapshot(
             lowResUpscaleMode: comfort.lowResUpscaleMode,
-            upscalesFullHDVideo: comfort.upscalesFullHDVideo,
             recognizesBitmapSubtitleText: comfort.recognizesBitmapSubtitleText,
             audioDelaySeconds: audioDelaySeconds,
             baseProfileInput: input
@@ -295,7 +292,6 @@ enum PlayerEngineConfigurator {
 
         applyUpscaleSettings(
             lowResMode: snapshot.lowResUpscaleMode,
-            upscalesFullHDVideo: snapshot.upscalesFullHDVideo,
             to: &options
         )
         options.skipsContainerAttachments = false
@@ -306,15 +302,11 @@ enum PlayerEngineConfigurator {
 
     private nonisolated static func applyUpscaleSettings(
         lowResMode: LowResUpscaleMode,
-        upscalesFullHDVideo: Bool,
         to options: inout LunaLoadConfiguration
     ) {
-        let policy = UpscaleLoadPolicy.resolve(
-            lowResMode: lowResMode,
-            upscalesFullHDVideo: upscalesFullHDVideo
-        )
+        let policy = UpscaleLoadPolicy.resolve(lowResMode: lowResMode)
         options.upscalesLowResolutionVideo = policy.upscalesLowResolutionVideo
-        options.upscaleScaler = policy.scaler.lunaScaler
+        options.upscaleScaler = policy.scaler
         options.upscalesFullHDVideo = policy.upscalesFullHDVideo
         let usesRadialLanczos = policy.upscalesFullHDVideo
             || (policy.upscalesLowResolutionVideo && policy.scaler != .lineArt)

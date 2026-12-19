@@ -31,9 +31,6 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
     public let sessionCacheMemoryReserveBytes: Int
     public let retainsSessionCacheAfterStop: Bool
 
-    public static let forwardBufferPressureThresholdBytes: UInt64 = 1_024 * 1_048_576
-    public static let minimumUsableSessionCacheBytes: UInt64 = 64 * 1_048_576
-
     public init(
         physicalMemoryBytes: UInt64 = DeviceHardwareCapabilities.physicalMemoryBytes,
         activeProcessorCount: Int = ProcessInfo.processInfo.activeProcessorCount
@@ -71,19 +68,6 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
         self.retainsSessionCacheAfterStop = false
     }
 
-    /// Bounds the A19 NVMe session segment cache budget against live `os_proc_available_memory()`
-    /// while preserving `sessionCacheMemoryReserveBytes` (1,024 MiB) RAM headroom for artwork bitmaps
-    /// and 4K Dolby Vision Profile 7 FEL decoding surfaces (up to 4 GiB for 80–120 Mbps 4K remuxes).
-    /// Sub-segment headroom (< 64 MiB) snaps cleanly to 0 so `SegmentCache` never thrashes on a micro-budget.
-    public func sessionCacheByteBudget(availableMemoryBytes: UInt64) -> Int {
-        let reserve = UInt64(max(0, sessionCacheMemoryReserveBytes))
-        guard availableMemoryBytes > reserve else { return 0 }
-        let headroom = availableMemoryBytes - reserve
-        guard headroom >= Self.minimumUsableSessionCacheBytes else { return 0 }
-        let bounded = min(UInt64(max(0, sessionCacheByteBudget)), headroom)
-        return Int(min(bounded, UInt64(Int.max)))
-    }
-
     public func prewarmByteBudget(
         availableMemoryBytes: UInt64,
         isFastLocalTier: Bool = true
@@ -95,28 +79,6 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
             return isFastLocalTier ? (48 * 1024 * 1024) : (24 * 1024 * 1024)
         }
         return isFastLocalTier ? (24 * 1024 * 1024) : (12 * 1024 * 1024)
-    }
-
-    public func forwardBufferSegments(availableMemoryBytes: UInt64) -> Int {
-        availableMemoryBytes >= Self.forwardBufferPressureThresholdBytes ? 96 : 48
-    }
-
-    public func maxConcurrentSourceRequests(
-        isFastLocalTier: Bool,
-        isSameOrigin: Bool,
-        serverConfigured: Int?
-    ) -> Int {
-        if let serverConfigured, serverConfigured <= 1 {
-            return max(1, serverConfigured)
-        }
-        let base = serverConfigured ?? 2
-        if isFastLocalTier {
-            return max(base, 8)
-        }
-        if isSameOrigin {
-            return max(base, 4)
-        }
-        return base
     }
 
     public static let current = DeviceMemoryProfile(

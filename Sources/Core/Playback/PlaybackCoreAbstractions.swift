@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 
 /// Deterministic HDMI display-switch curtain gate evaluator.
 ///
@@ -144,23 +145,9 @@ public enum PlaybackCurtainPresentationPolicy: Sendable {
     }
 }
 
-public enum PlaybackErrorCategory: String, CaseIterable, Sendable, Equatable {
-    case sourceOpenFailed
-    case sourceRefused
-    case sourceCertificateRejected
-    case sourceFabricatesRanges
-    case noPlayableTrackWithinBudget
-    case vodSourceFailed
-    case sourceRateLimited
-    case audioBridgeProducedNoOutput
-    case storageExhausted
-    case dolbyVisionRequiresHardware
-    case unknown
-}
-
 public enum PlaybackErrorGuidancePolicy: Sendable {
     public static func userMessage(
-        category: PlaybackErrorCategory,
+        category: LunaPlaybackErrorKind,
         underlyingCode: Int? = nil,
         ffmpegErrorCode: Int? = nil,
         rawMessage: String
@@ -213,48 +200,17 @@ public enum PlaybackErrorGuidancePolicy: Sendable {
     }
 }
 
-public struct ActiveUpscaleSummaryInfo: Sendable, Equatable {
-    public let sourceWidth: Int
-    public let sourceHeight: Int
-    public let targetWidth: Int
-    public let targetHeight: Int
-    public let scaler: UpscaleScalerPolicy
-    public let mlScale: Double?
-    public let isDegraded: Bool
-    public let usesEWA: Bool
-
-    public init(
-        sourceWidth: Int,
-        sourceHeight: Int,
-        targetWidth: Int,
-        targetHeight: Int,
-        scaler: UpscaleScalerPolicy,
-        mlScale: Double? = nil,
-        isDegraded: Bool = false,
-        usesEWA: Bool = false
-    ) {
-        self.sourceWidth = sourceWidth
-        self.sourceHeight = sourceHeight
-        self.targetWidth = targetWidth
-        self.targetHeight = targetHeight
-        self.scaler = scaler
-        self.mlScale = mlScale
-        self.isDegraded = isDegraded
-        self.usesEWA = usesEWA
-    }
-}
-
 public enum UpscaleSummaryFormatter: Sendable {
     public static func summary(
-        activeUpscale: ActiveUpscaleSummaryInfo?,
-        disabledReason: String?,
+        activeUpscale: LunaUpscaleStatus?,
+        disabledReason: String? = nil,
         lowResUpscaleMode: LowResUpscaleMode,
         upscalesFullHDVideo: Bool,
         isSDR: Bool,
         sourceVideoWidth: Int,
         sourceVideoHeight: Int
     ) -> String {
-        let trimmedReason = disabledReason?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedReason = (disabledReason ?? activeUpscale?.disabledReason)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let activeReason = (trimmedReason?.isEmpty == false) ? trimmedReason : nil
 
         if let up = activeUpscale, activeReason == nil {

@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 
 /// Active stall watchdog category evaluated against `AetherEngine.clock.currentTime`.
 public enum PlaybackStallWatchdogKind: Equatable, Sendable {
@@ -185,7 +186,7 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
     }
 
     public static func isRecoverableMidStreamError(
-        category: PlaybackErrorCategory,
+        category: LunaPlaybackErrorKind,
         underlyingCode: Int? = nil,
         ffmpegErrorCode: Int? = nil,
         rawMessage: String = ""
@@ -221,7 +222,7 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
         }
     }
 
-    public static func serverReason(for category: PlaybackErrorCategory) -> String {
+    public static func serverReason(for category: LunaPlaybackErrorKind) -> String {
         switch category {
         case .sourceOpenFailed: return "source_open_failed"
         case .sourceRefused: return "source_refused"

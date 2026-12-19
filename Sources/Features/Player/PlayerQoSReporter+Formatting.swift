@@ -6,27 +6,6 @@ extension PlayerQoSReporter {
         activeUpscale != nil && activeUpscale?.disabledReason == nil
     }
 
-    var liveQualitySummaryBadge: String? {
-        if let upscaleBadge = activeUpscaleBadge {
-            return upscaleBadge
-        }
-        guard let session = host?.sessionController.activeSession else {
-            return nil
-        }
-        let tracks = host?.trackController.audioTracks ?? []
-        let activeIdx = host?.trackController.activeAudioTrackIndex
-        let activeTrack = tracks.first(where: { $0.id == activeIdx })
-        let hasActiveTrackOrStereo = (activeTrack != nil || comfort.speakerLayoutOverride == .stereo)
-        return Self.qualitySummaryBadge(
-            candidate: session.selectedCandidate,
-            fallbackVideoBadge: videoRoute != .none ? videoFormatBadge : nil,
-            outputRangeAnnotation: compactOutputRangeAnnotation,
-            resolvedAudioBadge: hasActiveTrackOrStereo ? audioFormatBadge : nil,
-            humanAudioSummary: session.selectedCandidate.humanAudioSummary,
-            effectiveSpeakerLayout: effectiveSpeakerLayoutLabel
-        )
-    }
-
     var hudFormatBadges: [String] {
         guard let session = host?.sessionController.activeSession else {
             return []
@@ -139,50 +118,6 @@ extension PlayerQoSReporter {
         return badges
     }
 
-    private nonisolated static func qualitySummaryBadge(
-        candidate: TvCandidateInfo,
-        fallbackVideoBadge: String?,
-        outputRangeAnnotation: String? = nil,
-        resolvedAudioBadge: String?,
-        humanAudioSummary: String?,
-        effectiveSpeakerLayout: String
-    ) -> String? {
-        let trimmedVideo = candidate.humanVideoSummary.trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseVideoPart = !trimmedVideo.isEmpty ? trimmedVideo : (fallbackVideoBadge ?? "")
-        let videoPart: String = {
-            guard !baseVideoPart.isEmpty,
-                  let annotation = outputRangeAnnotation?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !annotation.isEmpty,
-                  !baseVideoPart.localizedCaseInsensitiveContains(annotation) else {
-                return baseVideoPart
-            }
-            return "\(baseVideoPart) → \(annotation)"
-        }()
-        let cleanLayout = effectiveSpeakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let audioPart: String?
-        if let resolvedAudioBadge, !resolvedAudioBadge.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            audioPart = resolvedAudioBadge
-        } else if cleanLayout == "2.0" || cleanLayout == "Stereo 2.0" {
-            audioPart = "Stereo 2.0"
-        } else if let rawAudio = humanAudioSummary?.trimmingCharacters(in: .whitespacesAndNewlines), !rawAudio.isEmpty {
-            if rawAudio.localizedCaseInsensitiveContains("atmos") {
-                audioPart = cleanLayout.isEmpty ? rawAudio : "\(cleanLayout) Atmos"
-            } else if rawAudio.localizedCaseInsensitiveContains("dts:x") || rawAudio.localizedCaseInsensitiveContains("dtsx") {
-                audioPart = cleanLayout.isEmpty ? rawAudio : "\(cleanLayout) DTS:X"
-            } else {
-                audioPart = rawAudio
-            }
-        } else {
-            audioPart = nil
-        }
-
-        let parts = [videoPart, audioPart]
-            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
     private var activeUpscaleBadge: String? {
         guard isUpscaleActive else { return nil }
         return Self.upscaleBadgeLabel(
@@ -237,10 +172,10 @@ extension PlayerQoSReporter {
             sourceDVEnhancementLayer: candidate?.dvEnhancementLayer,
             sourceVideoRangeType: candidate?.videoRangeType,
             sourceVideoHeight: sourceVideoHeight,
-            conversion: Self.conversionKind(dolbyVisionConversion),
-            foldState: Self.foldKind(dolbyVisionFoldState),
-            route: Self.routeKind(videoRoute),
-            dynamicRangeState: Self.outputRangeState(effectiveDynamicRangeState)
+            conversion: dolbyVisionConversion,
+            foldState: dolbyVisionFoldState,
+            route: videoRoute,
+            dynamicRangeState: effectiveDynamicRangeState
         )
     }
 
@@ -250,10 +185,6 @@ extension PlayerQoSReporter {
             includeFoldDetail: true,
             includeConfirmationHint: true
         )
-    }
-
-    private var compactOutputRangeAnnotation: String? {
-        VideoDynamicRangeFormatter.compactOutputAnnotation(for: dynamicRangeSnapshot)
     }
 
     var videoFormatSummaryLine: String {
@@ -280,62 +211,6 @@ extension PlayerQoSReporter {
             parts.append(dec)
         }
         return parts.isEmpty ? "Video: Avspillingsklar" : "Video: " + parts.joined(separator: " · ")
-    }
-
-    private var videoFormatBadge: String {
-        VideoDynamicRangeFormatter.hudDynamicRangeSummary(
-            for: dynamicRangeSnapshot,
-            includeFoldDetail: true,
-            includeConfirmationHint: false
-        )
-    }
-
-    private nonisolated static func outputRangeKind(_ format: LunaVideoFormat) -> VideoOutputRangeKind {
-        switch format {
-        case .sdr: return .sdr
-        case .hdr10: return .hdr10
-        case .hdr10Plus: return .hdr10Plus
-        case .hlg: return .hlg
-        case .dolbyVision: return .dolbyVision
-        }
-    }
-
-    private nonisolated static func outputRangeState(_ state: LunaDynamicRangeState) -> VideoOutputRangeState {
-        switch state {
-        case .confirmed(let format):
-            return .confirmed(outputRangeKind(format))
-        case .unconfirmedSent(let format):
-            return .unconfirmedSent(outputRangeKind(format))
-        }
-    }
-
-    private nonisolated static func conversionKind(_ conversion: LunaDolbyVisionConversion?) -> VideoConversionKind {
-        switch conversion {
-        case .profile7ToProfile81: return .profile7ToProfile81
-        case nil: return .none
-        }
-    }
-
-    private nonisolated static func foldKind(_ fold: LunaDolbyVisionFoldState?) -> VideoFELFoldKind {
-        switch fold {
-        case nil: return .none
-        case .active: return .active
-        case .paused: return .paused
-        case .off: return .off
-        case .notApplicable: return .notApplicable
-        case .failed: return .failed
-        case .notBuilt: return .notBuilt
-        }
-    }
-
-    private nonisolated static func routeKind(_ route: LunaVideoRoute) -> VideoRouteKind {
-        switch route {
-        case .none: return .none
-        case .loopback: return .loopback
-        case .remoteBypass: return .remoteBypass
-        case .software: return .software
-        case .audio: return .audio
-        }
     }
 
     var audioFormatBadge: String {

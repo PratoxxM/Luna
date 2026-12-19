@@ -1,43 +1,16 @@
 import Foundation
+import LunaEngineCore
 
 /// Platform-independent cold-start open/probe timeout and single-retry recovery policy
 /// for heavy 4K remuxes (e.g. Dolby Vision Profile 7 FEL) and cold HDD/archive/VFS sources.
 public enum ColdStartLoadPolicy: Sendable {
-    public struct SourceOpenTimeouts: Equatable, Sendable {
-        public let firstByteTimeoutSeconds: TimeInterval
-        public let sizeProbeTimeoutSeconds: TimeInterval
-
-        public init(firstByteTimeoutSeconds: TimeInterval, sizeProbeTimeoutSeconds: TimeInterval) {
-            self.firstByteTimeoutSeconds = firstByteTimeoutSeconds
-            self.sizeProbeTimeoutSeconds = sizeProbeTimeoutSeconds
-        }
-    }
-
     public static let maxAutomaticRetries: Int = 1
     public static let defaultRetryBackoffNanoseconds: UInt64 = 400_000_000
-
-    private static let fastLocalFirstByteTimeoutSeconds: TimeInterval = 15
-    private static let fastLocalSizeProbeTimeoutSeconds: TimeInterval = 25
-    private static let coldArchiveFirstByteTimeoutSeconds: TimeInterval = 28
-    private static let coldArchiveSizeProbeTimeoutSeconds: TimeInterval = 45
 
     private static let fastLocalAttempt1TimeoutSeconds: TimeInterval = 22
     private static let fastLocalAttempt2TimeoutSeconds: TimeInterval = 30
     private static let coldHeavyAttempt1TimeoutSeconds: TimeInterval = 35
     private static let coldHeavyAttempt2TimeoutSeconds: TimeInterval = 45
-
-    public static func sourceOpenTimeouts(isFastLocalTier: Bool) -> SourceOpenTimeouts {
-        if isFastLocalTier {
-            return SourceOpenTimeouts(
-                firstByteTimeoutSeconds: fastLocalFirstByteTimeoutSeconds,
-                sizeProbeTimeoutSeconds: fastLocalSizeProbeTimeoutSeconds
-            )
-        }
-        return SourceOpenTimeouts(
-            firstByteTimeoutSeconds: coldArchiveFirstByteTimeoutSeconds,
-            sizeProbeTimeoutSeconds: coldArchiveSizeProbeTimeoutSeconds
-        )
-    }
 
     public static func loadTimeoutSeconds(
         attempt: Int,
@@ -81,7 +54,7 @@ public enum ColdStartLoadPolicy: Sendable {
 
     public static func isRetryableColdStartFailure(
         didTimeOut: Bool,
-        category: PlaybackErrorCategory,
+        category: LunaPlaybackErrorKind,
         underlyingCode: Int?,
         isCancellation: Bool
     ) -> Bool {
@@ -108,77 +81,29 @@ public enum ColdStartLoadPolicy: Sendable {
     }
 }
 
-public enum VideoOutputRangeKind: String, Equatable, Sendable {
-    case sdr
-    case hdr10
-    case hdr10Plus
-    case hlg
-    case dolbyVision
-}
-
-public enum VideoOutputRangeState: Equatable, Sendable {
-    case confirmed(VideoOutputRangeKind)
-    case unconfirmedSent(VideoOutputRangeKind)
-
-    fileprivate var rangeKind: VideoOutputRangeKind {
-        switch self {
-        case .confirmed(let kind), .unconfirmedSent(let kind):
-            return kind
-        }
-    }
-
-    fileprivate var isConfirmed: Bool {
-        if case .confirmed = self { return true }
-        return false
-    }
-}
-
-public enum VideoConversionKind: Equatable, Sendable {
-    case none
-    case profile7ToProfile81
-}
-
-public enum VideoFELFoldKind: Equatable, Sendable {
-    case none
-    case active
-    case paused
-    case off
-    case notApplicable
-    case failed
-    case notBuilt
-}
-
-public enum VideoRouteKind: String, Equatable, Sendable {
-    case none
-    case loopback
-    case remoteBypass
-    case software
-    case audio
-}
-
 /// Pure, Linux-testable formatter distinguishing source Dolby Vision/HDR metadata (e.g. `DV P7 FEL`)
-/// from the actual HDMI output driven by AetherEngine's `$dynamicRangeState`, `$dolbyVisionConversion`,
-/// and `$dolbyVisionFoldState`.
+/// from the actual HDMI output driven by `LunaPlaybackEngine`'s `$dynamicRangeState`,
+/// `$dolbyVisionConversion`, and `$dolbyVisionFoldState`.
 public enum VideoDynamicRangeFormatter: Sendable {
     public struct Snapshot: Equatable, Sendable {
         public let sourceDVProfile: Int?
         public let sourceDVEnhancementLayer: String?
         public let sourceVideoRangeType: String?
         public let sourceVideoHeight: Int32
-        public let conversion: VideoConversionKind
-        public let foldState: VideoFELFoldKind
-        public let route: VideoRouteKind
-        public let dynamicRangeState: VideoOutputRangeState
+        public let conversion: LunaDolbyVisionConversion?
+        public let foldState: LunaDolbyVisionFoldState?
+        public let route: LunaVideoRoute
+        public let dynamicRangeState: LunaDynamicRangeState
 
         public init(
             sourceDVProfile: Int?,
             sourceDVEnhancementLayer: String? = nil,
             sourceVideoRangeType: String? = nil,
             sourceVideoHeight: Int32 = 2160,
-            conversion: VideoConversionKind = .none,
-            foldState: VideoFELFoldKind = .none,
-            route: VideoRouteKind = .loopback,
-            dynamicRangeState: VideoOutputRangeState
+            conversion: LunaDolbyVisionConversion? = nil,
+            foldState: LunaDolbyVisionFoldState? = nil,
+            route: LunaVideoRoute = .loopback,
+            dynamicRangeState: LunaDynamicRangeState
         ) {
             self.sourceDVProfile = sourceDVProfile
             self.sourceDVEnhancementLayer = sourceDVEnhancementLayer
@@ -216,7 +141,7 @@ public enum VideoDynamicRangeFormatter: Sendable {
         if rangeLower.contains("hlg") {
             return "HLG"
         }
-        return plainRangeLabel(snapshot.dynamicRangeState.rangeKind, sourceVideoHeight: snapshot.sourceVideoHeight)
+        return plainRangeLabel(snapshot.dynamicRangeState.videoFormat, sourceVideoHeight: snapshot.sourceVideoHeight)
     }
 
     public static func outputRangeBadge(
@@ -225,7 +150,7 @@ public enum VideoDynamicRangeFormatter: Sendable {
         includeConfirmationHint: Bool = false
     ) -> String {
         let base: String
-        switch snapshot.dynamicRangeState.rangeKind {
+        switch snapshot.dynamicRangeState.videoFormat {
         case .dolbyVision:
             if snapshot.conversion == .profile7ToProfile81 {
                 if includeFoldDetail && snapshot.foldState == .active {
@@ -303,7 +228,7 @@ public enum VideoDynamicRangeFormatter: Sendable {
         if snapshot.sourceDVProfile == 7 {
             return true
         }
-        if snapshot.sourceDVProfile != nil && snapshot.dynamicRangeState.rangeKind != .dolbyVision {
+        if snapshot.sourceDVProfile != nil && snapshot.dynamicRangeState.videoFormat != .dolbyVision {
             return true
         }
         return source.caseInsensitiveCompare(output) != .orderedSame && !output.hasPrefix(source)
@@ -312,15 +237,15 @@ public enum VideoDynamicRangeFormatter: Sendable {
     private static func formattedSourceDVProfile(
         profile: Int,
         enhancementLayer: String?,
-        conversion: VideoConversionKind,
-        foldState: VideoFELFoldKind,
-        route: VideoRouteKind
+        conversion: LunaDolbyVisionConversion?,
+        foldState: LunaDolbyVisionFoldState?,
+        route: LunaVideoRoute
     ) -> String {
         if profile == 7 {
             let layerUpper = (enhancementLayer ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .uppercased()
-            if layerUpper == "FEL" || foldState == .active || (route == .software && conversion == .none) {
+            if layerUpper == "FEL" || foldState == .active || (route == .software && conversion == nil) {
                 return "DV P7 FEL"
             }
             if layerUpper == "MEL" || foldState == .notApplicable {
@@ -334,7 +259,7 @@ public enum VideoDynamicRangeFormatter: Sendable {
         return "DV P\(profile)"
     }
 
-    private static func plainRangeLabel(_ kind: VideoOutputRangeKind, sourceVideoHeight: Int32) -> String {
+    private static func plainRangeLabel(_ kind: LunaVideoFormat, sourceVideoHeight: Int32) -> String {
         switch kind {
         case .dolbyVision: return "Dolby Vision"
         case .hdr10Plus: return "HDR10+"

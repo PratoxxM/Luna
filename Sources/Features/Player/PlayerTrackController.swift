@@ -480,10 +480,6 @@ final class PlayerTrackController {
         return nil
     }
 
-    var speakerLayoutHeaderSummary: String {
-        comfort.speakerLayoutOverride.headerSummary(forAutoLayout: host?.qosReporter.sessionRoomAutoLayout ?? "7.1.4")
-    }
-
     var resolvedEffectiveSpeakerLayout: String {
         PlayerEngineConfigurator.resolvedEffectiveSpeakerLayout(
             comfortSpeakerLayoutOverride: comfort.speakerLayoutOverride,

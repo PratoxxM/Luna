@@ -579,12 +579,6 @@ extension PlayerTrackController {
         }
     }
 
-    func activeChapter(at timeSeconds: Double) -> PlaybackChapter? {
-        guard !chapters.isEmpty, timeSeconds.isFinite else { return nil }
-        return chapters.first { timeSeconds >= $0.startSeconds && timeSeconds < $0.endSeconds }
-            ?? chapters.last { timeSeconds >= $0.startSeconds }
-    }
-
     func rebuildMergedChapters() {
         let probeCh = host?.sessionController.activeSession?.chapters ?? []
         let dur = host?.sessionController.effectiveDurationSeconds ?? durationSeconds

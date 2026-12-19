@@ -335,22 +335,6 @@ enum PlayerResolvePipeline {
         }
     }
 
-    nonisolated static func errorCategory(for kind: LunaPlaybackErrorKind) -> PlaybackErrorCategory {
-        switch kind {
-        case .sourceOpenFailed: return .sourceOpenFailed
-        case .sourceRefused: return .sourceRefused
-        case .sourceCertificateRejected: return .sourceCertificateRejected
-        case .sourceFabricatesRanges: return .sourceFabricatesRanges
-        case .noPlayableTrackWithinBudget: return .noPlayableTrackWithinBudget
-        case .vodSourceFailed: return .vodSourceFailed
-        case .sourceRateLimited: return .sourceRateLimited
-        case .audioBridgeProducedNoOutput: return .audioBridgeProducedNoOutput
-        case .storageExhausted: return .storageExhausted
-        case .dolbyVisionRequiresHardware: return .dolbyVisionRequiresHardware
-        case .unknown: return .unknown
-        }
-    }
-
     nonisolated static func friendlyEngineErrorMessage(
         rawMessage: String,
         errorInfo: LunaPlaybackErrorInfo?
@@ -362,7 +346,7 @@ enum PlayerResolvePipeline {
             ? rawMessage
             : errorInfo.message
         return PlaybackErrorGuidancePolicy.userMessage(
-            category: errorCategory(for: errorInfo.kind),
+            category: errorInfo.kind,
             underlyingCode: errorInfo.underlyingCode,
             ffmpegErrorCode: errorInfo.ffmpegErrorCode,
             rawMessage: effectiveRaw

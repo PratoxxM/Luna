@@ -50,7 +50,7 @@ enum PlayerColdStartLoader {
                     || (!(error is LoadTimeoutError) && LunaCoreError.isCancellation(error))
                 let didTimeOut = error is LoadTimeoutError
                 let errInfo = engine.errorInfo
-                let category = errInfo.map { PlayerResolvePipeline.errorCategory(for: $0.kind) } ?? .unknown
+                let category = errInfo?.kind ?? .unknown
                 let underlyingCode = errInfo?.underlyingCode ?? (error as? URLError)?.errorCode
                 let canRetry = attempt < retries
                     && ColdStartLoadPolicy.isRetryableColdStartFailure(

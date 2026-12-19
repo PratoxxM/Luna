@@ -310,10 +310,10 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
     }
 
     func testColdStartLoadPolicyAndCurtainSwitchGuardrails() {
-        let fastOpen = ColdStartLoadPolicy.sourceOpenTimeouts(isFastLocalTier: true)
+        let fastOpen = LunaRoomProfileResolver.resolve(LunaRoomProfileInput(isFastLocalTier: true)).bufferPolicy
         XCTAssertEqual(fastOpen.firstByteTimeoutSeconds, 15)
         XCTAssertEqual(fastOpen.sizeProbeTimeoutSeconds, 25)
-        let archiveOpen = ColdStartLoadPolicy.sourceOpenTimeouts(isFastLocalTier: false)
+        let archiveOpen = LunaRoomProfileResolver.resolve(LunaRoomProfileInput(isFastLocalTier: false)).bufferPolicy
         XCTAssertEqual(archiveOpen.firstByteTimeoutSeconds, 28)
         XCTAssertEqual(archiveOpen.sizeProbeTimeoutSeconds, 45)
 
@@ -377,7 +377,7 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         // 4. DV P7 FEL played as HDR10 base-layer (Stua)
         let stuaBaseLayer = VideoDynamicRangeFormatter.Snapshot(
             sourceDVProfile: 7, sourceDVEnhancementLayer: "FEL", sourceVideoHeight: 2160,
-            conversion: .none, foldState: .none, route: .loopback,
+            conversion: nil, foldState: nil, route: .loopback,
             dynamicRangeState: .confirmed(.hdr10)
         )
         XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: stuaBaseLayer), "DV P7 FEL → HDR10")
@@ -386,7 +386,7 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         // 5. DV P7 FEL via software dual-layer composer
         let swComposer = VideoDynamicRangeFormatter.Snapshot(
             sourceDVProfile: 7, sourceDVEnhancementLayer: "FEL", sourceVideoHeight: 2160,
-            conversion: .none, foldState: .none, route: .software,
+            conversion: nil, foldState: nil, route: .software,
             dynamicRangeState: .confirmed(.dolbyVision)
         )
         XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: swComposer), "DV P7 FEL → Dolby Vision")
@@ -394,14 +394,14 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         // 6. DV P8.2 served as SDR base & plain HDR10+ direct output
         let p82SDR = VideoDynamicRangeFormatter.Snapshot(
             sourceDVProfile: 8, sourceVideoHeight: 2160,
-            conversion: .none, foldState: .none, route: .loopback,
+            conversion: nil, foldState: nil, route: .loopback,
             dynamicRangeState: .confirmed(.sdr)
         )
         XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: p82SDR), "DV P8.1 → SDR")
 
         let hdr10Plus = VideoDynamicRangeFormatter.Snapshot(
             sourceDVProfile: nil, sourceVideoRangeType: "HDR10+", sourceVideoHeight: 2160,
-            conversion: .none, foldState: .none, route: .loopback,
+            conversion: nil, foldState: nil, route: .loopback,
             dynamicRangeState: .confirmed(.hdr10Plus)
         )
         XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: hdr10Plus), "HDR10+")
@@ -409,7 +409,7 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
 
         let unprobedDV = VideoDynamicRangeFormatter.Snapshot(
             sourceDVProfile: nil, sourceVideoRangeType: "DolbyVision", sourceVideoHeight: 2160,
-            conversion: .none, foldState: .none, route: .loopback,
+            conversion: nil, foldState: nil, route: .loopback,
             dynamicRangeState: .confirmed(.hdr10Plus)
         )
         XCTAssertNil(VideoDynamicRangeFormatter.compactOutputAnnotation(for: unprobedDV))

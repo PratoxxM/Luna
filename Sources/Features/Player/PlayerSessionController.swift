@@ -147,6 +147,9 @@ final class PlayerSessionController {
     }
 
     func attachStillView(_ view: LunaStillView?) {
+        if view == nil {
+            releaseOutgoingPictureIfHeld()
+        }
         transport.attachStillView(view)
     }
 

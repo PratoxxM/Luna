@@ -149,28 +149,8 @@ struct NerdHUDView: View {
         sourceVideoWidth: Int32,
         sourceVideoHeight: Int32
     ) -> String {
-        let activeInfo: ActiveUpscaleSummaryInfo? = activeUpscale.map { up in
-            let scalerPolicy: UpscaleScalerPolicy
-            if up.scaler == .lineArt {
-                scalerPolicy = .lineArt
-            } else if up.scaler == .lanczos {
-                scalerPolicy = .lanczos
-            } else {
-                scalerPolicy = .automatic
-            }
-            return ActiveUpscaleSummaryInfo(
-                sourceWidth: up.sourceWidth,
-                sourceHeight: up.sourceHeight,
-                targetWidth: up.targetWidth,
-                targetHeight: up.targetHeight,
-                scaler: scalerPolicy,
-                mlScale: up.mlScale,
-                isDegraded: up.isDegraded,
-                usesEWA: up.usesEWA
-            )
-        }
-        return UpscaleSummaryFormatter.summary(
-            activeUpscale: activeInfo,
+        UpscaleSummaryFormatter.summary(
+            activeUpscale: activeUpscale,
             disabledReason: activeUpscale?.disabledReason,
             lowResUpscaleMode: lowResUpscaleMode,
             upscalesFullHDVideo: upscalesFullHDVideo,
@@ -182,10 +162,7 @@ struct NerdHUDView: View {
 
     private var upscaleSummary: String {
         let qos = viewModel.qosReporter
-        let effectivePolicy = UpscaleLoadPolicy.resolve(
-            lowResMode: viewModel.comfort.lowResUpscaleMode,
-            upscalesFullHDVideo: viewModel.comfort.upscalesFullHDVideo
-        )
+        let effectivePolicy = UpscaleLoadPolicy.resolve(lowResMode: viewModel.comfort.lowResUpscaleMode)
         return Self.upscaleSummary(
             activeUpscale: qos.activeUpscale,
             lowResUpscaleMode: viewModel.comfort.lowResUpscaleMode,

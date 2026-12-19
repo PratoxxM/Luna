@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -315,23 +316,42 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertTrue(profile.enableBackgroundCatalogMetadataWarmup)
         XCTAssertFalse(profile.retainsSessionCacheAfterStop)
 
-        // A19 8 GB RAM / 128 GB NVMe: os_proc_available_memory() bounds 4 GiB session cache above 1,024 MiB RAM reserve
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 7 * gib), Int(4 * gib))
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 4 * gib), Int((4_096 - 1_024) * mib))
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 2_048 * mib), Int(1_024 * mib))
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib), 0)
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib + 1), 0)
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib + 64 * mib - 1), 0)
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 1_024 * mib + 64 * mib), Int(64 * mib))
-        XCTAssertEqual(profile.sessionCacheByteBudget(availableMemoryBytes: 900 * mib), 0)
+        // A19 8 GB RAM / 128 GB NVMe: LunaRoomProfileResolver bounds 4 GiB session cache above 1,024 MiB RAM reserve
+        func resolvedBuffer(
+            availableMemoryBytes: UInt64,
+            isFastLocalTier: Bool = true,
+            isSameOrigin: Bool = true,
+            serverMaxConcurrent: Int? = nil
+        ) -> LunaRoomBufferPolicy {
+            LunaRoomProfileResolver.resolve(
+                LunaRoomProfileInput(
+                    isFastLocalTier: isFastLocalTier,
+                    isSameOrigin: isSameOrigin,
+                    serverMaxConcurrentSourceRequests: serverMaxConcurrent,
+                    availableMemoryBytes: availableMemoryBytes,
+                    maxSessionCacheByteBudget: profile.sessionCacheByteBudget,
+                    sessionCacheFreeReserveBytes: profile.sessionCacheFreeReserveBytes,
+                    sessionCacheMemoryReserveBytes: profile.sessionCacheMemoryReserveBytes,
+                    retainsSessionCacheAfterStop: profile.retainsSessionCacheAfterStop
+                )
+            ).bufferPolicy
+        }
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 7 * gib).sessionCacheByteBudget, Int(4 * gib))
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 4 * gib).sessionCacheByteBudget, Int((4_096 - 1_024) * mib))
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_048 * mib).sessionCacheByteBudget, Int(1_024 * mib))
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 1_024 * mib).sessionCacheByteBudget, 0)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 1_024 * mib + 1).sessionCacheByteBudget, 0)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 1_024 * mib + 64 * mib - 1).sessionCacheByteBudget, 0)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 1_024 * mib + 64 * mib).sessionCacheByteBudget, Int(64 * mib))
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 900 * mib).sessionCacheByteBudget, 0)
         XCTAssertEqual(DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(procAvailableBytes: 0, physicalMemoryBytes: 8 * gib, fallbackToHalfPhysicalWhenZero: false), 0)
         XCTAssertEqual(DeviceHardwareCapabilities.resolvedAvailableMemoryBytes(procAvailableBytes: 0, physicalMemoryBytes: 8 * gib, fallbackToHalfPhysicalWhenZero: true), 4 * gib)
 
-        XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 2_000 * mib), 96)
-        XCTAssertEqual(profile.forwardBufferSegments(availableMemoryBytes: 900 * mib), 48)
-        XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 2), 8)
-        XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: false, isSameOrigin: true, serverConfigured: 2), 4)
-        XCTAssertEqual(profile.maxConcurrentSourceRequests(isFastLocalTier: true, isSameOrigin: true, serverConfigured: 1), 1)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib).forwardBufferSegments, 96)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 900 * mib).forwardBufferSegments, 48)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib, isFastLocalTier: true, isSameOrigin: true, serverMaxConcurrent: 2).maxConcurrentSourceRequests, 8)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib, isFastLocalTier: false, isSameOrigin: true, serverMaxConcurrent: 2).maxConcurrentSourceRequests, 4)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib, isFastLocalTier: true, isSameOrigin: true, serverMaxConcurrent: 1).maxConcurrentSourceRequests, 1)
         XCTAssertEqual(SideloadSafeStorage.currentAppVersionString(), "4.6.0")
 
         // PlaybackPrewarmBudgetPolicy

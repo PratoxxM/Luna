@@ -32,9 +32,6 @@ public struct LunaRoomVideoPolicy: Equatable, Hashable, Sendable {
     public var preferHDR10PlusOverForcedDolbyVision: Bool
     public var hdr10PlusHandling: LunaHDR10PlusHandling
     public var dualLayerRoute: LunaDualLayerRoute
-    public var matchContentEnabled: Bool
-    public var attemptsHDRMasterOnUnprovenPanel: Bool
-    public var inverseTelecine: LunaInverseTelecineMode
     public var deinterlaceDecomb: Bool
 
     public init(
@@ -44,9 +41,6 @@ public struct LunaRoomVideoPolicy: Equatable, Hashable, Sendable {
         preferHDR10PlusOverForcedDolbyVision: Bool,
         hdr10PlusHandling: LunaHDR10PlusHandling,
         dualLayerRoute: LunaDualLayerRoute = .softwareHost,
-        matchContentEnabled: Bool = true,
-        attemptsHDRMasterOnUnprovenPanel: Bool = true,
-        inverseTelecine: LunaInverseTelecineMode = .auto,
         deinterlaceDecomb: Bool = true
     ) {
         self.dolbyVisionHandling = dolbyVisionHandling
@@ -55,9 +49,6 @@ public struct LunaRoomVideoPolicy: Equatable, Hashable, Sendable {
         self.preferHDR10PlusOverForcedDolbyVision = preferHDR10PlusOverForcedDolbyVision
         self.hdr10PlusHandling = hdr10PlusHandling
         self.dualLayerRoute = dualLayerRoute
-        self.matchContentEnabled = matchContentEnabled
-        self.attemptsHDRMasterOnUnprovenPanel = attemptsHDRMasterOnUnprovenPanel
-        self.inverseTelecine = inverseTelecine
         self.deinterlaceDecomb = deinterlaceDecomb
     }
 }
@@ -66,20 +57,17 @@ public struct LunaRoomAudioPolicy: Equatable, Hashable, Sendable {
     public var effectiveSpeakerLayout: String
     public var objectAudioRendering: LunaObjectAudioRendering
     public var audioShaping: LunaAudioShaping
-    public var preservesAtmosWithShaping: Bool
     public var confirmAtmos: Bool
 
     public init(
         effectiveSpeakerLayout: String,
         objectAudioRendering: LunaObjectAudioRendering,
         audioShaping: LunaAudioShaping = .init(),
-        preservesAtmosWithShaping: Bool = true,
         confirmAtmos: Bool = true
     ) {
         self.effectiveSpeakerLayout = effectiveSpeakerLayout
         self.objectAudioRendering = objectAudioRendering
         self.audioShaping = audioShaping
-        self.preservesAtmosWithShaping = preservesAtmosWithShaping
         self.confirmAtmos = confirmAtmos
     }
 }
@@ -173,7 +161,6 @@ public struct LunaRoomProfile: Equatable, Hashable, Sendable {
             effectiveSpeakerLayout: "5.1.2",
             objectAudioRendering: .render(.l512),
             audioShaping: .init(),
-            preservesAtmosWithShaping: true,
             confirmAtmos: true
         ),
         bufferPolicy: LunaRoomBufferPolicy(),
@@ -195,7 +182,6 @@ public struct LunaRoomProfile: Equatable, Hashable, Sendable {
             effectiveSpeakerLayout: "7.1.4",
             objectAudioRendering: .render(.l714),
             audioShaping: .init(),
-            preservesAtmosWithShaping: true,
             confirmAtmos: true
         ),
         bufferPolicy: LunaRoomBufferPolicy(),
@@ -217,7 +203,6 @@ public struct LunaRoomProfile: Equatable, Hashable, Sendable {
             effectiveSpeakerLayout: "7.1.4",
             objectAudioRendering: .render(.l714),
             audioShaping: .init(),
-            preservesAtmosWithShaping: true,
             confirmAtmos: true
         ),
         bufferPolicy: LunaRoomBufferPolicy(),
@@ -512,7 +497,6 @@ public enum LunaRoomProfileResolver: Sendable {
             effectiveSpeakerLayout: effectiveLayout,
             objectAudioRendering: rendering,
             audioShaping: shaping,
-            preservesAtmosWithShaping: !isStereo,
             confirmAtmos: true
         )
     }

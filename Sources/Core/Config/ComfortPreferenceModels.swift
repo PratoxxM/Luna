@@ -507,20 +507,14 @@ public enum LowResUpscaleMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-public enum UpscaleScalerPolicy: String, Equatable, Sendable {
-    case automatic
-    case lineArt
-    case lanczos
-}
-
 public struct UpscaleLoadPolicy: Equatable, Sendable {
     public let upscalesLowResolutionVideo: Bool
-    public let scaler: UpscaleScalerPolicy
+    public let scaler: LunaUpscaleScaler
     public let upscalesFullHDVideo: Bool
 
     public init(
         upscalesLowResolutionVideo: Bool,
-        scaler: UpscaleScalerPolicy,
+        scaler: LunaUpscaleScaler,
         upscalesFullHDVideo: Bool
     ) {
         self.upscalesLowResolutionVideo = upscalesLowResolutionVideo
@@ -530,7 +524,7 @@ public struct UpscaleLoadPolicy: Equatable, Sendable {
 
     public static func resolve(
         lowResMode: LowResUpscaleMode,
-        upscalesFullHDVideo: Bool
+        upscalesFullHDVideo: Bool = true
     ) -> UpscaleLoadPolicy {
         _ = upscalesFullHDVideo
         switch lowResMode {

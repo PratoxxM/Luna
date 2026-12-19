@@ -372,15 +372,17 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         // 5. Room-adapted quality summaries, stereo 2.0 guard, and 4K view construction
         comfort.roomProfileLock = .stua
         comfort.speakerLayoutOverride = .auto
-        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K HDR10+ · 5.1.2 Atmos")
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel, "5.1.2")
+        XCTAssertEqual(vm.qosReporter.hudFormatBadges, ["4K HDR10+", "TrueHD Atmos"])
 
         let dvFelSession = PlayerTestFixtures.makeMovieSession(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", headline: "4K Dolby Vision P7 FEL TrueHD Atmos", videoRangeType: "DolbyVision", dvProfile: 7, dvEnhancementLayer: "FEL")
         vm.activeSession = dvFelSession
         comfort.roomProfileLock = .kjellerstua
-        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K DV P7 FEL · 7.1.4 Atmos")
+        XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel, "7.1.4")
+        XCTAssertEqual(vm.qosReporter.hudFormatBadges, ["4K DV", "TrueHD Atmos"])
 
         comfort.speakerLayoutOverride = .stereo
-        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K DV P7 FEL · Stereo 2.0")
+        XCTAssertEqual(vm.qosReporter.hudFormatBadges, ["4K DV", "Stereo 2.0"])
 
         // 5b. $dynamicRangeState & $dolbyVisionFoldState separate source DV P7 FEL from actual HDMI P8.1 / HDR10 output
         comfort.speakerLayoutOverride = .auto
@@ -392,7 +394,6 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(VideoDynamicRangeFormatter.sourceProfileBadge(for: vm.qosReporter.dynamicRangeSnapshot), "DV P7 FEL")
         XCTAssertEqual(VideoDynamicRangeFormatter.outputRangeBadge(for: vm.qosReporter.dynamicRangeSnapshot, includeFoldDetail: true, includeConfirmationHint: false), "DV P8.1 (FEL-fold)")
         XCTAssertEqual(vm.qosReporter.hudDynamicRangeSummary, "DV P7 FEL → DV P8.1 (FEL-fold)")
-        XCTAssertEqual(vm.qosReporter.liveQualitySummaryBadge, "4K DV P7 FEL → DV P8.1 · 7.1.4 Atmos")
         XCTAssertEqual(vm.qosReporter.hudFormatBadges, ["4K DV", "TrueHD Atmos"])
         vm.qosReporter.dynamicRangeState = .confirmed(.hdr10)
         vm.qosReporter.dolbyVisionConversion = nil
@@ -486,8 +487,8 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         defer { h.cleanup(hosts: [badHost, goodHost]) }
         let transport = h.transport, vm = h.vm
 
-        XCTAssertEqual(PlayerResolvePipeline.errorCategory(for: .dolbyVisionRequiresHardware), .dolbyVisionRequiresHardware)
         XCTAssertEqual(PlaybackFailoverPolicy.serverReason(for: .dolbyVisionRequiresHardware), "dolby_vision_requires_hardware")
+        XCTAssertTrue(PlaybackErrorGuidancePolicy.userMessage(category: .dolbyVisionRequiresHardware, rawMessage: "dv").contains("Dolby Vision"))
 
         let dvSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-dv-p10", candidateId: "cand-dv-p10", videoRangeType: "DOVI", videoCodec: "av1", dvProfile: 10)
         let hdrFallback = PlayerTestFixtures.makeMovieSession(sessionId: "sess-hdr-fo", candidateId: "cand-hdr10", videoRangeType: "HDR10", videoCodec: "hevc")

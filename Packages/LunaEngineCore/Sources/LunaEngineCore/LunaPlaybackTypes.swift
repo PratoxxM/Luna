@@ -106,7 +106,7 @@ public enum LunaAudioDelivery: String, Equatable, Sendable {
     case playerManaged
 }
 
-public enum LunaPlaybackErrorKind: String, Equatable, Hashable, Sendable {
+public enum LunaPlaybackErrorKind: String, CaseIterable, Equatable, Hashable, Sendable {
     case sourceOpenFailed
     case sourceRefused
     case sourceCertificateRejected

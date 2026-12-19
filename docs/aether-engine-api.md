@@ -307,7 +307,7 @@ public struct LoadOptions: Sendable {
     public var httpHeaders: [String: String]
     public var preferDualLayerDolbyVision: Bool
     public var foldsDolbyVisionFEL: Bool
-    public var dolbyVisionHandling: DolbyVisionHandling       // .automatic | .baseLayerOnly
+    public var dolbyVisionHandling: DolbyVisionHandling       // .automatic | .baseLayerOnly | .baseLayerOnlyForProfile7
     public var dualLayerRoute: DualLayerRoute                 // .softwareHost | .avPlayerOutput
     public var matchContentEnabled: Bool
     public var displayCriteriaOwner: DisplayCriteriaOwner     // .engine
@@ -338,6 +338,7 @@ public struct LoadOptions: Sendable {
     public var sourceOpenPolicy: SourceOpenPolicy             // HTTP VOD firstByteTimeout / sizeProbeTimeout
     public var forwardBufferSegments: Int?
     public var sessionCacheByteBudget: Int?
+    public var sessionCacheHardLimitBytes: Int?
     public var sessionCacheFreeReserveBytes: Int
     public var progressiveSegmentDelivery: Bool // default true since 7.76.0 (AE#1129)
     public var externalSubtitles: [ExternalSubtitleTrack]
@@ -348,9 +349,9 @@ public struct LoadOptions: Sendable {
     public var nativeRemoteHLSReadinessBudgetSeconds: Double? // nil keeps 45 s default
     public var timelineOrigin: Double?                        // kept nil in Luna (VOD; remote HLS only)
     public var vodSegmentDuration: Double?                    // 7.83.0: nil (default); 1...4 s keyframe-indexed VOD
-    public var vodStartsPromptly: Bool                        // 7.83.0: default false
-    public var sourceTailPrefetchBytes: Int?                  // 7.83.0: nil (default 64 KB)
-    public var boundsResumedHeadFetch: Bool                   // 7.83.0: default false (4 MB vs 32 MB on resume)
+    public var vodStartsPromptly: Bool                        // 7.83.0: default false (kept off until physical A/B test)
+    public var sourceTailPrefetchBytes: Int?                  // 7.83.0: 1 MiB (1_048_576) via LunaRoomBufferPolicy (nil=64 KB)
+    public var boundsResumedHeadFetch: Bool                   // 7.83.0: true via LunaRoomBufferPolicy (4 MB vs 32 MB on resume)
     public var declaredPictureArea: CGRect?                   // 7.83.0: SDR clean aperture (`clap`) for AVKit zoom
 }
 
@@ -636,4 +637,4 @@ public enum EngineTLS {
 - **`AE#1141`–`AE#1143` (`nativeSubtitleSelectionState` / `timelineOrigin` / `timelineGapSeek`)**: Keep `LoadOptions.timelineOrigin = nil` for VOD; observe `nativeSubtitleSelectionState` for async native track selection; `timelineGapSeek` signals discontinuity jumps on remote HLS timelines.
 - **`AE#1117` / `Sodalite#256` (`StillOutcome` / `PictureArea*` / `setFillPictureArea`)**: `FrameExtractor.thumbnailOutcome(at:maxWidth:)` distinguishes `.yielded` (under decode pressure) from `.unavailable`; `PictureFillGeometry` & `setFillPictureArea(_:scaling:animated:)` support non-destructive crop framing.
 - **`AE#1227` (`$dynamicRangeState` & `$dolbyVisionFoldState`, `7.80.0`+)**: Observe `$dynamicRangeState` for actual mounted HDMI output (`.confirmed(format)` / `.unconfirmedSent(format)`) in HUD/badges and `SubtitleOverlayView`, paired with `$sourceDVProfile`, `$dolbyVisionConversion`, and `$dolbyVisionFoldState`.
-- **`7.80.0`–`7.83.0` Upscaling, Audio & A19 Performance (`AE#800`, `AE#1229`–`AE#1280`, `Sodalite#276`)**: MetalFX is retired — SD uses VideoToolbox ML + Lanczos-3 (falling back to separable Lanczos-3), 720p/1080p use EWA Lanczos / Lanczos-3 (`UpscaleStatus.ewaLanczos != nil` distinguishes active EWA), and H.264/HEVC sessions moved to software only for upscaling automatically decode via VideoToolbox HW. `AudioShaping` preserves Atmos heights when `maxChannels == nil && !binaural`; `deinterlaceDecomb` runs `bwdecomb_videotoolbox` on A14+; `FFmpegBuild 4.1.3` fixes 1-byte E-AC-3 `addbsi` JOC false positives; `7.83.0` VOD start levers stay at defaults in Luna.
+- **`7.80.0`–`7.83.0` Upscaling, Audio & A19 Performance (`AE#800`, `AE#1229`–`AE#1280`, `Sodalite#276`)**: MetalFX is retired — SD uses VideoToolbox ML + Lanczos-3 (falling back to separable Lanczos-3), 720p/1080p use EWA Lanczos (`sigmoid: true` in Luna) / Lanczos-3 (`UpscaleStatus.ewaLanczos != nil` distinguishes active EWA), and H.264/HEVC sessions moved to software only for upscaling automatically decode via VideoToolbox HW. `AudioShaping` preserves Atmos heights when `maxChannels == nil && !binaural`; `deinterlaceDecomb` runs `bwdecomb_videotoolbox` on A14+; `FFmpegBuild 4.1.3` fixes 1-byte E-AC-3 `addbsi` JOC false positives; `LunaRoomBufferPolicy` enables `sourceTailPrefetchBytes = 1 MiB`, `boundsResumedHeadFetch = true`, and `sessionCacheHardLimitBytes`, while `vodStartsPromptly` stays `false` pending A/B verification.

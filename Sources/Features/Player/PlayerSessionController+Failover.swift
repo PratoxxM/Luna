@@ -74,7 +74,7 @@ extension PlayerSessionController {
                   !isReplacingSourceItem else {
                 return
             }
-            let category = errorInfo.map { PlayerResolvePipeline.errorCategory(for: $0.kind) } ?? .unknown
+            let category = errorInfo?.kind ?? .unknown
             let rawMessage = errorInfo?.message ?? errMsg
             let friendlyMessage = PlayerResolvePipeline.friendlyEngineErrorMessage(
                 rawMessage: errMsg,
@@ -395,7 +395,7 @@ extension PlayerSessionController {
                         return
                     }
                     let mountErrInfo = engine.errorInfo
-                    let mountCategory = mountErrInfo.map { PlayerResolvePipeline.errorCategory(for: $0.kind) } ?? .unknown
+                    let mountCategory = mountErrInfo?.kind ?? .unknown
                     let underlyingCode = mountErrInfo?.underlyingCode ?? (error as? URLError)?.errorCode
                     terminalErrorMessage = PlayerResolvePipeline.friendlyEngineFailure(
                         error,

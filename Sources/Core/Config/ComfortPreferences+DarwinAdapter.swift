@@ -53,19 +53,6 @@ extension SubtitleFontSizePreset {
     }
 }
 
-extension UpscaleScalerPolicy {
-    var lunaScaler: LunaUpscaleScaler {
-        switch self {
-        case .automatic:
-            return .automatic
-        case .lineArt:
-            return .lineArt
-        case .lanczos:
-            return .lanczos
-        }
-    }
-}
-
 extension ComfortPreferences {
     func buildAudioShaping(
         enhancement: AudioEnhancementMode,

@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
@@ -148,35 +149,35 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
 
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
-                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .lanczos, usesEWA: true),
+                activeUpscale: LunaUpscaleStatus(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .lanczos, usesEWA: true),
                 disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1920, sourceVideoHeight: 1080
             ),
             "1920×1080 → 3840×2160 (EWA Lanczos)"
         )
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
-                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .lanczos, usesEWA: false),
+                activeUpscale: LunaUpscaleStatus(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .lanczos, usesEWA: false),
                 disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1920, sourceVideoHeight: 1080
             ),
             "1920×1080 → 3840×2160 (Lanczos-3)"
         )
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
-                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 720, sourceHeight: 576, targetWidth: 3840, targetHeight: 2160, scaler: .automatic, mlScale: 1.5, isDegraded: false),
+                activeUpscale: LunaUpscaleStatus(sourceWidth: 720, sourceHeight: 576, targetWidth: 3840, targetHeight: 2160, mlScale: 1.5, isDegraded: false, scaler: .automatic),
                 disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: false, isSDR: true, sourceVideoWidth: 720, sourceVideoHeight: 576
             ),
             "720×576 → 3840×2160 (ANE 1,5× + Lanczos-3)"
         )
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
-                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1280, sourceHeight: 720, targetWidth: 3840, targetHeight: 2160, scaler: .automatic, mlScale: 2.0, isDegraded: false, usesEWA: true),
+                activeUpscale: LunaUpscaleStatus(sourceWidth: 1280, sourceHeight: 720, targetWidth: 3840, targetHeight: 2160, mlScale: 2.0, isDegraded: false, scaler: .automatic, usesEWA: true),
                 disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1280, sourceVideoHeight: 720
             ),
             "1280×720 → 3840×2160 (ANE 2× + EWA Lanczos)"
         )
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
-                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .automatic, mlScale: nil, isDegraded: false, usesEWA: true),
+                activeUpscale: LunaUpscaleStatus(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, mlScale: nil, isDegraded: false, scaler: .automatic, usesEWA: true),
                 disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1920, sourceVideoHeight: 1080
             ),
             "1920×1080 → 3840×2160 (EWA Lanczos)"
@@ -197,7 +198,7 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         XCTAssertTrue(PlaybackErrorGuidancePolicy.userMessage(category: .sourceOpenFailed, underlyingCode: 401, rawMessage: "err").contains("HTTP 401"))
         XCTAssertTrue(PlaybackErrorGuidancePolicy.userMessage(category: .sourceRefused, underlyingCode: 403, rawMessage: "err").contains("HTTP 403"))
         XCTAssertTrue(PlaybackErrorGuidancePolicy.userMessage(category: .sourceOpenFailed, ffmpegErrorCode: -541478725, rawMessage: "err").contains("-541478725"))
-        for category in PlaybackErrorCategory.allCases where category != .unknown {
+        for category in LunaPlaybackErrorKind.allCases where category != .unknown {
             let msg = PlaybackErrorGuidancePolicy.userMessage(category: category, rawMessage: "raw error")
             XCTAssertFalse(msg.isEmpty)
             XCTAssertNotEqual(msg, "raw error")
@@ -279,7 +280,7 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
     // MARK: - PlaybackFailoverPolicy & Failover Switch HTTP Contract
 
     func testPlaybackFailoverPolicyClassificationWatchdogAndSwitchClient() async throws {
-        let recoverable: [PlaybackErrorCategory] = [
+        let recoverable: [LunaPlaybackErrorKind] = [
             .sourceOpenFailed, .sourceRefused, .sourceFabricatesRanges,
             .noPlayableTrackWithinBudget, .vodSourceFailed, .sourceRateLimited,
             .dolbyVisionRequiresHardware,
@@ -287,7 +288,7 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         for category in recoverable {
             XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: category))
         }
-        let nonRecoverable: [PlaybackErrorCategory] = [
+        let nonRecoverable: [LunaPlaybackErrorKind] = [
             .sourceCertificateRejected, .audioBridgeProducedNoOutput, .storageExhausted,
         ]
         for category in nonRecoverable {

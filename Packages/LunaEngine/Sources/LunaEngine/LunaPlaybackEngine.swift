@@ -30,7 +30,6 @@ public final class LunaPlaybackEngine: ObservableObject {
     public let clock: LunaPlaybackClock
     public let diagnostics: LunaEngineDiagnostics
     public let systemCaptionRequest = PassthroughSubject<LunaSystemCaptionRequest, Never>()
-    public let timelineGapSeek = PassthroughSubject<Double, Never>()
 
     @LunaEngineState public var state: LunaPlaybackState
     @LunaEngineState public var errorInfo: LunaPlaybackErrorInfo?
@@ -202,12 +201,6 @@ public final class LunaPlaybackEngine: ObservableObject {
         e.systemCaptionRequest
             .sink { [weak self] request in
                 self?.systemCaptionRequest.send(request.toLuna())
-            }
-            .store(in: &cancellables)
-
-        e.timelineGapSeek
-            .sink { [weak self] target in
-                self?.timelineGapSeek.send(target)
             }
             .store(in: &cancellables)
     }

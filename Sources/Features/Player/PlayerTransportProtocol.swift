@@ -81,10 +81,6 @@ extension PlayerTransportControlling {
 final class LunaEngineTransport: PlayerTransportControlling {
     private let engine: LunaPlaybackEngine
     private weak var stillView: LunaStillView?
-    private var holdGeneration: UInt64 = 0
-    private var inFlightHoldCount: Int = 0
-    private var isHoldingStill: Bool = false
-    private var hasUnclaimedEngineHold: Bool = false
 
     init(engine: LunaPlaybackEngine) {
         self.engine = engine
@@ -147,64 +143,30 @@ final class LunaEngineTransport: PlayerTransportControlling {
     func attachStillView(_ view: LunaStillView?) {
         if stillView !== view {
             stillView?.alpha = 0
-            holdGeneration &+= 1
-            let hadEngineHold = isHoldingStill || hasUnclaimedEngineHold
-            isHoldingStill = false
-            if hadEngineHold {
-                if inFlightHoldCount == 0 {
-                    hasUnclaimedEngineHold = false
-                    engine.releaseOutgoingPicture()
-                } else {
-                    hasUnclaimedEngineHold = true
-                }
-            }
         }
         stillView = view
-        if !isHoldingStill {
-            view?.alpha = 0
-        }
+        view?.alpha = 0
     }
 
     @discardableResult
     func holdOutgoingPicture() async -> Bool {
         guard let targetView = stillView else {
-            if hasUnclaimedEngineHold && !isHoldingStill && inFlightHoldCount == 0 {
-                hasUnclaimedEngineHold = false
-                engine.releaseOutgoingPicture()
-            }
             return false
         }
-        holdGeneration &+= 1
-        let token = holdGeneration
-        inFlightHoldCount += 1
-        let held: Bool
-        do {
-            defer { inFlightHoldCount -= 1 }
-            held = await engine.holdOutgoingPicture(on: targetView)
+        let held = await engine.holdOutgoingPicture(on: targetView)
+        guard held else {
+            return false
         }
-        if held, stillView === targetView, token == holdGeneration {
-            isHoldingStill = true
-            hasUnclaimedEngineHold = false
-            targetView.alpha = 1
-            return true
-        }
-        if held {
-            hasUnclaimedEngineHold = true
-        }
-        if stillView !== targetView || (!isHoldingStill && inFlightHoldCount == 0) {
+        guard stillView === targetView else {
             targetView.alpha = 0
-        }
-        if (held || hasUnclaimedEngineHold) && !isHoldingStill && inFlightHoldCount == 0 {
-            hasUnclaimedEngineHold = false
             engine.releaseOutgoingPicture()
+            return false
         }
-        return false
+        targetView.alpha = 1
+        return true
     }
 
     func releaseOutgoingPicture() {
-        holdGeneration &+= 1
-        isHoldingStill = false
-        hasUnclaimedEngineHold = false
         stillView?.alpha = 0
         engine.releaseOutgoingPicture()
     }
