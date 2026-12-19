@@ -16,8 +16,6 @@ struct PosterCardView: View {
     let focusRequestNonce: Int
     let zoomTransitionID: String?
     let zoomTransitionNamespace: Namespace.ID?
-    var hideNewEpisodeCornerBadge: Bool = false
-    var suppressNewLabelInMeta: Bool = false
     var onFocusChanged: ((Bool) -> Void)? = nil
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
