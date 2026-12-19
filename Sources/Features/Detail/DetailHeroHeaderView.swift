@@ -150,7 +150,7 @@ struct DetailHeroHeaderView: View {
 
             // Single calm metadata line with champagne star
             heroMetadataView
-                .frame(maxWidth: 1120, alignment: .leading)
+                .frame(maxWidth: 1360, alignment: .leading)
 
             // Sleek, frameless 6 pt cinema format micro-rectangles
             if !formatBadges.isEmpty {

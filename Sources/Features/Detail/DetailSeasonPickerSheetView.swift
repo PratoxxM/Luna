@@ -50,6 +50,14 @@ struct DetailSeasonPickerSheetView: View {
         scrollViewportHeight > 10 && scrollContentHeight > scrollViewportHeight + 2
     }
 
+    private var hasMoreContentAbove: Bool {
+        isScrollable && scrollOffsetY > 6
+    }
+
+    private var hasMoreContentBelow: Bool {
+        isScrollable && (scrollContentHeight - (scrollOffsetY + scrollViewportHeight)) > 6
+    }
+
     var body: some View {
         LunaSheetContainer(
             title: "Velg sesong",
@@ -128,9 +136,9 @@ struct DetailSeasonPickerSheetView: View {
                     }
                 }
                 .lunaVerticalScrollFadeMask(
-                    enabled: isScrollable,
-                    topHeight: Self.scrollFadeHeight,
-                    bottomHeight: Self.scrollFadeHeight,
+                    enabled: hasMoreContentAbove || hasMoreContentBelow,
+                    topHeight: hasMoreContentAbove ? Self.scrollFadeHeight : 0,
+                    bottomHeight: hasMoreContentBelow ? Self.scrollFadeHeight : 0,
                     softBottomFade: true
                 )
                 .scrollPosition($seasonScrollPosition)
