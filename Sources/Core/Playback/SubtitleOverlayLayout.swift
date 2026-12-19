@@ -32,9 +32,9 @@ public enum SubtitleOverlayLayout: Sendable {
             return SubtitleOutlineStyle(
                 strokeWidthPercent: 2.2 + (1.4 * normalizedLuma),
                 strokeAlpha: 0.32 + (0.36 * normalizedLuma),
-                shadowAlpha: 0.58 + (0.16 * normalizedLuma),
-                shadowBlurRadius: 6.5,
-                shadowOffsetY: 2.0
+                shadowAlpha: 0.68 + (0.16 * normalizedLuma),
+                shadowBlurRadius: 4.0,
+                shadowOffsetY: 1.5
             )
         }
     }

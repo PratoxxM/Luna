@@ -20,7 +20,7 @@ struct SettingsSubtitlePreviewStripView: View {
             Self.samplePreviewText,
             pointSize: Self.previewPointSize(for: comfort.subtitleFontSize),
             preset: comfort.hdrSubtitlePreset,
-            rangeMode: .hdr10,
+            rangeMode: .sdr,
             applyOutline: boxAlpha == 0
         )
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
@@ -38,8 +38,8 @@ struct SettingsSubtitlePreviewStripView: View {
 
                 LinearGradient(
                     colors: [
-                        Color(red: 203.0 / 255.0, green: 185.0 / 255.0, blue: 153.0 / 255.0),
-                        Color(red: 180.0 / 255.0, green: 160.0 / 255.0, blue: 126.0 / 255.0),
+                        Color(red: 191.0 / 255.0, green: 169.0 / 255.0, blue: 134.0 / 255.0),
+                        Color(red: 158.0 / 255.0, green: 137.0 / 255.0, blue: 104.0 / 255.0),
                     ],
                     startPoint: .topTrailing,
                     endPoint: .bottomLeading
