@@ -47,10 +47,10 @@ final class SearchResultsFocusSignal {
 /// across search pills, recent searches, people, and result cards never re-renders `SearchView`
 /// or triggers `NativeTVSearchHost.updateUIViewController`.
 struct SearchResultsContentView: View {
-    @Environment(AppSessionStore.self) private var sessionStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Bindable var viewModel: SearchViewModel
+    let sessionStore: AppSessionStore
     let focusSignal: SearchResultsFocusSignal
     let topInset: CGFloat
     let previewFocusSearchField: Bool

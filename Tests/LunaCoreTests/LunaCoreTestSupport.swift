@@ -150,14 +150,14 @@ final class LunaCoreMockURLProtocol: URLProtocol {
                 do {
                     let (response, data) = try handler(reqBox.value)
                     proto.stoppedState.withLock { stopped in
-                        guard !stopped else { return }
+                        guard !stopped, proto.task?.state != .canceling, proto.task?.state != .completed else { return }
                         proto.client?.urlProtocol(proto, didReceive: response, cacheStoragePolicy: .notAllowed)
                         proto.client?.urlProtocol(proto, didLoad: data)
                         proto.client?.urlProtocolDidFinishLoading(proto)
                     }
                 } catch {
                     proto.stoppedState.withLock { stopped in
-                        guard !stopped else { return }
+                        guard !stopped, proto.task?.state != .canceling, proto.task?.state != .completed else { return }
                         proto.client?.urlProtocol(proto, didFailWithError: error)
                     }
                 }

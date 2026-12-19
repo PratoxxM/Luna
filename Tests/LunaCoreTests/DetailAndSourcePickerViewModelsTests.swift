@@ -253,8 +253,8 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         XCTAssertTrue(cancelVM.isLoading)
         let loadTask = cancelVM.detailLoadTask
         cancelVM.handleDisappear(sessionContext: cancelCtx)
-        cancelGate.release()
         await loadTask?.value
+        cancelGate.release()
         XCTAssertFalse(cancelVM.isLoading)
     }
 

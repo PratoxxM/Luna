@@ -202,6 +202,7 @@ struct SearchView: View {
         ) {
             SearchResultsContentView(
                 viewModel: viewModel,
+                sessionStore: sessionStore,
                 focusSignal: focusSignal,
                 topInset: 0,
                 previewFocusSearchField: previewFocusSearchField,
@@ -221,11 +222,14 @@ struct SearchView: View {
                     selectedPerson = person
                 }
             )
+            .environment(sessionStore)
+            .environment(sessionStore.comfort)
         }
         .padding(.top, tvSearchHostTopInset)
         #else
         SearchResultsContentView(
             viewModel: viewModel,
+            sessionStore: sessionStore,
             focusSignal: focusSignal,
             topInset: topPadding + 10,
             previewFocusSearchField: previewFocusSearchField,
