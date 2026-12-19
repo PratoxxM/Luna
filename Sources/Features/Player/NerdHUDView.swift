@@ -303,7 +303,7 @@ struct NerdHUDView: View {
         return Self.formatBufferAndNetworkSummary(
             throughputMbps: telemetry?.networkThroughputMbps,
             forwardBufferSeconds: fwdSeconds,
-            readerWindowAheadBytes: telemetry?.readerWindowAheadBytes,
+            readerWindowAheadBytes: telemetry?.readerWindowAheadBytes.map(Int64.init),
             sessionCacheForwardBytes: Int64(clamping: cacheStatus.currentForwardBytes)
         )
     }
