@@ -64,7 +64,7 @@ DOCKER_CMD=(
   -v "${REPO_ROOT}:/workspace"
   -w /workspace
   "${REQUESTED_IMAGE}"
-  swift test --scratch-path "${SCRATCH_DIR}" --parallel
+  swift test --scratch-path "${SCRATCH_DIR}"
 )
 if [[ -n "$FILTER_PATTERN" ]]; then
   DOCKER_CMD+=(--filter "$FILTER_PATTERN")
