@@ -463,6 +463,10 @@ struct MainNavigationShell: View {
             }
             if phase == .background {
                 ArtworkPipeline.shared.handleSceneDidEnterBackground()
+                if sessionStore.activePlaybackTarget == nil {
+                    LunaPrewarmService.discardPrewarmedSources()
+                    LunaPrewarmService.discardRetainedSessionCache()
+                }
             }
             if PlayerAudioSessionCoordinator.shouldResetHeldDisplayCriteriaOnScenePhase(
                 isBackgroundScene: phase == .background,

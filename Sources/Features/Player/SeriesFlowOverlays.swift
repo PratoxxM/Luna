@@ -301,7 +301,7 @@ struct SeriesFlowOverlays: View {
                 let wasFocused = (focusedPromptControl == .restartFromBeginning)
                 hideResumeBanner(returningFocus: wasFocused, silentFocusReturn: true)
             }
-            .onReceive(viewModel.engine.clock.$currentTime, perform: handleClockTick)
+            .onReceive(viewModel.engine.clock.currentTimePublisher, perform: handleClockTick)
             .onDisappear {
                 onSaveCountdownState(countdownState, viewModel.activeSession?.sessionId)
                 isResumeAutoHideArmed = false

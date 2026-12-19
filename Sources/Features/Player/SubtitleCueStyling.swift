@@ -8,6 +8,8 @@ import LunaEngine
 extension SubtitleOverlayView {
     struct StyledCueCacheKey: Hashable {
         let cueID: LunaSubtitleCue.ID
+        let startTime: Double
+        let endTime: Double
         let textOverride: String?
         let pointSize: CGFloat
         let preset: HDRSubtitlePreset

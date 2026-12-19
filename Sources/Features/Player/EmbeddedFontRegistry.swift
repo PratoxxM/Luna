@@ -110,6 +110,7 @@ final class EmbeddedFontRegistry {
     }
 
     func clearAndUnregisterAll() {
+        let hadInflightIngest = (ingestTask != nil)
         ingestionGeneration &+= 1
         ingestTask?.cancel()
         ingestTask = nil
@@ -128,11 +129,30 @@ final class EmbeddedFontRegistry {
         descriptorByNormalizedKey.removeAll()
         activeFingerprints.removeAll()
 
-        if let cacheDirectoryURL {
+        if (hadState || hadInflightIngest), let cacheDirectoryURL {
             try? FileManager.default.removeItem(at: cacheDirectoryURL)
         }
         if hadState {
             registrationRevision &+= 1
+        }
+    }
+
+    nonisolated static func sweepOrphanedCacheDirectories(baseDirectoryURL: URL? = nil) {
+        let fm = FileManager.default
+        let rootURL = baseDirectoryURL ?? fm
+            .urls(for: .cachesDirectory, in: .userDomainMask)
+            .first?
+            .appendingPathComponent("Luna/EmbeddedFonts", isDirectory: true)
+        guard let rootURL,
+              let entries = try? fm.contentsOfDirectory(
+                  at: rootURL,
+                  includingPropertiesForKeys: [.isDirectoryKey],
+                  options: [.skipsHiddenFiles]
+              ) else {
+            return
+        }
+        for entry in entries {
+            try? fm.removeItem(at: entry)
         }
     }
 
@@ -233,6 +253,12 @@ final class EmbeddedFontRegistry {
         do {
             try fm.createDirectory(at: cacheDirectoryURL, withIntermediateDirectories: true)
         } catch {
+            return nil
+        }
+        guard !Task.isCancelled else {
+            if let contents = try? fm.contentsOfDirectory(atPath: cacheDirectoryURL.path), contents.isEmpty {
+                try? fm.removeItem(at: cacheDirectoryURL)
+            }
             return nil
         }
 

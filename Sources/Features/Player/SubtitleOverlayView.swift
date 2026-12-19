@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import LunaEngine
 
-/// Leaf subtitle overlay subscribing exclusively to `engine.clock.$sourceTime`
+/// Leaf subtitle overlay subscribing exclusively to `engine.clock.sourceTimePublisher`
 /// so 10 Hz clock ticks never re-render the surrounding player UI.
 struct SubtitleOverlayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -92,9 +92,14 @@ struct SubtitleOverlayView: View {
             tracks = engine.subtitleTracks
             activeTrackID = engine.activeSubtitleTrackIndex
             dynamicRangeState = engine.dynamicRangeState
-            if !engine.subtitleCues.isEmpty { installCues(engine.subtitleCues) }
+            let initialCues = engine.subtitleCues
+            if clockBox.cues != initialCues {
+                installCues(initialCues)
+            } else if !initialCues.isEmpty {
+                recomputeVisibleCues(at: clockBox.lastSourceTime)
+            }
         }
-        .onReceive(engine.clock.$sourceTime) { time in
+        .onReceive(engine.clock.sourceTimePublisher) { time in
             clockBox.lastSourceTime = time
             recomputeVisibleCues(at: time)
         }
@@ -104,6 +109,7 @@ struct SubtitleOverlayView: View {
             guard activeTrackID != nextID else { return }
             activeTrackID = nextID
             clockBox.lastActiveIndices = []
+            clockBox.clearStyledPairCache()
             if nextID == nil {
                 if !visibleCues.isEmpty { visibleCues = [] }
             } else {
@@ -125,10 +131,13 @@ struct SubtitleOverlayView: View {
     }
 
     private func installCues(_ nextCues: [LunaSubtitleCue]) {
+        guard clockBox.cues != nextCues else { return }
         clockBox.cues = nextCues
         clockBox.index = SubtitleCueIndex(nextCues, startTime: \.startTime, endTime: \.endTime)
         clockBox.lastActiveIndices = []
-        clockBox.styledPairCache.removeAll(keepingCapacity: true)
+        if nextCues.isEmpty {
+            clockBox.clearStyledPairCache()
+        }
         recomputeVisibleCues(at: clockBox.lastSourceTime, cueSource: nextCues)
     }
 
@@ -327,6 +336,8 @@ struct SubtitleOverlayView: View {
         let preset = comfort.hdrSubtitlePreset
         let cacheKey = StyledCueCacheKey(
             cueID: entry.cue.id,
+            startTime: entry.cue.startTime,
+            endTime: entry.cue.endTime,
             textOverride: entry.overrideText,
             pointSize: pointSize,
             preset: preset,
@@ -480,11 +491,19 @@ struct SubtitleOverlayView: View {
 
 @MainActor
 private final class SubtitleClockBox {
+    private static let maxCachedStyledPairs = 128
+
     fileprivate var lastSourceTime: Double = 0
     var cues: [LunaSubtitleCue] = []
     var index = SubtitleCueIndex([LunaSubtitleCue](), startTime: \.startTime, endTime: \.endTime)
     fileprivate var lastActiveIndices: [Int] = []
-    fileprivate var styledPairCache: [SubtitleOverlayView.StyledCueCacheKey: (fill: NSAttributedString, outline: NSAttributedString?)] = [:]
+    private var styledPairCache: [SubtitleOverlayView.StyledCueCacheKey: (fill: NSAttributedString, outline: NSAttributedString?)] = [:]
+    private var styledPairCacheOrder: [SubtitleOverlayView.StyledCueCacheKey] = []
+
+    func clearStyledPairCache() {
+        styledPairCache.removeAll(keepingCapacity: true)
+        styledPairCacheOrder.removeAll(keepingCapacity: true)
+    }
 
     func cachedStyledPair(
         for key: SubtitleOverlayView.StyledCueCacheKey,
@@ -494,10 +513,13 @@ private final class SubtitleClockBox {
             return hit
         }
         let built = build()
-        if styledPairCache.count >= 32 {
-            styledPairCache.removeAll(keepingCapacity: true)
+        if styledPairCache.count >= Self.maxCachedStyledPairs,
+           let evicted = styledPairCacheOrder.first {
+            styledPairCacheOrder.removeFirst()
+            styledPairCache.removeValue(forKey: evicted)
         }
         styledPairCache[key] = built
+        styledPairCacheOrder.append(key)
         return built
     }
 }

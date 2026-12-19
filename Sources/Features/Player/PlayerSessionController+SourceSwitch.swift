@@ -81,6 +81,9 @@ extension PlayerSessionController {
         isReplacingSourceItem = false
         isSwitchingSource = false
         isAutomaticFailoverInProgress = false
+        if engine.hasFirstFrameReadyForDisplay {
+            hasFirstFrameReadyForDisplay = true
+        }
         armFirstFrameFallbackWatchdog(isSourceSwitch: true)
         evaluateOutgoingPictureRelease()
         if !Task.isCancelled, !isDismissing, !didTeardown {

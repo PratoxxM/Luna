@@ -39,7 +39,7 @@ extension PlayerViewModel {
             }
             .store(in: &cancellables)
 
-        engine.clock.$currentTime
+        engine.clock.currentTimePublisher
             .sink { [weak self] time in
                 self?.sessionController.observePlaybackClockTick(time)
             }
@@ -84,7 +84,7 @@ extension PlayerViewModel {
         bindQoSEquatable(engine.$activeAudioDecoder, to: \.activeAudioDecoder)
         bindQoSEquatable(engine.$activeUpscale, to: \.activeUpscale)
 
-        engine.diagnostics.$liveTelemetry
+        engine.diagnostics.liveTelemetryPublisher
             .sink { [weak self] telemetry in
                 self?.qosReporter.ingestDiagnosticsTelemetry(telemetry)
             }
@@ -150,7 +150,7 @@ extension PlayerViewModel {
         if trackController.audioTracks != tracks {
             trackController.audioTracks = tracks
         }
-        if trackController.reapplyPendingTrackIntentIfNeeded() {
+        if trackController.reapplyPendingTrackIntentIfNeeded(publishedAudioTracks: tracks) {
             return
         }
         if comfort.smartNordicSubtitleRule &&
@@ -159,7 +159,7 @@ extension PlayerViewModel {
             !sessionController.isSwitchingSource &&
             !trackController.userManuallySelectedSubtitle &&
             !trackController.subtitleTracks.isEmpty {
-            trackController.applySmartSubtitleRule()
+            trackController.applySmartSubtitleRule(publishedAudioTracks: tracks)
         }
     }
 
@@ -167,7 +167,10 @@ extension PlayerViewModel {
         if trackController.subtitleTracks != tracks {
             trackController.subtitleTracks = tracks
         }
-        if trackController.reapplyPendingTrackIntentIfNeeded(subtitleTracksPublished: true) {
+        if trackController.reapplyPendingTrackIntentIfNeeded(
+            publishedSubtitleTracks: tracks,
+            subtitleTracksPublished: true
+        ) {
             return
         }
         if comfort.smartNordicSubtitleRule &&
@@ -176,7 +179,7 @@ extension PlayerViewModel {
             !sessionController.isSwitchingSource &&
             !trackController.userManuallySelectedSubtitle &&
             !tracks.isEmpty {
-            trackController.applySmartSubtitleRule()
+            trackController.applySmartSubtitleRule(publishedSubtitleTracks: tracks)
         }
     }
 }

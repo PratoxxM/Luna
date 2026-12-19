@@ -27,6 +27,7 @@ final class PlayerQoSReporter {
     var activeVideoDecoder: String?
     var activeAudioDecoder: String?
     var activeUpscale: LunaUpscaleStatus?
+    var observedObjectAudioActive: Bool? = nil
     var suggestsHDR10BaseLayer: Bool = false
 
     @ObservationIgnored weak var host: PlayerViewModel?
@@ -94,6 +95,7 @@ final class PlayerQoSReporter {
         }
         didObserveEndedSessionOnServer = false
         lastTelemetrySnapshot = nil
+        observedObjectAudioActive = nil
         resetDolbyVisionFallback()
     }
 
@@ -239,6 +241,10 @@ final class PlayerQoSReporter {
     /// `@Observable suggestsHDR10BaseLayer` ONLY when crossing the threshold (`0 Hz` steady-state).
     func ingestDiagnosticsTelemetry(_ telemetry: LunaTelemetrySnapshot?) {
         lastTelemetrySnapshot = telemetry
+        let nextObjectAudioActive = telemetry.map { $0.objectAudio != nil }
+        if observedObjectAudioActive != nextObjectAudioActive {
+            observedObjectAudioActive = nextObjectAudioActive
+        }
         guard let telemetry else { return }
         recordDolbyVisionTelemetrySample(droppedFrameCount: telemetry.droppedFrameCount ?? 0)
     }

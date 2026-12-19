@@ -130,13 +130,18 @@ internal extension SubtitleImage {
 internal extension SubtitleCue {
     func toLuna() -> LunaSubtitleCue {
         let mappedBody: LunaSubtitleCue.Body
+        let mappedRecognizedText: LunaSubtitleRecognizedText?
         switch body {
         case .text(let value):
             mappedBody = .text(value)
+            mappedRecognizedText = recognizedText?.toLuna()
         case .richText(let runs):
             mappedBody = .richText(runs.map { $0.toLuna() })
+            mappedRecognizedText = recognizedText?.toLuna()
         case .image(let bitmap):
-            mappedBody = .image(bitmap.toLuna())
+            let mappedImage = bitmap.toLuna()
+            mappedBody = .image(mappedImage)
+            mappedRecognizedText = mappedImage.recognizedText ?? recognizedText?.toLuna()
         }
         return LunaSubtitleCue(
             id: id,
@@ -144,7 +149,7 @@ internal extension SubtitleCue {
             endTime: endTime,
             body: mappedBody,
             placement: placement?.toLuna(),
-            recognizedText: recognizedText?.toLuna(),
+            recognizedText: mappedRecognizedText,
             isForced: isForced
         )
     }

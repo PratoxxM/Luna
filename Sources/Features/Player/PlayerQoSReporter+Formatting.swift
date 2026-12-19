@@ -190,6 +190,8 @@ extension PlayerQoSReporter {
             upscaleSourceHeight: activeUpscale.map { Double($0.sourceHeight) },
             scaler: activeUpscale?.scaler,
             usesEWA: activeUpscale?.usesEWA ?? false,
+            mlScale: activeUpscale?.mlScale,
+            isDegraded: activeUpscale?.isDegraded ?? false,
             lowResUpscaleMode: comfort.lowResUpscaleMode
         )
     }
@@ -199,6 +201,8 @@ extension PlayerQoSReporter {
         upscaleSourceHeight: Double?,
         scaler: LunaUpscaleScaler?,
         usesEWA: Bool = false,
+        mlScale: Double? = nil,
+        isDegraded: Bool = false,
         lowResUpscaleMode: LowResUpscaleMode
     ) -> String {
         let rawH: Int = {
@@ -210,13 +214,20 @@ extension PlayerQoSReporter {
             return Int(exactly: upscaleHeight.rounded()) ?? 0
         }()
         let sourceLabel = rawH > 0 ? "\(rawH)p" : "SD/HD"
+        let lanczosLabel = usesEWA ? "EWA Lanczos" : "Lanczos-3"
         if scaler == .lineArt || lowResUpscaleMode == .animeLineArt {
             return "\(sourceLabel) → 4K Anime4K"
         }
         if scaler == .lanczos {
-            return usesEWA ? "\(sourceLabel) → 4K EWA Lanczos" : "\(sourceLabel) → 4K Lanczos-3"
+            return "\(sourceLabel) → 4K \(lanczosLabel)"
         }
-        return "\(sourceLabel) → 4K ML + Lanczos-3"
+        if let mlScale, mlScale.isFinite, mlScale > 1.01, !isDegraded {
+            return "\(sourceLabel) → 4K ML + \(lanczosLabel)"
+        }
+        if isDegraded || (scaler == .automatic && usesEWA && mlScale == nil) {
+            return "\(sourceLabel) → 4K \(lanczosLabel)"
+        }
+        return "\(sourceLabel) → 4K ML + \(lanczosLabel)"
     }
 
     var dynamicRangeSnapshot: VideoDynamicRangeFormatter.Snapshot {
@@ -332,6 +343,8 @@ extension PlayerQoSReporter {
         let activeIdx = host?.trackController.activeAudioTrackIndex
         let activeTrack = tracks.first(where: { $0.id == activeIdx })
         let configuredLayout = effectiveSpeakerLayoutLabel
+        let enhancement = host?.trackController.audioEnhancement ?? comfort.audioEnhancement
+        let shapingParams = enhancement.shapingParameters(effectiveSpeakerLayout: configuredLayout)
         return Self.audioFormatSummary(
             speakerLayoutOverride: comfort.speakerLayoutOverride,
             configuredLayout: configuredLayout,
@@ -341,8 +354,10 @@ extension PlayerQoSReporter {
             profile: activeTrack?.profile,
             channelLayout: activeTrack?.channelLayout,
             audioDelivery: audioDelivery,
-            audioEnhancement: host?.trackController.audioEnhancement ?? comfort.audioEnhancement,
-            hasObjectAudioActivity: lastTelemetrySnapshot?.objectAudio != nil
+            audioEnhancement: enhancement,
+            shapingMaxChannels: shapingParams.maxChannels,
+            isBinauralActive: host?.trackController.binauralStatus == .active,
+            hasObjectAudioActivity: observedObjectAudioActive
         )
     }
 
@@ -356,17 +371,20 @@ extension PlayerQoSReporter {
         channelLayout: String?,
         audioDelivery: LunaAudioDelivery,
         audioEnhancement: AudioEnhancementMode = .reference,
+        shapingMaxChannels: Int? = nil,
+        isBinauralActive: Bool = false,
         hasObjectAudioActivity: Bool? = nil
     ) -> String {
+        _ = audioEnhancement
         if speakerLayoutOverride == .stereo || configuredLayout == "2.0" {
             return "Stereo 2.0"
         }
         let formattedLayout = PlayerDrawerAudioOption.formatChannelLayout(channelLayout)
-        let shapingOverridesObjectAudio = (audioEnhancement != .reference && hasObjectAudioActivity == false)
+        let shapingDisablesObjectAudio = (shapingMaxChannels != nil || isBinauralActive) && hasObjectAudioActivity == false
         if let codec {
-            if isAtmos == true && !shapingOverridesObjectAudio { return "\(configuredLayout) Atmos" }
-            if isDTSX == true && !shapingOverridesObjectAudio { return "\(configuredLayout) DTS:X" }
-            if shapingOverridesObjectAudio && (isAtmos == true || isDTSX == true) {
+            if isAtmos == true && !shapingDisablesObjectAudio { return "\(configuredLayout) Atmos" }
+            if isDTSX == true && !shapingDisablesObjectAudio { return "\(configuredLayout) DTS:X" }
+            if shapingDisablesObjectAudio && (isAtmos == true || isDTSX == true) {
                 return "LPCM \(formattedLayout ?? "")".trimmingCharacters(in: .whitespaces)
             }
             let codecUpper = codec.uppercased()

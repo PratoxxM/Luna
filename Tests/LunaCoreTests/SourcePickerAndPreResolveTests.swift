@@ -131,10 +131,11 @@ final class SourcePickerAndPreResolveTests: XCTestCase {
         }
         XCTAssertEqual(prewarmer.lock.withLock { $0.prewarmCancelledCount }, 1)
         XCTAssertTrue(prewarmer.lock.withLock { $0.unregisteredSecrets }.isEmpty)
+        XCTAssertEqual(prewarmer.lock.withLock { $0.discardCallCount }, 0)
         preController.unregisterHandedOverSecret(matched.preparedSession?.streamToken)
         XCTAssertEqual(prewarmer.lock.withLock { $0.unregisteredSecrets }, ["stream-tok-chaos-1234"])
 
-        // 2. handleDisappear cancels prewarmTask, unregisters secret & sends stopped heartbeat
+        // 2. handleDisappear cancels prewarmTask, discards prewarmed bytes, unregisters secret & sends stopped heartbeat
         nextPrepareConfig.set(("prep-2", "sess-2", "stream-tok-chaos-5678", "cand-pre"))
         preController.schedule(targetItemId: "movie:tmdb:550", title: "Fight Club", seriesTitle: nil, startPos: 0, immediate: true, client: client)
         try await waitUntilPrepared(expectedStarts: 2, controller: preController, spy: prewarmer)
@@ -144,10 +145,11 @@ final class SourcePickerAndPreResolveTests: XCTestCase {
             try await Task.sleep(nanoseconds: 2_000_000)
         }
         XCTAssertEqual(prewarmer.lock.withLock { $0.prewarmCancelledCount }, 2)
+        XCTAssertEqual(prewarmer.lock.withLock { $0.discardCallCount }, 1)
         XCTAssertTrue(prewarmer.lock.withLock { $0.unregisteredSecrets }.contains("stream-tok-chaos-5678"))
         XCTAssertTrue(stoppedHeartbeats.withLock { $0.contains("sess-2") })
 
-        // 3. Mismatched consumeHandoffForPlayback cancels prewarmTask, unregisters secret & stops session
+        // 3. Mismatched consumeHandoffForPlayback cancels prewarmTask, discards prewarmed bytes, unregisters secret & stops session
         nextPrepareConfig.set(("prep-3", "sess-3", "stream-tok-chaos-9012", "cand-pre"))
         preController.schedule(targetItemId: "movie:tmdb:550", title: "Fight Club", seriesTitle: nil, startPos: 0, immediate: true, client: client)
         try await waitUntilPrepared(expectedStarts: 3, controller: preController, spy: prewarmer)
@@ -157,8 +159,17 @@ final class SourcePickerAndPreResolveTests: XCTestCase {
             try await Task.sleep(nanoseconds: 2_000_000)
         }
         XCTAssertEqual(prewarmer.lock.withLock { $0.prewarmCancelledCount }, 3)
+        XCTAssertEqual(prewarmer.lock.withLock { $0.discardCallCount }, 2)
         XCTAssertTrue(prewarmer.lock.withLock { $0.unregisteredSecrets }.contains("stream-tok-chaos-9012"))
         XCTAssertTrue(stoppedHeartbeats.withLock { $0.contains("sess-3") })
+
+        // 3b. Detail prewarm budget caps resumed playback at 4 MiB and uses PlaybackPrewarmBudgetPolicy.isFastLocalTier
+        let a19 = DeviceMemoryProfile(physicalMemoryBytes: 8 * 1_073_741_824, activeProcessorCount: 6)
+        let twoGiB: UInt64 = 2_048 * 1_048_576
+        XCTAssertEqual(DetailPreResolveController.detailPrewarmByteBudget(source: "nvme", tier: "nvme", startPositionSeconds: 0, memoryProfile: a19, availableMemoryBytes: twoGiB), 48 * 1024 * 1024)
+        XCTAssertEqual(DetailPreResolveController.detailPrewarmByteBudget(source: "nvme", tier: "nvme", startPositionSeconds: 42.0, memoryProfile: a19, availableMemoryBytes: twoGiB), 4 * 1024 * 1024)
+        XCTAssertEqual(DetailPreResolveController.detailPrewarmByteBudget(source: "vfs", tier: "   ", startPositionSeconds: 0, memoryProfile: a19, availableMemoryBytes: twoGiB), 24 * 1024 * 1024)
+        XCTAssertEqual(DetailPreResolveController.detailPrewarmByteBudget(source: "nvme", tier: "nvme", startPositionSeconds: 42.0, memoryProfile: a19, availableMemoryBytes: 256 * 1_048_576), 0)
 
         // 4. adoptInflightDefaultSentinel candidate mismatch unregisters streamToken & stops mismatched session
         let context = LinuxDetailSessionContext()

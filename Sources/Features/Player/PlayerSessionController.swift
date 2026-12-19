@@ -324,7 +324,9 @@ final class PlayerSessionController {
         nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
 
         host.qosReporter.cancelTasks()
-        host.nextEpisodePrewarmer.unregisterPrewarmSecretOnTeardown()
+        host.nextEpisodePrewarmer.unregisterPrewarmSecretOnTeardown(
+            discardPrewarmedBytes: request.preparedSession == nil && request.prepareToken == nil
+        )
         host.remoteCommandHandler.cancelTasks()
         host.remoteCommandHandler.resetDeduplicator()
         host.scrubController.cancelTasks()
@@ -419,7 +421,7 @@ final class PlayerSessionController {
         let preferNorwegian = host.trackController.preferenceStore.preferNorwegianAudio(forItemId: session.item.itemId)
         host.trackController.preferNorwegianAudio = preferNorwegian
 
-        let options = PlayerEngineConfigurator.buildLoadOptions(
+        let built = PlayerEngineConfigurator.buildLoadOptions(
             session: session, client: client, comfort: comfort,
             audioEnhancement: host.trackController.audioEnhancement,
             audioDelaySeconds: host.trackController.effectiveAudioDelaySecondsForActiveRoute(),
@@ -431,7 +433,7 @@ final class PlayerSessionController {
             in: session.tracks,
             originalLanguage: session.item.originalLanguage,
             preferNorwegianAudio: preferNorwegian,
-            effectiveSpeakerLayout: host.trackController.resolvedEffectiveSpeakerLayout,
+            effectiveSpeakerLayout: built.effectiveSpeakerLayout,
             trackIntent: trackIntent
         )
         let startPos = overrideStartPosition ?? session.stream.startPositionSeconds ?? 0
@@ -446,7 +448,7 @@ final class PlayerSessionController {
                 startupState: startupState,
                 url: streamURL,
                 startPosition: startPos > 0.5 ? startPos : nil,
-                options: options,
+                options: built.configuration,
                 audioSourceStreamIndex: preferredAudioStreamIndex,
                 isFastLocalTier: isFastLocalTier,
                 isClosing: { [weak self] in

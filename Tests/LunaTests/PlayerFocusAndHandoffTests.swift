@@ -347,7 +347,8 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         h.vm.qosReporter.dolbyVisionFoldState = .notApplicable
         XCTAssertFalse(h.vm.qosReporter.isProfile7FELActive)
 
-        // 2. Audio format badge keeps Atmos under Dialogue Lift until live telemetry proves object audio absent
+        // 2. Audio format badge keeps Atmos under Dialogue Lift when no downmix/binaural is active,
+        // and only drops to LPCM when maxChannels or binaural disables object audio without activity.
         XCTAssertEqual(
             PlayerQoSReporter.audioFormatSummary(
                 speakerLayoutOverride: .auto,
@@ -359,7 +360,9 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
                 channelLayout: "7.1",
                 audioDelivery: .bridged,
                 audioEnhancement: .dialogueLift,
-                hasObjectAudioActivity: nil
+                shapingMaxChannels: nil,
+                isBinauralActive: false,
+                hasObjectAudioActivity: false
             ),
             "7.1.4 Atmos"
         )
@@ -374,6 +377,25 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
                 channelLayout: "7.1",
                 audioDelivery: .bridged,
                 audioEnhancement: .dialogueLift,
+                shapingMaxChannels: 6,
+                isBinauralActive: false,
+                hasObjectAudioActivity: false
+            ),
+            "LPCM 7.1"
+        )
+        XCTAssertEqual(
+            PlayerQoSReporter.audioFormatSummary(
+                speakerLayoutOverride: .auto,
+                configuredLayout: "7.1.4",
+                isAtmos: true,
+                isDTSX: false,
+                codec: "truehd",
+                profile: nil,
+                channelLayout: "7.1",
+                audioDelivery: .bridged,
+                audioEnhancement: .dialogueLift,
+                shapingMaxChannels: nil,
+                isBinauralActive: true,
                 hasObjectAudioActivity: false
             ),
             "LPCM 7.1"

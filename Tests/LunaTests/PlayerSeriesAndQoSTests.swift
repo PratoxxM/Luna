@@ -403,6 +403,9 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertEqual(PlayerQoSReporter.audioFormatSummary(speakerLayoutOverride: .auto, configuredLayout: "7.1.4", isAtmos: false, isDTSX: false, codec: "truehd", profile: nil, channelLayout: "7.1", audioDelivery: .bridged), "TrueHD 7.1")
         XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .lanczos, usesEWA: true, lowResUpscaleMode: .auto), "1080p → 4K EWA Lanczos")
         XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .lanczos, usesEWA: false, lowResUpscaleMode: .auto), "1080p → 4K Lanczos-3")
+        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(sourceVideoHeight: 720, upscaleSourceHeight: nil, scaler: .automatic, usesEWA: true, mlScale: 2.0, isDegraded: false, lowResUpscaleMode: .auto), "720p → 4K ML + EWA Lanczos")
+        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(sourceVideoHeight: 1080, upscaleSourceHeight: nil, scaler: .automatic, usesEWA: true, mlScale: nil, isDegraded: false, lowResUpscaleMode: .auto), "1080p → 4K EWA Lanczos")
+        XCTAssertEqual(PlayerQoSReporter.upscaleBadgeLabel(sourceVideoHeight: 720, upscaleSourceHeight: nil, scaler: .automatic, usesEWA: false, mlScale: 2.0, isDegraded: true, lowResUpscaleMode: .auto), "720p → 4K Lanczos-3")
 
         let bottomBar = PlayerBottomBarView(viewModel: vm, fallbackRequest: PlaybackLaunchRequest(itemId: currentEp.item.itemId, title: "Gjensynet ved den frosne bryggen på ytterste øy i Vesterålen om høsten", seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen i Nord-Norge", season: 4, episode: 9))
         let nextCard = SeriesNextEpisodeCardView(next: TvNextEpisodeSummary(itemId: "episode:tmdb:95396:s4:e10", season: 4, episode: 10, title: "På gjensyn i Øygarden før vinterstormen legger is på sundet", stillUrl: nil), seriesTitle: "Fortellinger om den blåfjellgrønne øygruppen", client: nil, autoPlayEnabled: true, remainingCountdownSeconds: 8, focusBinding: FocusState<SeriesPromptControl?>().projectedValue, onPlayNow: {}, onDismiss: {})
@@ -597,6 +600,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         vm.handleDeviceSocketEvent(.prewarmReady(sessionId: "sess-m2-1", parentSessionId: "sess-m2-1", refreshed: true, nextEpisodePrewarm: p2, serverTime: nil))
         await vm.nextEpisodePrewarmer.nextEpisodePrewarmTask?.value
         XCTAssertEqual(spy.calls.withLock { $0.count }, 2)
+        XCTAssertEqual(spy.discardCount.withLock { $0 }, 1)
 
         // 2. playback.subtitles_attached preserves paused/playing state & manual choice
         transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 0, name: "English", codec: "eac3", language: "eng", channels: 6)]

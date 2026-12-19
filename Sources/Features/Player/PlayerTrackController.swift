@@ -430,13 +430,26 @@ final class PlayerTrackController {
         }
     }
 
-    func applySmartSubtitleRule() {
+    func applySmartSubtitleRule(
+        publishedAudioTracks: [LunaTrackInfo]? = nil,
+        publishedSubtitleTracks: [LunaTrackInfo]? = nil
+    ) {
         guard (comfort.smartNordicSubtitleRule || preferNorwegianAudio), !userManuallySelectedSubtitle else { return }
-        if !engine.audioTracks.isEmpty || audioTracks.isEmpty { audioTracks = engine.audioTracks }
-        if !engine.subtitleTracks.isEmpty || subtitleTracks.isEmpty { subtitleTracks = engine.subtitleTracks }
-        let liveAudioDescriptors = effectiveAudioDescriptors()
+        if let publishedAudioTracks {
+            if audioTracks != publishedAudioTracks { audioTracks = publishedAudioTracks }
+        } else if audioTracks.isEmpty && !engine.audioTracks.isEmpty {
+            audioTracks = engine.audioTracks
+        }
+        if let publishedSubtitleTracks {
+            if subtitleTracks != publishedSubtitleTracks { subtitleTracks = publishedSubtitleTracks }
+        } else if subtitleTracks.isEmpty && !engine.subtitleTracks.isEmpty {
+            subtitleTracks = engine.subtitleTracks
+        }
+        let liveAudioDescriptors = publishedAudioTracks.map { $0.map(PlaybackAudioTrackDescriptor.init(track:)) }
+            ?? effectiveAudioDescriptors()
         let liveAudioIdx = transport.activeAudioTrackIndex ?? activeAudioTrackIndex
-        let liveSubtitleDescriptors = effectiveSubtitleDescriptors()
+        let liveSubtitleDescriptors = publishedSubtitleTracks.map { $0.map(SmartTrackDescriptor.init(track:)) }
+            ?? effectiveSubtitleDescriptors()
         let liveSubIdx = transport.activeSubtitleTrackIndex ?? activeSubtitleTrackIndex
 
         activeAudioTrackIndex = liveAudioIdx

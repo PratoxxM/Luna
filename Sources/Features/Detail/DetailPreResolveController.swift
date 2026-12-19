@@ -4,6 +4,11 @@ public protocol DetailStreamPrewarming: Sendable {
     func registerStreamSecret(_ secret: String)
     func unregisterStreamSecret(_ secret: String)
     func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async
+    func discardPrewarmedSources()
+}
+
+public extension DetailStreamPrewarming {
+    func discardPrewarmedSources() {}
 }
 
 public struct NoopDetailStreamPrewarmer: DetailStreamPrewarming {
@@ -11,6 +16,7 @@ public struct NoopDetailStreamPrewarmer: DetailStreamPrewarming {
     public func registerStreamSecret(_ secret: String) {}
     public func unregisterStreamSecret(_ secret: String) {}
     public func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {}
+    public func discardPrewarmedSources() {}
 }
 
 enum DetailReloadAction: Equatable, Sendable {
@@ -79,8 +85,30 @@ final class DetailPreResolveController {
     private var inflightItemId: String?
     private var inflightStartPosition: Double?
     private var prewarmTask: Task<Void, Never>?
+    private var hasPrewarmedBytes: Bool = false
     private var handedOverSessionIds: [String] = []
     private var handedOverTaskTokens: Set<UUID> = []
+
+    nonisolated static let resumedHeadPrewarmCapBytes: Int = 4 * 1024 * 1024
+
+    nonisolated static func detailPrewarmByteBudget(
+        source: String?,
+        tier: String?,
+        startPositionSeconds: Double?,
+        memoryProfile: DeviceMemoryProfile = DeviceMemoryProfile.current,
+        availableMemoryBytes: UInt64 = DeviceHardwareCapabilities.availableMemoryBytes()
+    ) -> Int {
+        let isFastLocal = PlaybackPrewarmBudgetPolicy.isFastLocalTier(source: source, tier: tier)
+        let baseBudget = memoryProfile.prewarmByteBudget(
+            availableMemoryBytes: availableMemoryBytes,
+            isFastLocalTier: isFastLocal
+        )
+        guard baseBudget > 0 else { return 0 }
+        if let pos = startPositionSeconds, pos.isFinite, pos > 0.5 {
+            return min(baseBudget, resumedHeadPrewarmCapBytes)
+        }
+        return baseBudget
+    }
 
     init(prewarmer: any DetailStreamPrewarming = NoopDetailStreamPrewarmer()) {
         self.prewarmer = prewarmer
@@ -188,6 +216,7 @@ final class DetailPreResolveController {
             isPreResolvedReady = false
             // Ownership of streamToken masking & session lifecycle transfers to PlayerViewModel.
             prewarmedStreamToken = nil
+            hasPrewarmedBytes = false
             cancelAndCleanupInflightPrepare(excludingSessionId: handedSessionId, client: client)
             return ConsumedPreResolveHandoff(
                 prepareToken: token,
@@ -251,6 +280,10 @@ final class DetailPreResolveController {
     internal func unregisterHandedOverSecret(_ token: String?) {
         guard let token, token.count >= 8 else { return }
         prewarmer.unregisterStreamSecret(token)
+    }
+
+    internal func discardHandedOverPrewarmedSources() {
+        prewarmer.discardPrewarmedSources()
     }
 
     func schedule(
@@ -402,17 +435,16 @@ final class DetailPreResolveController {
                let streamURL = client.buildAbsoluteURL(relStreamPath) {
                 let headers = client.streamHTTPHeaders(for: streamURL)
                 let cand = prep.playbackSession?.selectedCandidate
-                let sourceLower = (cand?.source ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let tierLower = (cand?.tier ?? cand?.source ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                let isFastLocal = !sourceLower.contains("easynews")
-                    && (tierLower == "ssd" || tierLower == "nvme" || tierLower == "local")
-                let prewarmBudget = DeviceMemoryProfile.current.prewarmByteBudget(
-                    availableMemoryBytes: DeviceHardwareCapabilities.availableMemoryBytes(),
-                    isFastLocalTier: isFastLocal
+                let effectiveStart = startPos ?? prep.playbackSession?.stream.startPositionSeconds
+                let prewarmBudget = Self.detailPrewarmByteBudget(
+                    source: cand?.source,
+                    tier: cand?.tier,
+                    startPositionSeconds: effectiveStart
                 )
                 guard prewarmBudget > 0 else { return }
                 let activePrewarmer = self.prewarmer
                 self.prewarmTask?.cancel()
+                self.hasPrewarmedBytes = true
                 self.prewarmTask = Task.detached(priority: .utility) {
                     guard !Task.isCancelled else { return }
                     await activePrewarmer.prewarmIfNeeded(
@@ -489,8 +521,13 @@ final class DetailPreResolveController {
     ) {
         prewarmTask?.cancel()
         prewarmTask = nil
+        let hadPrewarmedBytes = hasPrewarmedBytes
+        hasPrewarmedBytes = false
         let currentSid = preparedSessionId ?? preparedToken
         let isExcluded = currentSid != nil && currentSid == excludingSessionId
+        if hadPrewarmedBytes && !isExcluded && !isHandedOverSession(currentSid) {
+            prewarmer.discardPrewarmedSources()
+        }
         if let tok = prewarmedStreamToken, tok.count >= 8 {
             if !isExcluded {
                 prewarmer.unregisterStreamSecret(tok)

@@ -19,6 +19,10 @@ private struct LunaDetailStreamPrewarmer: DetailStreamPrewarming {
             )
         }
     }
+
+    func discardPrewarmedSources() {
+        LunaPrewarmService.discardPrewarmedSources()
+    }
 }
 
 extension AppSessionStore: MediaDetailSessionContext {

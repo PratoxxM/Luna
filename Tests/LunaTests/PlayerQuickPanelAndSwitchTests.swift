@@ -142,7 +142,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         }
 
         // 2. Original language audio + "Norsk tale" toggle + sofa search-and-attach + auto-align + HDR10 base-layer
-        let opts = PlayerEngineConfigurator.buildLoadOptions(session: session, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0)
+        let opts = PlayerEngineConfigurator.buildLoadOptions(session: session, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0).configuration
         XCTAssertEqual(opts.preferredAudioLanguages, ["jpn", "ja", "eng"])
 
         vm.trackController.togglePreferNorwegianAudio()

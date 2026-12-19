@@ -113,13 +113,13 @@ extension SeriesFlowOverlays {
 
     func handleClockTick(_ t: Double) {
         guard viewModel.previewPlayheadOverrideSeconds == nil else { return }
+        guard abs(t - clockBox.currentTime) >= 0.5 || t < 1.0 else { return }
+        clockBox.currentTime = t
         let hasContinuityTargets = viewModel.activeSession?.nextEpisode != nil ||
             viewModel.chapters.contains(where: {
                 $0.kind == .credits || $0.kind == .postCredits
             })
         guard hasContinuityTargets else { return }
-        guard abs(t - clockBox.currentTime) >= 0.5 || t < 1.0 else { return }
-        clockBox.currentTime = t
         evaluateContinuityState(at: t)
     }
 

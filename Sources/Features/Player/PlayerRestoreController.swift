@@ -323,6 +323,9 @@ final class PlayerRestoreController {
             )
             guard canContinueForegroundRestore else { return }
             host.trackController.syncSoftwareSubtitleDelayToTransport()
+            if host.engine.hasFirstFrameReadyForDisplay {
+                host.sessionController.hasFirstFrameReadyForDisplay = true
+            }
 
             let finalShouldPlay = currentRestorePlayingIntent(defaultShouldPlay: defaultShouldPlay)
             if finalShouldPlay {
@@ -335,6 +338,7 @@ final class PlayerRestoreController {
             isRestoringFromBackground = false
             userDesiredPlayingDuringRestore = nil
             host.sessionController.armFirstFrameFallbackWatchdog()
+            host.sessionController.evaluateOutgoingPictureRelease()
             updateIdleTimer(for: host.qosReporter.playbackPhase)
             if host.sessionController.activeSession != nil {
                 await host.qosReporter.sendHeartbeatOnce(
@@ -362,18 +366,28 @@ final class PlayerRestoreController {
                 userDesiredPlayingDuringRestore = nil
                 isFallbackRestoreInFlight = true
                 defer { isFallbackRestoreInFlight = false }
+                let fallbackTime = max(fallbackPositionSeconds, max(0, transport.currentTime))
                 let oldSessionId = host.sessionController.activeSession?.sessionId
                 let fallbackCandidateId = host.sessionController.activeSession?.selectedCandidate.id ?? baseReq?.candidateId
+                host.trackController.cancelTasks()
+                host.scrubController.cancelAllSeekTasks()
+                host.scrubController.resetScrubStateOnSessionChange()
+                host.scrubController.clearServerTrickplayCache()
+                host.sessionController.embeddedFontRegistry.clearAndUnregisterAll()
                 if let oldTok = host.sessionController.registeredStreamToken, oldTok.count >= 8 {
                     LunaEngineSecurity.unregisterSecret(oldTok)
                     host.sessionController.registeredStreamToken = nil
                 }
                 host.sessionController.activeSession = nil
+                host.sessionController.hasFirstFrameReadyForDisplay = false
+                host.sessionController.isAwaitingDisplaySwitch = false
+                host.sessionController.firstFrameFallbackUnlocked = false
                 host.sessionController.isResolving = true
+                transport.prepareForItemReplacement()
+                transport.discardSessionCaches(preservePrewarmedSources: false)
                 if let oldSessionId, !oldSessionId.isEmpty {
                     PlayerResolvePipeline.stopSessionDetached(sessionId: oldSessionId, client: client)
                 }
-                let fallbackTime = max(fallbackPositionSeconds, max(0, transport.currentTime))
                 let resumeAt = fallbackTime > 0.5 ? fallbackTime : baseReq?.startPositionSeconds
                 let retryReq = PlaybackLaunchRequest(
                     itemId: itemId,

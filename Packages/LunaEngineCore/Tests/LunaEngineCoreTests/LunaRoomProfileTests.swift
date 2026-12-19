@@ -283,7 +283,7 @@ final class LunaRoomProfileTests: XCTestCase {
         XCTAssertEqual(config.sessionCacheByteBudget, Int(4 * giB))
         XCTAssertEqual(config.sessionCacheHardLimitBytes, Int(4 * giB))
 
-        // Reload preserves httpHeaders and existing sessionCacheByteBudget while updating video/tail/resume levers.
+        // Reload preserves httpHeaders and tightens cache budgets/segments when free RAM drops, without expanding upward.
         let kjellerForceOff = LunaRoomProfileResolver.resolve(
             LunaRoomProfileInput(
                 roomLock: .kjellerstua,
@@ -293,10 +293,25 @@ final class LunaRoomProfileTests: XCTestCase {
         )
         kjellerForceOff.applyReloadPolicies(to: &config)
         XCTAssertEqual(config.httpHeaders["Authorization"], "Bearer test-token")
-        XCTAssertEqual(config.sessionCacheByteBudget, Int(4 * giB))
+        XCTAssertEqual(config.sessionCacheByteBudget, 0)
+        XCTAssertNil(config.sessionCacheHardLimitBytes)
+        XCTAssertEqual(config.forwardBufferSegments, 48)
         XCTAssertEqual(config.dolbyVisionHandling, .baseLayerOnlyForProfile7)
         XCTAssertEqual(config.hdr10PlusHandling, .strip)
         XCTAssertEqual(config.sourceTailPrefetchBytes, 1_048_576)
         XCTAssertTrue(config.boundsResumedHeadFetch)
+
+        p7.applyReloadPolicies(to: &config)
+        XCTAssertEqual(config.sessionCacheByteBudget, 0)
+        XCTAssertNil(config.sessionCacheHardLimitBytes)
+        XCTAssertEqual(config.forwardBufferSegments, 48)
+
+        var midConfig = LunaLoadConfiguration()
+        p4.apply(to: &midConfig)
+        XCTAssertEqual(midConfig.sessionCacheByteBudget, Int(3 * giB))
+        XCTAssertEqual(midConfig.sessionCacheHardLimitBytes, Int(3 * giB + 256 * miB))
+        p2.applyReloadPolicies(to: &midConfig)
+        XCTAssertEqual(midConfig.sessionCacheByteBudget, Int(1 * giB))
+        XCTAssertEqual(midConfig.sessionCacheHardLimitBytes, Int(1 * giB + 256 * miB))
     }
 }

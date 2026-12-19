@@ -2,7 +2,7 @@ import SwiftUI
 import CoreGraphics
 import LunaEngine
 
-/// Isolated leaf timeline scrubber observing `engine.clock.$currentTime` and `$bufferedPosition`
+/// Isolated leaf timeline scrubber observing `engine.clock.currentTimePublisher` and `bufferedPositionPublisher`
 /// (`0.5 s` / `2.0 s` buckets) and `PlayerScrubState` so scrub updates never re-render the bottom bar.
 struct TimelineScrubberLeafView: View {
     struct ScrubTrackSegments: Equatable, Sendable {
@@ -225,14 +225,14 @@ struct TimelineScrubberLeafView: View {
             bufferedTime = initialBuf
             lastBufferBucket = PlayerTimelinePolicy.bufferBucket(initialBuf)
         }
-        .onReceive(engine.clock.$currentTime) { t in
+        .onReceive(engine.clock.currentTimePublisher) { t in
             let bucket = PlayerTimelinePolicy.timeBucket(t)
             if bucket != lastTimeBucket {
                 lastTimeBucket = bucket
                 currentTime = t
             }
         }
-        .onReceive(engine.clock.$bufferedPosition) { b in
+        .onReceive(engine.clock.bufferedPositionPublisher) { b in
             let bucket = PlayerTimelinePolicy.bufferBucket(b)
             if bucket != lastBufferBucket {
                 lastBufferBucket = bucket

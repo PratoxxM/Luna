@@ -3,7 +3,7 @@ import SwiftUI
 import LunaEngine
 
 /// Isolated 1 Hz diagnostic HUD (`740 pt` wide, `208 pt` single-line key column)
-/// observing `engine.diagnostics.$liveTelemetry` & `$sessionCacheStatus` in a leaf view
+/// observing `engine.diagnostics.liveTelemetryPublisher` & `sessionCacheStatusPublisher` in a leaf view
 /// so telemetry ticks never re-render the video player shell.
 struct NerdHUDView: View {
     static let cardWidth: CGFloat = 740
@@ -93,6 +93,14 @@ struct NerdHUDView: View {
         .allowsHitTesting(false)
         .onAppear {
             audioRouteSummary = PlayerAudioSessionCoordinator.currentAudioRouteDiagnosticSummary()
+            let initialTelemetry = engine.diagnostics.liveTelemetry
+            if telemetry != initialTelemetry {
+                telemetry = initialTelemetry
+            }
+            let initialCacheStatus = engine.diagnostics.sessionCacheStatus
+            if cacheStatus != initialCacheStatus {
+                cacheStatus = initialCacheStatus
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             let nextRouteSummary = PlayerAudioSessionCoordinator.currentAudioRouteDiagnosticSummary()
@@ -100,10 +108,12 @@ struct NerdHUDView: View {
                 audioRouteSummary = nextRouteSummary
             }
         }
-        .onReceive(engine.diagnostics.$liveTelemetry) { nextTelemetry in
-            telemetry = nextTelemetry
+        .onReceive(engine.diagnostics.liveTelemetryPublisher) { nextTelemetry in
+            if telemetry != nextTelemetry {
+                telemetry = nextTelemetry
+            }
         }
-        .onReceive(engine.diagnostics.$sessionCacheStatus) { nextStatus in
+        .onReceive(engine.diagnostics.sessionCacheStatusPublisher) { nextStatus in
             if cacheStatus != nextStatus {
                 cacheStatus = nextStatus
             }

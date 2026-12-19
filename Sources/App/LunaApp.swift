@@ -30,6 +30,7 @@ struct LunaApp: App {
         } else {
             _sessionStore = State(initialValue: AppSessionStore())
             Task.detached(priority: .utility) {
+                EmbeddedFontRegistry.sweepOrphanedCacheDirectories()
                 _ = await LunaPrewarmService.prewarmDualLayerDolbyVision()
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
                 await ArtworkPipeline.shared.trimDiskCacheIfNeeded()

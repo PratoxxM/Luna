@@ -533,16 +533,18 @@ final class MockURLProtocol: URLProtocol {
 }
 
 final class TrackTestSpyPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
-    let state = TestLockedBox<(registered: [String], unregistered: [String])>(([], []))
+    let state = TestLockedBox<(registered: [String], unregistered: [String], discards: Int)>(([], [], 0))
     func registerStreamSecret(_ secret: String) { state.withLock { $0.registered.append(secret) } }
     func unregisterStreamSecret(_ secret: String) { state.withLock { $0.unregistered.append(secret) } }
     func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {}
+    func discardPrewarmedSources() { state.withLock { $0.discards += 1 } }
 }
 
 final class SpyNextEpisodePrewarmer: NextEpisodeStreamPrewarming, @unchecked Sendable {
     struct Call: Equatable, Sendable { let url: URL; let token: String?; let byteBudget: Int }
     let calls = TestLockedBox<[Call]>([])
     let prewarmedURLs = TestLockedBox<Set<URL>>([])
+    let discardCount = TestLockedBox(0)
 
     func isPrewarmed(url: URL) -> Bool {
         prewarmedURLs.withLock { $0.contains(url) }
@@ -551,6 +553,10 @@ final class SpyNextEpisodePrewarmer: NextEpisodeStreamPrewarming, @unchecked Sen
     func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
         calls.withLock { $0.append(Call(url: url, token: httpHeaders["Authorization"], byteBudget: byteBudget)) }
         _ = prewarmedURLs.withLock { $0.insert(url) }
+    }
+
+    func discardPrewarmedSources() {
+        discardCount.withLock { $0 += 1 }
     }
 }
 

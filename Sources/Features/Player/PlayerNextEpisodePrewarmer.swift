@@ -4,6 +4,11 @@ import LunaEngine
 protocol NextEpisodeStreamPrewarming: Sendable {
     func isPrewarmed(url: URL) -> Bool
     func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async
+    func discardPrewarmedSources()
+}
+
+extension NextEpisodeStreamPrewarming {
+    func discardPrewarmedSources() {}
 }
 
 struct LunaNextEpisodeStreamPrewarmer: NextEpisodeStreamPrewarming {
@@ -15,6 +20,10 @@ struct LunaNextEpisodeStreamPrewarmer: NextEpisodeStreamPrewarming {
 
     func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
         _ = await LunaPrewarmService.prewarm(url: url, httpHeaders: httpHeaders, byteBudget: byteBudget)
+    }
+
+    func discardPrewarmedSources() {
+        LunaPrewarmService.discardPrewarmedSources()
     }
 }
 
@@ -104,6 +113,12 @@ final class PlayerNextEpisodePrewarmer {
             if let sid = resolvedSessionId {
                 let previousSid = prewarmedNextEpisodeSessionId ?? prewarmedNextEpisodeSession?.sessionId
                 if let previousSid, !previousSid.isEmpty, previousSid != sid {
+                    if prewarmedNextEpisodeURL != nil {
+                        nextEpisodePrewarmTask?.cancel()
+                        nextEpisodePrewarmTask = nil
+                        prewarmedNextEpisodeURL = nil
+                        streamPrewarmer.discardPrewarmedSources()
+                    }
                     PlayerResolvePipeline.stopSessionDetached(sessionId: previousSid, client: client)
                     prewarmedNextEpisodeSession = nil
                     let incomingToken = prewarmInfo.streamToken ?? prewarmInfo.playbackSession?.streamToken
@@ -139,21 +154,28 @@ final class PlayerNextEpisodePrewarmer {
            let relPath = prewarmInfo.streamUrl ?? prewarmInfo.playbackSession?.stream.url,
            let streamURL = client.buildAbsoluteURL(relPath),
            prewarmedNextEpisodeURL != streamURL {
+            let hadPriorPrewarmedURL = (prewarmedNextEpisodeURL != nil)
             prewarmedNextEpisodeURL = streamURL
             let prewarmBudget = Self.nextEpisodePrewarmBudget(
                 prewarmInfo: prewarmInfo,
                 fallbackCandidate: host.sessionController.activeSession?.selectedCandidate
             )
+            nextEpisodePrewarmTask?.cancel()
+            nextEpisodePrewarmTask = nil
+            if hadPriorPrewarmedURL {
+                streamPrewarmer.discardPrewarmedSources()
+            }
             if prewarmBudget > 0 {
                 let headers = client.streamHTTPHeaders(for: streamURL)
                 let prewarmer = streamPrewarmer
-                nextEpisodePrewarmTask?.cancel()
                 nextEpisodePrewarmTask = Task.detached(priority: .utility) {
                     guard !Task.isCancelled else { return }
                     if !prewarmer.isPrewarmed(url: streamURL) {
                         await prewarmer.prewarm(url: streamURL, httpHeaders: headers, byteBudget: prewarmBudget)
                     }
                 }
+            } else {
+                prewarmedNextEpisodeURL = nil
             }
         }
     }
@@ -169,6 +191,9 @@ final class PlayerNextEpisodePrewarmer {
         let token = prewarmedNextEpisodeStreamToken
         let secretRegistered = isMatch && prewarmedNextEpisodeSecretRegistered && (token?.count ?? 0) >= 8
         if !isMatch {
+            if prewarmedNextEpisodeURL != nil {
+                streamPrewarmer.discardPrewarmedSources()
+            }
             if let existingSid, !existingSid.isEmpty,
                let stopClient = client ?? host?.sessionController.activeClient {
                 PlayerResolvePipeline.stopSessionDetached(sessionId: existingSid, client: stopClient)
@@ -181,9 +206,12 @@ final class PlayerNextEpisodePrewarmer {
         return (matched, isMatch ? token : nil, prepared, secretRegistered)
     }
 
-    func unregisterPrewarmSecretOnTeardown() {
+    func unregisterPrewarmSecretOnTeardown(discardPrewarmedBytes: Bool = false) {
         nextEpisodePrewarmTask?.cancel()
         nextEpisodePrewarmTask = nil
+        if discardPrewarmedBytes && prewarmedNextEpisodeURL != nil {
+            streamPrewarmer.discardPrewarmedSources()
+        }
         if let nextTok = prewarmedNextEpisodeStreamToken, nextTok.count >= 8 {
             LunaEngineSecurity.unregisterSecret(nextTok)
         }

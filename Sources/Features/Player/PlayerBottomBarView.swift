@@ -354,7 +354,7 @@ private struct EndsAtLeafView: View {
             bucketedCurrentSeconds = target
             lastFinishBucket = PlayerTimelinePolicy.finishTimeBucket(target)
         }
-        .onReceive(engine.clock.$currentTime) { t in
+        .onReceive(engine.clock.currentTimePublisher) { t in
             guard !viewModel.isScrubbing, nonScrubOverrideSeconds == nil else { return }
             let bucket = PlayerTimelinePolicy.finishTimeBucket(t)
             guard bucket != lastFinishBucket else { return }

@@ -4,6 +4,26 @@ import CoreGraphics
 import Foundation
 
 @MainActor
+@propertyWrapper
+public final class LunaEngineState<Value: Equatable> {
+    private let subject: CurrentValueSubject<Value, Never>
+    public private(set) var wrappedValue: Value
+    public let projectedValue: AnyPublisher<Value, Never>
+
+    public init(wrappedValue: Value) {
+        self.wrappedValue = wrappedValue
+        self.subject = CurrentValueSubject(wrappedValue)
+        self.projectedValue = subject.eraseToAnyPublisher()
+    }
+
+    internal func update(_ newValue: Value) {
+        guard wrappedValue != newValue else { return }
+        wrappedValue = newValue
+        subject.send(newValue)
+    }
+}
+
+@MainActor
 public final class LunaPlaybackEngine: ObservableObject {
     internal let aetherEngine: AetherEngine
 
@@ -12,37 +32,37 @@ public final class LunaPlaybackEngine: ObservableObject {
     public let systemCaptionRequest = PassthroughSubject<LunaSystemCaptionRequest, Never>()
     public let timelineGapSeek = PassthroughSubject<Double, Never>()
 
-    @Published public private(set) var state: LunaPlaybackState
-    @Published public private(set) var errorInfo: LunaPlaybackErrorInfo?
-    @Published public private(set) var playbackPhase: LunaPlaybackPhase
-    @Published public private(set) var hasFirstFrameReadyForDisplay: Bool
-    @Published public private(set) var isAwaitingDisplaySwitch: Bool
-    @Published public private(set) var startupProgress: LunaStartupProgress?
-    @Published public private(set) var activeUpscale: LunaUpscaleStatus?
-    @Published public private(set) var duration: Double
+    @LunaEngineState public var state: LunaPlaybackState
+    @LunaEngineState public var errorInfo: LunaPlaybackErrorInfo?
+    @LunaEngineState public var playbackPhase: LunaPlaybackPhase
+    @LunaEngineState public var hasFirstFrameReadyForDisplay: Bool
+    @LunaEngineState public var isAwaitingDisplaySwitch: Bool
+    @LunaEngineState public var startupProgress: LunaStartupProgress?
+    @LunaEngineState public var activeUpscale: LunaUpscaleStatus?
+    @LunaEngineState public var duration: Double
 
-    @Published public private(set) var videoFormat: LunaVideoFormat
-    @Published public private(set) var dynamicRangeState: LunaDynamicRangeState
-    @Published public private(set) var sourceDVProfile: Int?
-    @Published public private(set) var dolbyVisionConversion: LunaDolbyVisionConversion?
-    @Published public private(set) var dolbyVisionFoldState: LunaDolbyVisionFoldState?
-    @Published public private(set) var videoRoute: LunaVideoRoute
-    @Published public private(set) var audioDelivery: LunaAudioDelivery
-    @Published public private(set) var sourceVideoCodecName: String?
-    @Published public private(set) var sourceVideoWidth: Int32
-    @Published public private(set) var sourceVideoHeight: Int32
-    @Published public private(set) var sourceVideoFrameRate: Double?
-    @Published public private(set) var activeVideoDecoder: String?
-    @Published public private(set) var activeAudioDecoder: String?
+    @LunaEngineState public var videoFormat: LunaVideoFormat
+    @LunaEngineState public var dynamicRangeState: LunaDynamicRangeState
+    @LunaEngineState public var sourceDVProfile: Int?
+    @LunaEngineState public var dolbyVisionConversion: LunaDolbyVisionConversion?
+    @LunaEngineState public var dolbyVisionFoldState: LunaDolbyVisionFoldState?
+    @LunaEngineState public var videoRoute: LunaVideoRoute
+    @LunaEngineState public var audioDelivery: LunaAudioDelivery
+    @LunaEngineState public var sourceVideoCodecName: String?
+    @LunaEngineState public var sourceVideoWidth: Int32
+    @LunaEngineState public var sourceVideoHeight: Int32
+    @LunaEngineState public var sourceVideoFrameRate: Double?
+    @LunaEngineState public var activeVideoDecoder: String?
+    @LunaEngineState public var activeAudioDecoder: String?
 
-    @Published public private(set) var mediaChapters: [LunaChapterInfo]
-    @Published public private(set) var audioTracks: [LunaTrackInfo]
-    @Published public private(set) var activeAudioTrackIndex: Int?
-    @Published public private(set) var subtitleTracks: [LunaTrackInfo]
-    @Published public private(set) var activeSubtitleTrackIndex: Int?
-    @Published public private(set) var nativeSubtitleSelectionState: LunaNativeSubtitleSelectionState
-    @Published public private(set) var subtitleCues: [LunaSubtitleCue]
-    @Published public private(set) var fontAttachments: [LunaFontAttachment]
+    @LunaEngineState public var mediaChapters: [LunaChapterInfo]
+    @LunaEngineState public var audioTracks: [LunaTrackInfo]
+    @LunaEngineState public var activeAudioTrackIndex: Int?
+    @LunaEngineState public var subtitleTracks: [LunaTrackInfo]
+    @LunaEngineState public var activeSubtitleTrackIndex: Int?
+    @LunaEngineState public var nativeSubtitleSelectionState: LunaNativeSubtitleSelectionState
+    @LunaEngineState public var subtitleCues: [LunaSubtitleCue]
+    @LunaEngineState public var fontAttachments: [LunaFontAttachment]
 
     private var cancellables = Set<AnyCancellable>()
     private var lastLoadConfiguration: LunaLoadConfiguration = .init()
@@ -100,88 +120,84 @@ public final class LunaPlaybackEngine: ObservableObject {
         self.clock = LunaPlaybackClock(source: existingEngine.clock)
         self.diagnostics = LunaEngineDiagnostics(source: existingEngine.diagnostics)
 
-        self.state = existingEngine.state.toLuna()
-        self.errorInfo = existingEngine.errorInfo?.toLuna()
-        self.playbackPhase = existingEngine.playbackPhase.toLuna()
-        self.hasFirstFrameReadyForDisplay = existingEngine.hasFirstFrameReadyForDisplay
-        self.isAwaitingDisplaySwitch = existingEngine.isAwaitingDisplaySwitch
-        self.startupProgress = existingEngine.startupProgress?.toLuna()
-        self.activeUpscale = existingEngine.activeUpscale?.toLuna()
-        self.duration = existingEngine.duration
-        self.videoFormat = existingEngine.videoFormat.toLuna()
-        self.dynamicRangeState = existingEngine.dynamicRangeState.toLuna()
-        self.sourceDVProfile = existingEngine.sourceDVProfile
-        self.dolbyVisionConversion = existingEngine.dolbyVisionConversion?.toLuna()
-        self.dolbyVisionFoldState = existingEngine.dolbyVisionFoldState?.toLuna()
-        self.videoRoute = existingEngine.videoRoute.toLuna()
-        self.audioDelivery = existingEngine.audioDelivery.toLuna()
-        self.sourceVideoCodecName = existingEngine.sourceVideoCodecName
-        self.sourceVideoWidth = existingEngine.sourceVideoWidth
-        self.sourceVideoHeight = existingEngine.sourceVideoHeight
-        self.sourceVideoFrameRate = existingEngine.sourceVideoFrameRate
-        self.activeVideoDecoder = existingEngine.activeVideoDecoder
-        self.activeAudioDecoder = existingEngine.activeAudioDecoder
-        self.mediaChapters = existingEngine.mediaChapters.map { $0.toLuna() }
-        self.audioTracks = existingEngine.audioTracks.map { $0.toLuna() }
-        self.activeAudioTrackIndex = existingEngine.activeAudioTrackIndex
-        self.subtitleTracks = existingEngine.subtitleTracks.map { $0.toLuna() }
-        self.activeSubtitleTrackIndex = existingEngine.activeSubtitleTrackIndex
-        self.nativeSubtitleSelectionState = existingEngine.nativeSubtitleSelectionState.toLuna()
-        self.subtitleCues = existingEngine.subtitleCues.map { $0.toLuna() }
-        self.fontAttachments = existingEngine.fontAttachments.map { $0.toLuna() }
+        _state = LunaEngineState(wrappedValue: existingEngine.state.toLuna())
+        _errorInfo = LunaEngineState(wrappedValue: existingEngine.errorInfo?.toLuna())
+        _playbackPhase = LunaEngineState(wrappedValue: existingEngine.playbackPhase.toLuna())
+        _hasFirstFrameReadyForDisplay = LunaEngineState(wrappedValue: existingEngine.hasFirstFrameReadyForDisplay)
+        _isAwaitingDisplaySwitch = LunaEngineState(wrappedValue: existingEngine.isAwaitingDisplaySwitch)
+        _startupProgress = LunaEngineState(wrappedValue: existingEngine.startupProgress?.toLuna())
+        _activeUpscale = LunaEngineState(wrappedValue: existingEngine.activeUpscale?.toLuna())
+        _duration = LunaEngineState(wrappedValue: existingEngine.duration)
+        _videoFormat = LunaEngineState(wrappedValue: existingEngine.videoFormat.toLuna())
+        _dynamicRangeState = LunaEngineState(wrappedValue: existingEngine.dynamicRangeState.toLuna())
+        _sourceDVProfile = LunaEngineState(wrappedValue: existingEngine.sourceDVProfile)
+        _dolbyVisionConversion = LunaEngineState(wrappedValue: existingEngine.dolbyVisionConversion?.toLuna())
+        _dolbyVisionFoldState = LunaEngineState(wrappedValue: existingEngine.dolbyVisionFoldState?.toLuna())
+        _videoRoute = LunaEngineState(wrappedValue: existingEngine.videoRoute.toLuna())
+        _audioDelivery = LunaEngineState(wrappedValue: existingEngine.audioDelivery.toLuna())
+        _sourceVideoCodecName = LunaEngineState(wrappedValue: existingEngine.sourceVideoCodecName)
+        _sourceVideoWidth = LunaEngineState(wrappedValue: existingEngine.sourceVideoWidth)
+        _sourceVideoHeight = LunaEngineState(wrappedValue: existingEngine.sourceVideoHeight)
+        _sourceVideoFrameRate = LunaEngineState(wrappedValue: existingEngine.sourceVideoFrameRate)
+        _activeVideoDecoder = LunaEngineState(wrappedValue: existingEngine.activeVideoDecoder)
+        _activeAudioDecoder = LunaEngineState(wrappedValue: existingEngine.activeAudioDecoder)
+        _mediaChapters = LunaEngineState(wrappedValue: existingEngine.mediaChapters.map { $0.toLuna() })
+        _audioTracks = LunaEngineState(wrappedValue: existingEngine.audioTracks.map { $0.toLuna() })
+        _activeAudioTrackIndex = LunaEngineState(wrappedValue: existingEngine.activeAudioTrackIndex)
+        _subtitleTracks = LunaEngineState(wrappedValue: existingEngine.subtitleTracks.map { $0.toLuna() })
+        _activeSubtitleTrackIndex = LunaEngineState(wrappedValue: existingEngine.activeSubtitleTrackIndex)
+        _nativeSubtitleSelectionState = LunaEngineState(wrappedValue: existingEngine.nativeSubtitleSelectionState.toLuna())
+        _subtitleCues = LunaEngineState(wrappedValue: existingEngine.subtitleCues.map { $0.toLuna() })
+        _fontAttachments = LunaEngineState(wrappedValue: existingEngine.fontAttachments.map { $0.toLuna() })
 
         bindPublishers()
     }
 
-    private func bindEquatable<P: Publisher, T: Equatable>(
+    private func bind<P: Publisher, T: Equatable>(
         _ publisher: P,
-        to keyPath: ReferenceWritableKeyPath<LunaPlaybackEngine, T>,
+        to storage: LunaEngineState<T>,
         transform: @escaping (P.Output) -> T
     ) where P.Failure == Never {
         publisher
-            .sink { [weak self] value in
-                guard let self else { return }
-                let mapped = transform(value)
-                if self[keyPath: keyPath] != mapped {
-                    self[keyPath: keyPath] = mapped
-                }
+            .sink { [weak storage] value in
+                storage?.update(transform(value))
             }
             .store(in: &cancellables)
     }
 
     private func bindPublishers() {
         let e = aetherEngine
-        bindEquatable(e.$state, to: \.state) { $0.toLuna() }
-        bindEquatable(e.$errorInfo, to: \.errorInfo) { $0?.toLuna() }
-        bindEquatable(e.$playbackPhase, to: \.playbackPhase) { $0.toLuna() }
-        bindEquatable(e.$hasFirstFrameReadyForDisplay, to: \.hasFirstFrameReadyForDisplay) { $0 }
-        bindEquatable(e.$isAwaitingDisplaySwitch, to: \.isAwaitingDisplaySwitch) { $0 }
-        bindEquatable(e.$startupProgress, to: \.startupProgress) { $0?.toLuna() }
-        bindEquatable(e.$activeUpscale, to: \.activeUpscale) { $0?.toLuna() }
-        bindEquatable(e.$duration, to: \.duration) { $0 }
+        bind(e.$state, to: _state) { $0.toLuna() }
+        bind(e.$errorInfo, to: _errorInfo) { $0?.toLuna() }
+        bind(e.$playbackPhase, to: _playbackPhase) { $0.toLuna() }
+        bind(e.$hasFirstFrameReadyForDisplay, to: _hasFirstFrameReadyForDisplay) { $0 }
+        bind(e.$isAwaitingDisplaySwitch, to: _isAwaitingDisplaySwitch) { $0 }
+        bind(e.$startupProgress, to: _startupProgress) { $0?.toLuna() }
+        bind(e.$activeUpscale, to: _activeUpscale) { $0?.toLuna() }
+        bind(e.$duration, to: _duration) { $0 }
 
-        bindEquatable(e.$videoFormat, to: \.videoFormat) { $0.toLuna() }
-        bindEquatable(e.$dynamicRangeState, to: \.dynamicRangeState) { $0.toLuna() }
-        bindEquatable(e.$sourceDVProfile, to: \.sourceDVProfile) { $0 }
-        bindEquatable(e.$dolbyVisionConversion, to: \.dolbyVisionConversion) { $0?.toLuna() }
-        bindEquatable(e.$dolbyVisionFoldState, to: \.dolbyVisionFoldState) { $0?.toLuna() }
-        bindEquatable(e.$videoRoute, to: \.videoRoute) { $0.toLuna() }
-        bindEquatable(e.$audioDelivery, to: \.audioDelivery) { $0.toLuna() }
-        bindEquatable(e.$sourceVideoCodecName, to: \.sourceVideoCodecName) { $0 }
-        bindEquatable(e.$sourceVideoWidth, to: \.sourceVideoWidth) { $0 }
-        bindEquatable(e.$sourceVideoHeight, to: \.sourceVideoHeight) { $0 }
-        bindEquatable(e.$sourceVideoFrameRate, to: \.sourceVideoFrameRate) { $0 }
-        bindEquatable(e.$activeVideoDecoder, to: \.activeVideoDecoder) { $0 }
-        bindEquatable(e.$activeAudioDecoder, to: \.activeAudioDecoder) { $0 }
+        bind(e.$videoFormat, to: _videoFormat) { $0.toLuna() }
+        bind(e.$dynamicRangeState, to: _dynamicRangeState) { $0.toLuna() }
+        bind(e.$sourceDVProfile, to: _sourceDVProfile) { $0 }
+        bind(e.$dolbyVisionConversion, to: _dolbyVisionConversion) { $0?.toLuna() }
+        bind(e.$dolbyVisionFoldState, to: _dolbyVisionFoldState) { $0?.toLuna() }
+        bind(e.$videoRoute, to: _videoRoute) { $0.toLuna() }
+        bind(e.$audioDelivery, to: _audioDelivery) { $0.toLuna() }
+        bind(e.$sourceVideoCodecName, to: _sourceVideoCodecName) { $0 }
+        bind(e.$sourceVideoWidth, to: _sourceVideoWidth) { $0 }
+        bind(e.$sourceVideoHeight, to: _sourceVideoHeight) { $0 }
+        bind(e.$sourceVideoFrameRate, to: _sourceVideoFrameRate) { $0 }
+        bind(e.$activeVideoDecoder, to: _activeVideoDecoder) { $0 }
+        bind(e.$activeAudioDecoder, to: _activeAudioDecoder) { $0 }
 
-        bindEquatable(e.$mediaChapters, to: \.mediaChapters) { $0.map { $0.toLuna() } }
-        bindEquatable(e.$audioTracks, to: \.audioTracks) { $0.map { $0.toLuna() } }
-        bindEquatable(e.$activeAudioTrackIndex, to: \.activeAudioTrackIndex) { $0 }
-        bindEquatable(e.$subtitleTracks, to: \.subtitleTracks) { $0.map { $0.toLuna() } }
-        bindEquatable(e.$activeSubtitleTrackIndex, to: \.activeSubtitleTrackIndex) { $0 }
-        bindEquatable(e.$nativeSubtitleSelectionState, to: \.nativeSubtitleSelectionState) { $0.toLuna() }
-        bindEquatable(e.$subtitleCues, to: \.subtitleCues) { $0.map { $0.toLuna() } }
-        bindEquatable(e.$fontAttachments, to: \.fontAttachments) { $0.map { $0.toLuna() } }
+        bind(e.$mediaChapters, to: _mediaChapters) { $0.map { $0.toLuna() } }
+        bind(e.$audioTracks, to: _audioTracks) { $0.map { $0.toLuna() } }
+        bind(e.$activeAudioTrackIndex, to: _activeAudioTrackIndex) { $0 }
+        bind(e.$subtitleTracks, to: _subtitleTracks) { $0.map { $0.toLuna() } }
+        bind(e.$activeSubtitleTrackIndex, to: _activeSubtitleTrackIndex) { $0 }
+        bind(e.$nativeSubtitleSelectionState, to: _nativeSubtitleSelectionState) { $0.toLuna() }
+        bind(e.$subtitleCues, to: _subtitleCues) { $0.map { $0.toLuna() } }
+        bind(e.$fontAttachments, to: _fontAttachments) { $0.map { $0.toLuna() } }
 
         e.systemCaptionRequest
             .sink { [weak self] request in
@@ -204,7 +220,6 @@ public final class LunaPlaybackEngine: ObservableObject {
         discTitleID: Int? = nil
     ) async throws {
         Self.enforceSubtitleWindow(on: aetherEngine)
-        lastLoadConfiguration = configuration
         let options = LunaLoadOptionsBuilder.makeLoadOptions(from: configuration)
         _ = try await aetherEngine.load(
             url: url,
@@ -213,6 +228,7 @@ public final class LunaPlaybackEngine: ObservableObject {
             audioSourceStreamIndex: audioSourceStreamIndex,
             discTitleID: discTitleID
         )
+        lastLoadConfiguration = configuration
     }
 
     public func reloadAtCurrentPosition(
@@ -252,11 +268,21 @@ public final class LunaPlaybackEngine: ObservableObject {
             lastLoadConfiguration = .init()
         }
         aetherEngine.stop(resetDisplayCriteria: resetDisplayCriteria, finalTeardown: finalTeardown)
+        if finalTeardown == true {
+            _subtitleCues.update([])
+            _fontAttachments.update([])
+        }
     }
 
     public func selectAudioTrack(index: Int) { aetherEngine.selectAudioTrack(index: index) }
-    public func setAudioDelay(_ seconds: Double) { aetherEngine.setAudioDelay(seconds) }
-    public func setAudioShaping(_ shaping: LunaAudioShaping) { aetherEngine.setAudioShaping(shaping.toAether()) }
+    public func setAudioDelay(_ seconds: Double) {
+        lastLoadConfiguration.audioDelaySeconds = seconds
+        aetherEngine.setAudioDelay(seconds)
+    }
+    public func setAudioShaping(_ shaping: LunaAudioShaping) {
+        lastLoadConfiguration.audioShaping = shaping
+        aetherEngine.setAudioShaping(shaping.toAether())
+    }
     public func selectSubtitleTrack(index: Int) { aetherEngine.selectSubtitleTrack(index: index) }
     public func clearSubtitle() { aetherEngine.clearSubtitle() }
     public func setSoftwareSubtitleDelay(_ seconds: Double) { aetherEngine.setSoftwareSubtitleDelay(seconds) }

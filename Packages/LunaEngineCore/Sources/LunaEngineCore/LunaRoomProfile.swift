@@ -241,15 +241,21 @@ public struct LunaRoomProfile: Equatable, Hashable, Sendable {
         config.boundsResumedHeadFetch = bufferPolicy.boundsResumedHeadFetch
     }
 
-    /// Reapplies room video, audio, and 7.83.0 tail/resume levers on live reloads without
-    /// clobbering `httpHeaders` or previously sampled session cache budgets.
+    /// Reapplies room video, audio, and 7.83.0 buffer levers on live reloads without
+    /// clobbering `httpHeaders` or expanding previously sampled session cache budgets.
     public func applyReloadPolicies(to config: inout LunaLoadConfiguration) {
         applyVideoAndAudio(to: &config)
         config.sourceTailPrefetchBytes = bufferPolicy.sourceTailPrefetchBytes
         config.boundsResumedHeadFetch = bufferPolicy.boundsResumedHeadFetch
-        if config.sessionCacheHardLimitBytes == nil {
-            config.sessionCacheHardLimitBytes = bufferPolicy.sessionCacheHardLimitBytes
+        let freshBudget = bufferPolicy.sessionCacheByteBudget
+        config.sessionCacheByteBudget = config.sessionCacheByteBudget.map { min($0, freshBudget) } ?? freshBudget
+        if config.sessionCacheByteBudget == 0 {
+            config.sessionCacheHardLimitBytes = nil
+        } else if let freshHard = bufferPolicy.sessionCacheHardLimitBytes {
+            config.sessionCacheHardLimitBytes = config.sessionCacheHardLimitBytes.map { min($0, freshHard) } ?? freshHard
         }
+        let freshSegments = bufferPolicy.forwardBufferSegments
+        config.forwardBufferSegments = config.forwardBufferSegments.map { min($0, freshSegments) } ?? freshSegments
     }
 
     private func applyVideoAndAudio(to config: inout LunaLoadConfiguration) {

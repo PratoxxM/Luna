@@ -169,6 +169,20 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         )
         XCTAssertEqual(
             UpscaleSummaryFormatter.summary(
+                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1280, sourceHeight: 720, targetWidth: 3840, targetHeight: 2160, scaler: .automatic, mlScale: 2.0, isDegraded: false, usesEWA: true),
+                disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1280, sourceVideoHeight: 720
+            ),
+            "1280×720 → 3840×2160 (ANE 2× + EWA Lanczos)"
+        )
+        XCTAssertEqual(
+            UpscaleSummaryFormatter.summary(
+                activeUpscale: ActiveUpscaleSummaryInfo(sourceWidth: 1920, sourceHeight: 1080, targetWidth: 3840, targetHeight: 2160, scaler: .automatic, mlScale: nil, isDegraded: false, usesEWA: true),
+                disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: true, sourceVideoWidth: 1920, sourceVideoHeight: 1080
+            ),
+            "1920×1080 → 3840×2160 (EWA Lanczos)"
+        )
+        XCTAssertEqual(
+            UpscaleSummaryFormatter.summary(
                 activeUpscale: nil, disabledReason: nil, lowResUpscaleMode: .auto, upscalesFullHDVideo: true, isSDR: false, sourceVideoWidth: 1920, sourceVideoHeight: 1080
             ),
             "Nativ (HDR-fallback)"

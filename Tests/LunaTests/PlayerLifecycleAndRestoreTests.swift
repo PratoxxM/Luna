@@ -17,7 +17,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             session: session, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: delay,
             displayCapabilities: displayCaps, deviceCapabilities: deviceCaps,
             memoryProfile: memoryProfile, availableMemoryBytes: availableMB * 1_048_576
-        )
+        ).configuration
     }
 
     @MainActor
@@ -208,6 +208,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertTrue(optsAuto.upscalesLowResolutionVideo)
         XCTAssertTrue(optsAuto.upscalesFullHDVideo)
         XCTAssertNotNil(optsAuto.ewaLanczos)
+        XCTAssertEqual(optsAuto.ewaLanczos?.sigmoid, true)
         comfort.roomProfileLock = .stua
         comfort.dualLayerOverride = .forceOff
         let stuaHdr10Plus = buildOpts(session: sdr1080, client: client, comfort: comfort, memoryProfile: a19Profile, availableMB: 6 * 1024)
@@ -424,7 +425,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(restoreTransport.releaseOutgoingPictureCallCount, 1)
         XCTAssertEqual(restoreTransport.state, .playing)
 
-        let stereoOpts = PlayerEngineConfigurator.buildLoadOptions(session: restoreSession, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0, binauralAudioActive: true)
+        let stereoOpts = PlayerEngineConfigurator.buildLoadOptions(session: restoreSession, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0, binauralAudioActive: true).configuration
         XCTAssertEqual(stereoOpts.objectAudioRendering, .off)
         XCTAssertFalse(stereoOpts.audioShaping.binaural)
         XCTAssertEqual(stereoOpts.audioShaping.maxChannels, 2)
@@ -519,6 +520,8 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertNil(fbVM.fatalError); XCTAssertFalse(fbVM.isAutomaticFailoverInProgress)
         fbVM.isResolving = false; fbVM.restoreController.lastForegroundPlaybackWasPlaying = true; fbVM.handleScenePhaseChange(.active)
         await resolveGate.waitUntilStarted(); XCTAssertTrue(fbVM.restoreController.isFallbackRestoreInFlight)
+        XCTAssertEqual(fbT.lastDiscardPreservePrewarmedSources, false)
+        XCTAssertTrue(fbT.events.contains("prepareForItemReplacement"))
         fbVM.togglePlayPause(); await resolveGate.finish(); await fbVM.restoreController.foregroundRestoreTask?.value
         XCTAssertFalse(fbVM.restoreController.isFallbackRestoreInFlight); XCTAssertEqual(fbT.state, .paused); XCTAssertFalse(fbVM.restoreController.lastForegroundPlaybackWasPlaying)
         fbVM.teardownAndStop()

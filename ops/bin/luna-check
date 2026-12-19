@@ -562,8 +562,8 @@ CLOCK_ALLOWED = {
     "PlayerTransportProtocol.swift",
 }
 TELEM_ALLOWED = {"NerdHUDView.swift", "PlayerEnginePublishers.swift", "PlayerTransportProtocol.swift"}
-CLOCK_REF_RE = re.compile(r"\b(?:Luna)?PlaybackClock\b|\bclock\.\$|\.\$(?:currentTime|sourceTime|bufferedPosition)\b")
-TELEM_REF_RE = re.compile(r"\b(?:Luna)?EngineDiagnostics\b|\bdiagnostics\.\$|\.\$(?:liveTelemetry|sessionCacheStatus)\b")
+CLOCK_REF_RE = re.compile(r"\b(?:Luna)?PlaybackClock\b|\bclock\.(?:\$|(?:currentTime|sourceTime|bufferedPosition)Publisher\b)|\.\$(?:currentTime|sourceTime|bufferedPosition)\b|\.(?:currentTime|sourceTime|bufferedPosition)Publisher\b")
+TELEM_REF_RE = re.compile(r"\b(?:Luna)?EngineDiagnostics\b|\bdiagnostics\.(?:\$|(?:liveTelemetry|sessionCacheStatus)Publisher\b)|\.\$(?:liveTelemetry|sessionCacheStatus)\b|\.(?:liveTelemetry|sessionCacheStatus)Publisher\b")
 
 def _line_no(text, offset):
     return text.count("\n", 0, offset) + 1
@@ -586,12 +586,12 @@ for rel in sorted(stripped_swift):
     if is_player and "Menu" in stxt:
         for m in PLAYER_MENU_RE.finditer(stxt):
             errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: SwiftUI Menu forbidden in tvOS 26 Player overlays")
-    if is_source and base not in CLOCK_ALLOWED and ("PlaybackClock" in stxt or "$" in stxt):
+    if is_source and base not in CLOCK_ALLOWED and ("PlaybackClock" in stxt or "$" in stxt or "Publisher" in stxt):
         for m in CLOCK_REF_RE.finditer(stxt):
-            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: LunaPlaybackClock / clock.$ observation restricted to approved leaf files")
-    if is_source and base not in TELEM_ALLOWED and ("EngineDiagnostics" in stxt or "$" in stxt):
+            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: LunaPlaybackClock / clock publisher observation restricted to approved leaf files")
+    if is_source and base not in TELEM_ALLOWED and ("EngineDiagnostics" in stxt or "$" in stxt or "Publisher" in stxt):
         for m in TELEM_REF_RE.finditer(stxt):
-            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: LunaEngineDiagnostics / diagnostics.$ / .$liveTelemetry / .$sessionCacheStatus observation restricted to NerdHUDView")
+            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: LunaEngineDiagnostics / diagnostics publisher observation restricted to NerdHUDView")
 
 # Static Gate 6: AETHER_VERSION_PARITY
 engine_pkg_txt = strip_swift_comments_only(all_swift_texts.get("Packages/LunaEngine/Package.swift", ""))

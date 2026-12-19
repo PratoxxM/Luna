@@ -109,6 +109,9 @@ extension PlayerSessionController {
         fatalError = nil
         isResolving = false
         isReplacingSourceItem = false
+        if engine.hasFirstFrameReadyForDisplay {
+            hasFirstFrameReadyForDisplay = true
+        }
         armFirstFrameFallbackWatchdog()
         evaluateOutgoingPictureRelease()
         host.qosReporter.startHeartbeatLoop()

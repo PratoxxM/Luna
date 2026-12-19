@@ -266,6 +266,8 @@ final class SpyDetailPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
         var holdPrewarmForCancellation = false
         var prewarmStartCount = 0
         var prewarmCancelledCount = 0
+        var discardCallCount = 0
+        var lastByteBudget: Int?
     }
 
     func registerStreamSecret(_ secret: String) {
@@ -279,6 +281,7 @@ final class SpyDetailPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
     func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
         let shouldHold = lock.withLock { state -> Bool in
             state.prewarmStartCount += 1
+            state.lastByteBudget = byteBudget
             return state.holdPrewarmForCancellation
         }
         if shouldHold {
@@ -288,6 +291,10 @@ final class SpyDetailPrewarmer: DetailStreamPrewarming, @unchecked Sendable {
                 lock.withLock { $0.prewarmCancelledCount += 1 }
             }
         }
+    }
+
+    func discardPrewarmedSources() {
+        lock.withLock { $0.discardCallCount += 1 }
     }
 }
 

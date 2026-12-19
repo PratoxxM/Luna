@@ -313,6 +313,9 @@ extension PlayerTrackController {
               !host.sessionController.isSwitchingSource,
               !host.sessionController.isDismissing,
               !host.sessionController.isTeardownCompleted else {
+            if expectedGeneration == nil || hdrBaseLayerSwitchGeneration == expectedGeneration {
+                comfort.dualLayerOverride = previousOverride
+            }
             return
         }
         let session = host.sessionController.activeSession
@@ -456,19 +459,25 @@ extension PlayerTrackController {
     }
 
     @discardableResult
-    func reapplyPendingTrackIntentIfNeeded(subtitleTracksPublished: Bool = false) -> Bool {
+    func reapplyPendingTrackIntentIfNeeded(
+        publishedAudioTracks: [LunaTrackInfo]? = nil,
+        publishedSubtitleTracks: [LunaTrackInfo]? = nil,
+        subtitleTracksPublished: Bool = false
+    ) -> Bool {
         guard let intent = pendingTrackIntent else { return false }
         if subtitleTracksPublished {
             pendingTrackIntentSawSubtitlePublish = true
         }
         let subtitleStreamReported = subtitleTracksPublished || pendingTrackIntentSawSubtitlePublish
-        let liveAudio = !transport.audioTrackDescriptors.isEmpty
-            ? transport.audioTrackDescriptors
-            : audioTracks.map(PlaybackAudioTrackDescriptor.init(track:))
+        let liveAudio = publishedAudioTracks.map { $0.map(PlaybackAudioTrackDescriptor.init(track:)) }
+            ?? (!transport.audioTrackDescriptors.isEmpty
+                ? transport.audioTrackDescriptors
+                : audioTracks.map(PlaybackAudioTrackDescriptor.init(track:)))
         let currentAudioID = transport.activeAudioTrackIndex ?? activeAudioTrackIndex
-        let liveSubtitles = !transport.subtitleTrackDescriptors.isEmpty
-            ? transport.subtitleTrackDescriptors
-            : subtitleTracks.map(SmartTrackDescriptor.init(track:))
+        let liveSubtitles = publishedSubtitleTracks.map { $0.map(SmartTrackDescriptor.init(track:)) }
+            ?? (!transport.subtitleTrackDescriptors.isEmpty
+                ? transport.subtitleTrackDescriptors
+                : subtitleTracks.map(SmartTrackDescriptor.init(track:)))
 
         subtitleDelayMs = intent.subtitleDelayMs
         syncSoftwareSubtitleDelayToTransport()
@@ -477,7 +486,8 @@ extension PlayerTrackController {
             audioTracks: liveAudio,
             currentActiveAudioID: currentAudioID,
             subtitleTracks: liveSubtitles,
-            smartNordicRuleEnabled: comfort.smartNordicSubtitleRule
+            smartNordicRuleEnabled: comfort.smartNordicSubtitleRule,
+            effectiveSpeakerLayout: resolvedEffectiveSpeakerLayout
         )
 
         if !liveAudio.isEmpty {

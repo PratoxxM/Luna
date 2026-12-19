@@ -25,6 +25,8 @@ final class PlayerScrubController {
     @ObservationIgnored var pendingScrubPreviewTarget: Double?
     @ObservationIgnored var scrubPreviewLoopTask: Task<Void, Never>?
     @ObservationIgnored weak var compositorPreviewView: LunaScrubPreviewView?
+    @ObservationIgnored private var lastCompositorPreviewPlacement: LunaScrubPreviewPlacement?
+    @ObservationIgnored private weak var lastCompositorPreviewView: LunaScrubPreviewView?
     @ObservationIgnored var coalescedSeekTask: Task<Void, Never>?
     @ObservationIgnored var chapterSeekTask: Task<Void, Never>?
     @ObservationIgnored var scrubCommitTask: Task<Void, Never>?
@@ -277,6 +279,10 @@ final class PlayerScrubController {
     }
 
     func attachCompositorPreviewView(_ view: LunaScrubPreviewView?) {
+        if compositorPreviewView !== view {
+            lastCompositorPreviewPlacement = nil
+            lastCompositorPreviewView = nil
+        }
         compositorPreviewView = view
         guard view != nil else { return }
         Task { @MainActor [weak self] in
@@ -288,6 +294,8 @@ final class PlayerScrubController {
     func detachCompositorPreviewView(_ view: LunaScrubPreviewView) {
         if compositorPreviewView === view {
             compositorPreviewView = nil
+            lastCompositorPreviewPlacement = nil
+            lastCompositorPreviewView = nil
         }
     }
 
@@ -299,6 +307,8 @@ final class PlayerScrubController {
 
     func clearServerTrickplayCache() {
         cancelActiveTrickplayFetch()
+        lastCompositorPreviewPlacement = nil
+        lastCompositorPreviewView = nil
         serverTrickplayCacheSessionId = nil
         serverTrickplayFrames.removeAll(keepingCapacity: false)
         serverTrickplayLRUOrder.removeAll(keepingCapacity: false)
@@ -312,6 +322,8 @@ final class PlayerScrubController {
         scrubPreviewLoopTask = nil
         cancelActiveTrickplayFetch()
         pendingScrubPreviewTarget = nil
+        lastCompositorPreviewPlacement = nil
+        lastCompositorPreviewView = nil
         compositorPreviewView?.clear()
         if isScrubbing { isScrubbing = false }
         if scrubState.previewImage != nil { scrubState.previewImage = nil }
@@ -353,12 +365,26 @@ final class PlayerScrubController {
                         self.pendingScrubPreviewTarget = nil
                     }
                     if let compView = self.compositorPreviewView {
-                        let placement = await self.engine.showScrubPreview(atSeconds: effectiveRequested, in: compView)
-                        guard !Task.isCancelled, self.isScrubbing else { return }
-                        if placement != nil {
+                        if self.lastCompositorPreviewView === compView,
+                           let cachedPlacement = self.lastCompositorPreviewPlacement,
+                           cachedPlacement.validRange.contains(effectiveRequested) {
                             didObtainEnginePreview = true
                             if self.scrubState.previewImage != nil {
                                 self.scrubState.previewImage = nil
+                            }
+                        } else {
+                            let placement = await self.engine.showScrubPreview(atSeconds: effectiveRequested, in: compView)
+                            guard !Task.isCancelled, self.isScrubbing else { return }
+                            if let placement {
+                                self.lastCompositorPreviewPlacement = placement
+                                self.lastCompositorPreviewView = compView
+                                didObtainEnginePreview = true
+                                if self.scrubState.previewImage != nil {
+                                    self.scrubState.previewImage = nil
+                                }
+                            } else if self.lastCompositorPreviewView === compView {
+                                self.lastCompositorPreviewPlacement = nil
+                                self.lastCompositorPreviewView = nil
                             }
                         }
                     }

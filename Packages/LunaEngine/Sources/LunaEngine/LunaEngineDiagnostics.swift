@@ -3,34 +3,24 @@ import Combine
 import Foundation
 
 @MainActor
-public final class LunaEngineDiagnostics: ObservableObject {
-    @Published public private(set) var liveTelemetry: LunaTelemetrySnapshot?
-    @Published public private(set) var sessionCacheStatus: LunaSessionCacheSnapshot
+public final class LunaEngineDiagnostics {
+    private let source: EngineDiagnostics
 
-    private var cancellables = Set<AnyCancellable>()
+    public let liveTelemetryPublisher: AnyPublisher<LunaTelemetrySnapshot?, Never>
+    public let sessionCacheStatusPublisher: AnyPublisher<LunaSessionCacheSnapshot, Never>
+
+    public var liveTelemetry: LunaTelemetrySnapshot? { source.liveTelemetry?.toLuna() }
+    public var sessionCacheStatus: LunaSessionCacheSnapshot { source.sessionCacheStatus.toLuna() }
 
     internal init(source: EngineDiagnostics) {
-        self.liveTelemetry = source.liveTelemetry?.toLuna()
-        self.sessionCacheStatus = source.sessionCacheStatus.toLuna()
-
-        source.$liveTelemetry
-            .sink { [weak self] next in
-                guard let self else { return }
-                let mapped = next?.toLuna()
-                if self.liveTelemetry != mapped {
-                    self.liveTelemetry = mapped
-                }
-            }
-            .store(in: &cancellables)
-
-        source.$sessionCacheStatus
-            .sink { [weak self] next in
-                guard let self else { return }
-                let mapped = next.toLuna()
-                if self.sessionCacheStatus != mapped {
-                    self.sessionCacheStatus = mapped
-                }
-            }
-            .store(in: &cancellables)
+        self.source = source
+        self.liveTelemetryPublisher = source.$liveTelemetry
+            .map { $0?.toLuna() }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+        self.sessionCacheStatusPublisher = source.$sessionCacheStatus
+            .map { $0.toLuna() }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
     }
 }

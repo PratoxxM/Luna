@@ -5,6 +5,11 @@ import LunaEngine
 /// to `LunaRoomProfileResolver` in `LunaEngineCore`.
 @MainActor
 enum PlayerEngineConfigurator {
+    struct BuiltLoadOptions: Equatable, Sendable {
+        let configuration: LunaLoadConfiguration
+        let effectiveSpeakerLayout: String
+    }
+
     private nonisolated static func untaggedVideoColorHint(for candidate: TvCandidateInfo) -> LunaUntaggedVideoColor {
         if candidate.dvProfile != nil {
             return .standard
@@ -66,7 +71,7 @@ enum PlayerEngineConfigurator {
         deviceCapabilities: TvDeviceCapabilities? = PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities(),
         memoryProfile: DeviceMemoryProfile = DeviceHardwareCapabilities.memoryProfile,
         availableMemoryBytes: UInt64 = DeviceHardwareCapabilities.availableMemoryBytes()
-    ) -> LunaLoadConfiguration {
+    ) -> BuiltLoadOptions {
         let cfg = session.aetherConfig
         let resolvedStreamURL = client.buildAbsoluteURL(session.stream.url)
         let isFastLocal = isFastLocalTier(for: session)
@@ -146,7 +151,10 @@ enum PlayerEngineConfigurator {
         )
         options.externalSubtitles = externalSubtitleTracks(for: session, client: client)
 
-        return options
+        return BuiltLoadOptions(
+            configuration: options,
+            effectiveSpeakerLayout: profile.audioPolicy.effectiveSpeakerLayout
+        )
     }
 
     nonisolated static func makeRoomProfileInput(
@@ -311,7 +319,7 @@ enum PlayerEngineConfigurator {
         let usesRadialLanczos = policy.upscalesFullHDVideo
             || (policy.upscalesLowResolutionVideo && policy.scaler != .lineArt)
         options.ewaLanczos = usesRadialLanczos
-            ? LunaEWALanczosSettings(filter: .ewaLanczosSharp, antiringing: 0.5)
+            ? LunaEWALanczosSettings(filter: .ewaLanczosSharp, antiringing: 0.5, sigmoid: true)
             : nil
     }
 }

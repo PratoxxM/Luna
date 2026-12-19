@@ -265,6 +265,7 @@ public enum UpscaleSummaryFormatter: Sendable {
             case .lanczos:
                 stageLabel = up.usesEWA ? "EWA Lanczos" : "Lanczos-3"
             case .automatic:
+                let lanczosLabel = up.usesEWA ? "EWA Lanczos" : "Lanczos-3"
                 if let ml = up.mlScale, ml.isFinite, ml > 1.01 {
                     let factor: String
                     if ml == ml.rounded(), let intScale = Int(exactly: ml) {
@@ -272,9 +273,9 @@ public enum UpscaleSummaryFormatter: Sendable {
                     } else {
                         factor = "\(LunaCopy.formatDecimal(ml, decimals: 1))×"
                     }
-                    stageLabel = up.isDegraded ? "Lanczos-3" : "ANE \(factor) + Lanczos-3"
+                    stageLabel = up.isDegraded ? lanczosLabel : "ANE \(factor) + \(lanczosLabel)"
                 } else {
-                    stageLabel = "Lanczos-3"
+                    stageLabel = lanczosLabel
                 }
             }
             return "\(up.sourceWidth)×\(up.sourceHeight) → \(up.targetWidth)×\(up.targetHeight) (\(stageLabel))"

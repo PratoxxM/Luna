@@ -117,9 +117,11 @@ internal enum SourcePickerTokenPolicy {
                         preResolve.unregisterHandedOverSecret(handoff.preparedSession?.streamToken)
                     }
                     if let mismatchedSid = handoff.preparedSession?.sessionId ?? handoff.prepareToken,
-                       !mismatchedSid.isEmpty,
-                       let client {
-                        DetailPreResolveController.stopSessionDetached(sessionId: mismatchedSid, client: client)
+                       !mismatchedSid.isEmpty {
+                        preResolve.discardHandedOverPrewarmedSources()
+                        if let client {
+                            DetailPreResolveController.stopSessionDetached(sessionId: mismatchedSid, client: client)
+                        }
                     }
                     effectiveToken = nil
                     effectiveCandidateId = picked.candidateId

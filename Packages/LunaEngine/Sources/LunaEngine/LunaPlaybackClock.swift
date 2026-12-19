@@ -3,37 +3,27 @@ import Combine
 import Foundation
 
 @MainActor
-public final class LunaPlaybackClock: ObservableObject {
-    @Published public private(set) var currentTime: Double
-    @Published public private(set) var sourceTime: Double
-    @Published public private(set) var bufferedPosition: Double
+public final class LunaPlaybackClock {
+    private let source: PlaybackClock
 
-    private var cancellables = Set<AnyCancellable>()
+    public let currentTimePublisher: AnyPublisher<Double, Never>
+    public let sourceTimePublisher: AnyPublisher<Double, Never>
+    public let bufferedPositionPublisher: AnyPublisher<Double, Never>
+
+    public var currentTime: Double { source.currentTime }
+    public var sourceTime: Double { source.sourceTime }
+    public var bufferedPosition: Double { source.bufferedPosition }
 
     internal init(source: PlaybackClock) {
-        self.currentTime = source.currentTime
-        self.sourceTime = source.sourceTime
-        self.bufferedPosition = source.bufferedPosition
-
-        source.$currentTime
-            .sink { [weak self] next in
-                guard let self, self.currentTime != next else { return }
-                self.currentTime = next
-            }
-            .store(in: &cancellables)
-
-        source.$sourceTime
-            .sink { [weak self] next in
-                guard let self, self.sourceTime != next else { return }
-                self.sourceTime = next
-            }
-            .store(in: &cancellables)
-
-        source.$bufferedPosition
-            .sink { [weak self] next in
-                guard let self, self.bufferedPosition != next else { return }
-                self.bufferedPosition = next
-            }
-            .store(in: &cancellables)
+        self.source = source
+        self.currentTimePublisher = source.$currentTime
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+        self.sourceTimePublisher = source.$sourceTime
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+        self.bufferedPositionPublisher = source.$bufferedPosition
+            .removeDuplicates()
+            .eraseToAnyPublisher()
     }
 }
