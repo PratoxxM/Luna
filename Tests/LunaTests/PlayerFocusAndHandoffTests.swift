@@ -483,7 +483,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         XCTAssertGreaterThan(w100, w50)
 
         // Balanced 2-column Next Episode card geometry
-        let nextEp = TvNextEpisodeSummary(itemId: "episode:test:5", season: 2, episode: 5, title: "Eksempel", runtimeSeconds: 2880, stillUrl: "/preview-art/teal-backdrop.png")
+        let nextEp = TvNextEpisodeSummary(itemId: "episode:test:5", season: 2, episode: 5, title: "Eksempel", stillUrl: "/preview-art/teal-backdrop.png", runtimeSeconds: 2880)
         XCTAssertEqual(SeriesNextEpisodeCardView.headerMetadataLabel(for: nextEp), "Neste episode\u{00A0}· S2 E5\u{00A0}· 48 min")
         struct NextCardHost: View {
             let nextEp: TvNextEpisodeSummary
