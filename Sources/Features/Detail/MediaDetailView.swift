@@ -124,7 +124,7 @@ struct MediaDetailView: View {
                             primaryPlayTitle: viewModel.primaryPlayLabel(detail),
                             horizontalGutter: detailGutter,
                             focusNamespace: detailFocusNamespace,
-                            prefersDefaultPlayFocus: !preserveEpisodeFocusAfterAction,
+                            prefersDefaultPlayFocus: !preserveEpisodeFocusAfterAction && !viewModel.isShowingModal && previewAutoOpenSheet == nil,
                             onHeroInteracted: {
                                 if preserveEpisodeFocusAfterAction {
                                     preserveEpisodeFocusAfterAction = false

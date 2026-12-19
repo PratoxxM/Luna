@@ -37,6 +37,7 @@ struct DetailHeroHeaderView: View {
 
     @FocusState private var focusedHeroAction: HeroActionFocus?
     @FocusState private var isOverviewFocused: Bool
+    @State private var didApplyInitialPlayFocus: Bool = false
 
     private var heroMinHeight: CGFloat {
         Self.heroMinHeight(for: item.mediaType)
@@ -175,6 +176,7 @@ struct DetailHeroHeaderView: View {
                     .lunaChromelessButton(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .focused($isOverviewFocused)
                     .prefersDefaultFocus(false, in: focusNamespace)
+                    .focusSection()
                     .accessibilityLabel("Les hele handlingen")
                 } else {
                     synopsisText
@@ -282,7 +284,6 @@ struct DetailHeroHeaderView: View {
                 }
             }
             .padding(.top, isMovie ? 12 : 8)
-            .defaultFocus($focusedHeroAction, prefersDefaultPlayFocus ? .play : nil, priority: .automatic)
             .focusSection()
             .onPlayPauseCommand {
                 onHeroInteracted?()
@@ -293,6 +294,23 @@ struct DetailHeroHeaderView: View {
         .padding(.bottom, isMovie ? 44 : 0)
         .padding(.horizontal, horizontalGutter)
         .frame(maxWidth: .infinity, minHeight: heroMinHeight, alignment: .bottomLeading)
+        .defaultFocus($focusedHeroAction, prefersDefaultPlayFocus ? .play : nil, priority: .userInitiated)
+        .task(id: item.itemId) {
+            guard prefersDefaultPlayFocus, !didApplyInitialPlayFocus else { return }
+            isOverviewFocused = false
+            focusedHeroAction = .play
+            for delayNs: UInt64 in [16_000_000, 48_000_000, 140_000_000] {
+                try? await Task.sleep(nanoseconds: delayNs)
+                guard !Task.isCancelled, prefersDefaultPlayFocus, !didApplyInitialPlayFocus else { return }
+                if focusedHeroAction != nil {
+                    didApplyInitialPlayFocus = true
+                    return
+                }
+                isOverviewFocused = false
+                focusedHeroAction = .play
+            }
+            didApplyInitialPlayFocus = true
+        }
         .background(alignment: .top) {
             GeometryReader { geo in
                 let backdropHeight = Self.heroBackdropHeight(for: item.mediaType, contentHeight: geo.size.height)

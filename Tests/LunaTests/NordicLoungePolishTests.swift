@@ -190,6 +190,7 @@ final class NordicLoungePolishTests: XCTestCase {
             )
         }
         XCTAssertEqual(PlayerQuickPanelView.bottomPaddingAboveProgressBar, 232, accuracy: 0.1)
+        XCTAssertEqual(PlayerQuickPanelView.maxScrollAreaHeight(for: .subtitles), 684, accuracy: 0.1)
 
         // Active open-drawer bottom pill uses emphasized warm bronze fill
         try assertRGB(

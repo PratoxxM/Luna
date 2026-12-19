@@ -58,6 +58,12 @@ struct SeriesFlowOverlays: View {
         isNerdHUDVisible ? .topTrailing : .top
     }
 
+    private var initialCountdownStartSeconds: Int {
+        viewModel.previewPlayheadOverrideSeconds != nil
+            ? 7
+            : SeriesFlowPolicy.nextEpisodeCountdownStartSeconds
+    }
+
     @ViewBuilder
     private var overlayCanvas: some View {
         let resumeSecs = showNextButton ? nil : activeResumeStartSeconds
@@ -173,7 +179,10 @@ struct SeriesFlowOverlays: View {
             }
             .onChange(of: showNextButton) { _, visible in
                 if visible {
-                    countdownState.beginIfNeeded(autoPlayEnabled: viewModel.comfort.autoPlayNextEpisode)
+                    countdownState.beginIfNeeded(
+                        autoPlayEnabled: viewModel.comfort.autoPlayNextEpisode,
+                        startSeconds: initialCountdownStartSeconds
+                    )
                 } else {
                     countdownState.hideWithoutCancellingSession()
                     if focusedPromptControl == .playNext || focusedPromptControl == .dismissNext {
@@ -185,7 +194,10 @@ struct SeriesFlowOverlays: View {
             }
             .onChange(of: viewModel.comfort.autoPlayNextEpisode) { _, enabled in
                 if showNextButton {
-                    countdownState.beginIfNeeded(autoPlayEnabled: enabled)
+                    countdownState.beginIfNeeded(
+                        autoPlayEnabled: enabled,
+                        startSeconds: initialCountdownStartSeconds
+                    )
                 }
             }
             .onChange(of: activeStingerChapter?.id) { _, newID in
@@ -219,10 +231,10 @@ struct SeriesFlowOverlays: View {
             .task(id: showNextButton ? "\(viewModel.activeSession?.sessionId ?? "")#\(viewModel.comfort.autoPlayNextEpisode)" : "off") {
                 guard showNextButton, viewModel.comfort.autoPlayNextEpisode else { return }
                 if viewModel.previewPlayheadOverrideSeconds != nil {
-                    countdownState.beginIfNeeded(autoPlayEnabled: true, startSeconds: 7)
+                    countdownState.beginIfNeeded(autoPlayEnabled: true, startSeconds: initialCountdownStartSeconds)
                     return
                 }
-                countdownState.beginIfNeeded(autoPlayEnabled: true)
+                countdownState.beginIfNeeded(autoPlayEnabled: true, startSeconds: initialCountdownStartSeconds)
                 while !Task.isCancelled && showNextButton {
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
                     guard !Task.isCancelled, showNextButton, let next = viewModel.activeSession?.nextEpisode else {

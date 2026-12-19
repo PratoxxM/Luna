@@ -23,6 +23,7 @@ struct PlayerQuickPanelView: View {
     private static let topScrollFadeHeight: CGFloat = 20
     private static let bottomScrollFadeHeight: CGFloat = 36
     nonisolated static let maxScrollAreaHeight: CGFloat = 620
+    nonisolated static let maxSubtitlesScrollAreaHeight: CGFloat = 684
     nonisolated static let maxPictureScrollAreaHeight: CGFloat = 556
     nonisolated static let nonScrollTopPadding: CGFloat = 6
     nonisolated static let nonScrollBottomPadding: CGFloat = 20
@@ -32,7 +33,14 @@ struct PlayerQuickPanelView: View {
     nonisolated static let bottomPaddingAboveProgressBar: CGFloat = 232
 
     nonisolated static func maxScrollAreaHeight(for tab: PlayerQuickPanelTab) -> CGFloat {
-        tab == .picture ? maxPictureScrollAreaHeight : maxScrollAreaHeight
+        switch tab {
+        case .picture:
+            return maxPictureScrollAreaHeight
+        case .subtitles:
+            return maxSubtitlesScrollAreaHeight
+        case .audio, .source:
+            return maxScrollAreaHeight
+        }
     }
 
     private var maxScrollContentHeight: CGFloat {
