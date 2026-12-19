@@ -140,6 +140,18 @@ extension LunaCopy {
         return "Apple TV 4K (A19) · \(physicalMemoryGB) GB RAM · \(av1)"
     }
 
+    public nonisolated static func humanHardwareProfileLabel(_ hardwareProfile: String) -> String? {
+        let clean = hardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch clean {
+        case "hdr10-512", "hdr10_512", "stua":
+            return "HDR10+"
+        case "dv-fel-714", "dv_fel_714", "kjellerstua":
+            return "DV P7 FEL"
+        default:
+            return nil
+        }
+    }
+
     public nonisolated static func activeAVChainSummary(
         roomName: String,
         hardwareProfile: String,
@@ -165,6 +177,23 @@ extension LunaCopy {
             }
             return "Auto lyd"
         }()
-        return "\(roomName) (\(hardwareProfile)) · \(speakerLayout) · \(videoLabel) · \(audioLabel)"
+        let profileLabel = humanHardwareProfileLabel(hardwareProfile)
+        var parts: [String] = []
+        let cleanRoom = roomName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanRoom.isEmpty {
+            parts.append(cleanRoom)
+        }
+        if let profileLabel {
+            parts.append(profileLabel)
+        }
+        let cleanLayout = speakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanLayout.isEmpty {
+            parts.append(cleanLayout)
+        }
+        if profileLabel == nil || profileLabel?.caseInsensitiveCompare(videoLabel) != .orderedSame {
+            parts.append(videoLabel)
+        }
+        parts.append(audioLabel)
+        return parts.joined(separator: " · ")
     }
 }

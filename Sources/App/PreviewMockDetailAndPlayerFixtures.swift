@@ -270,7 +270,7 @@ extension PreviewMockFixtures {
             PlayerDrawerSubtitleOption(id: 10, languageCode: "nob", rawTitle: "Norsk", codec: "subrip"),
             PlayerDrawerSubtitleOption(id: 13, languageCode: "nob", rawTitle: "Norsk (OpenSubtitles)", codec: "subrip", isExternal: true),
             PlayerDrawerSubtitleOption(id: 11, languageCode: "eng", rawTitle: "Engelsk", codec: "hdmv_pgs_subtitle", isOCRConverted: true),
-            PlayerDrawerSubtitleOption(id: 14, languageCode: "eng", rawTitle: "English SDH", codec: "subrip", isHearingImpaired: true),
+            PlayerDrawerSubtitleOption(id: 15, languageCode: "nob", rawTitle: "Norsk (Kun skilt)", codec: "subrip", isForced: true),
             PlayerDrawerSubtitleOption(id: 12, languageCode: "swe", rawTitle: "Svensk", codec: "subrip"),
         ]
     }
@@ -464,7 +464,8 @@ extension PreviewMockFixtures {
                 season: 2,
                 episode: 5,
                 title: "Trojan's Horse",
-                stillUrl: "/preview-art/teal-backdrop.png"
+                stillUrl: "/preview-art/teal-backdrop.png",
+                runtimeSeconds: 2880
             )
         )
     }

@@ -115,10 +115,11 @@ struct NerdHUDView: View {
         let h = qos.sourceVideoHeight
         let res = (w > 0 && h > 0) ? "\(w)×\(h)" : "Auto"
         let fpsVal = telemetry?.observedFps ?? qos.sourceVideoFrameRate
-        let fps = fpsVal.map {
-            String(format: "%.3g fps", locale: Locale(identifier: "en_US_POSIX"), $0).replacingOccurrences(of: ".", with: ",")
-        } ?? "–"
-        return "\(codec) · \(res) @ \(fps)"
+        if let fpsVal, fpsVal.isFinite, fpsVal > 0 {
+            let fps = String(format: "%.3g fps", locale: Locale(identifier: "en_US_POSIX"), fpsVal).replacingOccurrences(of: ".", with: ",")
+            return "\(codec) · \(res) @ \(fps)"
+        }
+        return "\(codec) · \(res)"
     }
 
     private var decoderSummary: String {
@@ -223,30 +224,88 @@ struct NerdHUDView: View {
         )
     }
 
+    nonisolated static func formatBitrateSummary(
+        instantMbps: Double?,
+        averageMbps: Double?
+    ) -> String {
+        let validInst = instantMbps.flatMap { ($0.isFinite && $0 > 0) ? $0 : nil }
+        let validAvg = averageMbps.flatMap { ($0.isFinite && $0 > 0) ? $0 : nil }
+        guard let inst = validInst else {
+            if let avg = validAvg {
+                return "snitt \(LunaCopy.formatDecimal(avg)) Mbps"
+            }
+            return "Måler…"
+        }
+        let instText = "\(LunaCopy.formatDecimal(inst)) Mbps"
+        if let avg = validAvg {
+            return "\(instText) (snitt \(LunaCopy.formatDecimal(avg)) Mbps)"
+        }
+        return instText
+    }
+
+    nonisolated static func formatBufferAndNetworkSummary(
+        throughputMbps: Double?,
+        forwardBufferSeconds: Double,
+        readerWindowAheadBytes: Int64?,
+        sessionCacheForwardBytes: Int64
+    ) -> String {
+        let validLink = throughputMbps.flatMap { ($0.isFinite && $0 > 0) ? $0 : nil }
+        let safeFwd = (forwardBufferSeconds.isFinite && forwardBufferSeconds > 0) ? forwardBufferSeconds : 0
+        let aheadBytes = (readerWindowAheadBytes ?? 0) > 0 ? (readerWindowAheadBytes ?? 0) : 0
+        let cacheBytes = sessionCacheForwardBytes > 0 ? sessionCacheForwardBytes : 0
+
+        if validLink == nil && safeFwd < 0.05 && aheadBytes == 0 && cacheBytes == 0 {
+            return "Måler…"
+        }
+
+        var parts: [String] = []
+        if let link = validLink {
+            parts.append(String(format: "%.0f Mbps", link))
+        }
+        parts.append("\(LunaCopy.formatDecimal(safeFwd)) s buffer")
+        if aheadBytes > 0 {
+            parts.append("+\(LunaCopy.formatDecimal(Double(aheadBytes) / 1_048_576.0)) MiB vindu")
+        } else if cacheBytes > 0 {
+            parts.append("+\(LunaCopy.formatDecimal(Double(cacheBytes) / 1_048_576.0)) MiB \(LunaCopy.quickBufferTitle)")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    nonisolated static func formatEditionAndMemorySummary(
+        tierLabel: String,
+        rssMb: Int?,
+        sessionCacheLabel: String?
+    ) -> String {
+        var parts = [tierLabel]
+        if let rssMb, rssMb > 0 {
+            parts.append("\(rssMb) MB RAM")
+        }
+        if let sessionCacheLabel, !sessionCacheLabel.isEmpty {
+            parts.append(sessionCacheLabel)
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private var bitrateSummary: String {
-        let inst = telemetry?.instantBitrateMbps.map { "\(LunaCopy.formatDecimal($0)) Mbps" } ?? "–"
-        let avg = telemetry?.averageBitrateMbps.map { "snitt \(LunaCopy.formatDecimal($0)) Mbps" } ?? ""
-        return avg.isEmpty ? inst : "\(inst) (\(avg))"
+        Self.formatBitrateSummary(
+            instantMbps: telemetry?.instantBitrateMbps,
+            averageMbps: telemetry?.averageBitrateMbps
+        )
     }
 
     private var bufferAndNetworkSummary: String {
-        let link = telemetry?.networkThroughputMbps.map { String(format: "%.0f Mbps", $0) } ?? "inaktiv"
         let fwdSeconds: Double = {
             if let f = telemetry?.forwardBufferSeconds {
                 return f
             }
             return max(0, engine.bufferedPosition - engine.currentTime)
         }()
-        let winMiB: String = {
-            if let ahead = telemetry?.readerWindowAheadBytes, ahead > 0 {
-                return " · +\(LunaCopy.formatDecimal(Double(ahead) / 1_048_576.0)) MiB vindu"
-            }
-            if cacheStatus.currentForwardBytes > 0 {
-                return " · +\(LunaCopy.formatDecimal(Double(cacheStatus.currentForwardBytes) / 1_048_576.0)) MiB \(LunaCopy.quickBufferTitle)"
-            }
-            return ""
-        }()
-        return "\(link) · \(LunaCopy.formatDecimal(fwdSeconds)) s buffer\(winMiB)"
+        return Self.formatBufferAndNetworkSummary(
+            throughputMbps: telemetry?.networkThroughputMbps,
+            forwardBufferSeconds: fwdSeconds,
+            readerWindowAheadBytes: telemetry?.readerWindowAheadBytes,
+            sessionCacheForwardBytes: Int64(clamping: cacheStatus.currentForwardBytes)
+        )
     }
 
     private var editionAndMemorySummary: String {
@@ -263,13 +322,11 @@ struct NerdHUDView: View {
                 ?? vfs?.streamSource
                 ?? "Direkte"
         }
-        let zeroCopy = session?.stream.zeroCopyMode ?? "206"
-        let rss = telemetry.map { "\($0.rssMb) MB RAM" } ?? "–"
-        let base = "\(tier) (\(zeroCopy)) · \(rss)"
-        if let ramBuf = Self.formatSessionCacheLabel(cacheStatus) {
-            return "\(base) · \(ramBuf)"
-        }
-        return base
+        return Self.formatEditionAndMemorySummary(
+            tierLabel: tier,
+            rssMb: telemetry?.rssMb,
+            sessionCacheLabel: Self.formatSessionCacheLabel(cacheStatus)
+        )
     }
 
     private func hudRow(_ key: String, value: String) -> some View {

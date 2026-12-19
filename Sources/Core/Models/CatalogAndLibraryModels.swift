@@ -191,6 +191,14 @@ public struct TvStorageTierUsage: Codable, Equatable, Sendable {
     public var formattedCapacityRange: String {
         LunaByteFormatter.formatDecimalCapacityRange(usedBytes: usedBytes, totalBytes: totalBytes)
     }
+
+    public var formattedCapacityWithFreeSpace: String {
+        LunaByteFormatter.formatDecimalCapacityWithFreeSpace(
+            usedBytes: usedBytes,
+            totalBytes: totalBytes,
+            freeBytes: freeBytes
+        )
+    }
 }
 
 public struct TvLibraryStorageSummary: Codable, Equatable, Sendable {

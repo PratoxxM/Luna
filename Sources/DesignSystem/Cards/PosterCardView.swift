@@ -183,7 +183,7 @@ private struct PosterCardFocusContentView: View {
                         LinearGradient(
                             stops: [
                                 .init(color: .clear, location: PosterCardView.progressScrimStartLocation),
-                                .init(color: LunaTheme.espressoBase.opacity(0.68), location: 1.0),
+                                .init(color: LunaTheme.espressoBase.opacity(0.76), location: 1.0),
                             ],
                             startPoint: .top,
                             endPoint: .bottom

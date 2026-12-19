@@ -63,14 +63,10 @@ struct PlayerFatalErrorOverlayView: View {
 
     var body: some View {
         ZStack {
-            if showsCurtainBackdrop {
-                PlayerCurtainBackdropView(
-                    backdropURL: backdropURL,
-                    client: client
-                )
-            } else {
-                LunaTheme.canvas.ignoresSafeArea()
-            }
+            PlayerCurtainBackdropView(
+                backdropURL: backdropURL,
+                client: client
+            )
 
             VStack(spacing: 22) {
                 Image(systemName: "exclamationmark.triangle.fill")

@@ -3,9 +3,14 @@ import AetherBridge
 
 struct SettingsServerDiagnosticsSectionView: View {
     nonisolated static let maintenanceRowsAreDestructive: Bool = false
+    nonisolated static let systemSectionSpacing: CGFloat = 22.0
     nonisolated static let infoSectionRowOrder: [String] = [
         "app", "hardware", "avChain", "server", "cache", "fallbackServer"
     ]
+
+    nonisolated static func clearCacheRowTitle(formattedCacheSize: String, cacheBytes: Int64) -> String {
+        cacheBytes > 0 ? "Tøm hurtigbuffer\u{00A0}· \(formattedCacheSize)" : "Tøm hurtigbuffer"
+    }
 
     private enum FallbackEditorFocus: Hashable {
         case row
@@ -28,18 +33,19 @@ struct SettingsServerDiagnosticsSectionView: View {
     @FocusState private var fallbackFocus: FallbackEditorFocus?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
+        VStack(alignment: .leading, spacing: Self.systemSectionSpacing) {
             if let storage = sessionStore.serverStorageSummary,
                storage.nvme != nil || storage.archive != nil {
-                SettingsSectionPanel(title: "Lagring på NAS") {
+                SettingsSectionPanel(title: "Lagring på NAS", headerSpacing: 10) {
                     SettingsStorageCapacityCard(storage: storage)
                 }
             }
 
-            SettingsSectionPanel(title: "Om denne Apple TV-en") {
+            SettingsSectionPanel(title: "Om denne Apple TV-en", headerSpacing: 10) {
                 LunaInfoRow(
                     title: "App og motor",
-                    value: "Luna \(AppSessionStore.currentAppVersionDisplayString()) · AetherEngine \(AetherEngine.version)"
+                    value: "Luna \(AppSessionStore.currentAppVersionDisplayString()) · AetherEngine \(AetherEngine.version)",
+                    compact: true
                 )
                 LunaListDivider()
                 LunaInfoRow(
@@ -47,28 +53,32 @@ struct SettingsServerDiagnosticsSectionView: View {
                     value: LunaCopy.a19HardwareSummary(
                         physicalMemoryGB: DeviceHardwareCapabilities.physicalMemoryGB,
                         supportsHardwareAV1: DeviceHardwareCapabilities.supportsHardwareAV1
-                    )
+                    ),
+                    compact: true
                 )
                 LunaListDivider()
                 LunaInfoRow(
                     title: "Aktiv rom- og AV-kjede",
-                    value: activeAVChainValue
+                    value: activeAVChainValue,
+                    compact: true
                 )
                 LunaListDivider()
                 LunaInfoRow(
                     title: "LunaCore-server",
-                    value: sessionStore.serverBaseURL?.absoluteString ?? "Ikke tilkoblet"
+                    value: sessionStore.serverBaseURL?.absoluteString ?? "Ikke tilkoblet",
+                    compact: true
                 )
                 if let localURL = sessionStore.serverLocalHostnameURL,
                    localURL != sessionStore.serverBaseURL {
                     LunaListDivider()
                     LunaInfoRow(
                         title: "Lokalt mDNS-vertsnavn",
-                        value: localURL.absoluteString
+                        value: localURL.absoluteString,
+                        compact: true
                     )
                 }
                 LunaListDivider()
-                LunaInfoRow(title: "Bilde- og kataloghurtigbuffer", value: formattedCacheSize)
+                LunaInfoRow(title: "Bilde- og kataloghurtigbuffer", value: formattedCacheSize, compact: true)
                 LunaListDivider()
                 LunaListRow(
                     title: "Sekundær serveradresse (fallback)",
@@ -76,7 +86,8 @@ struct SettingsServerDiagnosticsSectionView: View {
                     leadingSystemImage: "network",
                     trailingText: sessionStore.fallbackServerURL == nil ? "Ikke satt" : nil,
                     showsChevron: true,
-                    externalIsFocused: fallbackFocus == .row
+                    externalIsFocused: fallbackFocus == .row,
+                    compactVertical: true
                 ) {
                     if isEditingFallbackURL {
                         closeFallbackEditorReturningFocusToRow()
@@ -154,13 +165,14 @@ struct SettingsServerDiagnosticsSectionView: View {
                 }
             }
 
-            SettingsSectionPanel(title: "Vedlikehold") {
+            SettingsSectionPanel(title: "Vedlikehold", headerSpacing: 10) {
                 LunaListRow(
-                    title: "Tøm hurtigbuffer",
+                    title: Self.clearCacheRowTitle(formattedCacheSize: formattedCacheSize, cacheBytes: cacheBytes),
                     leadingSystemImage: "trash",
                     trailingText: cacheClearedNotice ? "Hurtigbuffer tømt" : nil,
                     trailingTextProminent: cacheClearedNotice,
-                    isDestructive: Self.maintenanceRowsAreDestructive
+                    isDestructive: Self.maintenanceRowsAreDestructive,
+                    compactVertical: true
                 ) {
                     Task {
                         CatalogBrowseMemoryCache.shared.clear()
@@ -188,7 +200,8 @@ struct SettingsServerDiagnosticsSectionView: View {
                     title: "Koble til på nytt…",
                     leadingSystemImage: "arrow.triangle.2.circlepath",
                     showsChevron: true,
-                    isDestructive: Self.maintenanceRowsAreDestructive
+                    isDestructive: Self.maintenanceRowsAreDestructive,
+                    compactVertical: true
                 ) {
                     showReconnectDialog = true
                 }

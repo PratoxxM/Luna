@@ -18,6 +18,16 @@ struct SearchView: View {
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
+    nonisolated static let rootHostTopOffsetAdjustment: CGFloat = 74.0
+    nonisolated static let activeSearchSectionSpacing: CGFloat = 10.0
+    nonisolated static let idleSearchSectionSpacing: CGFloat = 16.0
+    nonisolated static let clearRecentHistoryIconName: String = "xmark.circle"
+    nonisolated static let clearRecentHistoryInHeader: Bool = true
+
+    nonisolated static func shouldShowKindFilterRow(trimmedQuery: String) -> Bool {
+        !trimmedQuery.isEmpty
+    }
+
     nonisolated static func shouldForceKindFilterEntryFocus(trimmedQuery: String) -> Bool {
         !trimmedQuery.isEmpty
     }
@@ -78,7 +88,7 @@ struct SearchView: View {
         let trimmedQuery = viewModel.trimmedQuery
         let topPadding = isRootTab ? LunaTopBarView.contentTopPadding : LunaTokens.Layout.subpageTop
         let tvSearchHostTopInset = isRootTab
-            ? max(0, LunaTopBarView.contentTopPadding - 58)
+            ? max(0, LunaTopBarView.contentTopPadding - Self.rootHostTopOffsetAdjustment)
             : max(0, LunaTokens.Layout.subpageTop - 16)
 
         searchScreenContent(
@@ -227,7 +237,7 @@ struct SearchView: View {
                 }
             }
         ) {
-            resultsScrollBody(trimmedQuery: trimmedQuery, topInset: 4)
+            resultsScrollBody(trimmedQuery: trimmedQuery, topInset: 0)
         }
         .padding(.top, tvSearchHostTopInset)
         #else
@@ -243,8 +253,10 @@ struct SearchView: View {
         let people = viewModel.people
 
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                kindFilterRow(trimmedQuery: trimmedQuery)
+            VStack(alignment: .leading, spacing: trimmedQuery.isEmpty ? Self.idleSearchSectionSpacing : Self.activeSearchSectionSpacing) {
+                if Self.shouldShowKindFilterRow(trimmedQuery: trimmedQuery) {
+                    kindFilterRow(trimmedQuery: trimmedQuery)
+                }
 
                 if trimmedQuery.count < 2 {
                     if !viewModel.recentSearches.isEmpty {
@@ -326,7 +338,7 @@ struct SearchView: View {
         HStack(spacing: 14) {
             LunaFilterSegmentedRail(
                 options: TvSearchKindFilter.allCases.map {
-                    LunaSegmentedOption($0, title: $0.label)
+                    LunaSegmentedOption($0, title: viewModel.filterSegmentTitle(for: $0))
                 },
                 selection: viewModel.selectedKind,
                 focused: $controlFocus,
@@ -365,8 +377,25 @@ struct SearchView: View {
 
     private var recentSearchesSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            LunaSectionHeader(title: LunaCopy.searchRecentSectionTitle, usesSerif: true)
-                .padding(.horizontal, LunaTheme.horizontalGutter)
+            LunaSectionHeader(title: LunaCopy.searchRecentSectionTitle, usesSerif: true) {
+                LunaPillButton(
+                    LunaCopy.searchClearHistoryActionTitle,
+                    systemImage: Self.clearRecentHistoryIconName,
+                    prominence: .subtleChip,
+                    size: .compact
+                ) {
+                    viewModel.clearRecentSearches(session: sessionStore)
+                    if let firstPopularID = viewModel.popularItems.first?.id {
+                        focusHandoff.handoff(to: firstPopularID)
+                    } else {
+                        controlFocus = nil
+                        searchBarFocusRequestNonce &+= 1
+                    }
+                }
+                .focused($controlFocus, equals: .clearRecent)
+            }
+            .padding(.horizontal, LunaTheme.horizontalGutter)
+            .focusSection()
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 12) {
@@ -382,16 +411,6 @@ struct SearchView: View {
                         }
                         .focused($controlFocus, equals: .recent(term))
                     }
-                    LunaPillButton(
-                        LunaCopy.inlineKeyClear,
-                        systemImage: "trash",
-                        prominence: .subtleChip,
-                        size: .compact
-                    ) {
-                        controlFocus = .kindFilter(viewModel.selectedKind)
-                        viewModel.clearRecentSearches(session: sessionStore)
-                    }
-                    .focused($controlFocus, equals: .clearRecent)
                 }
                 .padding(.horizontal, LunaTheme.horizontalGutter)
                 .padding(.vertical, 4)
@@ -453,7 +472,7 @@ struct SearchView: View {
     }
 
     private func peopleSection(people: [TvCastMember], client: LunaCoreClient?) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
             LunaSectionHeader(
                 title: LunaCopy.searchPeopleSectionTitle,
                 metaText: LunaCopy.plural(people.count, "person", "personer"),
@@ -467,7 +486,8 @@ struct SearchView: View {
                         PersonPillButton(
                             member: person,
                             client: client,
-                            avatarSize: 64
+                            avatarSize: 52,
+                            compact: true
                         ) {
                             viewModel.commitRecentSearch(term: person.name, session: sessionStore)
                             selectedPerson = person
@@ -476,7 +496,7 @@ struct SearchView: View {
                     }
                 }
                 .padding(.horizontal, LunaTheme.horizontalGutter)
-                .padding(.vertical, 8)
+                .padding(.vertical, 4)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentMargins(.zero, for: .scrollContent)
@@ -487,7 +507,7 @@ struct SearchView: View {
     }
 
     private func titlesGridSection(results: [TvMediaCard], client: LunaCoreClient?) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 6) {
             LunaSectionHeader(
                 title: LunaCopy.searchTitlesSectionTitle,
                 metaText: viewModel.resultsSummaryText,
@@ -556,7 +576,7 @@ struct SearchView: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.top, 8)
+            .padding(.top, 2)
             .padding(.horizontal, LunaTheme.horizontalGutter)
             .padding(.bottom, 72)
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -5,6 +5,51 @@ import AetherBridge
 /// Isolated leaf timeline scrubber observing `engine.clock.$currentTime` and `$bufferedPosition`
 /// (`0.5 s` / `2.0 s` buckets) and `PlayerScrubState` so scrub updates never re-render the bottom bar.
 struct TimelineScrubberLeafView: View {
+    struct ScrubTrackSegments: Equatable, Sendable {
+        let solidStartRatio: Double
+        let solidEndRatio: Double
+        let deltaStartRatio: Double
+        let deltaEndRatio: Double
+    }
+
+    nonisolated static let scrubDeltaFillOpacity: Double = 0.42
+
+    nonisolated static func scrubTrackSegments(
+        originRatio: Double,
+        targetRatio: Double
+    ) -> ScrubTrackSegments {
+        let clampedOrigin = min(1.0, max(0.0, originRatio))
+        let clampedTarget = min(1.0, max(0.0, targetRatio))
+        if clampedTarget >= clampedOrigin {
+            return ScrubTrackSegments(
+                solidStartRatio: 0.0,
+                solidEndRatio: clampedOrigin,
+                deltaStartRatio: clampedOrigin,
+                deltaEndRatio: clampedTarget
+            )
+        }
+        return ScrubTrackSegments(
+            solidStartRatio: 0.0,
+            solidEndRatio: clampedTarget,
+            deltaStartRatio: clampedTarget,
+            deltaEndRatio: clampedOrigin
+        )
+    }
+
+    nonisolated static func barHeight(isScrubbing: Bool, isTimelineFocused: Bool) -> CGFloat {
+        if isScrubbing { return 8.0 }
+        return isTimelineFocused ? 6.0 : 4.5
+    }
+
+    nonisolated static func knobDiameter(isScrubbing: Bool, isTimelineFocused: Bool) -> CGFloat {
+        if isScrubbing { return 18.0 }
+        return isTimelineFocused ? 16.0 : 10.0
+    }
+
+    nonisolated static func showsKnobFocusHalo(isScrubbing: Bool, isTimelineFocused: Bool) -> Bool {
+        isScrubbing || isTimelineFocused
+    }
+
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let viewModel: PlayerViewModel
@@ -12,6 +57,7 @@ struct TimelineScrubberLeafView: View {
     let engine: AetherEngine
     let duration: Double
     let isPaused: Bool
+    var isTimelineFocused: Bool = true
     var showPausedSwipeHint: Bool = false
 
     @State private var currentTime: Double = 0
@@ -34,11 +80,14 @@ struct TimelineScrubberLeafView: View {
             }
             return currentTime
         }()
-        let barHeight: CGFloat = isScrubbing ? 9 : 7
+        let barHeight = Self.barHeight(isScrubbing: isScrubbing, isTimelineFocused: isTimelineFocused)
         let effectiveBuffered = viewModel.previewPlayheadOverrideSeconds.map { $0 + 480 } ?? bufferedTime
         let progressRatio = min(1.0, max(0.0, displayTime / effectiveDuration))
         let bufferRatio = min(1.0, max(0.0, effectiveBuffered / effectiveDuration))
         let originRatio = min(1.0, max(0.0, scrubState.originSeconds / effectiveDuration))
+        let segments = Self.scrubTrackSegments(originRatio: originRatio, targetRatio: progressRatio)
+        let knobDiameter = Self.knobDiameter(isScrubbing: isScrubbing, isTimelineFocused: isTimelineFocused)
+        let showsHalo = Self.showsKnobFocusHalo(isScrubbing: isScrubbing, isTimelineFocused: isTimelineFocused)
 
         VStack(alignment: .leading, spacing: 11) {
             GeometryReader { geo in
@@ -58,23 +107,51 @@ struct TimelineScrubberLeafView: View {
                             .fill(LunaTheme.warmSpecular.opacity(0.26))
                             .frame(width: totalWidth * CGFloat(bufferRatio))
 
-                        Capsule()
-                            .fill(LunaTheme.champagneLight)
-                            .frame(width: totalWidth * CGFloat(progressRatio))
+                        if isScrubbing {
+                            let solidW = max(0, totalWidth * CGFloat(segments.solidEndRatio - segments.solidStartRatio))
+                            let deltaW = max(0, totalWidth * CGFloat(segments.deltaEndRatio - segments.deltaStartRatio))
+                            let deltaX = totalWidth * CGFloat(segments.deltaStartRatio)
+
+                            Rectangle()
+                                .fill(LunaTheme.champagneLight)
+                                .frame(width: solidW)
+
+                            if deltaW > 0.5 {
+                                Rectangle()
+                                    .fill(LunaTheme.champagneLight.opacity(Self.scrubDeltaFillOpacity))
+                                    .frame(width: deltaW)
+                                    .offset(x: deltaX)
+                            }
+                        } else {
+                            Capsule()
+                                .fill(isTimelineFocused ? LunaTheme.champagneLight : LunaTheme.primaryRestingIconColor.opacity(0.86))
+                                .frame(width: totalWidth * CGFloat(progressRatio))
+                        }
                     }
                     .frame(height: barHeight)
                     .clipShape(Capsule())
 
                     if isScrubbing {
                         Capsule()
-                            .fill(LunaTheme.pauseWarmLine)
-                            .frame(width: 2.0, height: 14)
+                            .fill(LunaTheme.hdrSafeTextPrimary.opacity(0.82))
+                            .frame(width: 2.0, height: 12)
                             .offset(x: max(0, min(totalWidth - 2.0, originX - 1.0)))
                     }
 
-                    let knobDiameter: CGFloat = isScrubbing ? 18 : 15
+                    if showsHalo {
+                        let haloDiameter = knobDiameter + 14
+                        Circle()
+                            .fill(LunaTheme.cardFocusHaloColor.opacity(0.28))
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(LunaTheme.specularRimTop.opacity(0.55), lineWidth: 1.0)
+                            )
+                            .frame(width: haloDiameter, height: haloDiameter)
+                            .offset(x: max(-7, min(totalWidth - haloDiameter + 7, playheadX - haloDiameter * 0.5)))
+                    }
+
                     Circle()
-                        .fill(LunaTheme.champagneLight)
+                        .fill(showsHalo ? LunaTheme.champagneLight : LunaTheme.primaryRestingIconColor.opacity(0.85))
                         .frame(width: knobDiameter, height: knobDiameter)
                         .offset(x: max(0, min(totalWidth - knobDiameter, playheadX - knobDiameter * 0.5)))
                 }

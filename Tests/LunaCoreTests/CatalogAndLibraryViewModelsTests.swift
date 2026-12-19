@@ -43,9 +43,12 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         let archiveUsage = TvStorageTierUsage(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000, freeBytes: 7_200_000_000_000, usedPct: 64.0)
         let smallUsage = TvStorageTierUsage(usedBytes: 420_000_000_000, totalBytes: 960_000_000_000)
         XCTAssertEqual(nvmeUsage.formattedCapacityRange, "1,4 / 2,0 TB")
+        XCTAssertEqual(nvmeUsage.formattedCapacityWithFreeSpace, "1,4 / 2,0 TB\u{00A0}· 600 GB ledig")
         XCTAssertEqual(nvmeUsage.clampedUsedFraction, 0.70, accuracy: 0.001)
         XCTAssertEqual(archiveUsage.formattedCapacityRange, "12,8 / 20 TB")
+        XCTAssertEqual(archiveUsage.formattedCapacityWithFreeSpace, "12,8 / 20,0 TB\u{00A0}· 7,2 TB ledig")
         XCTAssertEqual(smallUsage.formattedCapacityRange, "420 / 960 GB")
+        XCTAssertEqual(smallUsage.formattedCapacityWithFreeSpace, "420 / 960 GB\u{00A0}· 540 GB ledig")
         XCTAssertEqual(smallUsage.clampedUsedFraction, 420.0 / 960.0, accuracy: 0.001)
 
         XCTAssertEqual(TabMemoryEvictionPolicy.inactiveTabsToUnload(activeTab: .home), [.movies, .series, .library, .search])

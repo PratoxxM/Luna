@@ -16,6 +16,7 @@ struct LunaSelectableRowDivider: View {
 /// Focused state uses a rounded `12 pt` mahogany/espresso card (`#2C2219` -> `#1F1812`, or `#31201A` -> `#1E1410`
 /// when destructive) with a directional beeswax/bronze specular rim and soft warm drop shadow — zero leading bar.
 struct LunaSelectableRow: View {
+    nonisolated static let usesRecessedToggleWell: Bool = true
     nonisolated static let focusedScale: CGFloat = 1.015
     nonisolated static let focusedFillOpacity: Double = 0.16
     nonisolated static let selectedUnfocusedFillOpacity: Double = 0.07
@@ -187,7 +188,7 @@ private struct LunaSelectableRowContent: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let trailingToggleState {
-                LunaToggleSwitch(isOn: trailingToggleState, isFocused: effectiveFocused, hdrSafe: hdrSafe)
+                LunaRecessedToggleWell(isOn: trailingToggleState, isFocused: effectiveFocused, isHDRSafe: hdrSafe)
             } else {
                 if let trailingText, !trailingText.isEmpty {
                     Text(trailingText)

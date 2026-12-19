@@ -5,10 +5,12 @@ import SwiftUI
 struct SettingsStorageCapacityCard: View {
     nonisolated static let nvmeBarColor: Color = LunaTheme.champagneLight
     nonisolated static let archiveBarColor: Color = LunaTheme.sandMuted
+    nonisolated static let barHeight: CGFloat = 11.0
+    nonisolated static let rowMinHeight: CGFloat = 54.0
 
     let storage: TvLibraryStorageSummary
 
-    private static let trackWidth: CGFloat = 260
+    private static let trackWidth: CGFloat = 240
 
     var body: some View {
         if storage.nvme != nil || storage.archive != nil {
@@ -53,7 +55,7 @@ struct SettingsStorageCapacityCard: View {
 
             Spacer(minLength: 16)
 
-            Text(usage.formattedCapacityRange)
+            Text(usage.formattedCapacityWithFreeSpace)
                 .font(LunaTheme.Font.subtitle.monospacedDigit())
                 .foregroundStyle(LunaTheme.sandMuted)
                 .lineLimit(1)
@@ -61,15 +63,20 @@ struct SettingsStorageCapacityCard: View {
 
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(LunaTheme.linenPrimary.opacity(0.08))
+                    .fill(LunaTheme.segmentedWellFill)
                 Capsule()
                     .fill(fillColor)
                     .frame(width: Self.trackWidth * CGFloat(usage.clampedUsedFraction))
             }
-            .frame(width: Self.trackWidth, height: 8)
+            .overlay(
+                Capsule()
+                    .strokeBorder(LunaTheme.segmentedWellRimGradient, lineWidth: 0.6)
+                    .allowsHitTesting(false)
+            )
+            .frame(width: Self.trackWidth, height: Self.barHeight)
         }
         .padding(.horizontal, LunaTokens.Layout.listRowPadX)
-        .padding(.vertical, 14)
-        .frame(minHeight: 60)
+        .padding(.vertical, 11)
+        .frame(minHeight: Self.rowMinHeight)
     }
 }

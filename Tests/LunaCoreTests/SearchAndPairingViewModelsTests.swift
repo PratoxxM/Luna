@@ -553,5 +553,34 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
         XCTAssertEqual(searchFailovers, 1)
         XCTAssertNil(searchVM.errorMessage)
         XCTAssertEqual(searchVM.results.map(\.title), ["Dune: Oppenheimer"])
+
+        let counts = SearchViewModel.SearchKindCounts(all: 6, movies: 2, series: 1, people: 3)
+        XCTAssertEqual(SearchViewModel.filterSegmentTitle(for: .all, counts: counts, hasCompletedSearch: true), "Alle\u{00A0}· 6")
+        XCTAssertEqual(SearchViewModel.filterSegmentTitle(for: .movie, counts: counts, hasCompletedSearch: true), "Filmer\u{00A0}· 2")
+        XCTAssertEqual(SearchViewModel.filterSegmentTitle(for: .series, counts: counts, hasCompletedSearch: true), "Serier\u{00A0}· 1")
+        XCTAssertEqual(SearchViewModel.filterSegmentTitle(for: .person, counts: counts, hasCompletedSearch: true), "Personer\u{00A0}· 3")
+        XCTAssertEqual(SearchViewModel.filterSegmentTitle(for: .all, counts: counts, hasCompletedSearch: false), "Alle")
+
+        let countClient = MockSearchClient()
+        countClient.lock.withLock {
+            $0.peopleByQuery["Test"] = [
+                TvCastMember(personId: 1, name: "Skuespiller En"),
+                TvCastMember(personId: 2, name: "Skuespiller To"),
+            ]
+        }
+        let countSession = MockSearchSession(client: countClient)
+        let countVM = SearchViewModel(isRootTab: true)
+        countVM.query = "Test"
+        await countVM.handleSearchTrigger(session: countSession, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertEqual(countVM.filterSegmentTitle(for: .all), "Alle\u{00A0}· 3")
+        XCTAssertEqual(countVM.filterSegmentTitle(for: .movie), "Filmer\u{00A0}· 1")
+        XCTAssertEqual(countVM.filterSegmentTitle(for: .series), "Serier\u{00A0}· 0")
+        XCTAssertEqual(countVM.filterSegmentTitle(for: .person), "Personer\u{00A0}· 2")
+        countVM.selectedKind = .movie
+        await countVM.handleSearchTrigger(session: countSession, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertEqual(countVM.filterSegmentTitle(for: .person), "Personer\u{00A0}· 2")
+        countVM.clearQuery()
+        XCTAssertNil(countVM.cachedKindCounts)
+        XCTAssertEqual(countVM.filterSegmentTitle(for: .all), "Alle")
     }
 }

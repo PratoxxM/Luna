@@ -98,7 +98,7 @@ public enum SpeakerLayoutOverrideMode: String, CaseIterable, Identifiable, Senda
     case atmos714 = "7.1.4"
     case stereo = "2.0"
 
-    public static let quickPanelCases: [SpeakerLayoutOverrideMode] = [.auto, .atmos512, .atmos714]
+    public static let quickPanelCases: [SpeakerLayoutOverrideMode] = [.auto, .atmos512, .atmos714, .stereo]
 
     public var id: String { rawValue }
 

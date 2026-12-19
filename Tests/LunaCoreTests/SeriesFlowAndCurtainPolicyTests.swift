@@ -137,6 +137,22 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertTrue(qpWithHud.relocateToTop)
         XCTAssertEqual(qpWithHud.leadingInset, 856)
 
+        let scrubbing = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: true, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .none, isScrubbing: true)
+        XCTAssertFalse(scrubbing.relocateToTop)
+        XCTAssertEqual(scrubbing.bottomInset, SubtitleOverlayLayout.scrubBottomInset)
+        XCTAssertEqual(scrubbing.bottomInset, 432)
+
+        let outline100 = SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: .white100, rangeMode: .hdr10)
+        let outline75 = SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: .warm75, rangeMode: .hdr10)
+        let outline60 = SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: .warm60, rangeMode: .hdr10)
+        let outline50 = SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: .soft50, rangeMode: .hdr10)
+        XCTAssertGreaterThan(outline100.strokeAlpha, outline75.strokeAlpha)
+        XCTAssertGreaterThan(outline75.strokeAlpha, outline60.strokeAlpha)
+        XCTAssertGreaterThan(outline60.strokeAlpha, outline50.strokeAlpha)
+        XCTAssertGreaterThan(outline100.strokeWidthPercent, outline75.strokeWidthPercent)
+        XCTAssertGreaterThan(outline75.strokeWidthPercent, outline60.strokeWidthPercent)
+        XCTAssertGreaterThan(outline60.strokeWidthPercent, outline50.strokeWidthPercent)
+
         XCTAssertEqual(PlayerOSDVisibilityPolicy.pausedIdleRestSeconds, 12.0)
         XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePopoverFadeDurationSeconds, 0.18, accuracy: 0.001)
         XCTAssertEqual(PlayerOSDVisibilityPolicy.subtitlePresentation(activeQuickPanel: nil, isAdjustingKveldslys: false), .liveVisible)

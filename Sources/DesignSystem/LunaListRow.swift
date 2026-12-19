@@ -103,10 +103,12 @@ struct LunaListDivider: View {
 struct LunaInfoRow: View {
     let title: String
     let value: String
+    let compact: Bool
 
-    init(title: String, value: String) {
+    init(title: String, value: String, compact: Bool = false) {
         self.title = title
         self.value = value
+        self.compact = compact
     }
 
     var body: some View {
@@ -122,8 +124,8 @@ struct LunaInfoRow: View {
                 .truncationMode(.middle)
         }
         .padding(.horizontal, LunaTokens.Layout.listRowPadX)
-        .padding(.vertical, 14)
-        .frame(minHeight: 60)
+        .padding(.vertical, compact ? 10 : 14)
+        .frame(minHeight: compact ? 50 : 60)
     }
 }
 
@@ -132,6 +134,7 @@ struct LunaControlRow<Controls: View, SubtitleContent: View>: View {
     let title: String
     let subtitle: String?
     let axis: Axis
+    let subtitleLineLimit: Int
     @ViewBuilder let controls: () -> Controls
     @ViewBuilder let subtitleContent: () -> SubtitleContent
 
@@ -139,12 +142,14 @@ struct LunaControlRow<Controls: View, SubtitleContent: View>: View {
         title: String,
         subtitle: String? = nil,
         axis: Axis = .horizontal,
+        subtitleLineLimit: Int = 1,
         @ViewBuilder controls: @escaping () -> Controls,
         @ViewBuilder subtitleContent: @escaping () -> SubtitleContent
     ) {
         self.title = title
         self.subtitle = subtitle
         self.axis = axis
+        self.subtitleLineLimit = subtitleLineLimit
         self.controls = controls
         self.subtitleContent = subtitleContent
     }
@@ -160,8 +165,9 @@ struct LunaControlRow<Controls: View, SubtitleContent: View>: View {
                 Text(subtitle)
                     .font(LunaTheme.Font.subtitle)
                     .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
-                    .lineLimit(1)
+                    .lineLimit(subtitleLineLimit)
                     .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: subtitleLineLimit > 1)
             }
 
             subtitleContent()
@@ -200,9 +206,16 @@ extension LunaControlRow where SubtitleContent == EmptyView {
         title: String,
         subtitle: String? = nil,
         axis: Axis = .horizontal,
+        subtitleLineLimit: Int = 1,
         @ViewBuilder controls: @escaping () -> Controls
     ) {
-        self.init(title: title, subtitle: subtitle, axis: axis, controls: controls) {
+        self.init(
+            title: title,
+            subtitle: subtitle,
+            axis: axis,
+            subtitleLineLimit: subtitleLineLimit,
+            controls: controls
+        ) {
             EmptyView()
         }
     }
@@ -216,7 +229,7 @@ struct LunaQuickPanelSectionHeader: View {
             .font(LunaTheme.Font.caption.weight(.semibold))
             .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
             .lineLimit(1)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, LunaTokens.Layout.listRowPadX)
             .padding(.top, 6)
             .padding(.bottom, 2)
     }
@@ -226,6 +239,7 @@ struct LunaQuickPanelSectionHeader: View {
 /// `#2C2219` -> `#1F1812` or `#31201A` -> `#1E1410` with directional specular rim on focus, zero leading bar;
 /// `champagneLight @ 7%` + `✓` when selected unfocused).
 struct LunaListRow: View {
+    nonisolated static let usesRecessedToggleWell: Bool = true
     let title: String
     let subtitle: String?
     let leadingSystemImage: String?
@@ -385,7 +399,7 @@ private struct LunaListRowLabel: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let trailingToggleState {
-                LunaToggleSwitch(isOn: trailingToggleState, isFocused: effectiveFocused)
+                LunaRecessedToggleWell(isOn: trailingToggleState, isFocused: effectiveFocused)
             } else {
                 let hasTrailingText = (trailingText?.isEmpty == false)
                 if hasTrailingText || isSelected {

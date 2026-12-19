@@ -4,7 +4,41 @@ import Observation
 @MainActor
 @Observable
 public final class SearchViewModel {
+    public struct SearchKindCounts: Equatable, Sendable {
+        public let all: Int
+        public let movies: Int
+        public let series: Int
+        public let people: Int
+
+        public init(all: Int, movies: Int, series: Int, people: Int) {
+            self.all = all
+            self.movies = movies
+            self.series = series
+            self.people = people
+        }
+
+        public func count(for kind: TvSearchKindFilter) -> Int {
+            switch kind {
+            case .all: return all
+            case .movie: return movies
+            case .series: return series
+            case .person: return people
+            }
+        }
+    }
+
     public static let maxQueryLength = 80
+
+    public static func filterSegmentTitle(
+        for kind: TvSearchKindFilter,
+        counts: SearchKindCounts?,
+        hasCompletedSearch: Bool
+    ) -> String {
+        guard hasCompletedSearch, let counts else {
+            return kind.label
+        }
+        return "\(kind.label)\u{00A0}· \(counts.count(for: kind))"
+    }
 
     public let initialQuery: String
     public let isRootTab: Bool
@@ -37,6 +71,8 @@ public final class SearchViewModel {
     public var mutationErrorBanner: String?
     public private(set) var recentSearches: [String] = []
     public private(set) var searchRetryNonce: Int = 0
+    public private(set) var cachedKindCountsQuery: String = ""
+    public private(set) var cachedKindCounts: SearchKindCounts? = nil
 
     @ObservationIgnored public private(set) var lastCompletedQuery: String = ""
     @ObservationIgnored public private(set) var lastCompletedKind: TvSearchKindFilter = .all
@@ -60,6 +96,15 @@ public final class SearchViewModel {
 
     public var resultsSummaryText: String {
         LunaCopy.searchHits(results.count)
+    }
+
+    public func filterSegmentTitle(for kind: TvSearchKindFilter) -> String {
+        let counts = (cachedKindCountsQuery == trimmedQuery) ? cachedKindCounts : nil
+        return Self.filterSegmentTitle(
+            for: kind,
+            counts: counts,
+            hasCompletedSearch: counts != nil
+        )
     }
 
     public func loadRecentSearches(session: any SearchSessionContext) {
@@ -104,6 +149,8 @@ public final class SearchViewModel {
         errorMessage = nil
         isSearching = false
         hasCompletedSearchForCurrentQuery = false
+        cachedKindCountsQuery = ""
+        cachedKindCounts = nil
     }
 
     public func loadPopularIfNeeded(session: any SearchSessionContext) async {
@@ -191,6 +238,8 @@ public final class SearchViewModel {
             errorMessage = nil
             isSearching = false
             hasCompletedSearchForCurrentQuery = false
+            cachedKindCountsQuery = ""
+            cachedKindCounts = nil
             return
         }
 
@@ -253,6 +302,21 @@ public final class SearchViewModel {
             results = res.items
             people = res.people ?? []
             localCount = res.localCount ?? 0
+            if requestedKind == .all {
+                let moviesCount = res.items.filter { $0.mediaType == "movie" }.count
+                let seriesCount = res.items.filter { $0.mediaType == "series" }.count
+                let peopleCount = (res.people ?? []).count
+                cachedKindCountsQuery = trimmed
+                cachedKindCounts = SearchKindCounts(
+                    all: res.items.count + peopleCount,
+                    movies: moviesCount,
+                    series: seriesCount,
+                    people: peopleCount
+                )
+            } else if cachedKindCountsQuery != trimmed {
+                cachedKindCountsQuery = ""
+                cachedKindCounts = nil
+            }
             lastCompletedQuery = trimmed
             lastCompletedKind = requestedKind
             isUnloadedForMemoryWarning = false
@@ -372,6 +436,8 @@ public final class SearchViewModel {
         isSearching = false
         hasCompletedSearchForCurrentQuery = false
         isUnloadedForMemoryWarning = true
+        cachedKindCountsQuery = ""
+        cachedKindCounts = nil
     }
 
     private func showMutationError(_ error: Error) {

@@ -410,8 +410,6 @@ struct SubtitleOverlayView: View {
     /// - Drawing a positive stroke-only pass (with drop shadow) first and opaque fill on top keeps a
     ///   crisp ~2.6% outer outline with zero internal seams.
     /// - When `boxAlpha > 0`, the dark rounded background box provides full contrast with zero outline pass.
-    private static let outlineStrokeWidthPercent: Double = 5.2
-
     @ViewBuilder
     static func previewCueView(
         text: String,
@@ -474,23 +472,26 @@ struct SubtitleOverlayView: View {
     private static func outlinePassAttributes(
         font: UIFont,
         paragraph: NSParagraphStyle,
-        shadow: NSShadow
+        shadow: NSShadow,
+        style: SubtitleOverlayLayout.SubtitleOutlineStyle
     ) -> [NSAttributedString.Key: Any] {
         [
             .font: font,
             .foregroundColor: UIColor.clear,
-            .strokeColor: UIColor.black.withAlphaComponent(0.95),
-            .strokeWidth: NSNumber(value: outlineStrokeWidthPercent),
+            .strokeColor: UIColor.black.withAlphaComponent(style.strokeAlpha),
+            .strokeWidth: NSNumber(value: style.strokeWidthPercent),
             .paragraphStyle: paragraph,
             .shadow: shadow,
         ]
     }
 
-    private static func subtitleDropShadow() -> NSShadow {
+    private static func subtitleDropShadow(
+        style: SubtitleOverlayLayout.SubtitleOutlineStyle
+    ) -> NSShadow {
         let shadow = NSShadow()
-        shadow.shadowColor = UIColor.black.withAlphaComponent(0.92)
-        shadow.shadowBlurRadius = 2.0
-        shadow.shadowOffset = CGSize(width: 0, height: 1.5)
+        shadow.shadowColor = UIColor.black.withAlphaComponent(style.shadowAlpha)
+        shadow.shadowBlurRadius = style.shadowBlurRadius
+        shadow.shadowOffset = CGSize(width: 0, height: style.shadowOffsetY)
         return shadow
     }
 
@@ -508,9 +509,15 @@ struct SubtitleOverlayView: View {
         ]
         let fill = NSAttributedString(string: text, attributes: fillAttrs)
         guard applyOutline else { return (fill, nil) }
+        let outlineStyle = SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: preset, rangeMode: rangeMode)
         let outline = NSAttributedString(
             string: text,
-            attributes: outlinePassAttributes(font: font, paragraph: paragraph, shadow: subtitleDropShadow())
+            attributes: outlinePassAttributes(
+                font: font,
+                paragraph: paragraph,
+                shadow: subtitleDropShadow(style: outlineStyle),
+                style: outlineStyle
+            )
         )
         return (fill, outline)
     }
@@ -524,7 +531,10 @@ struct SubtitleOverlayView: View {
         let outlineResult = applyOutline ? NSMutableAttributedString() : nil
         let mult = comfort.hdrSubtitlePreset.paperWhiteComponents(for: rangeMode)
         let paragraph = Self.subtitleParagraphStyle()
-        let shadow = applyOutline ? Self.subtitleDropShadow() : nil
+        let outlineStyle = applyOutline
+            ? SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: comfort.hdrSubtitlePreset, rangeMode: rangeMode)
+            : nil
+        let shadow = outlineStyle.map { Self.subtitleDropShadow(style: $0) }
 
         for run in runs {
             let descriptor = run.fontName.flatMap { fontRegistry?.descriptor(forFontName: $0) }
@@ -549,10 +559,15 @@ struct SubtitleOverlayView: View {
             if run.isStruckThrough { fillAttrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
             fillResult.append(NSAttributedString(string: run.text, attributes: fillAttrs))
 
-            if let outlineResult, let shadow {
+            if let outlineResult, let shadow, let outlineStyle {
                 outlineResult.append(NSAttributedString(
                     string: run.text,
-                    attributes: Self.outlinePassAttributes(font: font, paragraph: paragraph, shadow: shadow)
+                    attributes: Self.outlinePassAttributes(
+                        font: font,
+                        paragraph: paragraph,
+                        shadow: shadow,
+                        style: outlineStyle
+                    )
                 ))
             }
         }

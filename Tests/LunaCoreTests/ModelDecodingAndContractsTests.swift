@@ -523,8 +523,9 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(LunaCopy.roomProfileStatusSubtitle(lockMode: .auto, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true, activeRoomName: "Stua", speakerLayout: "5.1.2"), "HDMI: HDR10+ / HDR10 · Aktiv: Stua (5.1.2)")
         XCTAssertEqual(LunaCopy.roomProfileStatusSubtitle(lockMode: .kjellerstua, supportsDolbyVision: true, supportsHDR10: true, supportsHLG: true, activeRoomName: "Kjellerstua", speakerLayout: "7.1.4"), "Låst til Kjellerstua · HDMI: Dolby Vision · Aktiv: Kjellerstua (7.1.4)")
         XCTAssertEqual(LunaCopy.a19HardwareSummary(physicalMemoryGB: 8, supportsHardwareAV1: true), "Apple TV 4K (A19) · 8 GB RAM · Maskinvare-AV1")
-        XCTAssertEqual(LunaCopy.activeAVChainSummary(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: true, supportsAtmos: true, maxAudioChannels: 6), "Stua (hdr10-512) · 5.1.2 · HDR10+ · Atmos (6 kan.)")
-        XCTAssertEqual(LunaCopy.activeAVChainSummary(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: false, supportsHLG: true, supportsAtmos: false, maxAudioChannels: 2), "Stua (hdr10-512) · 5.1.2 · HLG · 2 kan.")
+        XCTAssertEqual(LunaCopy.activeAVChainSummary(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: true, supportsAtmos: true, maxAudioChannels: 6), "Stua · HDR10+ · 5.1.2 · Atmos (6 kan.)")
+        XCTAssertEqual(LunaCopy.activeAVChainSummary(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: false, supportsHLG: true, supportsAtmos: false, maxAudioChannels: 2), "Stua · HDR10+ · 5.1.2 · HLG · 2 kan.")
+        XCTAssertEqual(LunaCopy.activeAVChainSummary(roomName: "Stua", hardwareProfile: "hdr10-512", speakerLayout: "5.1.2", supportsDolbyVision: false, supportsHDR10: false, supportsHLG: false, supportsAtmos: nil, maxAudioChannels: nil), "Stua · HDR10+ · 5.1.2 · SDR · Auto lyd")
 
         // L9: LowResUpscaleMode.shortDescription has no trailing period
         for mode in LowResUpscaleMode.allCases {

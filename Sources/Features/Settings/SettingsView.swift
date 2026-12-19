@@ -71,7 +71,26 @@ struct SettingsView: View {
         return focusedCategory
     }
 
+    enum SettingsSidebarRowVisualState: Equatable, Sendable {
+        case focused
+        case selectedResting
+        case unselected
+    }
+
     nonisolated static let sidebarRowCornerRadius: CGFloat = LunaTheme.settingsSidebarRowRadius
+    nonisolated static let sidebarSelectedRestingBorderColor: Color = LunaTheme.warmSpecular.opacity(0.08)
+    nonisolated static let sidebarSelectedRestingBorderWidth: CGFloat = 0.8
+
+    nonisolated static func sidebarRowVisualState(isFocused: Bool, isSelected: Bool) -> SettingsSidebarRowVisualState {
+        if isFocused { return .focused }
+        if isSelected { return .selectedResting }
+        return .unselected
+    }
+
+    nonisolated static func sidebarRowUsesSpecularRim(isFocused: Bool, isSelected: Bool) -> Bool {
+        _ = isSelected
+        return isFocused
+    }
 
     nonisolated static func sidebarRowFillColor(isFocused: Bool, isSelected: Bool) -> Color {
         if isFocused { return LunaTheme.controlFocusedTop }
@@ -277,21 +296,18 @@ private struct SettingsCategoryRowButton: View {
                 } else if isSelected {
                     shape
                         .strokeBorder(
-                            LunaTheme.topLightEdgeGradient(
-                                topColor: LunaTheme.primaryRestingIconColor.opacity(0.28),
-                                sideColor: LunaTheme.warmSpecular.opacity(0.03)
-                            ),
-                            lineWidth: 0.9
+                            SettingsView.sidebarSelectedRestingBorderColor,
+                            lineWidth: SettingsView.sidebarSelectedRestingBorderWidth
                         )
                         .allowsHitTesting(false)
                 }
             }
             .contentShape(shape)
             .shadow(
-                color: isFocused ? Color.black.opacity(0.62) : (isSelected ? Color.black.opacity(0.22) : .clear),
-                radius: isFocused ? 20 : 8,
+                color: isFocused ? Color.black.opacity(0.62) : .clear,
+                radius: isFocused ? 20 : 0,
                 x: 0,
-                y: isFocused ? 10 : 3
+                y: isFocused ? 10 : 0
             )
             .shadow(
                 color: isFocused ? LunaTheme.cardFocusHaloColor.opacity(0.20) : .clear,
@@ -317,10 +333,11 @@ struct SettingsSectionPanel<Content: View>: View {
     nonisolated static var headerFont: SwiftUI.Font { LunaTheme.Font.sectionSerif }
 
     let title: String
+    var headerSpacing: CGFloat = 14
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: headerSpacing) {
             Text(title)
                 .font(Self.headerFont)
                 .foregroundStyle(LunaTheme.linenPrimary)
@@ -401,6 +418,8 @@ private struct SettingsReconnectSheetView: View {
 }
 
 struct SettingsToggleRowButton: View {
+    nonisolated static let usesRecessedToggleWell: Bool = LunaListRow.usesRecessedToggleWell
+
     let title: String
     var subtitle: String? = nil
     @Binding var isOn: Bool

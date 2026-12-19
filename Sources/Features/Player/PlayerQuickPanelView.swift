@@ -201,6 +201,24 @@ struct PlayerQuickPanelView: View {
         }
     }
 
+    nonisolated static func sourceHeaderResumeLabel(currentSeconds: Double) -> String? {
+        guard currentSeconds.isFinite, currentSeconds >= 1.0 else {
+            return nil
+        }
+        return "Fortsetter ved \(TimelineScrubberLeafView.formatSeconds(currentSeconds))"
+    }
+
+    private var currentPlaybackSecondsForSourceHeader: Double {
+        if let override = viewModel.previewPlayheadOverrideSeconds {
+            return override
+        }
+        let live = viewModel.transport.currentTime
+        if live.isFinite, live > 0.5 {
+            return live
+        }
+        return viewModel.activeSession?.stream.startPositionSeconds ?? 0
+    }
+
     private var panelHeader: some View {
         HStack(spacing: 12) {
             Image(systemName: tab.systemImage)
@@ -210,12 +228,25 @@ struct PlayerQuickPanelView: View {
                 .font(LunaTheme.Font.cardTitle)
                 .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                 .lineLimit(1)
+
+            Spacer(minLength: 12)
+
+            if tab == .source,
+               let resumeLabel = Self.sourceHeaderResumeLabel(currentSeconds: currentPlaybackSecondsForSourceHeader) {
+                Text(resumeLabel)
+                    .font(LunaTheme.Font.caption.monospacedDigit())
+                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
         }
     }
 
     private var pictureStatusFooter: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            LunaSelectableRowDivider()
+        VStack(alignment: .leading, spacing: 10) {
+            Rectangle()
+                .fill(LunaTheme.warmSpecular.opacity(0.11))
+                .frame(height: 1)
 
             Text(viewModel.qosReporter.videoFormatSummaryLine)
                 .font(LunaTheme.Font.badge.monospacedDigit())

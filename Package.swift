@@ -73,6 +73,7 @@ let package = Package(
                 "Features/Onboarding/PairingQRCodeView.swift",
                 "Features/Player",
                 "Features/Search/NativeTVSearchChromeStyler.swift",
+                "Features/Search/NativeTVSearchDictationHintLayer.swift",
                 "Features/Search/NativeTVSearchHost.swift",
                 "Features/Search/SearchView.swift",
                 "Features/Settings",

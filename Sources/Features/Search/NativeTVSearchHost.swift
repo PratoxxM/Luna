@@ -29,6 +29,12 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
         resultsHost.safeAreaRegions = [.container, .keyboard]
         resultsHost.viewRespectsSystemMinimumLayoutMargins = false
         resultsHost.view.insetsLayoutMarginsFromSafeArea = false
+        resultsHost.additionalSafeAreaInsets = UIEdgeInsets(
+            top: ObsidianSearchContainerViewController.resultsTopInsetAdjustment,
+            left: 0,
+            bottom: 0,
+            right: 0
+        )
 
         let searchController = UISearchController(searchResultsController: resultsHost)
         searchController.overrideUserInterfaceStyle = .dark
@@ -150,6 +156,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private let topEscapeGuide = UIFocusGuide()
     private var deferredStripTask: Task<Void, Never>?
 
+    nonisolated static let resultsTopInsetAdjustment: CGFloat = -46.0
+
     nonisolated static func isSpecialKeyboardKeyLabel(_ raw: String?) -> Bool {
         NativeTVSearchChromeStyler.isSpecialKeyboardKeyLabel(raw)
     }
@@ -191,6 +199,12 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         resultsHostingController.safeAreaRegions = [.container, .keyboard]
         resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
         resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
+        resultsHostingController.additionalSafeAreaInsets = UIEdgeInsets(
+            top: Self.resultsTopInsetAdjustment,
+            left: 0,
+            bottom: 0,
+            right: 0
+        )
         installTopFocusEscapeBridge()
         configureSearchChrome()
     }

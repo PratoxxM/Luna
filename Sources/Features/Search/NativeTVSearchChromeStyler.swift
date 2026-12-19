@@ -189,6 +189,7 @@ enum NativeTVSearchChromeStyler {
 
         stripTextFieldColdMaterial(in: textField)
         updateSearchFieldRimLayer(on: textField, isFocused: isFieldFocused)
+        NativeTVSearchDictationHintLayer.update(on: textField, isFieldFocused: isFieldFocused)
     }
 
     static func styleSearchLeadingIcon(in leftView: UIView, isFocused: Bool, depth: Int = 0) {

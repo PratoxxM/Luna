@@ -24,6 +24,8 @@ struct ScrubPreviewBubbleView: View {
     static let imageCornerRadius: CGFloat = 12
     static let imageWidth: CGFloat = 274
     static let imageHeight: CGFloat = 154
+    nonisolated static let thumbnailInnerBorderColor: Color = LunaTheme.specularRimTop.opacity(0.28)
+    nonisolated static let thumbnailInnerBorderWidth: CGFloat = 0.75
 
     private var resolvedSupportsCompositor: Bool {
         supportsCompositorView ?? drawsInCompositorView
@@ -53,6 +55,11 @@ struct ScrubPreviewBubbleView: View {
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: Self.imageCornerRadius, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: Self.imageCornerRadius, style: .continuous)
+                            .strokeBorder(Self.thumbnailInnerBorderColor, lineWidth: Self.thumbnailInnerBorderWidth)
+                            .allowsHitTesting(false)
+                    )
             }
 
             HStack(spacing: 8) {
@@ -94,6 +101,11 @@ struct ScrubPreviewBubbleView: View {
                 )
                 .frame(width: Self.imageWidth, height: Self.imageHeight)
                 .clipShape(RoundedRectangle(cornerRadius: Self.imageCornerRadius, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Self.imageCornerRadius, style: .continuous)
+                        .strokeBorder(Self.thumbnailInnerBorderColor, lineWidth: Self.thumbnailInnerBorderWidth)
+                        .allowsHitTesting(false)
+                )
                 .padding(.top, Self.bezelPadding)
                 .opacity(drawsInCompositorView ? 1 : 0)
             }

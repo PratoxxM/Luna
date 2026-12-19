@@ -1,9 +1,13 @@
 import SwiftUI
 
-/// Shared OLED-safe cinema backdrop (`opacity: 0.22` cached hero + warm/dark vignette)
-/// reused seamlessly across both `ResolvingCurtainView` and pre-reveal `PlayerFatalErrorOverlayView`
-/// so startup errors never hard-cut to flat `#000000`.
+/// 100% opaque OLED-safe cinema backdrop (`#050403` + subtle warm center glow)
+/// shared seamlessly across `ResolvingCurtainView` and `PlayerFatalErrorOverlayView`
+/// so bright video frames underneath never bleed through curtains or error states.
 struct PlayerCurtainBackdropView: View {
+    nonisolated static let opaqueCinemaBlack = Color(red: 5.0 / 255.0, green: 4.0 / 255.0, blue: 3.0 / 255.0)
+    nonisolated static let backdropBaseOpacity: Double = 1.0
+    nonisolated static let leaksBackdropArtwork: Bool = false
+
     let backdropURL: URL?
     let client: LunaCoreClient?
 
@@ -20,43 +24,19 @@ struct PlayerCurtainBackdropView: View {
 
     var body: some View {
         ZStack {
-            LunaTheme.pureBlack.ignoresSafeArea()
-
-            if let backdropURL {
-                CachedArtworkView(
-                    url: backdropURL,
-                    client: client,
-                    maxPixelSize: 1920,
-                    placeholderSymbol: "film",
-                    contentMode: .fill,
-                    reuseAnyCachedSize: true,
-                    retainDuringPlayback: true
-                )
-                .equatable()
+            Self.opaqueCinemaBlack
+                .opacity(Self.backdropBaseOpacity)
                 .ignoresSafeArea()
-                .opacity(0.22)
-            }
 
             RadialGradient(
-                colors: [
-                    LunaTheme.pureBlack.opacity(0.36),
-                    LunaTheme.pureBlack.opacity(0.84),
-                    LunaTheme.pureBlack.opacity(0.98),
+                stops: [
+                    .init(color: LunaTheme.surfacePanel.opacity(0.28), location: 0.0),
+                    .init(color: LunaTheme.espressoBase.opacity(0.14), location: 0.48),
+                    .init(color: .clear, location: 1.0),
                 ],
                 center: .center,
-                startRadius: 120,
-                endRadius: 960
-            )
-            .ignoresSafeArea()
-
-            LinearGradient(
-                colors: [
-                    LunaTheme.pureBlack.opacity(0.55),
-                    Color.clear,
-                    LunaTheme.pureBlack.opacity(0.88),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
+                startRadius: 80,
+                endRadius: 860
             )
             .ignoresSafeArea()
         }

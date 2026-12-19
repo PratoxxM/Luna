@@ -13,6 +13,31 @@ public typealias SubtitleLayoutScalar = Double
 public enum SubtitleOverlayLayout: Sendable {
     public static let skipPromptBottomInset: SubtitleLayoutScalar = 168
     public static let nextEpisodeBottomInset: SubtitleLayoutScalar = 300
+    public static let scrubBottomInset: SubtitleLayoutScalar = 432
+
+    public struct SubtitleOutlineStyle: Equatable, Sendable {
+        public let strokeWidthPercent: Double
+        public let strokeAlpha: Double
+        public let shadowAlpha: Double
+        public let shadowBlurRadius: Double
+        public let shadowOffsetY: Double
+
+        public static func resolve(
+            preset: HDRSubtitlePreset,
+            rangeMode: SubtitleDynamicRangeMode
+        ) -> SubtitleOutlineStyle {
+            let comps = preset.paperWhiteComponents(for: rangeMode)
+            let luma = 0.2126 * comps.r + 0.7152 * comps.g + 0.0722 * comps.b
+            let normalizedLuma = min(1.0, max(0.35, luma / 0.95))
+            return SubtitleOutlineStyle(
+                strokeWidthPercent: 2.2 + (1.4 * normalizedLuma),
+                strokeAlpha: 0.32 + (0.36 * normalizedLuma),
+                shadowAlpha: 0.58 + (0.16 * normalizedLuma),
+                shadowBlurRadius: 6.5,
+                shadowOffsetY: 2.0
+            )
+        }
+    }
 
     public struct VerticalPlacement: Equatable, Sendable {
         public let relocateToTop: Bool
@@ -44,7 +69,7 @@ public enum SubtitleOverlayLayout: Sendable {
         isScrubbing: Bool = false,
         placementMode: SubtitlePlacementMode = .standard
     ) -> VerticalPlacement {
-        if isQuickPanelOpen || isScrubbing {
+        if isQuickPanelOpen {
             if isNerdHUDVisible {
                 return VerticalPlacement(
                     relocateToTop: true,
@@ -58,6 +83,16 @@ public enum SubtitleOverlayLayout: Sendable {
                 relocateToTop: true,
                 topInset: 84,
                 bottomInset: 0,
+                leadingInset: 120,
+                trailingInset: 120
+            )
+        }
+
+        if isScrubbing {
+            return VerticalPlacement(
+                relocateToTop: false,
+                topInset: isNerdHUDVisible ? 440 : 72,
+                bottomInset: Self.scrubBottomInset,
                 leadingInset: 120,
                 trailingInset: 120
             )

@@ -158,7 +158,9 @@ extension PlayerContainerView {
                 fallbackRequest: effectiveRequest,
                 activeQuickPanel: osd.activeQuickPanel,
                 isQuickActionsModeActive: osd.isQuickActionsModeActive,
-                suppressFloatingNextPill: osd.hasSeriesPrompt,
+                suppressFloatingNextPill: PlayerBottomBarView.shouldSuppressFloatingNextPill(
+                    activeSeriesOverlay: osd.activeSeriesOverlay
+                ),
                 focusRequestNonce: osd.bottomBarFocusRequestNonce,
                 clearFocusNonce: osd.bottomBarClearFocusNonce,
                 requestedAction: osd.requestedBottomBarAction,

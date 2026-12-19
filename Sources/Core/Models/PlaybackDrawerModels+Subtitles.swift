@@ -50,13 +50,14 @@ public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
             return trimmed.isEmpty ? "Undertekst \(id + 1)" : trimmed
         }()
         if isForced {
-            if lang.localizedCaseInsensitiveContains("tvunget") {
-                return lang
+            var base = lang
+                .replacingOccurrences(of: #"\s*\((?:kun skilt|tvunget|forced)\)"#, with: "", options: [.regularExpression, .caseInsensitive])
+                .replacingOccurrences(of: #"\s*·\s*(?:kun skilt|tvunget|forced)"#, with: "", options: [.regularExpression, .caseInsensitive])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if base.isEmpty {
+                base = lang
             }
-            if lang.contains("(") {
-                return "\(lang)\u{00A0}· tvunget"
-            }
-            return "\(lang) (tvunget)"
+            return "\(base)\u{00A0}· Kun skilt"
         }
         return lang
     }
@@ -93,7 +94,7 @@ public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
     public var optionalSpecialSubtitle: String? {
         var flags: [String] = []
         if isForced {
-            flags.append("Kun tvungne deler")
+            flags.append("Kun skilt")
         }
         if isHearingImpaired {
             flags.append("Hørselshemmede (SDH)")

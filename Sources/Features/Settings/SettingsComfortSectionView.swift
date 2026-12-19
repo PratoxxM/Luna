@@ -38,15 +38,52 @@ struct SettingsAudioVideoSectionView: View {
         "\(badges.hdmi)\u{00A0}· \(badges.active)"
     }
 
+    nonisolated static func roomProfileNaturalSubtitle(
+        lockMode: RoomProfileLockMode,
+        supportsDolbyVision: Bool,
+        supportsHDR10: Bool,
+        supportsHLG: Bool,
+        activeRoomName: String,
+        speakerLayout: String,
+        supportsAtmos: Bool? = nil
+    ) -> (prefix: String, detail: String) {
+        let prefix = lockMode == .auto ? "Oppdaget automatisk: " : "Låst til "
+        let hdmiLabel: String = {
+            if supportsDolbyVision { return "Dolby Vision" }
+            if supportsHDR10 { return "HDR10+" }
+            if supportsHLG { return "HLG" }
+            return "SDR"
+        }()
+        let room = activeRoomName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedRoom: String = {
+            switch lockMode {
+            case .stua: return "Stua"
+            case .kjellerstua: return "Kjellerstua"
+            case .auto: return room.isEmpty ? "Standard" : room
+            }
+        }()
+        let layout = speakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let layoutDisplay: String = {
+            if (supportsAtmos == true || supportsDolbyVision || supportsHDR10),
+               (layout == "5.1.2" || layout == "7.1.4") {
+                return "Atmos \(layout)"
+            }
+            return layout
+        }()
+        let detailParts = [resolvedRoom, hdmiLabel, layoutDisplay].filter { !$0.isEmpty }
+        return (prefix, detailParts.joined(separator: "\u{00A0}· "))
+    }
+
     var body: some View {
         @Bindable var comfort = comfort
-        let badges = Self.roomProfileBadgeLabels(
+        let naturalStatus = Self.roomProfileNaturalSubtitle(
             lockMode: comfort.roomProfileLock,
             supportsDolbyVision: caps.supportsDolbyVision,
             supportsHDR10: caps.supportsHDR10,
             supportsHLG: caps.supportsHLG,
             activeRoomName: sessionStore.roomName,
-            speakerLayout: comfort.effectiveSpeakerLayout
+            speakerLayout: comfort.effectiveSpeakerLayout,
+            supportsAtmos: sessionStore.detectedDeviceCapabilities.supportsAtmos
         )
 
         VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
@@ -65,11 +102,9 @@ struct SettingsAudioVideoSectionView: View {
                     }
                 } subtitleContent: {
                     HStack(spacing: 0) {
-                        Text(badges.hdmi)
+                        Text(naturalStatus.prefix)
                             .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
-                        Text("\u{00A0}· ")
-                            .foregroundStyle(LunaTheme.sandMuted.opacity(0.55))
-                        Text(badges.active)
+                        Text(naturalStatus.detail)
                             .foregroundStyle(LunaTheme.linenPrimary.opacity(0.86))
                     }
                     .font(LunaTheme.Font.subtitle.monospacedDigit())
@@ -98,6 +133,7 @@ struct SettingsAudioVideoSectionView: View {
             SettingsSectionPanel(title: "Avspilling") {
                 SettingsToggleRowButton(
                     title: "Auto-spill neste episode",
+                    subtitle: LunaCopy.autoPlayNextEpisodeSubtitle,
                     isOn: $comfort.autoPlayNextEpisode
                 )
 
@@ -131,6 +167,9 @@ struct SettingsAudioVideoSectionView: View {
 }
 
 struct SettingsSubtitlesSectionView: View {
+    nonisolated static let kveldslysRowAxis: Axis = .horizontal
+    nonisolated static let showsLiveSubtitlePreviewStrip: Bool = true
+
     @Environment(ComfortPreferences.self) private var comfort
 
     var body: some View {
@@ -138,16 +177,22 @@ struct SettingsSubtitlesSectionView: View {
 
         VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
             SettingsSectionPanel(title: "Utseende") {
+                SettingsSubtitlePreviewStripView(comfort: comfort)
+
+                LunaListDivider()
+
                 LunaControlRow(
                     title: "Kveldslys",
                     subtitle: comfort.hdrSubtitlePreset.settingsDescription,
-                    axis: .vertical
+                    axis: Self.kveldslysRowAxis,
+                    subtitleLineLimit: 2
                 ) {
                     LunaSegmentedControl(
                         options: HDRSubtitlePreset.allCases.map {
-                            LunaSegmentedOption($0, title: $0.displayTitle)
+                            LunaSegmentedOption($0, title: $0.compactPillLabel)
                         },
-                        selection: comfort.hdrSubtitlePreset
+                        selection: comfort.hdrSubtitlePreset,
+                        compact: true
                     ) { preset in
                         comfort.hdrSubtitlePreset = preset
                     }

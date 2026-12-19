@@ -94,6 +94,8 @@ extension PlayerQuickPanelView {
         }
     }
 
+    nonisolated static let hdr10SwitchRowShowsChevron: Bool = true
+
     // MARK: - Bilde
 
     @ViewBuilder
@@ -152,7 +154,7 @@ extension PlayerQuickPanelView {
                 comfort.showNerdHUD = enabled
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, LunaTokens.Layout.listRowPadX)
         .padding(.vertical, 4)
         .focusSection()
 
@@ -165,6 +167,7 @@ extension PlayerQuickPanelView {
                         : LunaCopy.hdr10FallbackHintSubtitle,
                     trailingText: qos.suggestsHDR10BaseLayer ? "Anbefalt" : nil,
                     trailingTextProminent: qos.suggestsHDR10BaseLayer,
+                    showsChevron: Self.hdr10SwitchRowShowsChevron,
                     compact: true,
                     hdrSafe: true,
                     externalIsFocused: focusedItemID == "pic-hdr10-baselayer"

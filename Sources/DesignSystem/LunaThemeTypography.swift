@@ -36,6 +36,7 @@ extension LunaTheme {
             ("modalTitleSerif", LunaTokens.Typography.titleSerif),
             ("roundedTimeBadge", LunaTokens.Typography.badge),
             ("iconHelperLabel", LunaTokens.Typography.badge),
+            ("monogramSerif", 22.0),
         ]
 
         // MARK: - 9 Canonical Text Roles
@@ -230,6 +231,26 @@ extension LunaTheme {
                 size: LunaTokens.Typography.badge,
                 weight: .regular
             )
+        }
+
+        static var monogramSerif: SwiftUI.Font {
+            .system(
+                size: 22.0,
+                weight: .semibold,
+                design: .serif
+            )
+        }
+
+        static func searchHintUIFont() -> UIFont {
+            UIFont.systemFont(ofSize: max(minimumPointSizeFloor, 22.0), weight: .regular)
+        }
+
+        static func subtitleSettingsPreviewPointSize(for preset: SubtitleFontSizePreset) -> CGFloat {
+            switch preset {
+            case .small: return 22.0
+            case .normal: return 26.0
+            case .large: return 30.0
+            }
         }
 
         static func searchFieldUIFont(weight: UIFont.Weight = .medium) -> UIFont {

@@ -573,8 +573,9 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
 
         XCTAssertNil(options.first(where: { $0.id == 8 })?.optionalSpecialSubtitle)
         XCTAssertNil(options.first(where: { $0.id == 6 })?.optionalSpecialSubtitle)
-        XCTAssertEqual(options.first(where: { $0.id == 4 })?.optionalSpecialSubtitle, "Kun tvungne deler")
+        XCTAssertEqual(options.first(where: { $0.id == 4 })?.optionalSpecialSubtitle, "Kun skilt")
         XCTAssertEqual(options.first(where: { $0.id == 2 })?.optionalSpecialSubtitle, "Hørselshemmede (SDH)")
+        XCTAssertEqual(SpeakerLayoutOverrideMode.quickPanelCases, [.auto, .atmos512, .atmos714, .stereo])
 
         XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("5.1(side)"), "5.1 (side)")
         XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("7.1(wide)"), "7.1 (wide)")
@@ -601,15 +602,19 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
 
         XCTAssertEqual(
             PlayerDrawerSubtitleOption(id: 20, languageCode: nil, rawTitle: "Norsk (Bokmål)", isForced: true).humanLanguageTitle,
-            "Norsk (Bokmål)\u{00A0}· tvunget"
+            "Norsk (Bokmål)\u{00A0}· Kun skilt"
         )
         XCTAssertEqual(
             PlayerDrawerSubtitleOption(id: 21, languageCode: nil, rawTitle: "Engelsk (SDH)", isForced: true).humanLanguageTitle,
-            "Engelsk (SDH)\u{00A0}· tvunget"
+            "Engelsk (SDH)\u{00A0}· Kun skilt"
         )
         XCTAssertEqual(
             PlayerDrawerSubtitleOption(id: 22, languageCode: nil, rawTitle: "Norsk (tvunget)", isForced: true).humanLanguageTitle,
-            "Norsk (tvunget)"
+            "Norsk\u{00A0}· Kun skilt"
+        )
+        XCTAssertEqual(
+            PlayerDrawerSubtitleOption(id: 24, languageCode: "nob", rawTitle: "Norsk (Kun skilt)", isForced: true).humanLanguageTitle,
+            "Norsk\u{00A0}· Kun skilt"
         )
         let sdhTrack = PlayerDrawerSubtitleOption(id: 23, languageCode: "eng", isHearingImpaired: true)
         XCTAssertEqual(sdhTrack.humanLanguageTitle, "Engelsk")

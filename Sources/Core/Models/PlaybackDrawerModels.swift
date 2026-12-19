@@ -33,13 +33,13 @@ public enum HDRSubtitlePreset: String, CaseIterable, Identifiable, Sendable {
     public var settingsDescription: String {
         switch self {
         case .white100:
-            return "Varm Lampelys-hvit uten blendende råhvit topp"
+            return "Klar 100 % — varm Lampelys-hvit uten blendende råhvit topp"
         case .warm75:
-            return "Anbefalt standard — behagelig varmhvit uten å blende i mørke scener"
+            return "Varm 75 % — anbefalt standard, behagelig varmhvit uten å blende i mørke scener"
         case .warm60:
-            return "Mykere varmtone for kveldsvisning i dempet belysning"
+            return "Dempet 60 % — mykere varmtone for kveldsvisning i dempet belysning"
         case .soft50:
-            return "Maksimal øyekomfort i helt mørklagt hjemmekino"
+            return "Kveldsro 50 % — maksimal øyekomfort i helt mørklagt hjemmekino"
         }
     }
 

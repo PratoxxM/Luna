@@ -88,7 +88,7 @@ extension PlayerQuickPanelView {
                     .foregroundStyle(LunaTheme.muted)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, LunaTokens.Layout.listRowPadX)
             .padding(.vertical, 6)
         } else {
             HStack(alignment: .center, spacing: 12) {
@@ -114,20 +114,16 @@ extension PlayerQuickPanelView {
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, LunaTokens.Layout.listRowPadX)
             .padding(.vertical, 4)
             .focusSection()
         }
 
         syncDelayStepperRow(
-            headerTitle: PlaybackSyncTimingPolicy.headerTitle(
-                baseTitle: "Tekstsynk",
-                delayMs: track.subtitleDelayMs
-            ),
+            headerTitle: "Tekstsynk",
             subtitleNotice: hasActiveSubtitle ? nil : LunaCopy.autoAlignSelectTrackFirst,
-            minusLabel: "−50 ms",
-            plusLabel: "+50 ms",
-            isNonZero: track.subtitleDelayMs != 0,
+            delayMs: track.subtitleDelayMs,
+            stepMs: PlaybackSyncTimingPolicy.subtitleStepMs,
             isEnabled: hasActiveSubtitle,
             focusPrefix: "sub-sync",
             onMinus: { track.adjustSubtitleDelay(byMs: -PlaybackSyncTimingPolicy.subtitleStepMs) },
@@ -288,7 +284,7 @@ extension PlayerQuickPanelView {
             }
             .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, LunaTokens.Layout.listRowPadX)
         .padding(.vertical, 4)
         .focusSection()
 
@@ -323,19 +319,15 @@ extension PlayerQuickPanelView {
             }
             .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, LunaTokens.Layout.listRowPadX)
         .padding(.vertical, 4)
         .focusSection()
 
         syncDelayStepperRow(
-            headerTitle: PlaybackSyncTimingPolicy.headerTitle(
-                baseTitle: "Lydsynk",
-                delayMs: track.audioDelayMs
-            ),
+            headerTitle: "Lydsynk",
             subtitleNotice: track.wirelessAudioDelayNotice,
-            minusLabel: "−25 ms",
-            plusLabel: "+25 ms",
-            isNonZero: track.audioDelayMs != 0,
+            delayMs: track.audioDelayMs,
+            stepMs: PlaybackSyncTimingPolicy.audioStepMs,
             focusPrefix: "aud-sync",
             onMinus: { track.adjustAudioDelay(byMs: -PlaybackSyncTimingPolicy.audioStepMs) },
             onReset: { track.resetAudioDelay() },
@@ -348,9 +340,8 @@ extension PlayerQuickPanelView {
     func syncDelayStepperRow(
         headerTitle: String,
         subtitleNotice: String?,
-        minusLabel: String,
-        plusLabel: String,
-        isNonZero: Bool,
+        delayMs: Int,
+        stepMs: Int,
         isEnabled: Bool = true,
         focusPrefix: String,
         onMinus: @escaping () -> Void,
@@ -360,7 +351,7 @@ extension PlayerQuickPanelView {
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(headerTitle)
-                    .font(LunaTheme.Font.subtitle.monospacedDigit())
+                    .font(LunaTheme.Font.subtitle)
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .lineLimit(1)
 
@@ -374,13 +365,11 @@ extension PlayerQuickPanelView {
 
             Spacer(minLength: 8)
 
-            LunaSyncStepperControl(
-                minusLabel: minusLabel,
-                plusLabel: plusLabel,
-                resetTitle: "Nullstill",
-                isNonZero: isNonZero,
+            LunaInlineSyncStepper(
+                offsetMs: delayMs,
+                stepMs: stepMs,
                 compact: true,
-                hdrSafe: true,
+                isHDRSafe: true,
                 isEnabled: isEnabled,
                 externalFocus: $focusedItemID,
                 focusPrefix: focusPrefix,
@@ -390,7 +379,7 @@ extension PlayerQuickPanelView {
             )
             .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, LunaTokens.Layout.listRowPadX)
         .padding(.vertical, 4)
     }
 }

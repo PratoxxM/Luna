@@ -173,6 +173,7 @@ struct LunaPillButton: View {
 
     nonisolated static func resolveTrailingDotColor(
         isFocused: Bool,
+        isSelected: Bool = false,
         prominence: LunaButtonProminence = .glassPill,
         accent: LunaButtonAccent = .amber,
         hdrSafe: Bool = false
@@ -183,6 +184,9 @@ struct LunaPillButton: View {
         }
         if prominence == .primary {
             return isFocused ? focusedInk : LunaTheme.champagneLight
+        }
+        if isSelected && !isFocused {
+            return hdrSafe ? LunaTheme.primaryRestingIconColor : LunaTheme.champagneLight
         }
         return isFocused ? LunaTheme.champagneLight : LunaTheme.sandMuted
     }
@@ -287,6 +291,7 @@ private struct LunaPillLabel: View {
                     .fill(
                         LunaPillButton.resolveTrailingDotColor(
                             isFocused: effectiveFocused,
+                            isSelected: isSelected,
                             prominence: prominence,
                             accent: accent,
                             hdrSafe: hdrSafe

@@ -60,6 +60,33 @@ struct PlayerBottomBarView: View {
         isScrubbing || activeQuickPanel != nil
     }
 
+    nonisolated static func shouldShowEndsAtLabel(activeQuickPanel: PlayerQuickPanelTab?) -> Bool {
+        activeQuickPanel == nil
+    }
+
+    nonisolated static func shouldSuppressFloatingNextPill(
+        activeSeriesOverlay: ActiveSeriesOverlayKind
+    ) -> Bool {
+        activeSeriesOverlay == .nextEpisodeCard
+    }
+
+    nonisolated static func showsActiveIndicatorDot(
+        for tab: PlayerQuickPanelTab,
+        isOpenPopover: Bool,
+        hasActiveSubtitle: Bool,
+        hasCustomAudioAdjustment: Bool
+    ) -> Bool {
+        _ = isOpenPopover
+        switch tab {
+        case .subtitles:
+            return hasActiveSubtitle
+        case .audio:
+            return hasCustomAudioAdjustment
+        case .source, .picture:
+            return false
+        }
+    }
+
     var body: some View {
         let duration = viewModel.effectiveDurationSeconds
         let titles = titleDisplay
@@ -123,6 +150,7 @@ struct PlayerBottomBarView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(hideHeaderForOverlay ? 0 : 1)
                     .allowsHitTesting(false)
 
                     EndsAtLeafView(
@@ -133,9 +161,9 @@ struct PlayerBottomBarView: View {
                     )
                     .fixedSize(horizontal: true, vertical: false)
                     .layoutPriority(1)
+                    .opacity(Self.shouldShowEndsAtLabel(activeQuickPanel: activeQuickPanel) ? (viewModel.isScrubbing ? 0.80 : 1.0) : 0)
                     .allowsHitTesting(false)
                 }
-                .opacity(hideHeaderForOverlay ? 0 : 1)
                 .animation(LunaFocusStyle.calmEaseOut(duration: 0.14, reduceMotion: reduceMotion), value: hideHeaderForOverlay)
 
                 TimelineScrubberLeafView(
@@ -144,6 +172,7 @@ struct PlayerBottomBarView: View {
                     engine: viewModel.engine,
                     duration: duration,
                     isPaused: isPaused,
+                    isTimelineFocused: viewModel.isScrubbing || (!isQuickActionsModeActive && activeQuickPanel == nil && focusedAction == nil),
                     showPausedSwipeHint: isPaused && !isQuickActionsModeActive && activeQuickPanel == nil
                 )
                 .allowsHitTesting(false)
@@ -203,17 +232,12 @@ struct PlayerBottomBarView: View {
         HStack(spacing: 12) {
             ForEach(tabs) { tab in
                 let isOpenPopover = (activeQuickPanel == tab)
-                let showsActiveDot: Bool = {
-                    guard !isOpenPopover else { return false }
-                    switch tab {
-                    case .subtitles:
-                        return viewModel.activeSubtitleTrackIndex != nil
-                    case .audio:
-                        return viewModel.audioEnhancement != .reference || viewModel.audioDelayMs != 0
-                    case .source, .picture:
-                        return false
-                    }
-                }()
+                let showsActiveDot = Self.showsActiveIndicatorDot(
+                    for: tab,
+                    isOpenPopover: isOpenPopover,
+                    hasActiveSubtitle: viewModel.activeSubtitleTrackIndex != nil,
+                    hasCustomAudioAdjustment: viewModel.audioEnhancement != .reference || viewModel.audioDelayMs != 0
+                )
                 LunaPillButton(
                     tab.title,
                     systemImage: tab.systemImage,

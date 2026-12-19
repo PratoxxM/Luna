@@ -86,8 +86,17 @@ struct SeriesNextEpisodeCardView: View {
         return client?.resolveArtworkURL(raw, target: .landscape2x) ?? URL(string: raw)
     }
 
+    nonisolated static func headerMetadataLabel(for next: TvNextEpisodeSummary) -> String {
+        var parts = ["Neste episode", "S\(next.season) E\(next.episode)"]
+        if let runtime = next.runtimeSeconds, runtime.isFinite, runtime >= 60 {
+            let mins = Int((runtime / 60.0).rounded())
+            parts.append("\(mins) min")
+        }
+        return parts.joined(separator: "\u{00A0}· ")
+    }
+
     var body: some View {
-        let epLabel = "Neste episode · S\(next.season) E\(next.episode)"
+        let epLabel = Self.headerMetadataLabel(for: next)
         let cleanTitle = EpisodeTitleFormatter.nonGenericEpisodeTitle(
             next.title,
             seriesTitle: seriesTitle,
@@ -293,6 +302,10 @@ private struct NextEpisodeCountdownPlayLabel: View {
 struct SeriesResumeBannerView: View {
     static let standardTopPadding: CGFloat = 64
     static let shiftedBelowStatusToastTopPadding: CGFloat = 132
+    nonisolated static let encapsulatesUpHintInsideActionPill: Bool = true
+    nonisolated static let softShadowOpacity: Double = 0.32
+    nonisolated static let softShadowRadius: CGFloat = 18.0
+    nonisolated static let innerActionFillColor = Color(red: 43.0 / 255.0, green: 34.0 / 255.0, blue: 25.0 / 255.0)
 
     let seconds: Double
     let focusBinding: FocusState<SeriesPromptControl?>.Binding
@@ -300,31 +313,21 @@ struct SeriesResumeBannerView: View {
 
     var body: some View {
         let timeText = TimelineScrubberLeafView.formatSeconds(seconds)
-        HStack(spacing: 20) {
+        HStack(spacing: 18) {
             Text("Fortsetter fra \(timeText)")
                 .font(LunaTheme.Font.subtitle.monospacedDigit())
                 .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
+                .lineLimit(1)
 
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.up")
-                    .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
-                    .frame(width: 20)
-
-                LunaPillButton(
-                    "Start på nytt",
-                    systemImage: "arrow.counterclockwise",
-                    prominence: .glassPill,
-                    size: .compact,
-                    hdrSafe: true,
-                    action: onRestart
-                )
-                .focused(focusBinding, equals: .restartFromBeginning)
+            Button(action: onRestart) {
+                SeriesResumeActionPillLabel()
             }
+            .lunaChromelessButton(Capsule())
+            .focused(focusBinding, equals: .restartFromBeginning)
         }
-        .padding(.leading, 26)
-        .padding(.trailing, 10)
-        .padding(.vertical, 8)
+        .padding(.leading, 24)
+        .padding(.trailing, 8)
+        .padding(.vertical, 7)
         .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.pill,
             tintColor: LunaTheme.surfacePanel,
@@ -333,8 +336,54 @@ struct SeriesResumeBannerView: View {
             borderColor: nil,
             borderGradient: LunaTheme.playerOverlayRimGradient,
             borderWidth: 1.0,
-            showsShadow: true,
+            showsShadow: false,
             clipsContent: true
         )
+        .shadow(
+            color: LunaTheme.pureBlack.opacity(Self.softShadowOpacity),
+            radius: Self.softShadowRadius,
+            x: 0,
+            y: 6
+        )
+    }
+}
+
+private struct SeriesResumeActionPillLabel: View {
+    @Environment(\.isFocused) private var isFocused
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "chevron.up")
+                .font(LunaTheme.Font.badge.weight(.semibold))
+                .foregroundStyle(isFocused ? LunaTheme.champagneLight : LunaTheme.sandMuted.opacity(0.76))
+
+            Image(systemName: "arrow.counterclockwise")
+                .font(LunaTheme.Font.pillIcon)
+                .foregroundStyle(isFocused ? LunaTheme.hdrSafeTextPrimary : LunaTheme.primaryRestingIconColor)
+
+            Text("Start på nytt")
+                .font(LunaTheme.Font.compactPillLabel.weight(.semibold))
+                .foregroundStyle(isFocused ? LunaTheme.hdrSafeTextPrimary : LunaTheme.sandMuted)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 18)
+        .frame(minHeight: LunaTokens.Layout.compactControlH, maxHeight: LunaTokens.Layout.compactControlH)
+        .background {
+            if isFocused {
+                Capsule().fill(LunaTheme.primaryCTAFocusedMahoganyGradient)
+            } else {
+                Capsule().fill(SeriesResumeBannerView.innerActionFillColor)
+            }
+        }
+        .overlay {
+            Capsule()
+                .strokeBorder(
+                    isFocused ? LunaTheme.primaryCTAFocusedRimGradient : LunaTheme.primaryRestingRimGradient,
+                    lineWidth: isFocused ? LunaTheme.primaryCTAFocusedBorderWidth : 0.9
+                )
+                .allowsHitTesting(false)
+        }
+        .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
+        .transaction { $0.animation = nil }
     }
 }

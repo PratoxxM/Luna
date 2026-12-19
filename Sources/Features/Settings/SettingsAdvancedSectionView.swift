@@ -4,16 +4,13 @@ struct SettingsAdvancedSectionView: View {
     nonisolated static let menuDisplayRowAxis: Axis = .horizontal
     nonisolated static let dualLayerRowAxis: Axis = .horizontal
     nonisolated static let audioSyncRowAxis: Axis = .horizontal
+    nonisolated static let audioSyncTitle: String = "Fast lydsynk (HDMI / eARC)"
+    nonisolated static let usesInlineAudioSyncStepper: Bool = true
 
     @Environment(ComfortPreferences.self) private var comfort
 
     var body: some View {
         @Bindable var comfort = comfort
-        let isNonZeroDelay = comfort.audioDelayMs != 0
-        let syncTitle = PlaybackSyncTimingPolicy.headerTitle(
-            baseTitle: "Fast lydsynk (HDMI / eARC)",
-            delayMs: comfort.audioDelayMs
-        )
 
         VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
             SettingsSectionPanel(title: "Bilde og oppskalering") {
@@ -87,16 +84,15 @@ struct SettingsAdvancedSectionView: View {
                 LunaListDivider()
 
                 LunaControlRow(
-                    title: syncTitle,
+                    title: Self.audioSyncTitle,
                     subtitle: "Negativ verdi sender lyden tidligere · gjelder alle avspillinger på denne Apple TV-en",
                     axis: Self.audioSyncRowAxis
                 ) {
-                    LunaSyncStepperControl(
-                        minusLabel: "−25 ms",
-                        plusLabel: "+25 ms",
-                        resetTitle: LunaCopy.audioSyncResetTitle,
-                        isNonZero: isNonZeroDelay,
+                    LunaInlineSyncStepper(
+                        offsetMs: comfort.audioDelayMs,
+                        stepMs: PlaybackSyncTimingPolicy.audioStepMs,
                         compact: true,
+                        isHDRSafe: false,
                         focusPrefix: "settings-audio-sync",
                         onMinus: { comfort.adjustAudioDelay(byMs: -PlaybackSyncTimingPolicy.audioStepMs) },
                         onReset: { comfort.resetAudioDelay() },
