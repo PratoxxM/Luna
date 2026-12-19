@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngine
 
 extension PlayerTrackController {
     var hasNorwegianAudioTrack: Bool {
