@@ -1,14 +1,15 @@
 import SwiftUI
 import UIKit
-import AetherBridge
+import LunaEngine
 
 /// Leaf subtitle overlay subscribing exclusively to `engine.clock.$sourceTime`
 /// so 10 Hz clock ticks never re-render the surrounding player UI.
 struct SubtitleOverlayView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let engine: AetherEngine
+    let engine: LunaPlaybackEngine
     let comfort: ComfortPreferences
+    var roomProfile: LunaRoomProfile = .standard
     var fontRegistry: EmbeddedFontRegistry? = nil
     var subtitleDelaySeconds: Double = 0
     var seekGeneration: UInt64 = 0
@@ -21,10 +22,10 @@ struct SubtitleOverlayView: View {
     var isScrubbing: Bool = false
 
     @State private var clockBox = SubtitleClockBox()
-    @State private var visibleCues: [SubtitleCue] = []
-    @State private var tracks: [TrackInfo] = []
+    @State private var visibleCues: [LunaSubtitleCue] = []
+    @State private var tracks: [LunaTrackInfo] = []
     @State private var activeTrackID: Int?
-    @State private var dynamicRangeState: VideoDynamicRangeState = .confirmed(.sdr)
+    @State private var dynamicRangeState: LunaDynamicRangeState = .confirmed(.sdr)
 
     var body: some View {
         let placement = SubtitleOverlayLayout.verticalPlacement(
@@ -40,6 +41,11 @@ struct SubtitleOverlayView: View {
         GeometryReader { geo in
             if !isNativeSubtitleActive {
                 let rangeMode = SubtitleDynamicRangeMode(dynamicRangeState: dynamicRangeState)
+                let luminanceSpec = LunaSubtitleLuminancePolicy.resolve(
+                    dynamicRange: dynamicRangeState,
+                    roomProfile: roomProfile,
+                    preset: comfort.hdrSubtitlePreset.lunaPreset
+                )
                 let partitioned = Self.partitionVisibleCues(
                     visibleCues,
                     relocateToTop: placement.relocateToTop,
@@ -56,17 +62,17 @@ struct SubtitleOverlayView: View {
                     Color.clear
 
                     ForEach(Array(zip(partitioned.bitmap, adjustedBitmapRects)), id: \.0.id) { cue, rect in
-                        renderBitmapCue(cue, adjustedRect: rect, rangeMode: rangeMode, placement: placement)
+                        renderBitmapCue(cue, adjustedRect: rect, luminanceSpec: luminanceSpec, placement: placement)
                     }
 
                     if !partitioned.top.isEmpty {
-                        stackedTextSlot(partitioned.top, verticalSlot: .top, rangeMode: rangeMode, placement: placement)
+                        stackedTextSlot(partitioned.top, verticalSlot: .top, rangeMode: rangeMode, luminanceSpec: luminanceSpec, placement: placement)
                     }
                     if !partitioned.center.isEmpty {
-                        stackedTextSlot(partitioned.center, verticalSlot: .center, rangeMode: rangeMode, placement: placement)
+                        stackedTextSlot(partitioned.center, verticalSlot: .center, rangeMode: rangeMode, luminanceSpec: luminanceSpec, placement: placement)
                     }
                     if !partitioned.bottom.isEmpty {
-                        stackedTextSlot(partitioned.bottom, verticalSlot: .bottom, rangeMode: rangeMode, placement: placement)
+                        stackedTextSlot(partitioned.bottom, verticalSlot: .bottom, rangeMode: rangeMode, luminanceSpec: luminanceSpec, placement: placement)
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
@@ -118,7 +124,7 @@ struct SubtitleOverlayView: View {
         }
     }
 
-    private func installCues(_ nextCues: [SubtitleCue]) {
+    private func installCues(_ nextCues: [LunaSubtitleCue]) {
         clockBox.cues = nextCues
         clockBox.index = SubtitleCueIndex(nextCues, startTime: \.startTime, endTime: \.endTime)
         clockBox.lastActiveIndices = []
@@ -148,7 +154,7 @@ struct SubtitleOverlayView: View {
         return false
     }
 
-    private func recomputeVisibleCues(at sourceTime: Double, cueSource: [SubtitleCue]? = nil) {
+    private func recomputeVisibleCues(at sourceTime: Double, cueSource: [LunaSubtitleCue]? = nil) {
         if Self.shouldSuppressCueUpdate(
             activeTrackID: activeTrackID,
             sourceTime: sourceTime,
@@ -218,8 +224,8 @@ struct SubtitleOverlayView: View {
     }
 
     private nonisolated static func resolvedOCRText(
-        for cue: SubtitleCue,
-        bitmap: SubtitleImage,
+        for cue: LunaSubtitleCue,
+        bitmap: LunaSubtitleImage,
         useBitmapOCR: Bool
     ) -> String? {
         guard useBitmapOCR,
@@ -229,11 +235,11 @@ struct SubtitleOverlayView: View {
         let lines = recognized.lines.map { line in
             SubtitleOCRLineInput(
                 text: line.text,
-                confidence: Double(line.confidence),
-                minX: Double(line.boundingBox.minX),
-                minY: Double(line.boundingBox.minY),
-                width: Double(line.boundingBox.width),
-                height: Double(line.boundingBox.height)
+                confidence: line.confidence,
+                minX: line.minX,
+                minY: line.minY,
+                width: line.width,
+                height: line.height
             )
         }
         return resolveOCRCuePlacement(
@@ -247,20 +253,20 @@ struct SubtitleOverlayView: View {
     }
 
     private struct PartitionedTextCue: Identifiable {
-        let cue: SubtitleCue
+        let cue: LunaSubtitleCue
         let overrideText: String?
-        var id: SubtitleCue.ID { cue.id }
+        var id: LunaSubtitleCue.ID { cue.id }
     }
 
     private nonisolated static func partitionVisibleCues(
-        _ cues: [SubtitleCue],
+        _ cues: [LunaSubtitleCue],
         relocateToTop: Bool,
         useBitmapOCR: Bool = false
-    ) -> (top: [PartitionedTextCue], center: [PartitionedTextCue], bottom: [PartitionedTextCue], bitmap: [SubtitleCue]) {
+    ) -> (top: [PartitionedTextCue], center: [PartitionedTextCue], bottom: [PartitionedTextCue], bitmap: [LunaSubtitleCue]) {
         var top: [PartitionedTextCue] = []
         var center: [PartitionedTextCue] = []
         var bottom: [PartitionedTextCue] = []
-        var bitmap: [SubtitleCue] = []
+        var bitmap: [LunaSubtitleCue] = []
         for cue in cues {
             let resolved: (slot: VerticalSlot, overrideText: String?)? = {
                 switch cue.body {
@@ -292,12 +298,13 @@ struct SubtitleOverlayView: View {
         _ slotCues: [PartitionedTextCue],
         verticalSlot: VerticalSlot,
         rangeMode: SubtitleDynamicRangeMode,
+        luminanceSpec: LunaSubtitleLuminanceSpec,
         placement: SubtitleOverlayLayout.VerticalPlacement
     ) -> some View {
         let alignment: Alignment = verticalSlot == .top ? .top : (verticalSlot == .center ? .center : .bottom)
         return VStack(spacing: 8) {
             ForEach(slotCues) { entry in
-                renderTextCue(entry, rangeMode: rangeMode)
+                renderTextCue(entry, rangeMode: rangeMode, luminanceSpec: luminanceSpec)
             }
         }
         .padding(.leading, verticalSlot == .top ? placement.leadingInset : 120)
@@ -309,7 +316,11 @@ struct SubtitleOverlayView: View {
     }
 
     @ViewBuilder
-    private func renderTextCue(_ entry: PartitionedTextCue, rangeMode: SubtitleDynamicRangeMode) -> some View {
+    private func renderTextCue(
+        _ entry: PartitionedTextCue,
+        rangeMode: SubtitleDynamicRangeMode,
+        luminanceSpec: LunaSubtitleLuminanceSpec
+    ) -> some View {
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
         let applyOutline = (boxAlpha == 0)
         let pointSize = comfort.subtitleFontSize.pointSize
@@ -320,6 +331,10 @@ struct SubtitleOverlayView: View {
             pointSize: pointSize,
             preset: preset,
             rangeMode: rangeMode,
+            videoFormat: luminanceSpec.videoFormat,
+            isDynamicRangeConfirmed: luminanceSpec.isDynamicRangeConfirmed,
+            roomKind: luminanceSpec.roomKind,
+            luminanceCurve: luminanceSpec.curve,
             applyOutline: applyOutline,
             fontRevision: fontRegistry?.registrationRevision ?? 0
         )
@@ -328,8 +343,7 @@ struct SubtitleOverlayView: View {
         case .text(let plain):
             let styled = clockBox.cachedStyledPair(for: cacheKey) {
                 Self.makePlainStyledPair(
-                    plain, pointSize: pointSize, preset: preset,
-                    rangeMode: rangeMode, applyOutline: applyOutline
+                    plain, pointSize: pointSize, luminanceSpec: luminanceSpec, applyOutline: applyOutline
                 )
             }
             Self.styledCueContainer(
@@ -340,8 +354,7 @@ struct SubtitleOverlayView: View {
         case .richText(let runs):
             let styled = clockBox.cachedStyledPair(for: cacheKey) {
                 buildRichStyledPair(
-                    from: runs, pointSize: pointSize,
-                    rangeMode: rangeMode, applyOutline: applyOutline
+                    from: runs, pointSize: pointSize, luminanceSpec: luminanceSpec, applyOutline: applyOutline
                 )
             }
             Self.styledCueContainer(
@@ -353,8 +366,7 @@ struct SubtitleOverlayView: View {
             if let ocrText = entry.overrideText {
                 let styled = clockBox.cachedStyledPair(for: cacheKey) {
                     Self.makePlainStyledPair(
-                        ocrText, pointSize: pointSize, preset: preset,
-                        rangeMode: rangeMode, applyOutline: applyOutline
+                        ocrText, pointSize: pointSize, luminanceSpec: luminanceSpec, applyOutline: applyOutline
                     )
                 }
                 Self.styledCueContainer(
@@ -369,7 +381,7 @@ struct SubtitleOverlayView: View {
     }
 
     private static func layoutBitmapRects(
-        for bitmapCues: [SubtitleCue],
+        for bitmapCues: [LunaSubtitleCue],
         containerSize: CGSize,
         placement: SubtitleOverlayLayout.VerticalPlacement,
         isNerdHUDVisible: Bool
@@ -402,16 +414,16 @@ struct SubtitleOverlayView: View {
 
     @ViewBuilder
     private func renderBitmapCue(
-        _ cue: SubtitleCue,
+        _ cue: LunaSubtitleCue,
         adjustedRect: CGRect,
-        rangeMode: SubtitleDynamicRangeMode,
+        luminanceSpec: LunaSubtitleLuminanceSpec,
         placement: SubtitleOverlayLayout.VerticalPlacement
     ) -> some View {
         if case .image(let bitmap) = cue.body {
             Image(decorative: bitmap.cgImage, scale: 1.0)
                 .resizable()
                 .interpolation(.high)
-                .colorMultiply(comfort.hdrSubtitlePreset.bitmapMultiplyColor(for: rangeMode))
+                .colorMultiply(luminanceSpec.bitmapMultiplyColor)
                 .frame(width: max(1, adjustedRect.width), height: max(1, adjustedRect.height))
                 .position(x: adjustedRect.midX, y: adjustedRect.midY)
                 .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: placement)
@@ -424,8 +436,8 @@ struct SubtitleOverlayView: View {
         case bottom
     }
 
-    private nonisolated static func resolveVerticalSlot(for placement: SubtitleTextPlacement?) -> VerticalSlot {
-        resolveVerticalSlot(alignment: placement?.alignment, positionY: placement?.position.map { Double($0.y) })
+    private nonisolated static func resolveVerticalSlot(for placement: LunaSubtitleTextPlacement?) -> VerticalSlot {
+        resolveVerticalSlot(alignment: placement?.alignment, positionY: placement?.normalizedY)
     }
 
     private nonisolated static func resolveVerticalSlot(alignment: Int?, positionY: Double?) -> VerticalSlot {
@@ -469,8 +481,8 @@ struct SubtitleOverlayView: View {
 @MainActor
 private final class SubtitleClockBox {
     fileprivate var lastSourceTime: Double = 0
-    var cues: [SubtitleCue] = []
-    var index = SubtitleCueIndex([SubtitleCue](), startTime: \.startTime, endTime: \.endTime)
+    var cues: [LunaSubtitleCue] = []
+    var index = SubtitleCueIndex([LunaSubtitleCue](), startTime: \.startTime, endTime: \.endTime)
     fileprivate var lastActiveIndices: [Int] = []
     fileprivate var styledPairCache: [SubtitleOverlayView.StyledCueCacheKey: (fill: NSAttributedString, outline: NSAttributedString?)] = [:]
 

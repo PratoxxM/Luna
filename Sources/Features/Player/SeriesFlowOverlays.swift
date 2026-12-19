@@ -1,5 +1,5 @@
 import SwiftUI
-import AetherBridge
+import LunaEngine
 
 /// Isolated leaf view for series & movie continuity («Hopp til etter rulletekst»,
 /// «Neste episode» & «Start på nytt»).

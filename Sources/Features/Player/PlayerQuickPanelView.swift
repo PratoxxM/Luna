@@ -1,5 +1,4 @@
 import SwiftUI
-import AetherBridge
 
 /// Button-anchored Lampelys popover positioned directly above the triggering bottom-bar pill.
 /// Supports direct Left/Right tab switching from full-width rows, starts deterministically on the

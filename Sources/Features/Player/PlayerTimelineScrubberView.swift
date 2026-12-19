@@ -1,6 +1,6 @@
 import SwiftUI
 import CoreGraphics
-import AetherBridge
+import LunaEngine
 
 /// Isolated leaf timeline scrubber observing `engine.clock.$currentTime` and `$bufferedPosition`
 /// (`0.5 s` / `2.0 s` buckets) and `PlayerScrubState` so scrub updates never re-render the bottom bar.
@@ -54,7 +54,7 @@ struct TimelineScrubberLeafView: View {
 
     let viewModel: PlayerViewModel
     let scrubState: PlayerScrubState
-    let engine: AetherEngine
+    let engine: LunaPlaybackEngine
     let duration: Double
     let isPaused: Bool
     var isTimelineFocused: Bool = true

@@ -1,6 +1,6 @@
 import AVFoundation
 import SwiftUI
-import AetherBridge
+import LunaEngine
 
 /// Isolated 1 Hz diagnostic HUD (`740 pt` wide, `208 pt` single-line key column)
 /// observing `engine.diagnostics.$liveTelemetry` & `$sessionCacheStatus` in a leaf view
@@ -10,11 +10,11 @@ struct NerdHUDView: View {
     static let keyColumnWidth: CGFloat = 208
     static let glassBaseOpacity: Double = 0.84
 
-    let engine: AetherEngine
+    let engine: LunaPlaybackEngine
     let viewModel: PlayerViewModel
 
-    @State private var telemetry: LiveTelemetry?
-    @State private var cacheStatus: SessionCacheStatus = .inactive
+    @State private var telemetry: LunaTelemetrySnapshot?
+    @State private var cacheStatus: LunaSessionCacheSnapshot = .inactive
     @State private var audioRouteSummary: String?
 
     static func formatSessionCacheBytes(_ currentForwardBytes: Int64, isInactive: Bool = false) -> String? {
@@ -22,7 +22,7 @@ struct NerdHUDView: View {
         return "+\(LunaByteFormatter.formatBinaryMebibytes(bytes: currentForwardBytes)) \(LunaCopy.ramBufferTitle)"
     }
 
-    static func localizedVideoRouteLabel(_ route: VideoRoute) -> String {
+    static func localizedVideoRouteLabel(_ route: LunaVideoRoute) -> String {
         switch route {
         case .none: return "inaktiv"
         case .loopback: return "maskinvare"
@@ -32,7 +32,7 @@ struct NerdHUDView: View {
         }
     }
 
-    static func localizedAudioDeliveryLabel(_ delivery: AudioDelivery) -> String {
+    static func localizedAudioDeliveryLabel(_ delivery: LunaAudioDelivery) -> String {
         switch delivery {
         case .none: return "inaktiv"
         case .noAudioInSource: return "uten lydspor"
@@ -44,8 +44,8 @@ struct NerdHUDView: View {
         }
     }
 
-    static func formatSessionCacheLabel(_ status: SessionCacheStatus) -> String? {
-        formatSessionCacheBytes(Int64(clamping: status.currentForwardBytes), isInactive: status == .inactive)
+    static func formatSessionCacheLabel(_ status: LunaSessionCacheSnapshot) -> String? {
+        formatSessionCacheBytes(status.currentForwardBytes, isInactive: !status.isActive)
     }
 
     var body: some View {
@@ -131,16 +131,11 @@ struct NerdHUDView: View {
         return "\(vDec) · \(dropped) tapte bilder"
     }
 
-    private static func safeRoundedInt(_ value: Double) -> Int? {
-        guard value.isFinite else { return nil }
-        return Int(exactly: value.rounded())
-    }
-
     static func upscaleSummary(
-        activeUpscale: UpscaleStatus?,
+        activeUpscale: LunaUpscaleStatus?,
         lowResUpscaleMode: LowResUpscaleMode,
         upscalesFullHDVideo: Bool,
-        videoFormat: VideoFormat,
+        videoFormat: LunaVideoFormat,
         sourceVideoWidth: Int32,
         sourceVideoHeight: Int32
     ) -> String {
@@ -154,14 +149,14 @@ struct NerdHUDView: View {
                 scalerPolicy = .automatic
             }
             return ActiveUpscaleSummaryInfo(
-                sourceWidth: safeRoundedInt(Double(up.sourceSize.width)) ?? 0,
-                sourceHeight: safeRoundedInt(Double(up.sourceSize.height)) ?? 0,
-                targetWidth: safeRoundedInt(Double(up.targetSize.width)) ?? 0,
-                targetHeight: safeRoundedInt(Double(up.targetSize.height)) ?? 0,
+                sourceWidth: up.sourceWidth,
+                sourceHeight: up.sourceHeight,
+                targetWidth: up.targetWidth,
+                targetHeight: up.targetHeight,
                 scaler: scalerPolicy,
-                mlScale: up.mlScale.map(Double.init),
-                isDegraded: up.degraded,
-                usesEWA: up.ewaLanczos != nil
+                mlScale: up.mlScale,
+                isDegraded: up.isDegraded,
+                usesEWA: up.usesEWA
             )
         }
         return UpscaleSummaryFormatter.summary(
@@ -305,8 +300,8 @@ struct NerdHUDView: View {
         return Self.formatBufferAndNetworkSummary(
             throughputMbps: telemetry?.networkThroughputMbps,
             forwardBufferSeconds: fwdSeconds,
-            readerWindowAheadBytes: telemetry?.readerWindowAheadBytes.map(Int64.init),
-            sessionCacheForwardBytes: Int64(clamping: cacheStatus.currentForwardBytes)
+            readerWindowAheadBytes: telemetry?.readerWindowAheadBytes,
+            sessionCacheForwardBytes: cacheStatus.isActive ? cacheStatus.currentForwardBytes : 0
         )
     }
 

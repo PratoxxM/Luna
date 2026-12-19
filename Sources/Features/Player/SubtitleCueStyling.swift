@@ -1,17 +1,21 @@
 import SwiftUI
 import UIKit
-import AetherBridge
+import LunaEngine
 
 /// Pure two-pass CoreText subtitle styling helpers extracted from `SubtitleOverlayView`.
 /// Preserves positive `strokeWidth` + `round` lineJoin + `NSShadow` behind opaque paper-white fill
 /// so variable SF Pro glyphs never render internal overlapping-contour seams on HDR/Dolby Vision TVs.
 extension SubtitleOverlayView {
     struct StyledCueCacheKey: Hashable {
-        let cueID: SubtitleCue.ID
+        let cueID: LunaSubtitleCue.ID
         let textOverride: String?
         let pointSize: CGFloat
         let preset: HDRSubtitlePreset
         let rangeMode: SubtitleDynamicRangeMode
+        let videoFormat: LunaVideoFormat
+        let isDynamicRangeConfirmed: Bool
+        let roomKind: LunaRoomKind
+        let luminanceCurve: LunaSubtitleLuminanceCurve
         let applyOutline: Bool
         let fontRevision: UInt64
     }
@@ -21,21 +25,24 @@ extension SubtitleOverlayView {
     static func previewCueView(
         text: String,
         comfort: ComfortPreferences,
-        rangeMode: SubtitleDynamicRangeMode
+        rangeMode: SubtitleDynamicRangeMode,
+        roomProfile: LunaRoomProfile = .standard
     ) -> some View {
-        makeStyledPlainCue(text, comfort: comfort, rangeMode: rangeMode)
+        makeStyledPlainCue(text, comfort: comfort, rangeMode: rangeMode, roomProfile: roomProfile)
     }
 
     @ViewBuilder
     static func makeStyledPlainCue(
         _ text: String,
         comfort: ComfortPreferences,
-        rangeMode: SubtitleDynamicRangeMode
+        rangeMode: SubtitleDynamicRangeMode,
+        roomProfile: LunaRoomProfile = .standard
     ) -> some View {
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
         let styled = makePlainStyledPair(
             text, pointSize: comfort.subtitleFontSize.pointSize,
-            preset: comfort.hdrSubtitlePreset, rangeMode: rangeMode, applyOutline: boxAlpha == 0
+            preset: comfort.hdrSubtitlePreset, rangeMode: rangeMode,
+            roomProfile: roomProfile, applyOutline: boxAlpha == 0
         )
         styledCueContainer(
             fillAttributedText: styled.fill,
@@ -107,19 +114,38 @@ extension SubtitleOverlayView {
         pointSize: CGFloat,
         preset: HDRSubtitlePreset,
         rangeMode: SubtitleDynamicRangeMode,
+        roomProfile: LunaRoomProfile = .standard,
         applyOutline: Bool
     ) -> (fill: NSAttributedString, outline: NSAttributedString?) {
-        let mult = preset.paperWhiteComponents(for: rangeMode)
+        let luminanceSpec = LunaSubtitleLuminancePolicy.resolve(
+            dynamicRange: rangeMode.lunaDynamicRangeState,
+            roomProfile: roomProfile,
+            preset: preset.lunaPreset
+        )
+        return makePlainStyledPair(
+            text,
+            pointSize: pointSize,
+            luminanceSpec: luminanceSpec,
+            applyOutline: applyOutline
+        )
+    }
+
+    static func makePlainStyledPair(
+        _ text: String,
+        pointSize: CGFloat,
+        luminanceSpec: LunaSubtitleLuminanceSpec,
+        applyOutline: Bool
+    ) -> (fill: NSAttributedString, outline: NSAttributedString?) {
         let font = LunaTheme.Font.subtitleCueUIFont(size: pointSize)
         let paragraph = subtitleParagraphStyle()
         let fillAttrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: UIColor(red: mult.r, green: mult.g, blue: mult.b, alpha: 1.0),
+            .foregroundColor: luminanceSpec.fillUIColor,
             .paragraphStyle: paragraph,
         ]
         let fill = NSAttributedString(string: text, attributes: fillAttrs)
         guard applyOutline else { return (fill, nil) }
-        let outlineStyle = SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: preset, rangeMode: rangeMode)
+        let outlineStyle = SubtitleOverlayLayout.SubtitleOutlineStyle(luminanceSpec.outline)
         let outline = NSAttributedString(
             string: text,
             attributes: outlinePassAttributes(
@@ -133,18 +159,17 @@ extension SubtitleOverlayView {
     }
 
     func buildRichStyledPair(
-        from runs: [SubtitleTextRun],
+        from runs: [LunaSubtitleTextRun],
         pointSize: CGFloat,
-        rangeMode: SubtitleDynamicRangeMode,
+        luminanceSpec: LunaSubtitleLuminanceSpec,
         applyOutline: Bool
     ) -> (fill: NSAttributedString, outline: NSAttributedString?) {
         _ = fontRegistry?.registrationRevision
         let fillResult = NSMutableAttributedString()
         let outlineResult = applyOutline ? NSMutableAttributedString() : nil
-        let mult = comfort.hdrSubtitlePreset.paperWhiteComponents(for: rangeMode)
         let paragraph = Self.subtitleParagraphStyle()
         let outlineStyle = applyOutline
-            ? SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: comfort.hdrSubtitlePreset, rangeMode: rangeMode)
+            ? SubtitleOverlayLayout.SubtitleOutlineStyle(luminanceSpec.outline)
             : nil
         let shadow = outlineStyle.map { Self.subtitleDropShadow(style: $0) }
 
@@ -153,14 +178,7 @@ extension SubtitleOverlayView {
             let font = LunaTheme.Font.subtitleCueUIFont(
                 descriptor: descriptor, size: pointSize, isBold: run.isBold, isItalic: run.isItalic
             )
-            let fgColor = run.color.map { c in
-                UIColor(
-                    red: (Double(c.r) / 255.0) * mult.r,
-                    green: (Double(c.g) / 255.0) * mult.g,
-                    blue: (Double(c.b) / 255.0) * mult.b,
-                    alpha: 1.0
-                )
-            } ?? UIColor(red: mult.r, green: mult.g, blue: mult.b, alpha: 1.0)
+            let fgColor = luminanceSpec.richTextUIColor(for: run.color)
 
             var fillAttrs: [NSAttributedString.Key: Any] = [
                 .font: font,

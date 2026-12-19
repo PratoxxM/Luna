@@ -3,17 +3,18 @@
 import PackageDescription
 
 let package = Package(
-    name: "AetherBridge",
+    name: "LunaEngine",
     platforms: [
         .tvOS(.v26),
     ],
     products: [
         .library(
-            name: "AetherBridge",
-            targets: ["AetherBridge"]
+            name: "LunaEngine",
+            targets: ["LunaEngine"]
         ),
     ],
     dependencies: [
+        .package(path: "../LunaEngineCore"),
         .package(
             url: "https://github.com/superuser404notfound/AetherEngine.git",
             exact: "7.83.0",
@@ -28,8 +29,9 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "AetherBridge",
+            name: "LunaEngine",
             dependencies: [
+                .product(name: "LunaEngineCore", package: "LunaEngineCore"),
                 .product(name: "AetherEngine", package: "AetherEngine"),
             ]
         ),

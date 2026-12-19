@@ -1,7 +1,7 @@
 import Observation
 import SwiftUI
 import UIKit
-import AetherBridge
+import LunaEngine
 
 /// Coordinates bottom-OSD visibility, `12 s` OLED pause rest, quick-panel popovers,
 /// Siri Remote `Play/Pause` focus handoff, and the 6-step `Menu` (`onExitCommand`) ladder.
@@ -216,8 +216,8 @@ final class PlayerOSDCoordinator {
     }
 
     func handlePlaybackPhaseChange(
-        oldPhase: PlaybackPhase,
-        newPhase: PlaybackPhase,
+        oldPhase: LunaPlaybackPhase,
+        newPhase: LunaPlaybackPhase,
         viewModel: PlayerViewModel,
         autoPlayNextEpisode: Bool,
         onClosePlayer: () -> Void

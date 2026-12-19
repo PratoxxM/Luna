@@ -1,6 +1,6 @@
 import Foundation
 import UIKit
-import AetherBridge
+import LunaEngine
 
 extension PlayerSessionController {
     func playNextEpisode(_ next: TvNextEpisodeSummary) {
@@ -17,14 +17,14 @@ extension PlayerSessionController {
         if let nextTok = handoff.streamToken, nextTok.count >= 8 {
             if matchedSessionId != nil {
                 if let oldTok = registeredStreamToken, oldTok.count >= 8, oldTok != nextTok {
-                    EngineLog.unregisterSecret(oldTok)
+                    LunaEngineSecurity.unregisterSecret(oldTok)
                 }
                 if !handoff.secretRegistered && registeredStreamToken != nextTok {
-                    _ = EngineLog.registerSecret(nextTok)
+                    _ = LunaEngineSecurity.registerSecret(nextTok)
                 }
                 registeredStreamToken = nextTok
             } else {
-                EngineLog.unregisterSecret(nextTok)
+                LunaEngineSecurity.unregisterSecret(nextTok)
             }
         }
         switchSourceTask?.cancel(); switchSourceTask = nil
@@ -218,7 +218,7 @@ extension PlayerSessionController {
         embeddedFontRegistry.clearAndUnregisterAll()
 
         if let oldTok = registeredStreamToken, oldTok.count >= 8 {
-            EngineLog.unregisterSecret(oldTok)
+            LunaEngineSecurity.unregisterSecret(oldTok)
             registeredStreamToken = nil
         }
         activeSession = nil
@@ -454,7 +454,7 @@ extension PlayerSessionController {
         }
 
         if let tok = registeredStreamToken, tok.count >= 8 {
-            EngineLog.unregisterSecret(tok)
+            LunaEngineSecurity.unregisterSecret(tok)
             registeredStreamToken = nil
         }
         host.nextEpisodePrewarmer.unregisterPrewarmSecretOnTeardown()

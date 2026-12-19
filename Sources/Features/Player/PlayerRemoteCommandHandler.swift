@@ -1,6 +1,5 @@
 import Foundation
 import Observation
-import AetherBridge
 
 /// Executes deduplicated remote playback commands delivered over WS `playback.command`
 /// or the 15s HTTP heartbeat fallback, and manages remote-action status toasts.

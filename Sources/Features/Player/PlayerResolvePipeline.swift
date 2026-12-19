@@ -1,6 +1,6 @@
 import Foundation
 import UIKit
-import AetherBridge
+import LunaEngine
 
 struct PendingStopSnapshot {
     let client: LunaCoreClient?
@@ -256,7 +256,7 @@ enum PlayerResolvePipeline {
                 var stoppedOrphanSid: String?
                 if let latePrep = await inflightPrep?.value {
                     if let lateTok = latePrep.playbackSession?.streamToken, lateTok.count >= 8 {
-                        EngineLog.unregisterSecret(lateTok)
+                        LunaEngineSecurity.unregisterSecret(lateTok)
                     }
                     if let orphanSid = latePrep.playbackSession?.sessionId ?? latePrep.prepareToken,
                        !orphanSid.isEmpty {
@@ -335,7 +335,7 @@ enum PlayerResolvePipeline {
         }
     }
 
-    nonisolated static func errorCategory(for kind: PlaybackErrorKind) -> PlaybackErrorCategory {
+    nonisolated static func errorCategory(for kind: LunaPlaybackErrorKind) -> PlaybackErrorCategory {
         switch kind {
         case .sourceOpenFailed: return .sourceOpenFailed
         case .sourceRefused: return .sourceRefused
@@ -347,13 +347,13 @@ enum PlayerResolvePipeline {
         case .audioBridgeProducedNoOutput: return .audioBridgeProducedNoOutput
         case .storageExhausted: return .storageExhausted
         case .dolbyVisionRequiresHardware: return .dolbyVisionRequiresHardware
-        default: return .unknown
+        case .unknown: return .unknown
         }
     }
 
     nonisolated static func friendlyEngineErrorMessage(
         rawMessage: String,
-        errorInfo: PlaybackErrorInfo?
+        errorInfo: LunaPlaybackErrorInfo?
     ) -> String {
         guard let errorInfo else {
             return LunaCopy.friendlyEngineErrorMessage(rawMessage)
@@ -371,7 +371,7 @@ enum PlayerResolvePipeline {
 
     nonisolated static func friendlyEngineFailure(
         _ error: Error,
-        engineErrorInfo: PlaybackErrorInfo?,
+        engineErrorInfo: LunaPlaybackErrorInfo?,
         fallback: String = "Kunne ikke nå LunaCore akkurat nå. Prøv igjen om litt."
     ) -> String {
         if error is LunaCoreError || error is URLError {
@@ -417,8 +417,8 @@ enum PlayerResolvePipeline {
     }
 
     nonisolated static func shouldPauseEngineOnDismiss(
-        engineState: PlaybackState,
-        playbackPhase: PlaybackPhase
+        engineState: LunaPlaybackState,
+        playbackPhase: LunaPlaybackPhase
     ) -> Bool {
         switch engineState {
         case .playing, .loading, .seeking:

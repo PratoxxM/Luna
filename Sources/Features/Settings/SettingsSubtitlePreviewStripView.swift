@@ -1,4 +1,5 @@
 import SwiftUI
+import LunaEngine
 
 /// Compact live cinematic subtitle preview strip displayed at the top of `Innstillinger → Undertekster`
 /// (`Utseende` panel) so `Kveldslys`, `Tekststørrelse`, and `Tekstbakgrunn` changes render immediately
@@ -13,14 +14,20 @@ struct SettingsSubtitlePreviewStripView: View {
     }
 
     let comfort: ComfortPreferences
+    var roomProfile: LunaRoomProfile = .standard
+    var dynamicRangeState: LunaDynamicRangeState = .confirmed(.sdr)
 
     var body: some View {
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
+        let luminanceSpec = LunaSubtitleLuminancePolicy.resolve(
+            dynamicRange: dynamicRangeState,
+            roomProfile: roomProfile,
+            preset: comfort.hdrSubtitlePreset.lunaPreset
+        )
         let styled = SubtitleOverlayView.makePlainStyledPair(
             Self.samplePreviewText,
             pointSize: Self.previewPointSize(for: comfort.subtitleFontSize),
-            preset: comfort.hdrSubtitlePreset,
-            rangeMode: .sdr,
+            luminanceSpec: luminanceSpec,
             applyOutline: boxAlpha == 0
         )
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)

@@ -55,7 +55,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run LunaCoreTests on Linux
-        run: swift test
+        run: |
+          swift test --package-path Packages/LunaEngineCore
+          swift test
 
   tvos-screenshots:
     name: Build & Capture 4K (@2x) Simulator Screens
@@ -78,7 +80,7 @@ jobs:
             build/SourcePackages
             build-vision/CompilationCache.noindex
             ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
-          key: tvos-sim-cache-${{ runner.os }}-${{ hashFiles('Packages/AetherBridge/Package.swift', 'project.yml') }}
+          key: tvos-sim-cache-${{ runner.os }}-${{ hashFiles('Packages/LunaEngine/Package.swift', 'Packages/LunaEngineCore/Package.swift', 'project.yml') }}
           restore-keys: |
             tvos-sim-cache-${{ runner.os }}-
 

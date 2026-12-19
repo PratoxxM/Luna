@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 import UIKit
-import AetherBridge
+import LunaEngine
 
 struct MainNavigationShell: View {
     @Environment(AppSessionStore.self) private var sessionStore
@@ -9,7 +9,7 @@ struct MainNavigationShell: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var navBarVisibility: LunaNavigationBarVisibility
 
-    let engine: AetherEngine
+    let playbackEngine: LunaPlaybackEngine
     let previewConfiguration: PreviewLaunchConfiguration?
     @State private var selectedTab: MainNavigationTab
     @State private var lastBootstrapRefreshAt: Date = .distantPast
@@ -27,10 +27,10 @@ struct MainNavigationShell: View {
     @State private var searchViewModel: SearchViewModel
 
     init(
-        engine: AetherEngine,
+        playbackEngine: LunaPlaybackEngine,
         previewConfiguration: PreviewLaunchConfiguration? = nil
     ) {
-        self.engine = engine
+        self.playbackEngine = playbackEngine
         self.previewConfiguration = previewConfiguration
         let initialTab: MainNavigationTab
         switch previewConfiguration?.screen {
@@ -105,7 +105,7 @@ struct MainNavigationShell: View {
                 ? "Kunne ikke lese svaret fra LunaCore akkurat nå."
                 : nil
             PlayerContainerView(
-                engine: engine,
+                engine: playbackEngine,
                 comfort: sessionStore.comfort,
                 initialRequest: PreviewMockFixtures.playerLaunchRequest(for: screen),
                 isPreviewMode: true,
@@ -371,7 +371,7 @@ struct MainNavigationShell: View {
         }
         .fullScreenCover(item: $sessionStore.activePlaybackTarget) { launchRequest in
             PlayerContainerView(
-                engine: engine,
+                engine: playbackEngine,
                 comfort: sessionStore.comfort,
                 initialRequest: launchRequest,
                 onDismiss: {
@@ -467,16 +467,16 @@ struct MainNavigationShell: View {
             if PlayerAudioSessionCoordinator.shouldResetHeldDisplayCriteriaOnScenePhase(
                 isBackgroundScene: phase == .background,
                 hasActivePlayback: sessionStore.activePlaybackTarget != nil,
-                engineState: engine.state
+                engineState: playbackEngine.state
             ) {
-                PlayerAudioSessionCoordinator.shared.flushDeferredDisplayCriteriaResetIfIdle(engine: engine)
+                PlayerAudioSessionCoordinator.shared.flushDeferredDisplayCriteriaResetIfIdle(engine: playbackEngine)
             }
             if phase != .active {
                 return
             }
             ArtworkPipeline.shared.handleSceneDidBecomeActive()
             sessionStore.refreshDetectedDeviceCapabilities()
-            if AetherEngine.displayCapabilities.supportsHDR == false {
+            if LunaPlaybackEngine.displayCapabilities.supportsHDR == false {
                 capabilitySettleTask?.cancel()
                 capabilitySettleTask = Task {
                     try? await Task.sleep(nanoseconds: 250_000_000)
@@ -511,7 +511,7 @@ struct MainNavigationShell: View {
         }
         .onChange(of: sessionStore.comfort.menuDisplayMode) { _, mode in
             if mode == .sdr60Hz && sessionStore.activePlaybackTarget == nil {
-                PlayerAudioSessionCoordinator.shared.flushDeferredDisplayCriteriaResetIfIdle(engine: engine)
+                PlayerAudioSessionCoordinator.shared.flushDeferredDisplayCriteriaResetIfIdle(engine: playbackEngine)
             }
         }
     }

@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import CoreText
 import Foundation
 import Observation
@@ -68,7 +68,7 @@ final class EmbeddedFontRegistry {
         return nil
     }
 
-    func ingest(attachments: [FontAttachment]) {
+    func ingest(attachments: [LunaFontAttachment]) {
         ingestRawAttachments(
             attachments.map {
                 RawFontAttachment(filename: $0.filename, mimeType: $0.mimeType, data: $0.data)

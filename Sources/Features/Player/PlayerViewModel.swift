@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SwiftUI
 import Combine
-import AetherBridge
+import LunaEngine
 
 @MainActor
 @Observable
@@ -10,7 +10,7 @@ final class PlayerViewModel {
     nonisolated static let audioDelayDebounceNs: UInt64 = 220_000_000
     nonisolated static let relativeSeekDebounceNs: UInt64 = 150_000_000
 
-    let engine: AetherEngine
+    let engine: LunaPlaybackEngine
     let comfort: ComfortPreferences
     let transport: any PlayerTransportControlling
 
@@ -26,14 +26,14 @@ final class PlayerViewModel {
     @ObservationIgnored var didBindEnginePublishers: Bool = false
 
     init(
-        engine: AetherEngine,
+        engine: LunaPlaybackEngine,
         comfort: ComfortPreferences,
         transport: (any PlayerTransportControlling)? = nil,
         preferenceStore: PlaybackPreferenceStore = PlaybackPreferenceStore(),
-        streamPrewarmer: any NextEpisodeStreamPrewarming = AetherNextEpisodeStreamPrewarmer(),
+        streamPrewarmer: any NextEpisodeStreamPrewarming = LunaNextEpisodeStreamPrewarmer(),
         bindOnInit: Bool = true
     ) {
-        let resolvedTransport = transport ?? AetherEngineTransport(engine: engine)
+        let resolvedTransport = transport ?? LunaEngineTransport(engine: engine)
         self.engine = engine
         self.comfort = comfort
         self.transport = resolvedTransport
@@ -174,8 +174,8 @@ final class PlayerViewModel {
     // MARK: - Restore & QoS Forwarders
 
     var isRestoringFromBackground: Bool { get { restoreController.isRestoringFromBackground } set { restoreController.isRestoringFromBackground = newValue } }
-    var playbackPhase: PlaybackPhase { get { qosReporter.playbackPhase } set { qosReporter.playbackPhase = newValue } }
-    var videoFormat: VideoFormat { get { qosReporter.effectiveOutputVideoFormat } set { qosReporter.videoFormat = newValue } }
+    var playbackPhase: LunaPlaybackPhase { get { qosReporter.playbackPhase } set { qosReporter.playbackPhase = newValue } }
+    var videoFormat: LunaVideoFormat { get { qosReporter.effectiveOutputVideoFormat } set { qosReporter.videoFormat = newValue } }
     var remoteCommandToastMessage: String? { remoteCommandHandler.remoteCommandToastMessage }
 
     func updateInitialScenePhase(_ phase: ScenePhase) { restoreController.updateInitialScenePhase(phase) }
@@ -241,7 +241,7 @@ final class PlayerViewModel {
 
     // MARK: - Static Restore Helpers
 
-    nonisolated static func isActiveTransportIntent(playbackPhase: PlaybackPhase, engineState: PlaybackState) -> Bool {
+    nonisolated static func isActiveTransportIntent(playbackPhase: LunaPlaybackPhase, engineState: LunaPlaybackState) -> Bool {
         PlayerRestoreController.isActiveTransportIntent(playbackPhase: playbackPhase, engineState: engineState)
     }
 }

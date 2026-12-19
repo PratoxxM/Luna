@@ -1,5 +1,5 @@
 import SwiftUI
-import AetherBridge
+import LunaEngine
 
 struct SettingsServerDiagnosticsSectionView: View {
     nonisolated static let maintenanceRowsAreDestructive: Bool = false
@@ -42,7 +42,7 @@ struct SettingsServerDiagnosticsSectionView: View {
             SettingsSectionPanel(title: "Om denne Apple TV-en", headerSpacing: 10) {
                 LunaInfoRow(
                     title: "App og motor",
-                    value: "Luna \(AppSessionStore.currentAppVersionDisplayString()) · AetherEngine \(AetherEngine.version)",
+                    value: "Luna \(AppSessionStore.currentAppVersionDisplayString()) · AetherEngine \(LunaEngineInfo.runtimeVersion)",
                     compact: true
                 )
                 LunaListDivider()
@@ -180,8 +180,8 @@ struct SettingsServerDiagnosticsSectionView: View {
                         ItemDetailMemoryCache.shared.clear()
                         await DiskSWRStore.clearAllAsync()
                         await ArtworkPipeline.shared.clearAll()
-                        AetherEngine.discardPrewarmedSources()
-                        AetherEngine.discardRetainedSessionCache()
+                        LunaPrewarmService.discardPrewarmedSources()
+                        LunaPrewarmService.discardRetainedSessionCache()
                         sessionStore.notifyContentMutated()
                         await onRefreshCacheMetrics()
                         cacheNoticeTask?.cancel()
@@ -246,7 +246,7 @@ struct SettingsServerDiagnosticsSectionView: View {
 
     private var activeAVChainValue: String {
         let caps = sessionStore.detectedDeviceCapabilities
-        let display = AetherEngine.displayCapabilities
+        let display = LunaPlaybackEngine.displayCapabilities
         return LunaCopy.activeAVChainSummary(
             roomName: sessionStore.roomName,
             hardwareProfile: sessionStore.hardwareProfile,

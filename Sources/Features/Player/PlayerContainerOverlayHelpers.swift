@@ -1,5 +1,4 @@
 import SwiftUI
-import AetherBridge
 
 extension PlayerContainerView {
     @ViewBuilder

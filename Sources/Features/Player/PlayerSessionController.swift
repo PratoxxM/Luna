@@ -1,8 +1,8 @@
 import Foundation
 import Observation
-import AetherBridge
+import LunaEngine
 
-/// Owns playback resolution, warm/cold `AetherEngine` mount, episode & source switches,
+/// Owns playback resolution, warm/cold `LunaPlaybackEngine` mount, episode & source switches,
 /// curtain watchdog, two-phase dismissal, and `PlaybackStopReceipt` dispatch.
 @MainActor
 @Observable
@@ -47,7 +47,7 @@ final class PlayerSessionController {
     }
 
     @ObservationIgnored weak var host: PlayerViewModel?
-    @ObservationIgnored let engine: AetherEngine
+    @ObservationIgnored let engine: LunaPlaybackEngine
     @ObservationIgnored let comfort: ComfortPreferences
     @ObservationIgnored let transport: any PlayerTransportControlling
     @ObservationIgnored let embeddedFontRegistry = EmbeddedFontRegistry()
@@ -108,7 +108,7 @@ final class PlayerSessionController {
     }
 
     init(
-        engine: AetherEngine,
+        engine: LunaPlaybackEngine,
         comfort: ComfortPreferences,
         transport: any PlayerTransportControlling
     ) {
@@ -146,7 +146,7 @@ final class PlayerSessionController {
         )
     }
 
-    func attachStillView(_ view: AetherStillView?) {
+    func attachStillView(_ view: LunaStillView?) {
         transport.attachStillView(view)
     }
 
@@ -352,11 +352,11 @@ final class PlayerSessionController {
         pendingHandedOverSessionId = incomingSessionId
         let incomingTok: String? = if let tok = request.preparedSession?.streamToken, tok.count >= 8 { tok } else { nil }
         if let oldTok = registeredStreamToken, oldTok.count >= 8, oldTok != incomingTok {
-            EngineLog.unregisterSecret(oldTok)
+            LunaEngineSecurity.unregisterSecret(oldTok)
         }
         if let incomingTok {
             if !request.preparedStreamSecretRegistered && registeredStreamToken != incomingTok {
-                _ = EngineLog.registerSecret(incomingTok)
+                _ = LunaEngineSecurity.registerSecret(incomingTok)
             }
             registeredStreamToken = incomingTok
         } else {
@@ -375,7 +375,7 @@ final class PlayerSessionController {
             pendingHandedOverSessionId = nil
             activeClient = nil
             if let incomingTok, !request.preparedStreamSecretRegistered {
-                EngineLog.unregisterSecret(incomingTok)
+                LunaEngineSecurity.unregisterSecret(incomingTok)
             }
             if incomingTok != nil {
                 registeredStreamToken = nil
@@ -410,11 +410,8 @@ final class PlayerSessionController {
 
         let previousToken = registeredStreamToken
         if session.streamToken.count >= 8, session.streamToken != previousToken {
-            _ = EngineLog.registerSecret(session.streamToken)
+            _ = LunaEngineSecurity.registerSecret(session.streamToken)
         }
-        // AE-G02: Disable forward subtitle prefetch while preserving 10 s delay history.
-        engine.maximumSubtitleAdvanceSeconds = 0
-        engine.maximumSubtitleDelaySeconds = 10
 
         let initialAudioDelayMs = host.trackController.prepareForEngineMount()
         let initialWirelessRoute = host.trackController.isWirelessAudioRouteActive
@@ -464,7 +461,7 @@ final class PlayerSessionController {
             guard !didTeardown, !isDismissing else { throw CancellationError() }
         } catch {
             if session.streamToken.count >= 8, session.streamToken != previousToken {
-                EngineLog.unregisterSecret(session.streamToken)
+                LunaEngineSecurity.unregisterSecret(session.streamToken)
             }
             throw error
         }
@@ -481,7 +478,7 @@ final class PlayerSessionController {
         registeredStreamToken = session.streamToken.count >= 8 ? session.streamToken : previousToken
         startupState.resolveHeadline = session.selectedCandidate.displayHeadline
         if let prev = previousToken, prev.count >= 8, prev != session.streamToken {
-            EngineLog.unregisterSecret(prev)
+            LunaEngineSecurity.unregisterSecret(prev)
         }
         host.trackController.completeEngineMount(
             session: session, initialAudioDelayMs: initialAudioDelayMs,

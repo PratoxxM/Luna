@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import AVFoundation
 import Foundation
 import MediaPlayer
@@ -10,9 +10,9 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
     @MainActor
     private func buildOpts(
         session: TvPlaybackSession, client: LunaCoreClient, comfort: ComfortPreferences,
-        delay: Double = 0, displayCaps: DisplayCapabilities = AetherEngine.displayCapabilities, deviceCaps: TvDeviceCapabilities? = nil,
+        delay: Double = 0, displayCaps: LunaDisplayCapabilities = LunaPlaybackEngine.displayCapabilities, deviceCaps: TvDeviceCapabilities? = nil,
         memoryProfile: DeviceMemoryProfile, availableMB: UInt64 = 6 * 1024
-    ) -> LoadOptions {
+    ) -> LunaLoadConfiguration {
         PlayerEngineConfigurator.buildLoadOptions(
             session: session, client: client, comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: delay,
             displayCapabilities: displayCaps, deviceCapabilities: deviceCaps,
@@ -22,7 +22,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
     @MainActor
     private func applyReloadSnapshot(
-        session: TvPlaybackSession, comfort: ComfortPreferences, displayCaps: DisplayCapabilities, to opts: inout LoadOptions
+        session: TvPlaybackSession, comfort: ComfortPreferences, displayCaps: LunaDisplayCapabilities, to opts: inout LunaLoadConfiguration
     ) {
         let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(comfort: comfort, audioEnhancement: .reference, audioDelaySeconds: 0, session: session, displayCapabilities: displayCaps)
         PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &opts)
@@ -65,7 +65,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
 
         let client = try MockURLProtocol.makeClient(host: h.host)
         let hdr10Session = PlayerTestFixtures.makeMovieSession(sizeBytes: 64_424_509_440, declaredDurationSeconds: 9960, preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true, objectAudioLayout: "5.1.2")
-        let hdr10OnlyCaps = DisplayCapabilities(supportsHDR: true, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true)
+        let hdr10OnlyCaps = LunaDisplayCapabilities(supportsHDR: true, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true)
         let optsHigh = buildOpts(session: hdr10Session, client: client, comfort: comfort, delay: Double(comfort.audioDelayMs) / 1000.0, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 2_048)
         XCTAssertEqual(optsHigh.audioDelaySeconds, -0.045, accuracy: 0.0001)
         XCTAssertFalse(optsHigh.preferDualLayerDolbyVision || optsHigh.foldsDolbyVisionFEL)
@@ -74,25 +74,29 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertTrue(optsHigh.confirmAtmos)
         XCTAssertFalse(optsHigh.retainsSessionCacheAfterStop)
         XCTAssertEqual(optsHigh.sessionCacheByteBudget, 1_024 * 1_048_576)
+        XCTAssertEqual(optsHigh.sessionCacheHardLimitBytes, (1_024 + 256) * 1_048_576)
         XCTAssertEqual(optsHigh.sessionCacheFreeReserveBytes, 2 * 1_073_741_824)
+        XCTAssertEqual(optsHigh.sourceTailPrefetchBytes, 1_048_576)
+        XCTAssertTrue(optsHigh.boundsResumedHeadFetch)
         XCTAssertEqual(optsHigh.maxConcurrentSourceRequests, 8)
         XCTAssertEqual(optsHigh.forwardBufferSegments, 96)
-        XCTAssertEqual(optsHigh.sourceOpenPolicy, SourceOpenPolicy(firstByteTimeout: 15, sizeProbeTimeout: 25))
+        XCTAssertEqual(optsHigh.sourceOpenPolicy, LunaSourceOpenPolicy(firstByteTimeout: 15, sizeProbeTimeout: 25))
         XCTAssertTrue(optsHigh.deinterlaceDecomb)
         XCTAssertNotNil(optsHigh.ewaLanczos)
         XCTAssertFalse(optsHigh.skipsContainerAttachments || optsHigh.readsContainerAttachmentsAtOpen || optsHigh.recognizesBitmapSubtitleText)
 
         let opts7GB = buildOpts(session: hdr10Session, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 7 * 1024)
         XCTAssertEqual(opts7GB.sessionCacheByteBudget, 4 * 1_073_741_824)
+        XCTAssertEqual(opts7GB.sessionCacheHardLimitBytes, 4 * 1_073_741_824)
         let opts4GBHeadroom = buildOpts(session: hdr10Session, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 4 * 1024)
         XCTAssertEqual(opts4GBHeadroom.sessionCacheByteBudget, (4_096 - 1_024) * 1_048_576)
         let archiveSession = PlayerTestFixtures.makeMovieSession(source: "archive", tier: "archive", preferDualLayerDolbyVision: false, foldsDolbyVisionFEL: true)
         let optsArchive = buildOpts(session: archiveSession, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 4 * 1024)
-        XCTAssertEqual(optsArchive.sourceOpenPolicy, SourceOpenPolicy(firstByteTimeout: 28, sizeProbeTimeout: 45))
+        XCTAssertEqual(optsArchive.sourceOpenPolicy, LunaSourceOpenPolicy(firstByteTimeout: 28, sizeProbeTimeout: 45))
 
         func assertDVOpts(
-            _ opts: LoadOptions, dualLayer: Bool, handling: DolbyVisionHandling,
-            preferHDR10Plus: Bool? = nil, layout: SpatialSpeakerLayout, confirmAtmos: Bool? = nil,
+            _ opts: LunaLoadConfiguration, dualLayer: Bool, handling: LunaDolbyVisionHandling,
+            preferHDR10Plus: Bool? = nil, layout: LunaSpatialSpeakerLayout, confirmAtmos: Bool? = nil,
             file: StaticString = #filePath, line: UInt = #line
         ) {
             XCTAssertEqual(opts.preferDualLayerDolbyVision, dualLayer, file: file, line: line)
@@ -109,7 +113,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
             videoRangeType: "DOVI", dvProfile: 7, dvEnhancementLayer: "FEL",
             preferDualLayerDolbyVision: true, foldsDolbyVisionFEL: true, dolbyVisionHandling: "automatic", objectAudioLayout: "7.1.4"
         )
-        let dvPanelCaps = DisplayCapabilities(supportsHDR: true, supportsDolbyVision: true, supportsHDR10: true, supportsHLG: true)
+        let dvPanelCaps = LunaDisplayCapabilities(supportsHDR: true, supportsDolbyVision: true, supportsHDR10: true, supportsHLG: true)
         comfort.roomProfileLock = .stua; comfort.dualLayerOverride = .forceOn
         let lockedStuaOpts = buildOpts(session: dvFelSession, client: client, comfort: comfort, displayCaps: dvPanelCaps, memoryProfile: a19Profile)
         assertDVOpts(lockedStuaOpts, dualLayer: false, handling: .baseLayerOnly, preferHDR10Plus: true, layout: .l512)
@@ -143,7 +147,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         assertDVOpts(autoDvReloadOpts, dualLayer: true, handling: .automatic, preferHDR10Plus: false, layout: .l714)
 
         // .auto on dv-fel-714 session preserves DV P7 FEL & 7.1.4 under transient tvOS background revocation
-        let revokedCaps = DisplayCapabilities(supportsHDR: false, supportsDolbyVision: false, supportsHDR10: false, supportsHLG: false)
+        let revokedCaps = LunaDisplayCapabilities(supportsHDR: false, supportsDolbyVision: false, supportsHDR10: false, supportsHLG: false)
         var revokedRestoreOpts = reloadedStuaOpts
         applyReloadSnapshot(session: dvFelSession, comfort: comfort, displayCaps: revokedCaps, to: &revokedRestoreOpts)
         assertDVOpts(revokedRestoreOpts, dualLayer: true, handling: .automatic, preferHDR10Plus: false, layout: .l714, confirmAtmos: true)
@@ -190,6 +194,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertFalse(ocrLowRAMOpts.retainsSessionCacheAfterStop)
         XCTAssertEqual(ocrLowRAMOpts.forwardBufferSegments, 48)
         XCTAssertEqual(ocrLowRAMOpts.sessionCacheByteBudget, 0)
+        XCTAssertNil(ocrLowRAMOpts.sessionCacheHardLimitBytes)
 
         // 1080p SDR upscale .off disables all upscaling; .auto enables EWA Lanczos; HDR10+ handling follows room & forceOff
         let sdr1080 = PlayerTestFixtures.makeMovieSession(sessionId: "sess-1080p-1", itemId: "movie:tmdb:603", tmdbId: 603, title: "The Matrix", resolution: "1080p", videoRangeType: "SDR", videoCodec: "h264", dolbyVisionHandling: "baseLayerOnly")
@@ -210,6 +215,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         comfort.roomProfileLock = .kjellerstua
         let kjellerStrip = buildOpts(session: sdr1080, client: client, comfort: comfort, memoryProfile: a19Profile, availableMB: 6 * 1024)
         XCTAssertEqual(kjellerStrip.hdr10PlusHandling, .strip)
+        XCTAssertEqual(kjellerStrip.dolbyVisionHandling, .baseLayerOnlyForProfile7)
         comfort.roomProfileLock = .auto
         comfort.dualLayerOverride = .auto
         #if os(tvOS)

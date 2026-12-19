@@ -94,7 +94,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run LunaCoreTests on Linux
-        run: swift test
+        run: |
+          swift test --package-path Packages/LunaEngineCore
+          swift test
 
   test-tvos:
     name: LunaTests (tvOS Simulator)
@@ -117,7 +119,7 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             build/SourcePackages
             ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
-          key: tvos-sim-cache-${{ runner.os }}-${{ hashFiles('Packages/AetherBridge/Package.swift', 'project.yml') }}
+          key: tvos-sim-cache-${{ runner.os }}-${{ hashFiles('Packages/LunaEngine/Package.swift', 'Packages/LunaEngineCore/Package.swift', 'project.yml') }}
           restore-keys: |
             tvos-sim-cache-${{ runner.os }}-
 
@@ -198,7 +200,7 @@ jobs:
             ~/Library/Caches/org.swift.swiftpm
             build/SourcePackages
             ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
-          key: tvos-release-cache-${{ runner.os }}-${{ hashFiles('Packages/AetherBridge/Package.swift', 'project.yml') }}
+          key: tvos-release-cache-${{ runner.os }}-${{ hashFiles('Packages/LunaEngine/Package.swift', 'Packages/LunaEngineCore/Package.swift', 'project.yml') }}
           restore-keys: |
             tvos-release-cache-${{ runner.os }}-
 

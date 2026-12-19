@@ -1,5 +1,5 @@
 import SwiftUI
-import AetherBridge
+import LunaEngine
 
 enum SettingsCategory: String, CaseIterable, Identifiable, Sendable {
     case audioAndVideo = "audio_and_video"
@@ -108,7 +108,7 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        let caps = AetherEngine.displayCapabilities
+        let caps = LunaPlaybackEngine.displayCapabilities
 
         HStack(alignment: .top, spacing: 48) {
             VStack(alignment: .leading, spacing: 8) {
@@ -218,12 +218,16 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private func selectedCategoryPanel(caps: DisplayCapabilities) -> some View {
+    private func selectedCategoryPanel(caps: LunaDisplayCapabilities) -> some View {
         switch selectedCategory {
         case .audioAndVideo:
             SettingsAudioVideoSectionView(caps: caps)
         case .subtitles:
-            SettingsSubtitlesSectionView()
+            SettingsSubtitlesSectionView(
+                caps: caps,
+                activeRoomName: sessionStore.roomName,
+                activeHardwareProfile: sessionStore.hardwareProfile
+            )
         case .advanced:
             SettingsAdvancedSectionView()
         case .system:

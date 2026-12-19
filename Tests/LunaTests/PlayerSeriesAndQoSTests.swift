@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import CoreGraphics
 import Foundation
 import Observation
@@ -129,8 +129,8 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
             PlayerDrawerSubtitleOption(id: 10, languageCode: "en", rawTitle: "English", isForced: false, isHearingImpaired: false, isExternal: false),
             PlayerDrawerSubtitleOption(id: 11, languageCode: "nob", rawTitle: "Norsk", isForced: false, isHearingImpaired: false, isExternal: true),
         ]
-        vm.trackController.subtitleTracks = [TrackInfo(id: 10, name: "English", codec: "subrip", language: "eng", channels: 0, isDefault: false), TrackInfo(id: 11, name: "Norsk", codec: "subrip", language: "nob", channels: 0, isDefault: false, isExternal: true),]
-        engine.systemCaptionRequest.send(SystemCaptionRequest(language: "nb-NO"))
+        vm.trackController.subtitleTracks = [LunaTrackInfo(id: 10, name: "English", codec: "subrip", language: "eng", channels: 0, isDefault: false), LunaTrackInfo(id: 11, name: "Norsk", codec: "subrip", language: "nob", channels: 0, isExternal: true, isDefault: false),]
+        engine.systemCaptionRequest.send(LunaSystemCaptionRequest(language: "nb-NO"))
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 11)
         XCTAssertNil(vm.trackController.kveldslysLockReason)
         vm.teardownAndStop()

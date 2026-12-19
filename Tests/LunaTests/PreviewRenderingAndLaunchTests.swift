@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -8,9 +8,9 @@ import XCTest
 @testable import Luna
 
 final class PreviewRenderingAndLaunchTests: XCTestCase {
-    func testAetherBridgePinnedVersionMatchesUpgrade() {
-        XCTAssertEqual(AetherBridgeInfo.pinnedAetherEngineVersion, "7.83.0")
-        XCTAssertEqual(AetherEngine.version, "7.83.0")
+    func testLunaEnginePinnedVersionMatchesUpgrade() {
+        XCTAssertEqual(LunaEngineInfo.pinnedAetherEngineVersion, "7.83.0")
+        XCTAssertEqual(LunaEngineInfo.runtimeVersion, "7.83.0")
     }
 
     func testPreviewMockArtworkRendererGeneratesExpectedPNGDimensionsAndScrubPreview() throws {
@@ -56,7 +56,7 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
         let curtainReq = PreviewMockFixtures.playerLaunchRequest(for: .playerCurtain)
         XCTAssertNil(curtainReq.prepareToken)
 
-        let engine = try LunaApp.makeSharedEngine()
+        let engine = try LunaApp.makeSharedPlaybackEngine()
         defer {
             PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
             engine.stop(resetDisplayCriteria: true)
@@ -76,13 +76,13 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
 
         for target in PreviewScreenTarget.allCases {
             let shell = MainNavigationShell(
-                engine: engine,
+                playbackEngine: engine,
                 previewConfiguration: PreviewLaunchConfiguration(screen: target)
             )
             XCTAssertEqual(shell.previewConfiguration?.screen, target)
         }
         let searchFocusedShell = MainNavigationShell(
-            engine: engine,
+            playbackEngine: engine,
             previewConfiguration: searchFocusedConfig
         )
         XCTAssertEqual(searchFocusedShell.previewConfiguration?.focusDirection, .select)

@@ -1,10 +1,11 @@
 import Foundation
-import AetherBridge
+import LunaEngine
 
-/// Pure `AetherEngine` `LoadOptions`, speaker-layout, upscaling, and capability helpers.
+/// Thin adapter delegating room, Dolby Vision, audio, and 7.83.0 buffer policy resolution
+/// to `LunaRoomProfileResolver` in `LunaEngineCore`.
 @MainActor
 enum PlayerEngineConfigurator {
-    private nonisolated static func untaggedVideoColorHint(for candidate: TvCandidateInfo) -> UntaggedVideoColor {
+    private nonisolated static func untaggedVideoColorHint(for candidate: TvCandidateInfo) -> LunaUntaggedVideoColor {
         if candidate.dvProfile != nil {
             return .standard
         }
@@ -21,13 +22,24 @@ enum PlayerEngineConfigurator {
         return .standard
     }
 
+    private nonisolated static func isFastLocalTier(for session: TvPlaybackSession) -> Bool {
+        let sourceLower = session.selectedCandidate.source
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        let isEasynews = sourceLower.contains("easynews")
+        let tierLower = (session.selectedCandidate.tier ?? session.selectedCandidate.source)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        return !isEasynews && (tierLower == "ssd" || tierLower == "nvme" || tierLower == "local")
+    }
+
     nonisolated static func externalSubtitleTracks(
         for session: TvPlaybackSession,
         client: LunaCoreClient
-    ) -> [ExternalSubtitleTrack] {
+    ) -> [LunaExternalSubtitleTrack] {
         (session.tracks?.externalSubtitles ?? []).compactMap { sub in
             guard let fullURL = client.buildAbsoluteURL(sub.url) else { return nil }
-            return ExternalSubtitleTrack(
+            return LunaExternalSubtitleTrack(
                 url: fullURL,
                 name: sub.name,
                 language: sub.language,
@@ -50,72 +62,47 @@ enum PlayerEngineConfigurator {
         suppressInitialSubtitleSelection: Bool = false,
         preferNorwegianAudio: Bool = false,
         binauralAudioActive: Bool = false,
-        displayCapabilities: DisplayCapabilities = AetherEngine.displayCapabilities,
+        displayCapabilities: LunaDisplayCapabilities = LunaPlaybackEngine.displayCapabilities,
         deviceCapabilities: TvDeviceCapabilities? = PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities(),
         memoryProfile: DeviceMemoryProfile = DeviceHardwareCapabilities.memoryProfile,
         availableMemoryBytes: UInt64 = DeviceHardwareCapabilities.availableMemoryBytes()
-    ) -> LoadOptions {
+    ) -> LunaLoadConfiguration {
         let cfg = session.aetherConfig
-        var options = LoadOptions()
-
         let resolvedStreamURL = client.buildAbsoluteURL(session.stream.url)
-        options.autoplay = autoplay
-        options.httpHeaders = resolvedStreamURL.map { client.streamHTTPHeaders(for: $0) } ?? client.streamHTTPHeaders()
+        let isFastLocal = isFastLocalTier(for: session)
+        let isSameOrigin = resolvedStreamURL.map { client.isSameOrigin($0) } ?? true
 
-        applyDolbyVisionAndRoomPolicy(
+        let layoutInput = makeRoomProfileInput(
             roomProfileLock: comfort.roomProfileLock,
             dualLayerOverride: comfort.dualLayerOverride,
-            supportsHDR: displayCapabilities.supportsHDR,
-            supportsDolbyVision: displayCapabilities.supportsDolbyVision,
-            supportsHDR10: displayCapabilities.supportsHDR10,
-            fallbackRoomName: session.roomName,
-            fallbackHardwareProfile: session.hardwareProfile,
-            allowsDualLayer: session.selectedCandidate.canCarryDualLayerDolbyVision,
-            allowsForcedDualLayer: session.selectedCandidate.allowsDualLayerDolbyVisionWhenForced,
-            cfgPreferDualLayer: cfg.preferDualLayerDolbyVision,
-            cfgFoldsFEL: cfg.foldsDolbyVisionFEL ?? true,
-            cfgDolbyVisionHandling: cfg.dolbyVisionHandling,
-            to: &options
+            speakerLayoutOverride: comfort.speakerLayoutOverride,
+            displayCapabilities: displayCapabilities,
+            deviceCapabilities: deviceCapabilities,
+            session: session,
+            baseAudioShaping: comfort.buildAudioShaping(
+                enhancement: audioEnhancement,
+                binaural: binauralAudioActive,
+                effectiveSpeakerLayoutOverride: "7.1.4"
+            ),
+            isBinauralRouteActive: binauralAudioActive,
+            isFastLocalTier: isFastLocal,
+            isSameOrigin: isSameOrigin,
+            memoryProfile: memoryProfile,
+            availableMemoryBytes: availableMemoryBytes
         )
+        let profile = LunaRoomProfileResolver.resolve(layoutInput)
 
-        options.dualLayerRoute = .softwareHost
+        var options = LunaLoadConfiguration()
+        options.autoplay = autoplay
+        options.httpHeaders = resolvedStreamURL.map { client.streamHTTPHeaders(for: $0) } ?? client.streamHTTPHeaders()
         options.matchContentEnabled = cfg.matchContentEnabled
-        options.displayCriteriaOwner = .engine
         options.untaggedVideoColor = untaggedVideoColorHint(for: session.selectedCandidate)
         options.inverseTelecine = .auto
-        options.deinterlaceDecomb = true
         options.attemptsHDRMasterOnUnprovenPanel = true
-
-        // Let AetherEngine inspect HDMI capabilities directly via AVPlayer.availableHDRModes
         options.panelPresentsDolbyVision = false
         options.panelIsInHDRMode = false
-
         options.audioBridgeMode = cfg.audioBridgeMode == "lossless" ? .lossless : .surroundCompat
         options.audioDelaySeconds = audioDelaySeconds
-        let effectiveLayout = resolvedEffectiveSpeakerLayout(
-            comfortSpeakerLayoutOverride: comfort.speakerLayoutOverride,
-            comfortEffectiveSpeakerLayout: comfort.effectiveSpeakerLayout,
-            roomProfileLock: comfort.roomProfileLock,
-            session: session,
-            displayCapabilities: displayCapabilities,
-            deviceCapabilities: deviceCapabilities
-        )
-        let effectiveBinaural = AudioBinauralPolicy.effectiveBinauralFlag(
-            isBinauralRouteActive: binauralAudioActive,
-            effectiveSpeakerLayout: effectiveLayout
-        )
-        options.audioShaping = comfort.buildAudioShaping(
-            enhancement: audioEnhancement,
-            binaural: effectiveBinaural,
-            effectiveSpeakerLayoutOverride: effectiveLayout
-        )
-        applySpeakerLayoutOverride(
-            comfort.speakerLayoutOverride,
-            effectiveSpeakerLayout: effectiveLayout,
-            roomProfileLock: comfort.roomProfileLock,
-            session: session,
-            to: &options
-        )
 
         if preferNorwegianAudio || session.item.originalLanguage != nil {
             options.preferredAudioLanguages = OriginalLanguageTrackSelector.preferredAudioLanguageCodes(
@@ -134,6 +121,11 @@ enum PlayerEngineConfigurator {
         options.skipsContainerAttachments = false
         options.readsContainerAttachmentsAtOpen = false
         options.recognizesBitmapSubtitleText = comfort.recognizesBitmapSubtitleText
+        options.serveIFramePlaylist = false
+        options.declaredDurationSeconds = cfg.declaredDurationSeconds ?? session.stream.declaredDurationSeconds
+
+        profile.apply(to: &options)
+
         options.generatesBackgroundScrubPreviews = BackgroundScrubPreviewPolicy.shouldGenerate(
             availableMemoryBytes: availableMemoryBytes,
             playbackMemoryShedFloorBytes: memoryProfile.playbackMemoryShedFloorBytes,
@@ -146,37 +138,6 @@ enum PlayerEngineConfigurator {
             requiresSoftwareVideoDecode: session.selectedCandidate.requiresSoftwareVideoDecode(),
             serverConfigured: cfg.generatesBackgroundScrubPreviews
         )
-        options.serveIFramePlaylist = false
-
-        let sourceLower = session.selectedCandidate.source
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        let isEasynews = sourceLower.contains("easynews")
-        let tierLower = (session.selectedCandidate.tier ?? session.selectedCandidate.source)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        let isFastLocalTier = !isEasynews && (tierLower == "ssd" || tierLower == "nvme" || tierLower == "local")
-        let isSameOrigin = resolvedStreamURL.map { client.isSameOrigin($0) } ?? true
-        options.maxConcurrentSourceRequests = memoryProfile.maxConcurrentSourceRequests(
-            isFastLocalTier: isFastLocalTier,
-            isSameOrigin: isSameOrigin,
-            serverConfigured: cfg.maxConcurrentSourceRequests
-        )
-        let openTimeouts = ColdStartLoadPolicy.sourceOpenTimeouts(isFastLocalTier: isFastLocalTier)
-        options.sourceOpenPolicy = SourceOpenPolicy(
-            firstByteTimeout: openTimeouts.firstByteTimeoutSeconds,
-            sizeProbeTimeout: openTimeouts.sizeProbeTimeoutSeconds
-        )
-        options.progressiveSegmentDelivery = true
-        options.sessionCacheByteBudget = memoryProfile.sessionCacheByteBudget(
-            availableMemoryBytes: availableMemoryBytes
-        )
-        options.sessionCacheFreeReserveBytes = memoryProfile.sessionCacheFreeReserveBytes
-        options.retainsSessionCacheAfterStop = memoryProfile.retainsSessionCacheAfterStop
-        options.forwardBufferSegments = memoryProfile.forwardBufferSegments(
-            availableMemoryBytes: availableMemoryBytes
-        )
-        options.declaredDurationSeconds = cfg.declaredDurationSeconds ?? session.stream.declaredDurationSeconds
 
         applyUpscaleSettings(
             lowResMode: comfort.lowResUpscaleMode,
@@ -188,69 +149,51 @@ enum PlayerEngineConfigurator {
         return options
     }
 
-    private nonisolated static func applyDolbyVisionAndRoomPolicy(
+    nonisolated static func makeRoomProfileInput(
         roomProfileLock: RoomProfileLockMode,
-        dualLayerOverride: DualLayerOverrideMode,
-        supportsHDR: Bool,
-        supportsDolbyVision: Bool,
-        supportsHDR10: Bool,
-        fallbackRoomName: String,
-        fallbackHardwareProfile: String,
-        allowsDualLayer: Bool,
-        allowsForcedDualLayer: Bool,
-        cfgPreferDualLayer: Bool,
-        cfgFoldsFEL: Bool,
-        cfgDolbyVisionHandling: String,
-        to options: inout LoadOptions
-    ) {
-        let resolvedRoom = roomProfileLock.resolveEffectiveRoomProfile(
-            supportsHdr: supportsHDR,
-            supportsDolbyVision: supportsDolbyVision,
-            supportsHdr10: supportsHDR10,
-            fallbackRoomName: fallbackRoomName,
-            fallbackHardwareProfile: fallbackHardwareProfile
+        dualLayerOverride: DualLayerOverrideMode = .auto,
+        speakerLayoutOverride: SpeakerLayoutOverrideMode = .auto,
+        displayCapabilities: LunaDisplayCapabilities? = nil,
+        deviceCapabilities: TvDeviceCapabilities? = nil,
+        session: TvPlaybackSession?,
+        baseAudioShaping: LunaAudioShaping = .init(),
+        isBinauralRouteActive: Bool = false,
+        isFastLocalTier: Bool = true,
+        isSameOrigin: Bool = true,
+        memoryProfile: DeviceMemoryProfile? = nil,
+        availableMemoryBytes: UInt64 = 6 * 1_073_741_824
+    ) -> LunaRoomProfileInput {
+        let cfg = session?.aetherConfig
+        return LunaRoomProfileInput(
+            roomLock: roomProfileLock.lunaRoomLock,
+            dualLayerPreference: dualLayerOverride.lunaDualLayerPreference,
+            speakerLayoutPreference: speakerLayoutOverride.lunaSpeakerLayoutPreference,
+            manualSpeakerLayoutOverride: nil,
+            displayCapabilities: displayCapabilities,
+            supportsAtmosAudio: deviceCapabilities?.supportsAtmos,
+            maxAudioChannels: deviceCapabilities?.maxAudioChannels,
+            sessionRoomName: session?.roomName ?? "",
+            sessionHardwareProfile: session?.hardwareProfile ?? "",
+            serverObjectAudioMode: cfg?.objectAudioRendering?.mode,
+            serverObjectAudioLayout: cfg?.objectAudioRendering?.layout,
+            serverPreferDualLayerDolbyVision: cfg?.preferDualLayerDolbyVision ?? false,
+            serverFoldsDolbyVisionFEL: cfg?.foldsDolbyVisionFEL ?? true,
+            serverDolbyVisionHandling: DualLayerOverrideMode.fromServerDolbyVisionHandling(
+                cfg?.dolbyVisionHandling ?? "automatic"
+            ),
+            allowsDualLayerDolbyVision: session?.selectedCandidate.canCarryDualLayerDolbyVision ?? false,
+            allowsForcedDualLayerDolbyVision: session?.selectedCandidate.allowsDualLayerDolbyVisionWhenForced ?? false,
+            baseAudioShaping: baseAudioShaping,
+            isBinauralRouteActive: isBinauralRouteActive,
+            isFastLocalTier: isFastLocalTier,
+            isSameOrigin: isSameOrigin,
+            serverMaxConcurrentSourceRequests: cfg?.maxConcurrentSourceRequests,
+            availableMemoryBytes: availableMemoryBytes,
+            maxSessionCacheByteBudget: memoryProfile?.sessionCacheByteBudget ?? 4 * 1_073_741_824,
+            sessionCacheFreeReserveBytes: memoryProfile?.sessionCacheFreeReserveBytes ?? 2 * 1_073_741_824,
+            sessionCacheMemoryReserveBytes: memoryProfile?.sessionCacheMemoryReserveBytes ?? 1_024 * 1_048_576,
+            retainsSessionCacheAfterStop: memoryProfile?.retainsSessionCacheAfterStop ?? false
         )
-        let isLockedStua = (roomProfileLock == .stua)
-        let isLockedKjellerstua = (roomProfileLock == .kjellerstua)
-        let overridesSessionToKjellerstua = isLockedKjellerstua
-            || (!isLockedStua
-                && resolvedRoom.hardwareProfile == HardwareProfilePreset.dvFel714.rawValue
-                && fallbackHardwareProfile != HardwareProfilePreset.dvFel714.rawValue)
-
-        switch dualLayerOverride {
-        case .auto:
-            options.preferDualLayerDolbyVision = (overridesSessionToKjellerstua || cfgPreferDualLayer) && allowsDualLayer
-            options.foldsDolbyVisionFEL = (overridesSessionToKjellerstua || cfgFoldsFEL) && allowsDualLayer
-            options.dolbyVisionHandling = (!overridesSessionToKjellerstua && cfgDolbyVisionHandling == "baseLayerOnly")
-                ? .baseLayerOnly
-                : .automatic
-        case .forceOn:
-            options.preferDualLayerDolbyVision = allowsForcedDualLayer
-            options.foldsDolbyVisionFEL = allowsForcedDualLayer
-            options.dolbyVisionHandling = .automatic
-        case .forceOff:
-            options.preferDualLayerDolbyVision = false
-            options.foldsDolbyVisionFEL = false
-            options.dolbyVisionHandling = .baseLayerOnly
-        }
-
-        let hasValidHDRReport = supportsHDR || supportsDolbyVision || supportsHDR10
-        let panelLacksDolbyVision = isLockedStua
-            || (!isLockedKjellerstua && ((hasValidHDRReport && !supportsDolbyVision)
-                || resolvedRoom.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue))
-        if panelLacksDolbyVision {
-            options.preferDualLayerDolbyVision = false
-            options.foldsDolbyVisionFEL = false
-            options.dolbyVisionHandling = .baseLayerOnly
-        }
-
-        options.preferHDR10PlusOverForcedDolbyVision = isLockedStua
-            || (!isLockedKjellerstua && (resolvedRoom.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue
-                || (!supportsDolbyVision && supportsHDR10)))
-        options.hdr10PlusHandling = (dualLayerOverride == .forceOff && !options.preferHDR10PlusOverForcedDolbyVision)
-            ? .strip
-            : .keep
-        options.confirmAtmos = true
     }
 
     nonisolated static func resolvedEffectiveSpeakerLayout(
@@ -258,124 +201,28 @@ enum PlayerEngineConfigurator {
         comfortEffectiveSpeakerLayout: String,
         roomProfileLock: RoomProfileLockMode = .auto,
         session: TvPlaybackSession?,
-        displayCapabilities: DisplayCapabilities? = nil,
+        displayCapabilities: LunaDisplayCapabilities? = nil,
         deviceCapabilities: TvDeviceCapabilities? = nil
     ) -> String {
-        if comfortSpeakerLayoutOverride == .auto {
-            switch roomProfileLock {
-            case .stua:
-                return HardwareProfilePreset.hdr10512.defaultSpeakerLayout
-            case .kjellerstua:
-                return HardwareProfilePreset.dvFel714.defaultSpeakerLayout
-            case .auto:
-                let cfgObj = session?.aetherConfig.objectAudioRendering
-                let cfgLayout = cfgObj?.layout?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let cfgMode = cfgObj?.mode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-                let hasLiveAudioCap = deviceCapabilities?.supportsAtmos != nil
-                    || (deviceCapabilities?.maxAudioChannels ?? 0) > 0
-                if deviceCapabilities?.supportsAtmos == false {
-                    return "2.0"
-                }
-                if let maxCh = deviceCapabilities?.maxAudioChannels, maxCh > 0, maxCh <= 6 {
-                    return HardwareProfilePreset.hdr10512.defaultSpeakerLayout
-                }
-                if !hasLiveAudioCap && (cfgLayout == "2.0" || cfgMode == "off") {
-                    return "2.0"
-                }
-                let sessionProfile = session?.hardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let hasLive8ChAtmos = deviceCapabilities?.supportsAtmos != false && (deviceCapabilities?.maxAudioChannels ?? 0) > 6
-                let isBaseStale = cfgLayout == "2.0" || cfgMode == "off"
-                if let caps = displayCapabilities {
-                    let resolvedRoom = roomProfileLock.resolveEffectiveRoomProfile(
-                        supportsHdr: caps.supportsHDR, supportsDolbyVision: caps.supportsDolbyVision, supportsHdr10: caps.supportsHDR10,
-                        fallbackRoomName: session?.roomName ?? "", fallbackHardwareProfile: sessionProfile
-                    )
-                    if !sessionProfile.isEmpty, resolvedRoom.hardwareProfile != sessionProfile {
-                        return resolvedRoom.speakerLayout
-                    }
-                    let isStale512 = hasLive8ChAtmos && cfgLayout == "5.1.2" && resolvedRoom.hardwareProfile == HardwareProfilePreset.dvFel714.rawValue
-                    return (isBaseStale || isStale512 || cfgLayout.isEmpty) ? resolvedRoom.speakerLayout : cfgLayout
-                }
-                let isStale512 = hasLive8ChAtmos && cfgLayout == "5.1.2" && sessionProfile == HardwareProfilePreset.dvFel714.rawValue
-                if !isBaseStale && !isStale512 && !cfgLayout.isEmpty {
-                    return cfgLayout
-                }
-                if let preset = HardwareProfilePreset(rawValue: sessionProfile) {
-                    return preset.defaultSpeakerLayout
-                }
-            }
+        if comfortSpeakerLayoutOverride != .auto {
+            return comfortEffectiveSpeakerLayout
         }
-        return comfortEffectiveSpeakerLayout
-    }
-
-    private nonisolated static func applySpeakerLayoutOverride(
-        _ overrideMode: SpeakerLayoutOverrideMode,
-        effectiveSpeakerLayout: String? = nil,
-        roomProfileLock: RoomProfileLockMode = .auto,
-        session: TvPlaybackSession?,
-        to options: inout LoadOptions
-    ) {
-        let resolvedLayout = effectiveSpeakerLayout
-            ?? (overrideMode == .auto ? session?.aetherConfig.objectAudioRendering?.layout : nil)
-        let cleanResolvedLayout = resolvedLayout?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if overrideMode == .stereo
-            || (overrideMode == .auto && cleanResolvedLayout == "2.0") {
-            options.objectAudioRendering = .off
-            return
-        }
-        let cfgObj = session?.aetherConfig.objectAudioRendering
-        let targetLayout: SpatialSpeakerLayout = {
-            switch overrideMode {
-            case .atmos512:
-                return .l512
-            case .atmos714:
-                return .l714
-            case .auto, .stereo:
-                if let cleanResolvedLayout, !cleanResolvedLayout.isEmpty {
-                    return mapSpeakerLayout(cleanResolvedLayout)
-                }
-                if let explicit = cfgObj?.layout, !explicit.isEmpty {
-                    return mapSpeakerLayout(explicit)
-                }
-                return session?.hardwareProfile == HardwareProfilePreset.hdr10512.rawValue ? .l512 : .l714
-            }
-        }()
-        if let cfgObj {
-            switch cfgObj.mode.lowercased() {
-            case "off" where overrideMode == .auto && roomProfileLock == .auto && (cleanResolvedLayout == nil || cleanResolvedLayout == "2.0"):
-                options.objectAudioRendering = .off
-            case "apac":
-                options.objectAudioRendering = .apac(targetLayout)
-            case "lpcm":
-                options.objectAudioRendering = .lpcm(targetLayout)
-            default:
-                options.objectAudioRendering = .render(targetLayout)
-            }
-        } else {
-            options.objectAudioRendering = .render(targetLayout)
-        }
+        let input = makeRoomProfileInput(
+            roomProfileLock: roomProfileLock,
+            speakerLayoutOverride: comfortSpeakerLayoutOverride,
+            displayCapabilities: displayCapabilities,
+            deviceCapabilities: deviceCapabilities,
+            session: session
+        )
+        return LunaRoomProfileResolver.resolve(input).audioPolicy.effectiveSpeakerLayout
     }
 
     struct ReloadComfortSnapshot {
         let lowResUpscaleMode: LowResUpscaleMode
         let upscalesFullHDVideo: Bool
-        let speakerLayoutOverride: SpeakerLayoutOverrideMode
-        let roomProfileLock: RoomProfileLockMode
-        let effectiveSpeakerLayout: String
-        let dualLayerOverride: DualLayerOverrideMode
-        let supportsHDR: Bool
-        let supportsDolbyVision: Bool
-        let supportsHDR10: Bool
-        let fallbackRoomName: String
-        let fallbackHardwareProfile: String
-        let allowsDualLayerDolbyVision: Bool
-        let allowsForcedDualLayerDolbyVision: Bool
-        let basePreferDualLayerDolbyVision: Bool
-        let baseFoldsDolbyVisionFEL: Bool
-        let baseDolbyVisionHandling: String
         let recognizesBitmapSubtitleText: Bool
         let audioDelaySeconds: Double
-        let audioShaping: AudioShaping
+        let baseProfileInput: LunaRoomProfileInput
     }
 
     static func captureReloadComfortSnapshot(
@@ -384,114 +231,87 @@ enum PlayerEngineConfigurator {
         audioDelaySeconds: Double,
         binauralAudioActive: Bool = false,
         session: TvPlaybackSession? = nil,
-        displayCapabilities: DisplayCapabilities = AetherEngine.displayCapabilities,
-        deviceCapabilities: TvDeviceCapabilities? = PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities()
+        displayCapabilities: LunaDisplayCapabilities = LunaPlaybackEngine.displayCapabilities,
+        deviceCapabilities: TvDeviceCapabilities? = PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities(),
+        memoryProfile: DeviceMemoryProfile = DeviceHardwareCapabilities.memoryProfile,
+        availableMemoryBytes: UInt64 = DeviceHardwareCapabilities.availableMemoryBytes()
     ) -> ReloadComfortSnapshot {
-        let effectiveLayout = resolvedEffectiveSpeakerLayout(
-            comfortSpeakerLayoutOverride: comfort.speakerLayoutOverride,
-            comfortEffectiveSpeakerLayout: comfort.effectiveSpeakerLayout,
+        let input = makeRoomProfileInput(
             roomProfileLock: comfort.roomProfileLock,
-            session: session,
+            dualLayerOverride: comfort.dualLayerOverride,
+            speakerLayoutOverride: comfort.speakerLayoutOverride,
             displayCapabilities: displayCapabilities,
-            deviceCapabilities: deviceCapabilities
-        )
-        let effectiveBinaural = AudioBinauralPolicy.effectiveBinauralFlag(
+            deviceCapabilities: deviceCapabilities,
+            session: session,
+            baseAudioShaping: comfort.buildAudioShaping(
+                enhancement: audioEnhancement,
+                binaural: binauralAudioActive,
+                effectiveSpeakerLayoutOverride: "7.1.4"
+            ),
             isBinauralRouteActive: binauralAudioActive,
-            effectiveSpeakerLayout: effectiveLayout
+            isFastLocalTier: session.map { isFastLocalTier(for: $0) } ?? true,
+            memoryProfile: memoryProfile,
+            availableMemoryBytes: availableMemoryBytes
         )
         return ReloadComfortSnapshot(
             lowResUpscaleMode: comfort.lowResUpscaleMode,
             upscalesFullHDVideo: comfort.upscalesFullHDVideo,
-            speakerLayoutOverride: comfort.speakerLayoutOverride,
-            roomProfileLock: comfort.roomProfileLock,
-            effectiveSpeakerLayout: effectiveLayout,
-            dualLayerOverride: comfort.dualLayerOverride,
-            supportsHDR: displayCapabilities.supportsHDR,
-            supportsDolbyVision: displayCapabilities.supportsDolbyVision,
-            supportsHDR10: displayCapabilities.supportsHDR10,
-            fallbackRoomName: session?.roomName ?? "",
-            fallbackHardwareProfile: session?.hardwareProfile ?? "",
-            allowsDualLayerDolbyVision: session?.selectedCandidate.canCarryDualLayerDolbyVision ?? false,
-            allowsForcedDualLayerDolbyVision: session?.selectedCandidate.allowsDualLayerDolbyVisionWhenForced ?? false,
-            basePreferDualLayerDolbyVision: session?.aetherConfig.preferDualLayerDolbyVision ?? false,
-            baseFoldsDolbyVisionFEL: session?.aetherConfig.foldsDolbyVisionFEL ?? true,
-            baseDolbyVisionHandling: session?.aetherConfig.dolbyVisionHandling ?? "automatic",
             recognizesBitmapSubtitleText: comfort.recognizesBitmapSubtitleText,
             audioDelaySeconds: audioDelaySeconds,
-            audioShaping: comfort.buildAudioShaping(
-                enhancement: audioEnhancement,
-                binaural: effectiveBinaural,
-                effectiveSpeakerLayoutOverride: effectiveLayout
-            )
+            baseProfileInput: input
         )
     }
 
     nonisolated static func applyRestoreDisplayAndUpscaleOptions(
         _ snapshot: ReloadComfortSnapshot,
         session: TvPlaybackSession?,
-        to options: inout LoadOptions
+        to options: inout LunaLoadConfiguration
     ) {
+        var input = snapshot.baseProfileInput
+        if let session {
+            let cfg = session.aetherConfig
+            input.sessionRoomName = session.roomName
+            input.sessionHardwareProfile = session.hardwareProfile
+            input.serverObjectAudioMode = cfg.objectAudioRendering?.mode
+            input.serverObjectAudioLayout = cfg.objectAudioRendering?.layout
+            input.serverPreferDualLayerDolbyVision = cfg.preferDualLayerDolbyVision
+            input.serverFoldsDolbyVisionFEL = cfg.foldsDolbyVisionFEL ?? true
+            input.serverDolbyVisionHandling = DualLayerOverrideMode.fromServerDolbyVisionHandling(
+                cfg.dolbyVisionHandling
+            )
+            input.allowsDualLayerDolbyVision = session.selectedCandidate.canCarryDualLayerDolbyVision
+            input.allowsForcedDualLayerDolbyVision = session.selectedCandidate.allowsDualLayerDolbyVisionWhenForced
+        }
+        let profile = LunaRoomProfileResolver.resolve(input)
+        profile.applyReloadPolicies(to: &options)
+
         applyUpscaleSettings(
             lowResMode: snapshot.lowResUpscaleMode,
             upscalesFullHDVideo: snapshot.upscalesFullHDVideo,
             to: &options
         )
-        applySpeakerLayoutOverride(
-            snapshot.speakerLayoutOverride,
-            effectiveSpeakerLayout: snapshot.effectiveSpeakerLayout,
-            roomProfileLock: snapshot.roomProfileLock,
-            session: session,
-            to: &options
-        )
-        applyDolbyVisionAndRoomPolicy(
-            roomProfileLock: snapshot.roomProfileLock,
-            dualLayerOverride: snapshot.dualLayerOverride,
-            supportsHDR: snapshot.supportsHDR,
-            supportsDolbyVision: snapshot.supportsDolbyVision,
-            supportsHDR10: snapshot.supportsHDR10,
-            fallbackRoomName: session?.roomName ?? snapshot.fallbackRoomName,
-            fallbackHardwareProfile: session?.hardwareProfile ?? snapshot.fallbackHardwareProfile,
-            allowsDualLayer: session?.selectedCandidate.canCarryDualLayerDolbyVision ?? snapshot.allowsDualLayerDolbyVision,
-            allowsForcedDualLayer: session?.selectedCandidate.allowsDualLayerDolbyVisionWhenForced ?? snapshot.allowsForcedDualLayerDolbyVision,
-            cfgPreferDualLayer: session?.aetherConfig.preferDualLayerDolbyVision ?? snapshot.basePreferDualLayerDolbyVision,
-            cfgFoldsFEL: session?.aetherConfig.foldsDolbyVisionFEL ?? snapshot.baseFoldsDolbyVisionFEL,
-            cfgDolbyVisionHandling: session?.aetherConfig.dolbyVisionHandling ?? snapshot.baseDolbyVisionHandling,
-            to: &options
-        )
         options.skipsContainerAttachments = false
         options.readsContainerAttachmentsAtOpen = false
-        options.deinterlaceDecomb = true
         options.recognizesBitmapSubtitleText = snapshot.recognizesBitmapSubtitleText
         options.audioDelaySeconds = snapshot.audioDelaySeconds
-        options.audioShaping = snapshot.audioShaping
     }
 
     private nonisolated static func applyUpscaleSettings(
         lowResMode: LowResUpscaleMode,
         upscalesFullHDVideo: Bool,
-        to options: inout LoadOptions
+        to options: inout LunaLoadConfiguration
     ) {
         let policy = UpscaleLoadPolicy.resolve(
             lowResMode: lowResMode,
             upscalesFullHDVideo: upscalesFullHDVideo
         )
         options.upscalesLowResolutionVideo = policy.upscalesLowResolutionVideo
-        options.upscaleScaler = policy.scaler.aetherScaler
+        options.upscaleScaler = policy.scaler.lunaScaler
         options.upscalesFullHDVideo = policy.upscalesFullHDVideo
         let usesRadialLanczos = policy.upscalesFullHDVideo
             || (policy.upscalesLowResolutionVideo && policy.scaler != .lineArt)
         options.ewaLanczos = usesRadialLanczos
-            ? EWALanczosSettings(filter: .ewaLanczosSharp, antiringing: 0.5)
+            ? LunaEWALanczosSettings(filter: .ewaLanczosSharp, antiringing: 0.5)
             : nil
-    }
-
-    private nonisolated static func mapSpeakerLayout(_ raw: String?) -> SpatialSpeakerLayout {
-        switch raw {
-        case "5.1.2": return .l512
-        case "5.1.4": return .l514
-        case "7.1.2": return .l712
-        case "9.1.6": return .l916
-        default: return .l714
-        }
     }
 }

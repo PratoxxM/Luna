@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 import XCTest
 @testable import LunaCore
 
@@ -647,5 +648,23 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
             XCTAssertFalse(mode.shortDescription.isEmpty)
             XCTAssertFalse(mode.shortDescription.hasSuffix("."))
         }
+    }
+
+    func testPlaybackAudioTrackDescriptorFromLunaTrackInfo() {
+        let track = LunaTrackInfo(
+            id: 4, name: "English TrueHD Atmos", codec: "truehd", language: "eng",
+            channels: 8, isAtmos: true, isDTSX: false, isCommentary: false, isDefault: true
+        )
+        let desc = PlaybackAudioTrackDescriptor(track: track)
+        XCTAssertEqual(desc.id, 4)
+        XCTAssertEqual(desc.codec, "truehd")
+        XCTAssertEqual(desc.language, "eng")
+        XCTAssertEqual(desc.channels, 8)
+        XCTAssertTrue(desc.isAtmos)
+        XCTAssertFalse(desc.isDTSX)
+        XCTAssertTrue(desc.isDefault)
+        let dtsx = PlaybackAudioTrackDescriptor(track: LunaTrackInfo(id: 5, name: "DTS:X", codec: "dts-hd", language: "eng", channels: 8, isDTSX: true, isCommentary: true))
+        XCTAssertTrue(dtsx.isDTSX)
+        XCTAssertTrue(dtsx.isCommentary)
     }
 }

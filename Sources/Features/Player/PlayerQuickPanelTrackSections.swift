@@ -1,5 +1,4 @@
 import SwiftUI
-import AetherBridge
 
 extension View {
     /// Intercepts Siri Remote Left/Right on full-width rows to switch directly between adjacent

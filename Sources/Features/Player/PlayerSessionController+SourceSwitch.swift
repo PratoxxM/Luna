@@ -1,5 +1,4 @@
 import Foundation
-import AetherBridge
 
 extension PlayerSessionController {
     func triggerSourceSwitch(to candidateId: String) {

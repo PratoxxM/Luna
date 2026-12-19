@@ -1,20 +1,20 @@
 import Foundation
-import AetherBridge
+import LunaEngine
 
 protocol NextEpisodeStreamPrewarming: Sendable {
     func isPrewarmed(url: URL) -> Bool
     func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async
 }
 
-struct AetherNextEpisodeStreamPrewarmer: NextEpisodeStreamPrewarming {
+struct LunaNextEpisodeStreamPrewarmer: NextEpisodeStreamPrewarming {
     init() {}
 
     func isPrewarmed(url: URL) -> Bool {
-        AetherEngine.isPrewarmed(url: url)
+        LunaPrewarmService.isPrewarmed(url: url)
     }
 
     func prewarm(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
-        _ = await AetherEngine.prewarm(url: url, httpHeaders: httpHeaders, byteBudget: byteBudget)
+        _ = await LunaPrewarmService.prewarm(url: url, httpHeaders: httpHeaders, byteBudget: byteBudget)
     }
 }
 
@@ -33,7 +33,7 @@ final class PlayerNextEpisodePrewarmer {
     var prewarmedNextEpisodeSession: TvPlaybackSession?
     var prewarmedNextEpisodeSecretRegistered: Bool = false
 
-    init(streamPrewarmer: any NextEpisodeStreamPrewarming = AetherNextEpisodeStreamPrewarmer()) {
+    init(streamPrewarmer: any NextEpisodeStreamPrewarming = LunaNextEpisodeStreamPrewarmer()) {
         self.streamPrewarmer = streamPrewarmer
     }
 
@@ -111,7 +111,7 @@ final class PlayerNextEpisodePrewarmer {
                        let oldTok = prewarmedNextEpisodeStreamToken,
                        oldTok.count >= 8,
                        prewarmedNextEpisodeSecretRegistered {
-                        EngineLog.unregisterSecret(oldTok)
+                        LunaEngineSecurity.unregisterSecret(oldTok)
                         prewarmedNextEpisodeStreamToken = nil
                         prewarmedNextEpisodeSecretRegistered = false
                     }
@@ -127,9 +127,9 @@ final class PlayerNextEpisodePrewarmer {
             if let tok = prewarmInfo.streamToken ?? prewarmInfo.playbackSession?.streamToken, tok.count >= 8 {
                 if prewarmedNextEpisodeStreamToken != tok || !prewarmedNextEpisodeSecretRegistered {
                     if let oldTok = prewarmedNextEpisodeStreamToken, oldTok.count >= 8, oldTok != tok, prewarmedNextEpisodeSecretRegistered {
-                        EngineLog.unregisterSecret(oldTok)
+                        LunaEngineSecurity.unregisterSecret(oldTok)
                     }
-                    _ = EngineLog.registerSecret(tok)
+                    _ = LunaEngineSecurity.registerSecret(tok)
                     prewarmedNextEpisodeStreamToken = tok
                     prewarmedNextEpisodeSecretRegistered = true
                 }
@@ -174,7 +174,7 @@ final class PlayerNextEpisodePrewarmer {
                 PlayerResolvePipeline.stopSessionDetached(sessionId: existingSid, client: stopClient)
             }
             if prewarmedNextEpisodeSecretRegistered, let token, token.count >= 8 {
-                EngineLog.unregisterSecret(token)
+                LunaEngineSecurity.unregisterSecret(token)
             }
         }
         clearStateAndTasks()
@@ -185,7 +185,7 @@ final class PlayerNextEpisodePrewarmer {
         nextEpisodePrewarmTask?.cancel()
         nextEpisodePrewarmTask = nil
         if let nextTok = prewarmedNextEpisodeStreamToken, nextTok.count >= 8 {
-            EngineLog.unregisterSecret(nextTok)
+            LunaEngineSecurity.unregisterSecret(nextTok)
         }
         clearStateAndTasks()
     }

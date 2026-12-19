@@ -8,8 +8,10 @@ options:
   generateEmptyDirectories: true
 
 packages:
-  AetherBridge:
-    path: Packages/AetherBridge
+  LunaEngineCore:
+    path: Packages/LunaEngineCore
+  LunaEngine:
+    path: Packages/LunaEngine
 
 settings:
   base:
@@ -42,8 +44,10 @@ targets:
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGN_IDENTITY: ""
     dependencies:
-      - package: AetherBridge
-        product: AetherBridge
+      - package: LunaEngineCore
+        product: LunaEngineCore
+      - package: LunaEngine
+        product: LunaEngine
 
   LunaTests:
     type: bundle.unit-test

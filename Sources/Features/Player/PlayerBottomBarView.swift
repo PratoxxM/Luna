@@ -1,6 +1,6 @@
 import SwiftUI
 import CoreGraphics
-import AetherBridge
+import LunaEngine
 
 enum PlayerBottomBarAction: Hashable {
     case panel(PlayerQuickPanelTab)
@@ -297,7 +297,7 @@ struct PlayerBottomBarView: View {
 private struct EndsAtLeafView: View {
     let viewModel: PlayerViewModel
     let scrubState: PlayerScrubState
-    let engine: AetherEngine
+    let engine: LunaPlaybackEngine
     let duration: Double
 
     @State private var bucketedCurrentSeconds: Double = 0

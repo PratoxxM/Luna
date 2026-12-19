@@ -324,7 +324,7 @@ pkg_no_comments = strip_swift_comments_only(all_swift_texts.get("Package.swift",
 m_excl = re.search(r"exclude:\s*\[(.*?)\]", pkg_no_comments, re.S)
 m_srcs = re.search(r"sources:\s*\[(.*?)\]", pkg_no_comments, re.S)
 GUARDED_IMPORT_RE = re.compile(
-    r"^\s*(?:@_exported\s+)?import\s+(SwiftUI|UIKit|AVFoundation|AVKit|TVUIKit|Network|AetherBridge|AetherEngine)\b"
+    r"^\s*(?:(?:@_exported|public|internal|package|private|fileprivate)\s+)*import\s+(SwiftUI|UIKit|AVFoundation|AVKit|TVUIKit|Network|AetherBridge|AetherEngine|LunaEngine(?!Core))\b"
 )
 
 
@@ -526,7 +526,7 @@ for suite in sorted(map_suites - disk_suites):
 LUNA_TESTABLE_RE = re.compile(r"@testable\s+import\s+Luna\b(?!Core)")
 LUNACORE_TESTABLE_RE = re.compile(r"@testable\s+import\s+LunaCore\b")
 DARWIN_UI_IMPORT_RE = re.compile(
-    r"^\s*(?:@_exported\s+)?import\s+(SwiftUI|UIKit|AVFoundation|AVKit|TVUIKit|AetherBridge|AetherEngine|CoreGraphics|ImageIO)\b",
+    r"^\s*(?:(?:@_exported|public|internal|package|private|fileprivate)\s+)*import\s+(SwiftUI|UIKit|AVFoundation|AVKit|TVUIKit|AetherBridge|AetherEngine|LunaEngine(?!Core)|CoreGraphics|ImageIO)\b",
     re.M,
 )
 for rel in sorted(all_swift_texts):
@@ -562,8 +562,8 @@ CLOCK_ALLOWED = {
     "PlayerTransportProtocol.swift",
 }
 TELEM_ALLOWED = {"NerdHUDView.swift", "PlayerEnginePublishers.swift", "PlayerTransportProtocol.swift"}
-CLOCK_REF_RE = re.compile(r"\bPlaybackClock\b|\bclock\.\$|\.\$(?:currentTime|sourceTime|bufferedPosition)\b")
-TELEM_REF_RE = re.compile(r"\.\$liveTelemetry\b")
+CLOCK_REF_RE = re.compile(r"\b(?:Luna)?PlaybackClock\b|\bclock\.\$|\.\$(?:currentTime|sourceTime|bufferedPosition)\b")
+TELEM_REF_RE = re.compile(r"\b(?:Luna)?EngineDiagnostics\b|\bdiagnostics\.\$|\.\$(?:liveTelemetry|sessionCacheStatus)\b")
 
 def _line_no(text, offset):
     return text.count("\n", 0, offset) + 1
@@ -588,29 +588,29 @@ for rel in sorted(stripped_swift):
             errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: SwiftUI Menu forbidden in tvOS 26 Player overlays")
     if is_source and base not in CLOCK_ALLOWED and ("PlaybackClock" in stxt or "$" in stxt):
         for m in CLOCK_REF_RE.finditer(stxt):
-            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: PlaybackClock / clock.$ observation restricted to approved leaf files")
-    if is_source and base not in TELEM_ALLOWED and "$liveTelemetry" in stxt:
+            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: LunaPlaybackClock / clock.$ observation restricted to approved leaf files")
+    if is_source and base not in TELEM_ALLOWED and ("EngineDiagnostics" in stxt or "$" in stxt):
         for m in TELEM_REF_RE.finditer(stxt):
-            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: .$liveTelemetry observation restricted to NerdHUDView")
+            errors.append(f"CLOCK_LEAF_ISOLATION {rel}:{_line_no(stxt, m.start())}: LunaEngineDiagnostics / diagnostics.$ / .$liveTelemetry / .$sessionCacheStatus observation restricted to NerdHUDView")
 
 # Static Gate 6: AETHER_VERSION_PARITY
-bridge_pkg_txt = strip_swift_comments_only(all_swift_texts.get("Packages/AetherBridge/Package.swift", ""))
-exports_txt = strip_swift_comments_only(all_swift_texts.get("Packages/AetherBridge/Sources/AetherBridge/Exports.swift", ""))
+engine_pkg_txt = strip_swift_comments_only(all_swift_texts.get("Packages/LunaEngine/Package.swift", ""))
+engine_info_txt = strip_swift_comments_only(all_swift_texts.get("Packages/LunaEngine/Sources/LunaEngine/LunaEngineInfo.swift", ""))
 aether_doc_path = root / "docs/aether-engine-api.md"
 aether_doc_txt = aether_doc_path.read_text(encoding="utf-8", errors="replace") if aether_doc_path.is_file() else ""
 readme_path = root / "README.md"
 readme_txt = readme_path.read_text(encoding="utf-8", errors="replace") if readme_path.is_file() else ""
 
-m_pkg_ver = re.search(r'exact:\s*"(\d+\.\d+\.\d+)"', bridge_pkg_txt)
-m_exp_ver = re.search(r'pinnedAetherEngineVersion\s*=\s*"(\d+\.\d+\.\d+)"', exports_txt)
+m_pkg_ver = re.search(r'exact:\s*"(\d+\.\d+\.\d+)"', engine_pkg_txt)
+m_exp_ver = re.search(r'pinnedAetherEngineVersion\s*=\s*"(\d+\.\d+\.\d+)"', engine_info_txt)
 m_doc_hdr = re.search(r"^#\s*AetherEngine\s*\(`(\d+\.\d+\.\d+)`\)", aether_doc_txt, re.M)
 m_readme_ver = re.search(r"`?AetherEngine`?\s*\(`?(\d+\.\d+\.\d+)`?\)", readme_txt)
 if not (m_pkg_ver and m_exp_ver and m_doc_hdr and m_readme_ver):
-    errors.append("AETHER_VERSION_PARITY missing AetherEngine version pin in Package.swift, Exports.swift, docs/aether-engine-api.md, or README.md")
+    errors.append("AETHER_VERSION_PARITY missing AetherEngine version pin in Packages/LunaEngine/Package.swift, LunaEngineInfo.swift, docs/aether-engine-api.md, or README.md")
 else:
     vers = {
-        "Packages/AetherBridge/Package.swift": m_pkg_ver.group(1),
-        "Exports.swift": m_exp_ver.group(1),
+        "Packages/LunaEngine/Package.swift": m_pkg_ver.group(1),
+        "LunaEngineInfo.swift": m_exp_ver.group(1),
         "docs/aether-engine-api.md(header)": m_doc_hdr.group(1),
         "README.md": m_readme_ver.group(1),
     }
@@ -624,6 +624,40 @@ else:
         detail = ", ".join(f"{k}={v}" for k, v in vers.items())
         errors.append(f"AETHER_VERSION_PARITY version mismatch: {detail}")
 
+# Static Gate 7: NO_AETHER_LEAK
+if (root / "Packages/AetherBridge").exists():
+    errors.append("NO_AETHER_LEAK retired Packages/AetherBridge directory must not exist")
+
+AETHER_IMPORT_ANY_RE = re.compile(r"\bimport[ \t]+AetherEngine\b")
+AETHER_EXPORTED_IMPORT_RE = re.compile(r"@_exported[ \t]+import[ \t]+AetherEngine\b")
+AETHER_IMPORT_LINE_RE = re.compile(r"^([ \t]*(?:[A-Za-z0-9_@()]+[ \t]+)*import[ \t]+AetherEngine\b.*)$", re.M)
+INTERNAL_AETHER_IMPORT_RE = re.compile(r"^[ \t]*internal[ \t]+import[ \t]+AetherEngine\b")
+
+leak_scan_files = {}
+for rel in sorted(all_swift_texts):
+    if rel.startswith(("Sources/", "Tests/", "Packages/")) or rel == "Package.swift":
+        leak_scan_files[rel] = all_swift_texts[rel]
+proj_yml_path = root / "project.yml"
+if proj_yml_path.is_file():
+    leak_scan_files["project.yml"] = proj_yml_path.read_text(encoding="utf-8", errors="replace")
+
+for rel, raw_txt in sorted(leak_scan_files.items()):
+    if "AetherBridge" in raw_txt:
+        errors.append(f"NO_AETHER_LEAK {rel}: forbidden AetherBridge reference")
+    if rel.startswith("Packages/LunaEngine/"):
+        if rel.startswith("Packages/LunaEngine/Sources/"):
+            stxt = stripped_swift.get(rel, "")
+            if AETHER_EXPORTED_IMPORT_RE.search(stxt):
+                errors.append(f"NO_AETHER_LEAK {rel}: @_exported import AetherEngine forbidden; use internal import AetherEngine")
+            for m_imp in AETHER_IMPORT_LINE_RE.finditer(stxt):
+                if not INTERNAL_AETHER_IMPORT_RE.match(m_imp.group(1)):
+                    errors.append(f"NO_AETHER_LEAK {rel}:{_line_no(stxt, m_imp.start())}: non-internal AetherEngine import forbidden; use 'internal import AetherEngine'")
+    else:
+        if AETHER_EXPORTED_IMPORT_RE.search(raw_txt):
+            errors.append(f"NO_AETHER_LEAK {rel}: forbidden '@_exported import AetherEngine' outside Packages/LunaEngine")
+        elif AETHER_IMPORT_ANY_RE.search(raw_txt):
+            errors.append(f"NO_AETHER_LEAK {rel}: forbidden 'import AetherEngine' outside Packages/LunaEngine")
+
 if errors:
     print("LUNA-CHECK FAILED:", file=sys.stderr)
     for err in errors:
@@ -633,12 +667,12 @@ if errors:
 if agent_mode:
     print(
         f"files={swift_files_count} maxSwift={max_swift_loc}/700 ({os.path.basename(max_swift_file)}) "
-        f"maxMd={max_md_loc}/700 ({os.path.basename(max_md_file)}) | gates=6/6"
+        f"maxMd={max_md_loc}/700 ({os.path.basename(max_md_file)}) | gates=7/7"
     )
 else:
     print(
         f"  [OK] Permissions (0755/0644), <= 700 LOC ({swift_files_count} .swift max {max_swift_loc}, "
-        f"{md_files_count} .md max {max_md_loc}), 6 static gates, sideload, typography (>= 22 pt), copy & public hygiene checks passed"
+        f"{md_files_count} .md max {max_md_loc}), 7 static gates, sideload, typography (>= 22 pt), copy & public hygiene checks passed"
     )
 PY
 }

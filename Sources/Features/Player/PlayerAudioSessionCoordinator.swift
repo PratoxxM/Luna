@@ -5,7 +5,7 @@ import CoreMedia
 import CoreVideo
 import QuartzCore
 import UIKit
-import AetherBridge
+import LunaEngine
 
 private final class MenuDisplayLinkTarget: NSObject {
     let onTick: (CADisplayLink) -> Void
@@ -24,7 +24,7 @@ enum MenuHDRDynamicRange: Equatable, Sendable {
     case hlg
     case dolbyVision
 
-    init?(videoFormat: VideoFormat) {
+    init?(videoFormat: LunaVideoFormat) {
         switch videoFormat {
         case .sdr: return nil
         case .hdr10, .hdr10Plus: self = .pqHDR
@@ -80,7 +80,7 @@ final class PlayerAudioSessionCoordinator {
 
     /// Only reset display criteria once the singleton engine is genuinely idle so a held reset
     /// never interrupts a follow-up playback load or active session.
-    private nonisolated static func shouldExecuteDeferredDisplayCriteriaReset(engineState: PlaybackState) -> Bool {
+    private nonisolated static func shouldExecuteDeferredDisplayCriteriaReset(engineState: LunaPlaybackState) -> Bool {
         engineState == .idle
     }
 
@@ -94,7 +94,7 @@ final class PlayerAudioSessionCoordinator {
 
     nonisolated static func shouldResetDisplayCriteriaOnPlayerExit(
         menuDisplayMode: MenuDisplayMode,
-        videoFormat: VideoFormat,
+        videoFormat: LunaVideoFormat,
         isForegroundActive: Bool = true
     ) -> Bool {
         guard isForegroundActive else { return true }
@@ -111,7 +111,7 @@ final class PlayerAudioSessionCoordinator {
     nonisolated static func shouldResetHeldDisplayCriteriaOnScenePhase(
         isBackgroundScene: Bool,
         hasActivePlayback: Bool,
-        engineState: PlaybackState
+        engineState: LunaPlaybackState
     ) -> Bool {
         isBackgroundScene && !hasActivePlayback && engineState == .idle
     }
@@ -304,7 +304,7 @@ final class PlayerAudioSessionCoordinator {
         menuRateTickCount = 0
     }
 
-    nonisolated static func hdrMenuFormatDescription(for videoFormat: VideoFormat) -> CMVideoFormatDescription? {
+    nonisolated static func hdrMenuFormatDescription(for videoFormat: LunaVideoFormat) -> CMVideoFormatDescription? {
         guard videoFormat != .sdr else { return nil }
         let transferFunction: CFString = switch videoFormat {
         case .hlg:
@@ -378,7 +378,7 @@ final class PlayerAudioSessionCoordinator {
         lastAppliedMenuDisplayCriteria = nil
     }
 
-    func applyMenu60HzHDRCriteriaIfNeeded(videoFormat: VideoFormat) {
+    func applyMenu60HzHDRCriteriaIfNeeded(videoFormat: LunaVideoFormat) {
         guard let window = Self.activeKeyWindow() else {
             return
         }
@@ -392,7 +392,7 @@ final class PlayerAudioSessionCoordinator {
     }
 
     func applyMenu60HzHDRCriteriaIfNeeded(
-        videoFormat: VideoFormat,
+        videoFormat: LunaVideoFormat,
         isDisplayCriteriaMatchingEnabled: Bool,
         currentDisplayCriteria: () -> AVDisplayCriteria?,
         setDisplayCriteria: (AVDisplayCriteria?) -> Void
@@ -437,7 +437,7 @@ final class PlayerAudioSessionCoordinator {
         return windows.first(where: \.isKeyWindow) ?? windows.first
     }
 
-    func holdDisplayCriteriaUntilBackground(engine: AetherEngine) {
+    func holdDisplayCriteriaUntilBackground(engine: LunaPlaybackEngine) {
         holdDisplayCriteriaUntilBackground(
             shouldExecute: { [weak engine] in
                 guard let engine else { return false }
@@ -489,7 +489,7 @@ final class PlayerAudioSessionCoordinator {
         }
     }
 
-    func flushDeferredDisplayCriteriaResetIfIdle(engine: AetherEngine) {
+    func flushDeferredDisplayCriteriaResetIfIdle(engine: LunaPlaybackEngine) {
         guard isHoldingDisplayCriteriaReset else { return }
         if Self.shouldExecuteDeferredDisplayCriteriaReset(engineState: engine.state) {
             executePendingResetIfEligible()

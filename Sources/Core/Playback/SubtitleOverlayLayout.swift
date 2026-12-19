@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 #if canImport(CoreGraphics)
 import CoreGraphics
 public typealias SubtitleLayoutScalar = CGFloat
@@ -22,20 +23,39 @@ public enum SubtitleOverlayLayout: Sendable {
         public let shadowBlurRadius: Double
         public let shadowOffsetY: Double
 
+        public init(
+            strokeWidthPercent: Double,
+            strokeAlpha: Double,
+            shadowAlpha: Double,
+            shadowBlurRadius: Double,
+            shadowOffsetY: Double
+        ) {
+            self.strokeWidthPercent = strokeWidthPercent
+            self.strokeAlpha = strokeAlpha
+            self.shadowAlpha = shadowAlpha
+            self.shadowBlurRadius = shadowBlurRadius
+            self.shadowOffsetY = shadowOffsetY
+        }
+
+        public init(_ metrics: LunaSubtitleOutlineMetrics) {
+            self.strokeWidthPercent = metrics.strokeWidthPercent
+            self.strokeAlpha = metrics.strokeAlpha
+            self.shadowAlpha = metrics.shadowAlpha
+            self.shadowBlurRadius = metrics.shadowBlurRadius
+            self.shadowOffsetY = metrics.shadowOffsetY
+        }
+
         public static func resolve(
             preset: HDRSubtitlePreset,
-            rangeMode: SubtitleDynamicRangeMode
+            rangeMode: SubtitleDynamicRangeMode,
+            roomProfile: LunaRoomProfile = .standard
         ) -> SubtitleOutlineStyle {
-            let comps = preset.paperWhiteComponents(for: rangeMode)
-            let luma = 0.2126 * comps.r + 0.7152 * comps.g + 0.0722 * comps.b
-            let normalizedLuma = min(1.0, max(0.35, luma / 0.95))
-            return SubtitleOutlineStyle(
-                strokeWidthPercent: 2.2 + (1.4 * normalizedLuma),
-                strokeAlpha: 0.32 + (0.36 * normalizedLuma),
-                shadowAlpha: 0.68 + (0.16 * normalizedLuma),
-                shadowBlurRadius: 4.0,
-                shadowOffsetY: 1.5
+            let spec = LunaSubtitleLuminancePolicy.resolve(
+                dynamicRange: rangeMode.lunaDynamicRangeState,
+                roomProfile: roomProfile,
+                preset: preset.lunaPreset
             )
+            return SubtitleOutlineStyle(spec.outline)
         }
     }
 

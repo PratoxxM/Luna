@@ -1,5 +1,5 @@
 import Foundation
-import AetherBridge
+import LunaEngine
 
 /// Bounded, non-blocking cold-start transport loader with single automatic teardown-and-retry
 /// when a cold HDD/archive/VFS or heavy DV P7 FEL source stalls during init/probe.
@@ -14,11 +14,11 @@ enum PlayerColdStartLoader {
 
     static func loadWithRecovery(
         transport: any PlayerTransportControlling,
-        engine: AetherEngine,
+        engine: LunaPlaybackEngine,
         startupState: PlayerStartupState,
         url: URL,
         startPosition: Double?,
-        options: LoadOptions,
+        options: LunaLoadConfiguration,
         audioSourceStreamIndex: Int32? = nil,
         isFastLocalTier: Bool,
         isClosing: @escaping @MainActor () -> Bool,
@@ -84,7 +84,7 @@ enum PlayerColdStartLoader {
         transport: any PlayerTransportControlling,
         url: URL,
         startPosition: Double?,
-        options: LoadOptions,
+        options: LunaLoadConfiguration,
         audioSourceStreamIndex: Int32?,
         timeoutNanoseconds: UInt64
     ) async throws {

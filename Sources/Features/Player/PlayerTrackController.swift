@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import AetherBridge
+import LunaEngine
 
 /// Owns audio/subtitle track selection, `originalLanguage` + «Norsk tale», per-candidate
 /// `subtitleDelayMs` memory, live upscale/speaker reloads, and chapter merging.
@@ -10,7 +10,7 @@ final class PlayerTrackController {
     nonisolated static let liveOptionsReloadDebounceNs: UInt64 = 150_000_000
 
     var durationSeconds: Double = 0
-    var audioTracks: [TrackInfo] = []
+    var audioTracks: [LunaTrackInfo] = []
     var activeAudioTrackIndex: Int?
     var audioDelayMs: Int {
         get { comfort.audioDelayMs }
@@ -21,7 +21,7 @@ final class PlayerTrackController {
         }
     }
     var audioEnhancement: AudioEnhancementMode
-    var subtitleTracks: [TrackInfo] = []
+    var subtitleTracks: [LunaTrackInfo] = []
     var activeSubtitleTrackIndex: Int?
     var subtitleDelayMs: Int = 0
     var subtitleDelaySeconds: Double { Double(subtitleDelayMs) / 1000.0 }
@@ -37,12 +37,12 @@ final class PlayerTrackController {
     var chapters: [PlaybackChapter] = []
 
     @ObservationIgnored weak var host: PlayerViewModel?
-    @ObservationIgnored let engine: AetherEngine
+    @ObservationIgnored let engine: LunaPlaybackEngine
     @ObservationIgnored let comfort: ComfortPreferences
     @ObservationIgnored let transport: any PlayerTransportControlling
     @ObservationIgnored let preferenceStore: PlaybackPreferenceStore
 
-    @ObservationIgnored var engineChapters: [ChapterInfo] = []
+    @ObservationIgnored var engineChapters: [LunaChapterInfo] = []
     @ObservationIgnored var userManuallySelectedSubtitle: Bool = false
     @ObservationIgnored var didApplyInitialSmartRule: Bool = false
     @ObservationIgnored var smartRuleTask: Task<Void, Never>?
@@ -69,7 +69,7 @@ final class PlayerTrackController {
     }
 
     init(
-        engine: AetherEngine,
+        engine: LunaPlaybackEngine,
         comfort: ComfortPreferences,
         transport: any PlayerTransportControlling,
         preferenceStore: PlaybackPreferenceStore = PlaybackPreferenceStore()
@@ -361,7 +361,7 @@ final class PlayerTrackController {
         if binauralChanged { applyCurrentAudioShaping() }
     }
 
-    func handleSystemCaptionRequest(_ request: SystemCaptionRequest) {
+    func handleSystemCaptionRequest(_ request: LunaSystemCaptionRequest) {
         guard canCommitLiveTrackAdjustment else { return }
         if subtitleTracks.isEmpty, !engine.subtitleTracks.isEmpty { subtitleTracks = engine.subtitleTracks }
         let descriptors = !transport.subtitleTrackDescriptors.isEmpty
@@ -376,7 +376,7 @@ final class PlayerTrackController {
         if previewSubtitleOptions.isEmpty { transport.selectSubtitleTrack(index: matchID) }
     }
 
-    func handleNativeSubtitleSelectionState(_ selectionState: NativeSubtitleSelectionState) {
+    func handleNativeSubtitleSelectionState(_ selectionState: LunaNativeSubtitleSelectionState) {
         guard case .refused = selectionState, canCommitLiveTrackAdjustment else { return }
         let liveIndex = transport.activeSubtitleTrackIndex ?? engine.activeSubtitleTrackIndex
         if activeSubtitleTrackIndex != liveIndex {
@@ -476,7 +476,7 @@ final class PlayerTrackController {
             comfortSpeakerLayoutOverride: comfort.speakerLayoutOverride,
             comfortEffectiveSpeakerLayout: comfort.effectiveSpeakerLayout,
             roomProfileLock: comfort.roomProfileLock, session: host?.sessionController.activeSession,
-            displayCapabilities: AetherEngine.displayCapabilities,
+            displayCapabilities: LunaPlaybackEngine.displayCapabilities,
             deviceCapabilities: PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities()
         )
     }
@@ -512,7 +512,7 @@ final class PlayerTrackController {
     func reloadEngineWithCurrentComfort(
         session: TvPlaybackSession?,
         autoplayOverride: Bool? = nil,
-        externalSubtitlesOverride: [ExternalSubtitleTrack]? = nil
+        externalSubtitlesOverride: [LunaExternalSubtitleTrack]? = nil
     ) async throws {
         let snapshot = PlayerEngineConfigurator.captureReloadComfortSnapshot(
             comfort: comfort,
@@ -521,14 +521,12 @@ final class PlayerTrackController {
             binauralAudioActive: isBinauralAudioRouteActive,
             session: session
         )
-        let extSubs: [ExternalSubtitleTrack]? = externalSubtitlesOverride ?? {
+        let extSubs: [LunaExternalSubtitleTrack]? = externalSubtitlesOverride ?? {
             guard let session, let client = host?.sessionController.activeClient else { return nil }
             return PlayerEngineConfigurator.externalSubtitleTracks(for: session, client: client)
         }()
         let resolvedAutoplay = autoplayOverride
             ?? (transport.state != .paused && host?.qosReporter.playbackPhase != .paused)
-        engine.maximumSubtitleAdvanceSeconds = 0
-        engine.maximumSubtitleDelaySeconds = 10
         try await transport.reloadAtCurrentPosition { options in
             options.autoplay = resolvedAutoplay
             PlayerEngineConfigurator.applyRestoreDisplayAndUpscaleOptions(snapshot, session: session, to: &options)

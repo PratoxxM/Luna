@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(AetherBridge)
-import AetherBridge
-#endif
+import LunaEngineCore
 
 /// Subtitle presentation mode relative to an open player quick-panel popover.
 public enum SubtitleQuickPanelPresentation: Equatable, Sendable {
@@ -94,14 +92,13 @@ public enum PlayerOSDVisibilityPolicy: Sendable {
         isPictureReadyForReveal && !isQuickPanelOpen && !hasFatalError && !isTransitioningItem
     }
 
-    #if canImport(AetherBridge)
     public static func shouldShowBottomBar(
         isPictureReadyForReveal: Bool,
         isQuickPanelOpen: Bool,
         hasFatalError: Bool,
         isScrubbing: Bool,
         showBottomBar: Bool,
-        playbackPhase: PlaybackPhase,
+        playbackPhase: LunaPlaybackPhase,
         isPausedOSDResting: Bool,
         isTransitioningItem: Bool = false
     ) -> Bool {
@@ -118,7 +115,7 @@ public enum PlayerOSDVisibilityPolicy: Sendable {
     }
 
     public static func shouldRestAmbientPlayerHUD(
-        playbackPhase: PlaybackPhase,
+        playbackPhase: LunaPlaybackPhase,
         isPausedOSDResting: Bool,
         isScrubbing: Bool,
         isQuickPanelOpen: Bool
@@ -130,5 +127,4 @@ public enum PlayerOSDVisibilityPolicy: Sendable {
             isQuickPanelOpen: isQuickPanelOpen
         )
     }
-    #endif
 }

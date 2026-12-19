@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 
 public enum SubtitleFontSizePreset: String, CaseIterable, Identifiable, Sendable {
     case small
@@ -90,6 +91,22 @@ public enum DualLayerOverrideMode: String, CaseIterable, Identifiable, Sendable 
         case .forceOff: return "Spiller HDR10-baselaget uten Dolby Vision-tilleggslag"
         }
     }
+
+    public var lunaDualLayerPreference: LunaDualLayerPreference {
+        switch self {
+        case .auto: return .auto
+        case .forceOn: return .forceOn
+        case .forceOff: return .forceOff
+        }
+    }
+
+    public static func fromServerDolbyVisionHandling(_ raw: String) -> LunaDolbyVisionHandling {
+        switch raw.trimmingCharacters(in: .whitespacesAndNewlines) {
+        case "baseLayerOnly": return .baseLayerOnly
+        case "baseLayerOnlyForProfile7": return .baseLayerOnlyForProfile7
+        default: return .automatic
+        }
+    }
 }
 
 public enum SpeakerLayoutOverrideMode: String, CaseIterable, Identifiable, Sendable {
@@ -108,6 +125,15 @@ public enum SpeakerLayoutOverrideMode: String, CaseIterable, Identifiable, Senda
         case .atmos512: return "5.1.2"
         case .atmos714: return "7.1.4"
         case .stereo: return "Stereo 2.0"
+        }
+    }
+
+    public var lunaSpeakerLayoutPreference: LunaSpeakerLayoutPreference {
+        switch self {
+        case .auto: return .auto
+        case .atmos512: return .atmos512
+        case .atmos714: return .atmos714
+        case .stereo: return .stereo
         }
     }
 
@@ -211,6 +237,14 @@ public enum RoomProfileLockMode: String, CaseIterable, Identifiable, Sendable {
         case .auto: return "Automatisk"
         case .stua: return "Stua"
         case .kjellerstua: return "Kjellerstua"
+        }
+    }
+
+    public var lunaRoomLock: LunaRoomLockSelection {
+        switch self {
+        case .auto: return .auto
+        case .stua: return .stua
+        case .kjellerstua: return .kjellerstua
         }
     }
 

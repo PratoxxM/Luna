@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 import XCTest
 @testable import LunaCore
 
@@ -323,5 +324,20 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
         XCTAssertEqual(PlayerDrawerAudioOption(id: 1, codec: "eac-3", channels: 6).humanFormatSubtitle, "Dolby Digital+ 5.1")
         XCTAssertEqual(PlayerDrawerSubtitleOption(id: 0, languageCode: "eng", rawTitle: "Classic", codec: "srt", isExternal: true).compactSourceBadge, "SRT")
         XCTAssertEqual(PlayerDrawerSubtitleOption(id: 1, languageCode: "eng", rawTitle: "Fansub [ASS]", codec: nil, isExternal: true).compactSourceBadge, "ASS")
+
+        let mergedLuna = PlaybackChapter.merge(
+            probeChapters: [
+                TvProbeChapter(index: 0, idString: "c1", title: "Prolog", startSeconds: 0, endSeconds: 90, kind: "intro"),
+            ],
+            engineChapters: [
+                LunaChapterInfo(id: 1, name: "Chapter 1", startSeconds: 0, durationSeconds: 95),
+                LunaChapterInfo(id: 2, name: "Rulletekst", startSeconds: 1700, durationSeconds: 100),
+            ],
+            mediaDuration: 1800
+        )
+        XCTAssertEqual(mergedLuna.count, 2)
+        XCTAssertEqual(mergedLuna[0].kind, .intro)
+        XCTAssertEqual(mergedLuna[0].endSeconds, 90)
+        XCTAssertEqual(mergedLuna[1].kind, .credits)
     }
 }

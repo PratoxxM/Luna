@@ -14,9 +14,15 @@ let package = Package(
             targets: ["LunaCore"]
         ),
     ],
+    dependencies: [
+        .package(path: "Packages/LunaEngineCore"),
+    ],
     targets: [
         .target(
             name: "LunaCore",
+            dependencies: [
+                .product(name: "LunaEngineCore", package: "LunaEngineCore"),
+            ],
             path: "Sources",
             exclude: [
                 "App/LunaApp.swift",
@@ -179,7 +185,10 @@ let package = Package(
         ),
         .testTarget(
             name: "LunaCoreTests",
-            dependencies: ["LunaCore"],
+            dependencies: [
+                "LunaCore",
+                .product(name: "LunaEngineCore", package: "LunaEngineCore"),
+            ],
             path: "Tests/LunaCoreTests"
         ),
     ]

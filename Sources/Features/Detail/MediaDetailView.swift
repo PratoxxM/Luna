@@ -1,18 +1,18 @@
 import SwiftUI
-import AetherBridge
+import LunaEngine
 
-private struct AetherDetailStreamPrewarmer: DetailStreamPrewarming {
+private struct LunaDetailStreamPrewarmer: DetailStreamPrewarming {
     func registerStreamSecret(_ secret: String) {
-        _ = EngineLog.registerSecret(secret)
+        _ = LunaEngineSecurity.registerSecret(secret)
     }
 
     func unregisterStreamSecret(_ secret: String) {
-        EngineLog.unregisterSecret(secret)
+        LunaEngineSecurity.unregisterSecret(secret)
     }
 
     func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
-        if !AetherEngine.isPrewarmed(url: url) {
-            _ = await AetherEngine.prewarm(
+        if !LunaPrewarmService.isPrewarmed(url: url) {
+            _ = await LunaPrewarmService.prewarm(
                 url: url,
                 httpHeaders: httpHeaders,
                 byteBudget: byteBudget
@@ -27,7 +27,7 @@ extension AppSessionStore: MediaDetailSessionContext {
     }
 
     var detailStreamPrewarmer: any DetailStreamPrewarming {
-        AetherDetailStreamPrewarmer()
+        LunaDetailStreamPrewarmer()
     }
 
     func handleDetailDisappear(isLaunchingPlayback: Bool, isShowingSourcePicker: Bool) {

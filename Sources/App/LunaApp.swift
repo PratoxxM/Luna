@@ -1,40 +1,24 @@
 import SwiftUI
-import AetherBridge
+import LunaEngine
 
 @main
 struct LunaApp: App {
     private let previewConfiguration: PreviewLaunchConfiguration?
     @State private var sessionStore: AppSessionStore
 
-    /// Long-lived AetherEngine instance shared across all playback sessions
+    /// Long-lived LunaPlaybackEngine instance shared across all playback sessions
     /// so HDMI display criteria and audio session controllers are never torn
     /// down unnecessarily between titles.
     @MainActor
-    static func makeSharedEngine() throws -> AetherEngine {
-        let created = try AetherEngine()
-        // AE#1015 / AE#1031: Keep forward subtitle prefetch disabled so 4K MKVs never open
-        // a parallel HTTP stream, while retaining 10 s of past PGS history for positive delay.
-        created.maximumSubtitleAdvanceSeconds = 0
-        created.maximumSubtitleDelaySeconds = 10
-        created.ownsSoftwareNowPlaying = true
-        created.ownsVideoNowPlayingSession = true
-        created.ownsVideoNowPlayingCommands = true
-        // AE#1110: Luna mounts bare `AetherPlayerSurface` (`AVPlayerLayer`) without `AVPlayerViewController`,
-        // so AetherEngine must activate `AVAudioSession` after the play gate and strictly before
-        // `play()` / `AtmosOutputActivator` across loads, reloads, track switches, and interruptions.
-        created.nativeAudioSessionActivationEnabled = true
-        // Luna delivers bridged/rendered PCM & object audio rather than raw E-AC-3 bitstream
-        // passthrough; deactivating AVAudioSession on final stop triggers an immediate HDMI/AVR
-        // link renegotiation blink when exiting an episode.
-        created.deactivatesAudioSessionOnStop = false
-        return created
+    static func makeSharedPlaybackEngine() throws -> LunaPlaybackEngine {
+        try LunaPlaybackEngine()
     }
 
-    private let engine: AetherEngine = {
+    private let playbackEngine: LunaPlaybackEngine = {
         do {
-            return try makeSharedEngine()
+            return try makeSharedPlaybackEngine()
         } catch {
-            fatalError("AetherEngine initialization failed: \(error)")
+            fatalError("LunaPlaybackEngine initialization failed: \(error)")
         }
     }()
 
@@ -46,7 +30,7 @@ struct LunaApp: App {
         } else {
             _sessionStore = State(initialValue: AppSessionStore())
             Task.detached(priority: .utility) {
-                _ = await AetherEngine.prewarmDualLayerDolbyVision()
+                _ = await LunaPrewarmService.prewarmDualLayerDolbyVision()
                 try? await Task.sleep(nanoseconds: 10_000_000_000)
                 await ArtworkPipeline.shared.trimDiskCacheIfNeeded()
             }
@@ -58,7 +42,7 @@ struct LunaApp: App {
             Group {
                 if sessionStore.isPaired && previewConfiguration?.screen != .onboarding {
                     MainNavigationShell(
-                        engine: engine,
+                        playbackEngine: playbackEngine,
                         previewConfiguration: previewConfiguration
                     )
                 } else {
@@ -76,8 +60,8 @@ struct LunaApp: App {
                 ItemDetailMemoryCache.shared.clear()
                 BlurHashDecoder.clearCache()
                 DiskSWRStore.clearMemory()
-                AetherEngine.discardPrewarmedSources()
-                AetherEngine.discardRetainedSessionCache()
+                LunaPrewarmService.discardPrewarmedSources()
+                LunaPrewarmService.discardRetainedSessionCache()
             }
         }
     }

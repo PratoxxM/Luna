@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SwiftUI
 import UIKit
-import AetherBridge
+import LunaEngine
 
 /// Owns foreground/background video surface restore (`transport.reloadAtCurrentPosition`),
 /// `togglePlayPause()`, and `isIdleTimerDisabled`.
@@ -39,8 +39,8 @@ final class PlayerRestoreController {
     // MARK: - Static Predicates
 
     nonisolated static func isActiveTransportIntent(
-        playbackPhase: PlaybackPhase,
-        engineState: PlaybackState
+        playbackPhase: LunaPlaybackPhase,
+        engineState: LunaPlaybackState
     ) -> Bool {
         if engineState == .paused || engineState == .idle || engineState == .ended {
             return false
@@ -365,7 +365,7 @@ final class PlayerRestoreController {
                 let oldSessionId = host.sessionController.activeSession?.sessionId
                 let fallbackCandidateId = host.sessionController.activeSession?.selectedCandidate.id ?? baseReq?.candidateId
                 if let oldTok = host.sessionController.registeredStreamToken, oldTok.count >= 8 {
-                    EngineLog.unregisterSecret(oldTok)
+                    LunaEngineSecurity.unregisterSecret(oldTok)
                     host.sessionController.registeredStreamToken = nil
                 }
                 host.sessionController.activeSession = nil
@@ -436,7 +436,7 @@ final class PlayerRestoreController {
         }
     }
 
-    func updateIdleTimer(for phase: PlaybackPhase) {
+    func updateIdleTimer(for phase: LunaPlaybackPhase) {
         guard let host,
               PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(host.sessionController.engineOwnerToken) else {
             return

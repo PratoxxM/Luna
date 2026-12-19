@@ -1,6 +1,6 @@
 import Foundation
 import UIKit
-import AetherBridge
+import LunaEngine
 
 extension PlayerSessionController {
     func runResolveAndLoad(request: PlaybackLaunchRequest, client: LunaCoreClient, autoplay: Bool = true, allowServerFailover: Bool = true) async {
@@ -80,7 +80,7 @@ extension PlayerSessionController {
                 pendingInflightPrepareTask?.cancel(); pendingInflightPrepareTask = nil
                 pendingInflightPrepareToken = nil; pendingHandedOverSessionId = nil; activeResolveId = nil
                 if let oldTok = registeredStreamToken, oldTok.count >= 8 {
-                    EngineLog.unregisterSecret(oldTok); registeredStreamToken = nil
+                    LunaEngineSecurity.unregisterSecret(oldTok); registeredStreamToken = nil
                 }
                 activeClient = failoverClient
                 let cleanReq = PlaybackLaunchRequest(
@@ -146,7 +146,7 @@ extension PlayerSessionController {
             PlayerResolvePipeline.stopSessionDetached(sessionId: session.sessionId, client: stopClient)
         }
         if session.streamToken.count >= 8, session.streamToken != registeredStreamToken {
-            EngineLog.unregisterSecret(session.streamToken)
+            LunaEngineSecurity.unregisterSecret(session.streamToken)
         }
     }
 

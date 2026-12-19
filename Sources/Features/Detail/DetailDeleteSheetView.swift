@@ -1,5 +1,5 @@
 import SwiftUI
-import AetherBridge
+import LunaEngine
 
 struct DetailDeleteSheetView: View {
     nonisolated static let buttonRowTopPadding: CGFloat = 14
@@ -202,7 +202,7 @@ struct DetailDeleteSheetView: View {
                 removeFromLibrary: target.isWholeTitle
             )
             ItemDetailMemoryCache.invalidate(itemId: target.itemId, tmdbId: target.tmdbId)
-            AetherEngine.discardRetainedSessionCache()
+            LunaPrewarmService.discardRetainedSessionCache()
             onDeleted(result)
         } catch LunaCoreError.unauthorized {
             sessionStore.unpairDevice()

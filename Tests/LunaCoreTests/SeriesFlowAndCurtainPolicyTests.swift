@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 import XCTest
 @testable import LunaCore
 
@@ -570,5 +571,45 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         store = nil
         let deinitResult = await waitTask.value
         XCTAssertNil(deinitResult)
+
+        // 4. LunaPlaybackPhase OSD visibility policy overloads compile and execute on Linux
+        XCTAssertTrue(
+            PlayerOSDVisibilityPolicy.shouldShowBottomBar(
+                isPictureReadyForReveal: true,
+                isQuickPanelOpen: false,
+                hasFatalError: false,
+                isScrubbing: false,
+                showBottomBar: false,
+                playbackPhase: LunaPlaybackPhase.paused,
+                isPausedOSDResting: false
+            )
+        )
+        XCTAssertFalse(
+            PlayerOSDVisibilityPolicy.shouldShowBottomBar(
+                isPictureReadyForReveal: true,
+                isQuickPanelOpen: false,
+                hasFatalError: false,
+                isScrubbing: false,
+                showBottomBar: false,
+                playbackPhase: LunaPlaybackPhase.playing,
+                isPausedOSDResting: false
+            )
+        )
+        XCTAssertTrue(
+            PlayerOSDVisibilityPolicy.shouldRestAmbientPlayerHUD(
+                playbackPhase: LunaPlaybackPhase.paused,
+                isPausedOSDResting: true,
+                isScrubbing: false,
+                isQuickPanelOpen: false
+            )
+        )
+        XCTAssertFalse(
+            PlayerOSDVisibilityPolicy.shouldRestAmbientPlayerHUD(
+                playbackPhase: LunaPlaybackPhase.playing,
+                isPausedOSDResting: true,
+                isScrubbing: false,
+                isQuickPanelOpen: false
+            )
+        )
     }
 }

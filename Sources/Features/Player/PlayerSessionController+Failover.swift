@@ -1,5 +1,5 @@
 import Foundation
-import AetherBridge
+import LunaEngine
 
 extension PlayerSessionController {
     func resetFailoverState() {
@@ -29,8 +29,8 @@ extension PlayerSessionController {
     }
 
     func handleObservedPlaybackPhaseChange(
-        _ phase: PlaybackPhase,
-        errorInfo: PlaybackErrorInfo?
+        _ phase: LunaPlaybackPhase,
+        errorInfo: LunaPlaybackErrorInfo?
     ) {
         guard let host else { return }
         let previousPhase = host.qosReporter.lastObservedPhase
@@ -176,7 +176,7 @@ extension PlayerSessionController {
         }
     }
 
-    private func evaluateAndManageStallWatchdog(phase: PlaybackPhase) {
+    private func evaluateAndManageStallWatchdog(phase: LunaPlaybackPhase) {
         let triggered = evaluateStallWatchdog(
             atNowSeconds: ProcessInfo.processInfo.systemUptime,
             clockSeconds: transport.currentTime

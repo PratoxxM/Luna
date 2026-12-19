@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import AVKit
 import CoreGraphics
 import CoreMedia
@@ -156,7 +156,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
             store.refreshDetectedDeviceCapabilities()
             let roomHost = UIHostingController(
                 rootView: SettingsAudioVideoSectionView(
-                    caps: DisplayCapabilities(supportsHDR: true, supportsDolbyVision: lockMode == .kjellerstua, supportsHDR10: true, supportsHLG: true)
+                    caps: LunaDisplayCapabilities(supportsHDR: true, supportsDolbyVision: lockMode == .kjellerstua, supportsHDR10: true, supportsHLG: true)
                 )
                 .environment(store)
                 .environment(store.comfort)
@@ -243,7 +243,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertGreaterThan(seasonsHost.sizeThatFits(in: CGSize(width: 1920, height: 1080)).height, 200)
 
         let shellHost = UIHostingController(
-            rootView: MainNavigationShell(engine: engineScope.engine).environment(store).environment(store.comfort)
+            rootView: MainNavigationShell(playbackEngine: engineScope.engine).environment(store).environment(store.comfort)
         )
         window.rootViewController = shellHost
         window.layoutIfNeeded()

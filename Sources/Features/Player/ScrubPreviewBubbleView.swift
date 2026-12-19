@@ -1,12 +1,12 @@
 import SwiftUI
 import UIKit
 import CoreGraphics
-import AetherBridge
+import LunaEngine
 
 /// Floating 16:9 preview card positioned directly above the scrub playhead dot on the timeline.
 ///
-/// Supports both zero-extra-connection `AetherEngine.scrubThumbnail` (`CGImage`) stills and
-/// `AetherScrubPreviewView` compositor previews for Dolby Vision Profile 5 / AV1 Profile 10.0,
+/// Supports both zero-extra-connection `LunaPlaybackEngine.scrubThumbnail` (`CGImage`) stills and
+/// `LunaScrubPreviewView` compositor previews for Dolby Vision Profile 5 / AV1 Profile 10.0,
 /// collapsing cleanly to a compact timecode pill whenever a distant segment is not cached yet.
 struct ScrubPreviewBubbleView: View {
     let targetSeconds: Double
@@ -14,8 +14,8 @@ struct ScrubPreviewBubbleView: View {
     let previewImage: CGImage?
     let drawsInCompositorView: Bool
     var supportsCompositorView: Bool? = nil
-    let onMountCompositorView: (AetherScrubPreviewView?) -> Void
-    var onUnmountCompositorView: ((AetherScrubPreviewView) -> Void)? = nil
+    let onMountCompositorView: (LunaScrubPreviewView?) -> Void
+    var onUnmountCompositorView: ((LunaScrubPreviewView) -> Void)? = nil
 
     static let frameWidth: CGFloat = 284
     static let compactWidth: CGFloat = 252
@@ -116,13 +116,13 @@ struct ScrubPreviewBubbleView: View {
 
 @MainActor
 private struct CompositorScrubPreviewRepresentable: UIViewRepresentable {
-    let onMount: (AetherScrubPreviewView?) -> Void
-    let onUnmount: ((AetherScrubPreviewView) -> Void)?
+    let onMount: (LunaScrubPreviewView?) -> Void
+    let onUnmount: ((LunaScrubPreviewView) -> Void)?
 
     final class Coordinator {
-        var onUnmount: ((AetherScrubPreviewView) -> Void)?
+        var onUnmount: ((LunaScrubPreviewView) -> Void)?
 
-        init(onUnmount: ((AetherScrubPreviewView) -> Void)?) {
+        init(onUnmount: ((LunaScrubPreviewView) -> Void)?) {
             self.onUnmount = onUnmount
         }
     }
@@ -131,18 +131,18 @@ private struct CompositorScrubPreviewRepresentable: UIViewRepresentable {
         Coordinator(onUnmount: onUnmount)
     }
 
-    func makeUIView(context: Context) -> AetherScrubPreviewView {
-        let view = AetherScrubPreviewView()
+    func makeUIView(context: Context) -> LunaScrubPreviewView {
+        let view = LunaScrubPreviewView()
         view.videoGravity = .resizeAspectFill
         onMount(view)
         return view
     }
 
-    func updateUIView(_ uiView: AetherScrubPreviewView, context: Context) {
+    func updateUIView(_ uiView: LunaScrubPreviewView, context: Context) {
         context.coordinator.onUnmount = onUnmount
     }
 
-    static func dismantleUIView(_ uiView: AetherScrubPreviewView, coordinator: Coordinator) {
+    static func dismantleUIView(_ uiView: LunaScrubPreviewView, coordinator: Coordinator) {
         coordinator.onUnmount?(uiView)
         uiView.clear()
     }

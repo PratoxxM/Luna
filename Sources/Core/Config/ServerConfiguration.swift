@@ -2,24 +2,24 @@ import AVFoundation
 import Foundation
 import Observation
 import UIKit
-import AetherBridge
+import LunaEngine
 import os
 
 private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
     private static let logger = Logger(subsystem: "local.lunacore.luna", category: "SessionSync")
 
     func registerSecret(_ secret: String) {
-        _ = EngineLog.registerSecret(secret)
+        _ = LunaEngineSecurity.registerSecret(secret)
     }
 
     func unregisterSecret(_ secret: String) {
-        EngineLog.unregisterSecret(secret)
+        LunaEngineSecurity.unregisterSecret(secret)
     }
 
     func discardEngineSessionCaches() {
         MainActor.assumeIsolated {
-            AetherEngine.discardPrewarmedSources()
-            AetherEngine.discardRetainedSessionCache()
+            LunaPrewarmService.discardPrewarmedSources()
+            LunaPrewarmService.discardRetainedSessionCache()
         }
     }
 
@@ -31,7 +31,7 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
 
     func applyLANServerTrustPolicy(configuredHost: String?, allowSelfSignedLanTLS: Bool) {
         if allowSelfSignedLanTLS {
-            EngineTLS.serverTrustEvaluator = { space in
+            LunaEngineSecurity.setServerTrustEvaluator { space in
                 ServerFailoverPolicy.shouldTrustServerHost(
                     space.host,
                     configuredHost: configuredHost,
@@ -39,7 +39,7 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
                 )
             }
         } else {
-            EngineTLS.serverTrustEvaluator = nil
+            LunaEngineSecurity.setServerTrustEvaluator(nil)
         }
     }
 
@@ -61,7 +61,7 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
 
     @MainActor
     func currentDeviceCapabilities() -> TvDeviceCapabilities {
-        let display = AetherEngine.displayCapabilities
+        let display = LunaPlaybackEngine.displayCapabilities
         let audio = AVAudioSession.sharedInstance()
         let maxChannels = max(audio.maximumOutputNumberOfChannels, audio.outputNumberOfChannels)
         let hasPureHDMI = PlayerAudioSessionCoordinator.isPureHDMIOutput(

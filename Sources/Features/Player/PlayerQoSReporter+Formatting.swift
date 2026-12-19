@@ -1,5 +1,5 @@
 import Foundation
-import AetherBridge
+import LunaEngine
 
 extension PlayerQoSReporter {
     private var isUpscaleActive: Bool {
@@ -57,8 +57,8 @@ extension PlayerQoSReporter {
     nonisolated static func makeHUDFormatBadges(
         candidate: TvCandidateInfo,
         sourceVideoHeight: Int32,
-        videoRoute: VideoRoute,
-        effectiveDynamicRange: VideoFormat,
+        videoRoute: LunaVideoRoute,
+        effectiveDynamicRange: LunaVideoFormat,
         activeUpscaleBadge: String?,
         speakerLayoutOverride: SpeakerLayoutOverrideMode,
         effectiveSpeakerLayout: String,
@@ -187,9 +187,9 @@ extension PlayerQoSReporter {
         guard isUpscaleActive else { return nil }
         return Self.upscaleBadgeLabel(
             sourceVideoHeight: sourceVideoHeight,
-            upscaleSourceHeight: activeUpscale.map { Double($0.sourceSize.height) },
+            upscaleSourceHeight: activeUpscale.map { Double($0.sourceHeight) },
             scaler: activeUpscale?.scaler,
-            usesEWA: activeUpscale?.ewaLanczos != nil,
+            usesEWA: activeUpscale?.usesEWA ?? false,
             lowResUpscaleMode: comfort.lowResUpscaleMode
         )
     }
@@ -197,7 +197,7 @@ extension PlayerQoSReporter {
     nonisolated static func upscaleBadgeLabel(
         sourceVideoHeight: Int32,
         upscaleSourceHeight: Double?,
-        scaler: UpscaleScaler?,
+        scaler: LunaUpscaleScaler?,
         usesEWA: Bool = false,
         lowResUpscaleMode: LowResUpscaleMode
     ) -> String {
@@ -279,7 +279,7 @@ extension PlayerQoSReporter {
         )
     }
 
-    private nonisolated static func outputRangeKind(_ format: VideoFormat) -> VideoOutputRangeKind {
+    private nonisolated static func outputRangeKind(_ format: LunaVideoFormat) -> VideoOutputRangeKind {
         switch format {
         case .sdr: return .sdr
         case .hdr10: return .hdr10
@@ -289,7 +289,7 @@ extension PlayerQoSReporter {
         }
     }
 
-    private nonisolated static func outputRangeState(_ state: VideoDynamicRangeState) -> VideoOutputRangeState {
+    private nonisolated static func outputRangeState(_ state: LunaDynamicRangeState) -> VideoOutputRangeState {
         switch state {
         case .confirmed(let format):
             return .confirmed(outputRangeKind(format))
@@ -298,14 +298,14 @@ extension PlayerQoSReporter {
         }
     }
 
-    private nonisolated static func conversionKind(_ conversion: DolbyVisionConversion?) -> VideoConversionKind {
+    private nonisolated static func conversionKind(_ conversion: LunaDolbyVisionConversion?) -> VideoConversionKind {
         switch conversion {
         case .profile7ToProfile81: return .profile7ToProfile81
         case nil: return .none
         }
     }
 
-    private nonisolated static func foldKind(_ fold: DolbyVisionFoldState?) -> VideoFELFoldKind {
+    private nonisolated static func foldKind(_ fold: LunaDolbyVisionFoldState?) -> VideoFELFoldKind {
         switch fold {
         case nil: return .none
         case .active: return .active
@@ -317,7 +317,7 @@ extension PlayerQoSReporter {
         }
     }
 
-    private nonisolated static func routeKind(_ route: VideoRoute) -> VideoRouteKind {
+    private nonisolated static func routeKind(_ route: LunaVideoRoute) -> VideoRouteKind {
         switch route {
         case .none: return .none
         case .loopback: return .loopback
@@ -354,7 +354,7 @@ extension PlayerQoSReporter {
         codec: String?,
         profile: String?,
         channelLayout: String?,
-        audioDelivery: AudioDelivery,
+        audioDelivery: LunaAudioDelivery,
         audioEnhancement: AudioEnhancementMode = .reference,
         hasObjectAudioActivity: Bool? = nil
     ) -> String {
@@ -391,7 +391,7 @@ extension PlayerQoSReporter {
             comfortEffectiveSpeakerLayout: HardwareProfilePreset.dvFel714.defaultSpeakerLayout,
             roomProfileLock: comfort.roomProfileLock,
             session: host?.sessionController.activeSession,
-            displayCapabilities: AetherEngine.displayCapabilities,
+            displayCapabilities: LunaPlaybackEngine.displayCapabilities,
             deviceCapabilities: PlayerAudioSessionCoordinator.currentHDMIAudioCapabilities()
         )
     }

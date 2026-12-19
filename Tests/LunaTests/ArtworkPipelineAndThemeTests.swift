@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import CoreGraphics
 import CoreText
 import Foundation
@@ -476,7 +476,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         await registry.activeIngestTask?.value
         XCTAssertEqual(registry.registeredFontCount, 0)
 
-        registry.ingest(attachments: [FontAttachment(filename: "LunaTestFont.ttf", mimeType: "font/ttf", data: Self.makeMinimalTrueTypeFontData(familyName: familyName))])
+        registry.ingest(attachments: [LunaFontAttachment(filename: "LunaTestFont.ttf", mimeType: "font/ttf", data: Self.makeMinimalTrueTypeFontData(familyName: familyName))])
         await registry.activeIngestTask?.value
         XCTAssertEqual(registry.registeredFontCount, 1)
         let descriptor = try XCTUnwrap(registry.descriptor(forFontName: "@\(familyName)"))

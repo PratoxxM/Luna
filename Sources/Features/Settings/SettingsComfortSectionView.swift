@@ -1,11 +1,15 @@
 import SwiftUI
-import AetherBridge
+import LunaEngine
 
 struct SettingsAudioVideoSectionView: View {
     @Environment(AppSessionStore.self) private var sessionStore
     @Environment(ComfortPreferences.self) private var comfort
 
-    let caps: DisplayCapabilities
+    let caps: LunaDisplayCapabilities
+
+    init(caps: LunaDisplayCapabilities) {
+        self.caps = caps
+    }
 
     nonisolated static func roomProfileNaturalSubtitle(
         lockMode: RoomProfileLockMode,
@@ -140,12 +144,39 @@ struct SettingsSubtitlesSectionView: View {
 
     @Environment(ComfortPreferences.self) private var comfort
 
+    var caps: LunaDisplayCapabilities = LunaPlaybackEngine.displayCapabilities
+    var activeRoomName: String = ""
+    var activeHardwareProfile: String = ""
+
     var body: some View {
         @Bindable var comfort = comfort
+        let previewProfile = LunaRoomProfileResolver.resolveDisplayProfile(
+            roomLock: comfort.roomProfileLock.lunaRoomLock,
+            displayCapabilities: caps,
+            sessionRoomName: activeRoomName,
+            sessionHardwareProfile: activeHardwareProfile
+        )
+        let previewDynamicRange: LunaDynamicRangeState = {
+            switch previewProfile.kind {
+            case .kjellerstua:
+                return .confirmed(.dolbyVision)
+            case .stua:
+                return .confirmed(.hdr10Plus)
+            case .standard:
+                if caps.supportsDolbyVision { return .confirmed(.dolbyVision) }
+                if caps.supportsHDR10 || caps.supportsHDR { return .confirmed(.hdr10) }
+                if caps.supportsHLG { return .confirmed(.hlg) }
+                return .confirmed(.sdr)
+            }
+        }()
 
         VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
             SettingsSectionPanel(title: "Utseende") {
-                SettingsSubtitlePreviewStripView(comfort: comfort)
+                SettingsSubtitlePreviewStripView(
+                    comfort: comfort,
+                    roomProfile: previewProfile,
+                    dynamicRangeState: previewDynamicRange
+                )
 
                 LunaListDivider()
 

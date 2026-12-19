@@ -55,7 +55,23 @@ if docker image inspect "$REQUESTED_IMAGE" >/dev/null 2>&1; then
 fi
 
 SCRATCH_DIR=".build-linux"
-mkdir -p "${REPO_ROOT}/${SCRATCH_DIR}"
+mkdir -p "${REPO_ROOT}/${SCRATCH_DIR}" "${REPO_ROOT}/${SCRATCH_DIR}/luna-engine-core"
+
+ENGINE_CORE_CMD="swift test --package-path Packages/LunaEngineCore --scratch-path /workspace/${SCRATCH_DIR}/luna-engine-core"
+LUNA_CORE_CMD="swift test --scratch-path /workspace/${SCRATCH_DIR}"
+if [[ -n "$FILTER_PATTERN" ]]; then
+  printf -v ESC_FILTER '%q' "$FILTER_PATTERN"
+  ENGINE_CORE_CMD+=" --filter ${ESC_FILTER}"
+  LUNA_CORE_CMD+=" --filter ${ESC_FILTER}"
+fi
+
+DOCKER_SCRIPT="set -e
+rc=0
+echo '===PKG:LunaEngineCore==='
+${ENGINE_CORE_CMD} || rc=1
+echo '===PKG:LunaCore==='
+${LUNA_CORE_CMD} || rc=1
+exit \$rc"
 
 DOCKER_CMD=(
   docker run --rm
@@ -64,48 +80,55 @@ DOCKER_CMD=(
   -v "${REPO_ROOT}:/workspace"
   -w /workspace
   "${REQUESTED_IMAGE}"
-  swift test --scratch-path "${SCRATCH_DIR}"
+  bash -c "$DOCKER_SCRIPT"
 )
-if [[ -n "$FILTER_PATTERN" ]]; then
-  DOCKER_CMD+=(--filter "$FILTER_PATTERN")
-fi
 
 if [[ "$AGENT_MODE" -eq 0 ]]; then
   if [[ -n "$FILTER_PATTERN" ]]; then
-    echo "==> [LunaCore] Running Linux x86_64 Swift tests in ${REQUESTED_IMAGE} (filter=${FILTER_PATTERN})..."
+    echo "==> [LunaEngineCore + LunaCore] Running Linux x86_64 Swift tests in ${REQUESTED_IMAGE} (filter=${FILTER_PATTERN})..."
   else
-    echo "==> [LunaCore] Running Linux x86_64 Swift tests in ${REQUESTED_IMAGE}..."
+    echo "==> [LunaEngineCore + LunaCore] Running Linux x86_64 Swift tests in ${REQUESTED_IMAGE}..."
   fi
   "${DOCKER_CMD[@]}"
-  echo "==> [LunaCore] All Linux Swift tests passed."
+  echo "==> [LunaEngineCore + LunaCore] All Linux Swift tests passed."
   exit 0
 fi
 
-python3 -B - "${REQUESTED_IMAGE}" "${DOCKER_CMD[@]}" <<'PY'
+python3 -B - "${REQUESTED_IMAGE}" "${FILTER_PATTERN}" "${DOCKER_CMD[@]}" <<'PY'
 import re
 import subprocess
 import sys
 import time
 
 image = sys.argv[1]
-cmd = sys.argv[2:]
+filter_pattern = sys.argv[2]
+cmd = sys.argv[3:]
 t0 = time.monotonic()
 proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
 elapsed = time.monotonic() - t0
 out = proc.stdout or ""
 
 if proc.returncode == 0:
-    exec_matches = list(re.finditer(r"Executed\s+(\d+)\s+tests?,\s+with\s+(\d+)\s+failures?", out))
-    parallel_max = max((int(m.group(1)) for m in re.finditer(r"^\[\d+/(\d+)\]\s+Testing\s+", out, re.M)), default=0)
-    st_pass = sum(int(m.group(1)) for m in re.finditer(r"✔\s+Test run with\s+(\d+)\s+tests?\s+in\s+\d+\s+suites?\s+passed", out))
-    xc_pass = int(exec_matches[-1].group(1)) if exec_matches else parallel_max
-    total_pass = xc_pass + st_pass
-    if "warning: No matching test cases were run" in out and total_pass == 0:
+    sections = re.split(r"^===PKG:([^=]+)===\s*$", out, flags=re.M)
+    total_pass = 0
+    matched_any_pkg = False
+    for idx in range(1, len(sections), 2):
+        sec_out = sections[idx + 1] if idx + 1 < len(sections) else ""
+        exec_matches = list(re.finditer(r"Executed\s+(\d+)\s+tests?,\s+with\s+(\d+)\s+failures?", sec_out))
+        parallel_max = max((int(m.group(1)) for m in re.finditer(r"^\[\d+/(\d+)\]\s+Testing\s+", sec_out, re.M)), default=0)
+        st_pass = sum(int(m.group(1)) for m in re.finditer(r"✔\s+Test run with\s+(\d+)\s+tests?\s+in\s+\d+\s+suites?\s+passed", sec_out))
+        xc_pass = int(exec_matches[-1].group(1)) if exec_matches else parallel_max
+        pkg_pass = xc_pass + st_pass
+        if pkg_pass > 0:
+            matched_any_pkg = True
+        total_pass += pkg_pass
+    if filter_pattern and not matched_any_pkg:
         print("warning: No matching test cases were run", file=sys.stderr)
     print(f"[OK] luna-core-tests: {total_pass} pass, 0 fail in {elapsed:.1f}s ({image})")
     sys.exit(0)
 
 NOISE_PATTERNS = [
+    re.compile(r"^===PKG:[^=]+===$"),
     re.compile(r"^\[\d+/\d+\]\s+(?:Planning build|Write |Compiling |Emitting module |Wrapping AST |Linking |Testing |Generating |\S+\.swift$)"),
     re.compile(r"^(?:Building for (?:debugging|production)\.\.\.|Build complete!)"),
     re.compile(r"^Test (?:Case|Suite) '.*' (?:started at |passed)"),

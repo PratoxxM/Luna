@@ -1,7 +1,7 @@
 import Foundation
 import MediaPlayer
 import UIKit
-import AetherBridge
+import LunaEngine
 
 /// Top-level `nonisolated` factory so `MPMediaItemArtwork`'s Objective-C `requestHandler`
 /// never inherits dynamic `@MainActor` isolation under Swift 6 (`SE-0423`) when `MediaPlayer`
@@ -77,7 +77,7 @@ enum PlayerNowPlayingCoordinator {
         }
     }
 
-    static func clear(engine: AetherEngine) {
+    static func clear(engine: LunaPlaybackEngine) {
         engine.setNowPlayingTrackCommands(next: nil, previous: nil)
         engine.setVideoNowPlayingInfo([:])
     }

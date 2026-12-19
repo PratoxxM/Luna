@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(AetherBridge)
-import AetherBridge
-#endif
+import LunaEngineCore
 
 public enum TvChapterKind: String, Codable, Equatable, Sendable {
     case intro
@@ -256,10 +254,9 @@ public struct PlaybackChapter: Identifiable, Equatable, Sendable {
         self.kind = kind
     }
 
-    #if canImport(AetherBridge)
     public static func merge(
         probeChapters: [TvProbeChapter],
-        engineChapters: [ChapterInfo],
+        engineChapters: [LunaChapterInfo],
         mediaDuration: Double
     ) -> [PlaybackChapter] {
         let rawEngine = engineChapters.map {
@@ -276,7 +273,6 @@ public struct PlaybackChapter: Identifiable, Equatable, Sendable {
             mediaDuration: mediaDuration
         )
     }
-    #endif
 
     private static let genericChapterTitleRegex = try? NSRegularExpression(
         pattern: #"^(?:chapter|kapittel)\s+\d+$"#,

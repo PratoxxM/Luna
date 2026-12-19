@@ -2,7 +2,7 @@ import Foundation
 import ImageIO
 import Observation
 import UIKit
-import AetherBridge
+import LunaEngine
 
 /// Owns Siri Remote touch scrubbing, ring-hold progressive seeking, coalesced `±10 s` seek,
 /// chapter jumping, and isolated `PlayerScrubState` preview frame fetching.
@@ -18,13 +18,13 @@ final class PlayerScrubController {
     let scrubState = PlayerScrubState()
 
     @ObservationIgnored private weak var host: PlayerViewModel?
-    @ObservationIgnored let engine: AetherEngine
+    @ObservationIgnored let engine: LunaPlaybackEngine
     @ObservationIgnored let transport: any PlayerTransportControlling
 
     @ObservationIgnored var wasPlayingBeforeScrub: Bool = false
     @ObservationIgnored var pendingScrubPreviewTarget: Double?
     @ObservationIgnored var scrubPreviewLoopTask: Task<Void, Never>?
-    @ObservationIgnored weak var compositorPreviewView: AetherScrubPreviewView?
+    @ObservationIgnored weak var compositorPreviewView: LunaScrubPreviewView?
     @ObservationIgnored var coalescedSeekTask: Task<Void, Never>?
     @ObservationIgnored var chapterSeekTask: Task<Void, Never>?
     @ObservationIgnored var scrubCommitTask: Task<Void, Never>?
@@ -38,7 +38,7 @@ final class PlayerScrubController {
     @ObservationIgnored private var activeTrickplayBucket: Int?
 
     init(
-        engine: AetherEngine,
+        engine: LunaPlaybackEngine,
         transport: any PlayerTransportControlling
     ) {
         self.engine = engine
@@ -276,7 +276,7 @@ final class PlayerScrubController {
         }
     }
 
-    func attachCompositorPreviewView(_ view: AetherScrubPreviewView?) {
+    func attachCompositorPreviewView(_ view: LunaScrubPreviewView?) {
         compositorPreviewView = view
         guard view != nil else { return }
         Task { @MainActor [weak self] in
@@ -285,7 +285,7 @@ final class PlayerScrubController {
         }
     }
 
-    func detachCompositorPreviewView(_ view: AetherScrubPreviewView) {
+    func detachCompositorPreviewView(_ view: LunaScrubPreviewView) {
         if compositorPreviewView === view {
             compositorPreviewView = nil
         }

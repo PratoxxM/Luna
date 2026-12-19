@@ -1,4 +1,3 @@
-import AetherBridge
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -275,7 +274,7 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertGreaterThan(onboardingFit.width, 400)
         XCTAssertLessThanOrEqual(onboardingFit.height, 1080)
 
-        let engine = try LunaApp.makeSharedEngine()
+        let engine = try LunaApp.makeSharedPlaybackEngine()
         defer {
             PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
             engine.stop(resetDisplayCriteria: true)

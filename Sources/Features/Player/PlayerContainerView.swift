@@ -1,13 +1,13 @@
 import SwiftUI
 import UIKit
-import AetherBridge
+import LunaEngine
 
 struct PlayerContainerView: View {
     @Environment(AppSessionStore.self) var sessionStore
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
-    let engine: AetherEngine
+    let engine: LunaPlaybackEngine
     let comfort: ComfortPreferences
     let initialRequest: PlaybackLaunchRequest
     let isPreviewMode: Bool
@@ -26,7 +26,7 @@ struct PlayerContainerView: View {
     @Namespace var playerFocusNamespace
 
     init(
-        engine: AetherEngine,
+        engine: LunaPlaybackEngine,
         comfort: ComfortPreferences,
         initialRequest: PlaybackLaunchRequest,
         isPreviewMode: Bool = false,
@@ -72,6 +72,12 @@ struct PlayerContainerView: View {
             (viewModel.isPictureReadyForReveal && !isQuickPanelOpen && !viewModel.isScrubbing && viewModel.fatalError == nil)
             ? osd.activeSeriesOverlay
             : .none
+        let activeRoomProfile = LunaRoomProfileResolver.resolveDisplayProfile(
+            roomLock: comfort.roomProfileLock.lunaRoomLock,
+            displayCapabilities: LunaPlaybackEngine.displayCapabilities,
+            sessionRoomName: viewModel.activeSession?.roomName ?? sessionStore.roomName,
+            sessionHardwareProfile: viewModel.activeSession?.hardwareProfile ?? sessionStore.hardwareProfile
+        )
         let panelTransition: AnyTransition = reduceMotion
             ? .opacity
             : .move(edge: .bottom).combined(with: .opacity)
@@ -80,13 +86,13 @@ struct PlayerContainerView: View {
             LunaTheme.pureBlack.ignoresSafeArea()
 
             // 0. Hardware / Dual-Layer FEL Video Surface (always mounted behind curtain)
-            AetherPlayerSurface(engine: engine)
+            LunaPlayerSurface(engine: engine)
                 .ignoresSafeArea()
                 .zIndex(0)
 
             // 0.2 Held outgoing still frame for seamless source & episode replacement
             if !isPreviewMode {
-                AetherStillViewRepresentable(
+                LunaStillViewRepresentable(
                     isHeld: viewModel.sessionController.isHoldingOutgoingPicture,
                     onMount: { viewModel.sessionController.attachStillView($0) },
                     onDismantle: { viewModel.sessionController.detachStillView() }
@@ -105,6 +111,7 @@ struct PlayerContainerView: View {
                     isBottomBarShown: isBottomBarShown,
                     isQuickPanelOpen: isQuickPanelOpen,
                     rangeMode: SubtitleDynamicRangeMode(videoFormat: viewModel.videoFormat),
+                    roomProfile: activeRoomProfile,
                     isNerdHUDVisible: isNerdHUDVisible,
                     activeSeriesOverlay: effectiveSeriesOverlay,
                     isScrubbing: viewModel.isScrubbing
@@ -124,6 +131,7 @@ struct PlayerContainerView: View {
                 SubtitleOverlayView(
                     engine: engine,
                     comfort: comfort,
+                    roomProfile: activeRoomProfile,
                     fontRegistry: viewModel.sessionController.embeddedFontRegistry,
                     subtitleDelaySeconds: viewModel.subtitleDelaySeconds,
                     seekGeneration: viewModel.seekGeneration,
@@ -224,6 +232,7 @@ struct PlayerContainerView: View {
                 KveldslysSubtitlePreviewView(
                     comfort: comfort,
                     rangeMode: SubtitleDynamicRangeMode(videoFormat: viewModel.videoFormat),
+                    roomProfile: activeRoomProfile,
                     triggerFrame: osd.quickActionFrames[.subtitles]
                 )
                 .transition(.opacity)
@@ -300,9 +309,9 @@ struct PlayerContainerView: View {
 }
 
 @MainActor
-private struct AetherStillViewRepresentable: UIViewRepresentable {
+private struct LunaStillViewRepresentable: UIViewRepresentable {
     let isHeld: Bool
-    let onMount: @MainActor (AetherStillView) -> Void
+    let onMount: @MainActor (LunaStillView) -> Void
     let onDismantle: @MainActor () -> Void
 
     @MainActor
@@ -318,8 +327,8 @@ private struct AetherStillViewRepresentable: UIViewRepresentable {
         Coordinator(onDismantle: onDismantle)
     }
 
-    func makeUIView(context: Context) -> AetherStillView {
-        let view = AetherStillView()
+    func makeUIView(context: Context) -> LunaStillView {
+        let view = LunaStillView()
         view.videoGravity = .resizeAspect
         view.backgroundColor = .clear
         view.isOpaque = false
@@ -329,12 +338,12 @@ private struct AetherStillViewRepresentable: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: AetherStillView, context: Context) {
+    func updateUIView(_ uiView: LunaStillView, context: Context) {
         context.coordinator.onDismantle = onDismantle
         uiView.alpha = isHeld ? 1 : 0
     }
 
-    static func dismantleUIView(_ uiView: AetherStillView, coordinator: Coordinator) {
+    static func dismantleUIView(_ uiView: LunaStillView, coordinator: Coordinator) {
         uiView.alpha = 0
         coordinator.onDismantle()
     }

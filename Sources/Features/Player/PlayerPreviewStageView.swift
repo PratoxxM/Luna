@@ -1,4 +1,5 @@
 import SwiftUI
+import LunaEngine
 
 struct PlayerPreviewCinemaStageView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -12,6 +13,7 @@ struct PlayerPreviewCinemaStageView: View {
     let isBottomBarShown: Bool
     let isQuickPanelOpen: Bool
     var rangeMode: SubtitleDynamicRangeMode = .dolbyVision
+    var roomProfile: LunaRoomProfile = .standard
     var isNerdHUDVisible: Bool = false
     var activeSeriesOverlay: ActiveSeriesOverlayKind = .none
     var isScrubbing: Bool = false
@@ -45,7 +47,8 @@ struct PlayerPreviewCinemaStageView: View {
                 SubtitleOverlayView.previewCueView(
                     text: Self.previewTwoLineCue,
                     comfort: comfort,
-                    rangeMode: rangeMode
+                    rangeMode: rangeMode,
+                    roomProfile: roomProfile
                 )
                 .padding(.leading, placement.relocateToTop ? placement.leadingInset : 120)
                 .padding(.trailing, placement.relocateToTop ? placement.trailingInset : 120)
@@ -73,6 +76,7 @@ struct PlayerPreviewCinemaStageView: View {
 struct KveldslysSubtitlePreviewView: View {
     let comfort: ComfortPreferences
     var rangeMode: SubtitleDynamicRangeMode = .dolbyVision
+    var roomProfile: LunaRoomProfile = .standard
     var triggerFrame: CGRect? = nil
 
     var body: some View {
@@ -94,7 +98,8 @@ struct KveldslysSubtitlePreviewView: View {
                 SubtitleOverlayView.previewCueView(
                     text: "Slik ser underteksten ut\ni mørke scener.",
                     comfort: comfort,
-                    rangeMode: rangeMode
+                    rangeMode: rangeMode,
+                    roomProfile: roomProfile
                 )
             }
             .padding(.horizontal, 28)

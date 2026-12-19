@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -9,8 +9,8 @@ import XCTest
 
 @MainActor
 final class MockPlayerTransport: PlayerTransportControlling {
-    var state: PlaybackState
-    var playbackPhase: PlaybackPhase
+    var state: LunaPlaybackState
+    var playbackPhase: LunaPlaybackPhase
     var currentTime: Double
     var needsForegroundVideoRestore: Bool
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = []
@@ -22,11 +22,11 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var lastSubtitleDelaySeconds: Double?
     var lastLoadedStartPosition: Double?
     var lastLoadedAudioSourceStreamIndex: Int32?
-    var lastLoadedOptions: LoadOptions?
-    var lastReloadedOptions: LoadOptions?
+    var lastLoadedOptions: LunaLoadConfiguration?
+    var lastReloadedOptions: LunaLoadConfiguration?
     var reloadCallCount: Int = 0
     var heldPictureFrameWaitSeconds: Double = 0
-    var attachedStillView: AetherStillView?
+    var attachedStillView: LunaStillView?
     var isHoldingOutgoingPicture: Bool = false
     var releaseOutgoingPictureCallCount: Int = 0
     var discardSessionCachesCallCount: Int = 0
@@ -36,13 +36,13 @@ final class MockPlayerTransport: PlayerTransportControlling {
     var onSeek: ((Double, Bool) async -> Void)?
     var onHoldOutgoingPicture: (() async -> Bool)?
     var onReleaseOutgoingPicture: (() -> Void)?
-    var onLoadStream: ((URL, Double?, LoadOptions) async throws -> Void)?
-    var onReloadAtCurrentPosition: ((inout LoadOptions) async throws -> Void)?
+    var onLoadStream: ((URL, Double?, LunaLoadConfiguration) async throws -> Void)?
+    var onReloadAtCurrentPosition: ((inout LunaLoadConfiguration) async throws -> Void)?
     var onStop: ((Bool, Bool) -> Void)?
 
     init(
-        state: PlaybackState = .idle,
-        playbackPhase: PlaybackPhase = .idle,
+        state: LunaPlaybackState = .idle,
+        playbackPhase: LunaPlaybackPhase = .idle,
         currentTime: Double = 0,
         needsForegroundVideoRestore: Bool = false
     ) {
@@ -80,7 +80,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
         events.append("audioDelay(\(Int((seconds * 1000.0).rounded()))ms)")
     }
 
-    func setAudioShaping(_ shaping: AudioShaping) {
+    func setAudioShaping(_ shaping: LunaAudioShaping) {
         events.append("audioShaping(\(shaping.dialogueGainDB))")
     }
 
@@ -104,7 +104,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
         events.append("clearSubtitle")
     }
 
-    func attachStillView(_ view: AetherStillView?) {
+    func attachStillView(_ view: LunaStillView?) {
         attachedStillView = view
         events.append(view == nil ? "detachStillView" : "attachStillView")
     }
@@ -128,7 +128,7 @@ final class MockPlayerTransport: PlayerTransportControlling {
         events.append("prepareForItemReplacement")
     }
 
-    func loadStream(url: URL, startPosition: Double?, options: LoadOptions, audioSourceStreamIndex: Int32?) async throws {
+    func loadStream(url: URL, startPosition: Double?, options: LunaLoadConfiguration, audioSourceStreamIndex: Int32?) async throws {
         lastLoadedStartPosition = startPosition
         lastLoadedAudioSourceStreamIndex = audioSourceStreamIndex
         lastLoadedOptions = options
@@ -139,8 +139,8 @@ final class MockPlayerTransport: PlayerTransportControlling {
         if let onLoadStream { try await onLoadStream(url, startPosition, options) }
     }
 
-    func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws {
-        var updated = lastReloadedOptions ?? lastLoadedOptions ?? LoadOptions()
+    func reloadAtCurrentPosition(applying change: (inout LunaLoadConfiguration) -> Void) async throws {
+        var updated = lastReloadedOptions ?? lastLoadedOptions ?? LunaLoadConfiguration()
         change(&updated)
         if let onReloadAtCurrentPosition { try await onReloadAtCurrentPosition(&updated) }
         lastReloadedOptions = updated
@@ -225,10 +225,10 @@ final class IsolatedDefaultsScope {
 
 @MainActor
 final class SharedTestEngineScope {
-    let engine: AetherEngine
+    let engine: LunaPlaybackEngine
 
     init(configured: Bool = true) throws {
-        self.engine = configured ? try LunaApp.makeSharedEngine() : try AetherEngine()
+        self.engine = configured ? try LunaApp.makeSharedPlaybackEngine() : try LunaPlaybackEngine()
     }
 
     func stop() {
@@ -247,7 +247,7 @@ struct PlayerVMTestHarness {
     let transport: MockPlayerTransport
     let client: LunaCoreClient
     let vm: PlayerViewModel
-    var engine: AetherEngine { engineScope.engine }
+    var engine: LunaPlaybackEngine { engineScope.engine }
 
     init(
         hostPrefix: String = "luna-vm",
@@ -255,9 +255,9 @@ struct PlayerVMTestHarness {
         currentTime: Double = 0,
         configured: Bool = true,
         bindOnInit: Bool = false,
-        transportState: PlaybackState = .playing,
-        transportPhase: PlaybackPhase = .playing,
-        streamPrewarmer: any NextEpisodeStreamPrewarming = AetherNextEpisodeStreamPrewarmer()
+        transportState: LunaPlaybackState = .playing,
+        transportPhase: LunaPlaybackPhase = .playing,
+        streamPrewarmer: any NextEpisodeStreamPrewarming = LunaNextEpisodeStreamPrewarmer()
     ) throws {
         self.host = "\(hostPrefix)-\(UUID().uuidString.lowercased()).local"
         self.scope = try IsolatedDefaultsScope(prefix: scopePrefix)
@@ -556,8 +556,8 @@ final class SpyNextEpisodePrewarmer: NextEpisodeStreamPrewarming, @unchecked Sen
 
 @MainActor
 final class AsyncCancellingReloadTransport: PlayerTransportControlling {
-    var state: PlaybackState = .playing
-    var playbackPhase: PlaybackPhase = .playing
+    var state: LunaPlaybackState = .playing
+    var playbackPhase: LunaPlaybackPhase = .playing
     var currentTime: Double = 42
     var needsForegroundVideoRestore: Bool = false
     var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] = [PlaybackAudioTrackDescriptor(id: 0, name: "Japanese TrueHD", codec: "truehd", language: "jpn", channels: 8),]
@@ -567,7 +567,7 @@ final class AsyncCancellingReloadTransport: PlayerTransportControlling {
     var reloadCallCount: Int = 0
     var activeReloadCount: Int = 0
     var maxConcurrentReloads: Int = 0
-    var lastReloadedOptions: LoadOptions?
+    var lastReloadedOptions: LunaLoadConfiguration?
     private var call1StartedContinuation: CheckedContinuation<Void, Never>?
     private var call1Started = false
     private var call1Continuation: CheckedContinuation<Void, Error>?
@@ -596,8 +596,8 @@ final class AsyncCancellingReloadTransport: PlayerTransportControlling {
         }
     }
 
-    func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws {
-        var options = lastReloadedOptions ?? LoadOptions()
+    func reloadAtCurrentPosition(applying change: (inout LunaLoadConfiguration) -> Void) async throws {
+        var options = lastReloadedOptions ?? LunaLoadConfiguration()
         change(&options)
         reloadCallCount += 1
         let callIndex = reloadCallCount

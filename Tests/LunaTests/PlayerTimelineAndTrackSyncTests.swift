@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import CoreGraphics
 import Foundation
 import SwiftUI
@@ -556,7 +556,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         // 1. Preloaded audioSourceStreamIndex + frame-0 subtitle rule suppression during resolving / warm mount
         transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 0, name: "English", codec: "eac3", language: "eng", channels: 6)]
         transport.activeAudioTrackIndex = 0
-        let sub9 = [TrackInfo(id: 9, name: "Norsk", codec: "srt", language: "nob", channels: 0, isDefault: false)]
+        let sub9 = [LunaTrackInfo(id: 9, name: "Norsk", codec: "srt", language: "nob", channels: 0, isDefault: false)]
         vm.handlePublishedSubtitleTracks(sub9)
         XCTAssertNil(transport.activeSubtitleTrackIndex)
         vm.isResolving = false

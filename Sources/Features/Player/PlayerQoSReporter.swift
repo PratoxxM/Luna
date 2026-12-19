@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import AetherBridge
+import LunaEngine
 
 /// Owns playback QoS/format state, 15s heartbeat loop,
 /// and `0 Hz` thresholded `DolbyVisionFallbackPolicy`.
@@ -10,23 +10,23 @@ final class PlayerQoSReporter {
     var transientBannerMessage: String?
     var lastVfsTelemetry: TvVfsTelemetry?
 
-    var playbackPhase: PlaybackPhase = .idle
-    var videoFormat: VideoFormat = .sdr
-    var dynamicRangeState: VideoDynamicRangeState = .confirmed(.sdr) {
+    var playbackPhase: LunaPlaybackPhase = .idle
+    var videoFormat: LunaVideoFormat = .sdr
+    var dynamicRangeState: LunaDynamicRangeState = .confirmed(.sdr) {
         didSet { hasExplicitDynamicRangeState = true }
     }
     var sourceDVProfile: Int?
-    var dolbyVisionConversion: DolbyVisionConversion?
-    var dolbyVisionFoldState: DolbyVisionFoldState?
-    var videoRoute: VideoRoute = .none
-    var audioDelivery: AudioDelivery = .none
+    var dolbyVisionConversion: LunaDolbyVisionConversion?
+    var dolbyVisionFoldState: LunaDolbyVisionFoldState?
+    var videoRoute: LunaVideoRoute = .none
+    var audioDelivery: LunaAudioDelivery = .none
     var sourceVideoCodecName: String?
     var sourceVideoWidth: Int32 = 0
     var sourceVideoHeight: Int32 = 0
     var sourceVideoFrameRate: Double?
     var activeVideoDecoder: String?
     var activeAudioDecoder: String?
-    var activeUpscale: UpscaleStatus?
+    var activeUpscale: LunaUpscaleStatus?
     var suggestsHDR10BaseLayer: Bool = false
 
     @ObservationIgnored weak var host: PlayerViewModel?
@@ -37,11 +37,11 @@ final class PlayerQoSReporter {
     @ObservationIgnored var subtitleDelaySyncTask: Task<Void, Never>?
     @ObservationIgnored var subtitleDelaySyncDebounceNs: UInt64 = 700_000_000
     @ObservationIgnored var transientBannerTask: Task<Void, Never>?
-    @ObservationIgnored var lastObservedPhase: PlaybackPhase = .idle
+    @ObservationIgnored var lastObservedPhase: LunaPlaybackPhase = .idle
     @ObservationIgnored var lastReportedServerState: String?
     @ObservationIgnored var lastSyncedSubtitleDelayMs: Int?
     @ObservationIgnored var didObserveEndedSessionOnServer: Bool = false
-    @ObservationIgnored var lastTelemetrySnapshot: LiveTelemetry?
+    @ObservationIgnored var lastTelemetrySnapshot: LunaTelemetrySnapshot?
     @ObservationIgnored private var dvFallbackPolicy = DolbyVisionFallbackPolicy()
     @ObservationIgnored private var stallCounter = PlaybackStallCounter()
     @ObservationIgnored private var hasExplicitDynamicRangeState: Bool = false
@@ -62,7 +62,7 @@ final class PlayerQoSReporter {
         self.host = host
     }
 
-    func configurePreviewStats(playbackPhase phase: PlaybackPhase) {
+    func configurePreviewStats(playbackPhase phase: LunaPlaybackPhase) {
         playbackPhase = phase
         videoFormat = .dolbyVision
         dynamicRangeState = .confirmed(.dolbyVision)
@@ -81,7 +81,7 @@ final class PlayerQoSReporter {
     }
 
     func resetTelemetryForSession(
-        currentPhase: PlaybackPhase = .idle,
+        currentPhase: LunaPlaybackPhase = .idle,
         preserveLastReportedServerState: Bool = false
     ) {
         subtitleDelaySyncTask?.cancel()
@@ -160,8 +160,8 @@ final class PlayerQoSReporter {
     }
 
     func recordPlaybackPhaseTransition(
-        from previousPhase: PlaybackPhase,
-        to nextPhase: PlaybackPhase,
+        from previousPhase: LunaPlaybackPhase,
+        to nextPhase: LunaPlaybackPhase,
         isTransientTransition: Bool
     ) {
         stallCounter.recordTransition(
@@ -171,7 +171,7 @@ final class PlayerQoSReporter {
         )
     }
 
-    nonisolated static func stallPhaseKind(for phase: PlaybackPhase) -> PlaybackStallPhaseKind {
+    nonisolated static func stallPhaseKind(for phase: LunaPlaybackPhase) -> PlaybackStallPhaseKind {
         switch phase {
         case .loading, .seeking:
             return .loadingOrSeeking
@@ -191,16 +191,16 @@ final class PlayerQoSReporter {
         }
     }
 
-    /// Actual mounted display dynamic range driven by AetherEngine's `$dynamicRangeState` (7.80.0+),
+    /// Actual mounted display dynamic range driven by `LunaPlaybackEngine`'s `$dynamicRangeState`,
     /// with fallback to `videoFormat` when tests or previews populate `videoFormat` directly without a route.
-    var effectiveDynamicRangeState: VideoDynamicRangeState {
+    var effectiveDynamicRangeState: LunaDynamicRangeState {
         if hasExplicitDynamicRangeState {
             return dynamicRangeState
         }
         return .confirmed(videoFormat)
     }
 
-    var effectiveOutputVideoFormat: VideoFormat {
+    var effectiveOutputVideoFormat: LunaVideoFormat {
         effectiveDynamicRangeState.videoFormat
     }
 
@@ -237,7 +237,7 @@ final class PlayerQoSReporter {
 
     /// Evaluates 1 Hz engine diagnostics inside `@ObservationIgnored` storage and flips
     /// `@Observable suggestsHDR10BaseLayer` ONLY when crossing the threshold (`0 Hz` steady-state).
-    func ingestDiagnosticsTelemetry(_ telemetry: LiveTelemetry?) {
+    func ingestDiagnosticsTelemetry(_ telemetry: LunaTelemetrySnapshot?) {
         lastTelemetrySnapshot = telemetry
         guard let telemetry else { return }
         recordDolbyVisionTelemetrySample(droppedFrameCount: telemetry.droppedFrameCount ?? 0)

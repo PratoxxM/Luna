@@ -1,4 +1,5 @@
 import Foundation
+import LunaEngineCore
 
 public enum HDRSubtitlePreset: String, CaseIterable, Identifiable, Sendable {
     case white100 = "white_100"
@@ -61,6 +62,15 @@ public enum HDRSubtitlePreset: String, CaseIterable, Identifiable, Sendable {
         let scale = rangeMode.luminanceScale
         return (base.r * scale, base.g * scale, base.b * scale)
     }
+
+    public var lunaPreset: LunaSubtitlePreset {
+        switch self {
+        case .white100: return .white100
+        case .warm75: return .warm75
+        case .warm60: return .warm60
+        case .soft50: return .soft50
+        }
+    }
 }
 
 public enum SubtitleDynamicRangeMode: String, CaseIterable, Equatable, Hashable, Sendable {
@@ -73,6 +83,14 @@ public enum SubtitleDynamicRangeMode: String, CaseIterable, Equatable, Hashable,
         case .sdr: return 1.00
         case .hdr10: return 0.88
         case .dolbyVision: return 0.78
+        }
+    }
+
+    public var lunaDynamicRangeState: LunaDynamicRangeState {
+        switch self {
+        case .sdr: return .confirmed(.sdr)
+        case .hdr10: return .confirmed(.hdr10)
+        case .dolbyVision: return .confirmed(.dolbyVision)
         }
     }
 }

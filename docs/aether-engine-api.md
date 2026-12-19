@@ -1,13 +1,13 @@
 # AetherEngine (`7.83.0`) — Extracted Host API Reference
 
-Canonical signature reference extracted directly from `Luna`'s `Packages/AetherBridge` and `Sources/` integration. Use these exact signatures when modifying playback, subtitle, audio, or prewarm logic on Linux without local Xcode autocompletion.
+Canonical signature reference extracted directly from `Luna`'s `Packages/LunaEngine` (wrapping `AetherEngine` via `internal import AetherEngine`) and `Sources/` integration. Use these exact signatures when modifying playback, subtitle, audio, or prewarm logic on Linux without local Xcode autocompletion.
 
 ---
 
-## 1. SwiftPM Package & Trait Pinning (`Packages/AetherBridge`)
+## 1. SwiftPM Package & Trait Pinning (`Packages/LunaEngine`)
 
 ```swift
-// Packages/AetherBridge/Package.swift (swift-tools-version: 6.2)
+// Packages/LunaEngine/Package.swift (swift-tools-version: 6.2)
 .package(
     url: "https://github.com/superuser404notfound/AetherEngine.git",
     exact: "7.83.0",
@@ -20,10 +20,11 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/AetherB
     ]
 )
 
-// Packages/AetherBridge/Sources/AetherBridge/Exports.swift
-@_exported import AetherEngine
+// Packages/LunaEngine/Sources/LunaEngine/LunaEngineInfo.swift
+@_exported import LunaEngineCore
+internal import AetherEngine
 
-public enum AetherBridgeInfo {
+public enum LunaEngineInfo {
     public static let pinnedAetherEngineVersion = "7.83.0"
 }
 ```
@@ -593,10 +594,10 @@ public enum EngineTLS {
 ## 6. Luna Host Abstractions (`Sources/Features/Player/` & `Sources/Core/Playback/`)
 
 - **tvOS Player Transport Seam (`Sources/Features/Player/PlayerTransportProtocol.swift`)**:
-  - `@MainActor protocol PlayerTransportControlling: AnyObject` (implemented by `@MainActor final class AetherEngineTransport`):
+  - `@MainActor protocol PlayerTransportControlling: AnyObject` (implemented by `@MainActor final class LunaEngineTransport`):
     - **Properties (9)**:
-      - `var state: PlaybackState { get }`
-      - `var playbackPhase: PlaybackPhase { get }`
+      - `var state: LunaPlaybackState { get }`
+      - `var playbackPhase: LunaPlaybackPhase { get }`
       - `var currentTime: Double { get }`
       - `var needsForegroundVideoRestore: Bool { get }`
       - `var audioTrackDescriptors: [PlaybackAudioTrackDescriptor] { get }`
@@ -610,17 +611,17 @@ public enum EngineTLS {
       - `func togglePlayPause()`
       - `func seek(to seconds: Double, exact: Bool) async`
       - `func setAudioDelay(_ seconds: Double)`
-      - `func setAudioShaping(_ shaping: AudioShaping)`
+      - `func setAudioShaping(_ shaping: LunaAudioShaping)`
       - `func setSoftwareSubtitleDelay(_ seconds: Double)`
       - `func selectAudioTrack(index: Int)`
       - `func selectSubtitleTrack(index: Int)`
       - `func clearSubtitle()`
-      - `func attachStillView(_ view: AetherStillView?)`
+      - `func attachStillView(_ view: LunaStillView?)`
       - `@discardableResult func holdOutgoingPicture() async -> Bool`
       - `func releaseOutgoingPicture()`
       - `func prepareForItemReplacement()`
-      - `func loadStream(url: URL, startPosition: Double?, options: LoadOptions) async throws`
-      - `func reloadAtCurrentPosition(applying change: (inout LoadOptions) -> Void) async throws`
+      - `func loadStream(url: URL, startPosition: Double?, options: LunaLoadConfiguration, audioSourceStreamIndex: Int32?) async throws`
+      - `func reloadAtCurrentPosition(applying change: (inout LunaLoadConfiguration) -> Void) async throws`
       - `func stop(resetDisplayCriteria: Bool, finalTeardown: Bool)`
       - `func discardSessionCaches(preservePrewarmedSources: Bool)`
 - **Linux-Testable Core Seam (`Sources/Core/Playback/`)**:

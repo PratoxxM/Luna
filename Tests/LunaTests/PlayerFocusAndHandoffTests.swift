@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import Foundation
 import SwiftUI
 import UIKit
@@ -280,8 +280,8 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         let h = try PlayerVMTestHarness(hostPrefix: "comp-scrub", scopePrefix: "luna.v1.test.cs", currentTime: 120)
         defer { h.cleanup() }
 
-        let oldView = AetherScrubPreviewView()
-        let newView = AetherScrubPreviewView()
+        let oldView = LunaScrubPreviewView()
+        let newView = LunaScrubPreviewView()
         h.vm.scrubController.attachCompositorPreviewView(oldView)
         XCTAssertTrue(h.vm.scrubController.compositorPreviewView === oldView)
         h.vm.scrubController.attachCompositorPreviewView(newView)

@@ -1,4 +1,4 @@
-import AetherBridge
+import LunaEngine
 import Foundation
 import SwiftUI
 import UIKit
@@ -171,7 +171,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertTrue(vm.qosReporter.suggestsHDR10BaseLayer && vm.qosReporter.canSwitchToHDR10BaseLayer)
         await vm.trackController.performSwitchToHDR10BaseLayer()
         XCTAssertEqual(comfort.dualLayerOverride, .forceOff)
-        XCTAssertEqual(transport.lastReloadedOptions?.dolbyVisionHandling, .baseLayerOnly)
+        XCTAssertEqual(transport.lastReloadedOptions?.dolbyVisionHandling, .baseLayerOnlyForProfile7)
         XCTAssertFalse(vm.qosReporter.suggestsHDR10BaseLayer)
     }
 
@@ -220,7 +220,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(vm.alternativesSessionId, "sess-hold-1")
 
         // 2. Manual switch sets guards & cancels phaseHeartbeatTask BEFORE stop(false,false), preserving playing intent
-        let stillView = AetherStillView()
+        let stillView = LunaStillView()
         vm.sessionController.attachStillView(stillView)
         XCTAssertTrue(transport.attachedStillView === stillView)
         transport.events.removeAll()
@@ -391,12 +391,12 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
 
         // 2. Async track publication restores pendingTrackIntent BEFORE smart rule overrides it
         transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6), PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6),]
-        vm.handlePublishedAudioTracks([TrackInfo(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6, isDefault: true), TrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: false),])
+        vm.handlePublishedAudioTracks([LunaTrackInfo(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6, isDefault: true), LunaTrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: false),])
         XCTAssertEqual(vm.activeAudioTrackIndex, 4)
         XCTAssertNotNil(vm.trackController.pendingTrackIntent)
 
         transport.subtitleTrackDescriptors = [SmartTrackDescriptor(id: 20, name: "English", codec: "srt", language: "eng"), SmartTrackDescriptor(id: 21, name: "Norsk", codec: "srt", language: "nob"),]
-        vm.handlePublishedSubtitleTracks([TrackInfo(id: 20, name: "English", codec: "srt", language: "eng", channels: 0, isDefault: false), TrackInfo(id: 21, name: "Norsk", codec: "srt", language: "nob", channels: 0, isDefault: false),])
+        vm.handlePublishedSubtitleTracks([LunaTrackInfo(id: 20, name: "English", codec: "srt", language: "eng", channels: 0, isDefault: false), LunaTrackInfo(id: 21, name: "Norsk", codec: "srt", language: "nob", channels: 0, isDefault: false),])
         XCTAssertEqual(vm.activeSubtitleTrackIndex, 21)
         XCTAssertEqual(try XCTUnwrap(transport.lastSubtitleDelaySeconds), 0.25, accuracy: 0.0001)
         XCTAssertNil(vm.trackController.pendingTrackIntent)
@@ -404,7 +404,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         // 2b. 0-subtitle stream clears pendingTrackIntent regardless of audio vs empty $subtitleTracks order
         let jpnIntent = PlaybackTrackIntent(audioIntent: .matching(languageCode: "jpn", isCommentary: false, prefersObjectAudio: false, preferredChannels: 6), subtitleIntent: .off, subtitleDelayMs: 100, audioDelayMs: 0)
         let jpnAudioDesc = [PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6)]
-        let jpnAudioTrack = [TrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: true)]
+        let jpnAudioTrack = [LunaTrackInfo(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6, isDefault: true)]
         transport.audioTrackDescriptors = []; transport.subtitleTrackDescriptors = []
         transport.activeAudioTrackIndex = nil; transport.activeSubtitleTrackIndex = nil
         vm.trackController.audioTracks = []; vm.trackController.subtitleTracks = []
@@ -566,7 +566,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         // 2. PlayerColdStartLoader attempt-2 timeout exhaustion & non-retryable 404 fail-fast
         let startupState = PlayerStartupState()
         let streamURL = try XCTUnwrap(URL(string: "http://\(h.host):8090/stream.mkv"))
-        let opts = LoadOptions()
+        let opts = LunaLoadConfiguration()
         var attempts = 0
         transport.onLoadStream = { _, _, _ in
             attempts += 1

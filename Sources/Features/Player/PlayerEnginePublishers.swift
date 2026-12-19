@@ -1,7 +1,7 @@
 import Foundation
 import AVFoundation
 import Combine
-import AetherBridge
+import LunaEngine
 
 extension PlayerViewModel {
     private func bindSessionEquatable<P: Publisher>(
@@ -146,7 +146,7 @@ extension PlayerViewModel {
             .store(in: &cancellables)
     }
 
-    func handlePublishedAudioTracks(_ tracks: [TrackInfo]) {
+    func handlePublishedAudioTracks(_ tracks: [LunaTrackInfo]) {
         if trackController.audioTracks != tracks {
             trackController.audioTracks = tracks
         }
@@ -163,7 +163,7 @@ extension PlayerViewModel {
         }
     }
 
-    func handlePublishedSubtitleTracks(_ tracks: [TrackInfo]) {
+    func handlePublishedSubtitleTracks(_ tracks: [LunaTrackInfo]) {
         if trackController.subtitleTracks != tracks {
             trackController.subtitleTracks = tracks
         }

@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(AetherBridge)
-import AetherBridge
-#endif
+import LunaEngineCore
 
 /// Unified millisecond (`ms`) sync formatting, step arithmetic, and safe memory-bounded
 /// clamp ranges for both `Tekstsynk` (`±50 ms`, `−5 000 ... +10 000 ms`) and `Lydsynk` (`±25 ms`, `−2 000 ... +2 000 ms`).
@@ -77,19 +75,17 @@ public struct PlaybackAudioTrackDescriptor: Identifiable, Equatable, Sendable {
         self.isDefault = isDefault
     }
 
-    #if canImport(AetherBridge)
-    public init(track: TrackInfo) {
+    public init(track: LunaTrackInfo) {
         self.id = track.id
         self.name = track.name
         self.codec = track.codec
         self.language = track.language
-        self.channels = Int(track.channels)
+        self.channels = track.channels
         self.isAtmos = track.isAtmos
         self.isDTSX = track.isDTSX
         self.isCommentary = track.isCommentary
         self.isDefault = track.isDefault
     }
-    #endif
 
     public init(sessionTrack: TvSessionAudioTrack) {
         let rawCodec = (sessionTrack.codec ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
