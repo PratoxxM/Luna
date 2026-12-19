@@ -287,7 +287,11 @@ struct PairingOnboardingView: View {
                 }
             }
             .padding(.horizontal, 28)
-            .frame(minWidth: 292, height: PairingQRCodeTileView.tileHeight)
+            .frame(
+                minWidth: 292,
+                minHeight: PairingQRCodeTileView.tileHeight,
+                maxHeight: PairingQRCodeTileView.tileHeight
+            )
             .background {
                 ZStack {
                     LinearGradient(
