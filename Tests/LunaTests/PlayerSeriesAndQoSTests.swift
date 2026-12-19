@@ -377,6 +377,7 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
 
         let dvFelSession = PlayerTestFixtures.makeMovieSession(roomName: "Kjellerstua", hardwareProfile: "dv-fel-714", headline: "4K Dolby Vision P7 FEL TrueHD Atmos", videoRangeType: "DolbyVision", dvProfile: 7, dvEnhancementLayer: "FEL")
         vm.activeSession = dvFelSession
+        vm.qosReporter.videoRoute = .none
         comfort.roomProfileLock = .kjellerstua
         XCTAssertEqual(vm.qosReporter.effectiveSpeakerLayoutLabel, "7.1.4")
         XCTAssertEqual(vm.qosReporter.hudFormatBadges, ["4K DV", "TrueHD Atmos"])
