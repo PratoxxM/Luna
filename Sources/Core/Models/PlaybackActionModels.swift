@@ -159,6 +159,21 @@ public struct TvPairingRequestResponse: Codable, Equatable, Sendable {
     public func codeTileGroups(isExpired: Bool) -> [String] {
         Self.codeTileGroups(from: displayCode, isExpired: isExpired)
     }
+
+    public static func pairingApprovalURL(
+        baseURL: URL,
+        displayCode: String,
+        pairingCode: String? = nil
+    ) -> URL {
+        let compactDigits = displayCode.filter { $0.isLetter || $0.isNumber }
+        let codeValue = compactDigits.isEmpty ? (pairingCode ?? "") : compactDigits
+        var comps = URLComponents(url: baseURL, resolvingAgainstBaseURL: false)
+        comps?.path = "/tv/pair"
+        comps?.queryItems = codeValue.isEmpty
+            ? nil
+            : [URLQueryItem(name: "code", value: codeValue)]
+        return comps?.url ?? baseURL
+    }
 }
 
 public struct TvDeviceCapabilities: Codable, Equatable, Sendable {

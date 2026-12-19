@@ -443,6 +443,16 @@ public extension TvCandidateInfo {
         }
     }
 
+    var hasLosslessAudioInHeadline: Bool {
+        let lower = formattedSourceHeadline.lowercased()
+        return lower.contains("truehd")
+            || lower.contains("dts-hd")
+            || lower.contains("dts:x")
+            || lower.contains("flac")
+            || lower.contains("lpcm")
+            || lower.contains("pcm")
+    }
+
     func technicalSubtitle(compactForQuickPanel: Bool = false) -> String {
         var parts: [String] = []
         if let size = formattedSize, !size.isEmpty { parts.append(size) }
@@ -451,6 +461,10 @@ public extension TvCandidateInfo {
         var existingTokens = Set(parts.map { $0.lowercased() })
         for tok in ["norsk", "norwegian", "på nvme", "i arkiv", "strømmes", "strømmes ved start", "arkiv-strøm", "arkiv-strøm (https)"] {
             existingTokens.insert(tok)
+        }
+        if hasLosslessAudioInHeadline {
+            existingTokens.insert("tapsfri lyd")
+            existingTokens.insert("lossless")
         }
         let titleSources = [formattedSourceHeadline, humanVideoSummary, humanAudioSummary ?? "", resolvedResolutionLabel ?? "", resolvedSourceType ?? "", resolvedDynamicRangeLabel ?? ""]
         for source in titleSources {
@@ -496,6 +510,10 @@ public extension TvCandidateInfo {
             parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { !$0.isEmpty }
         )
+        if hasLosslessAudioInHeadline {
+            existingTokens.insert("tapsfri lyd")
+            existingTokens.insert("lossless")
+        }
         let titleSources = [
             formattedSourceHeadline,
             humanVideoSummary,

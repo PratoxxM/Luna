@@ -2,6 +2,8 @@ import SwiftUI
 import AetherBridge
 
 struct DetailDeleteSheetView: View {
+    nonisolated static let buttonRowTopPadding: CGFloat = 14
+
     @Environment(AppSessionStore.self) private var sessionStore
 
     private enum DeleteSheetFocus: Hashable {
@@ -116,7 +118,7 @@ struct DetailDeleteSheetView: View {
                             .disabled(isDeleting || preflight.preflightId == nil)
                             .focused($focusedControl, equals: .confirm)
                         }
-                        .padding(.top, 6)
+                        .padding(.top, Self.buttonRowTopPadding)
                     }
                 } else if let errorMessage {
                     VStack(alignment: .leading, spacing: 16) {
@@ -160,9 +162,9 @@ struct DetailDeleteSheetView: View {
         if preflight.files.count > 0 {
             let fileLabel = LunaCopy.mediaFilesCount(preflight.files.count)
             if target.isWholeTitle {
-                return "Dette sletter \(fileLabel) (\(freedText)) permanent fra lagring og fjerner tittelen fra overvåking, huskeliste og lister."
+                return "Frigjør \(freedText) lagringsplass ved å slette \(fileLabel) permanent, og fjerner tittelen fra overvåking, huskeliste og lister."
             }
-            return "Dette sletter \(fileLabel) (\(freedText)) permanent fra lagring og nullstiller lokal progresjon for utvalget."
+            return "Frigjør \(freedText) lagringsplass ved å slette \(fileLabel) permanent, og nullstiller lokal progresjon for utvalget."
         }
         return "Ingen lokale mediefiler er tilknyttet på disk. Bekreft for å rydde opp oppføringen og fjerne den fra lister og overvåking."
     }

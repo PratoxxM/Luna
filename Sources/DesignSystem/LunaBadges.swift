@@ -288,6 +288,7 @@ struct LunaTierDotView: View {
 struct LunaIconButton: View {
     let systemImage: String
     let isSelected: Bool
+    let selectedIconColor: Color?
     let externalIsFocused: Bool?
     let diameter: CGFloat
     let accessibilityLabel: String
@@ -298,6 +299,7 @@ struct LunaIconButton: View {
     init(
         systemImage: String,
         isSelected: Bool = false,
+        selectedIconColor: Color? = nil,
         externalIsFocused: Bool? = nil,
         diameter: CGFloat = LunaTokens.Layout.iconButton,
         accessibilityLabel: String,
@@ -305,6 +307,7 @@ struct LunaIconButton: View {
     ) {
         self.systemImage = systemImage
         self.isSelected = isSelected
+        self.selectedIconColor = selectedIconColor
         self.externalIsFocused = externalIsFocused
         self.diameter = diameter
         self.accessibilityLabel = accessibilityLabel
@@ -313,17 +316,18 @@ struct LunaIconButton: View {
 
     nonisolated static func resolveIconForeground(
         isFocused: Bool,
-        isSelected: Bool
+        isSelected: Bool,
+        selectedColor: Color? = nil
     ) -> Color {
         if isFocused {
             return LunaTheme.linenPrimary
         }
-        return isSelected ? LunaTheme.primaryRestingIconColor : LunaTheme.sandMuted
+        return isSelected ? (selectedColor ?? LunaTheme.primaryRestingIconColor) : LunaTheme.sandMuted
     }
 
     nonisolated static func resolvedSymbolWeight(for systemImage: String) -> SwiftUI.Font.Weight {
         switch systemImage {
-        case "checkmark", "plus", "ellipsis":
+        case "checkmark", "plus", "ellipsis", "arrow.counterclockwise":
             return .semibold
         default:
             return .medium
@@ -342,6 +346,7 @@ struct LunaIconButton: View {
             LunaIconButtonLabel(
                 systemImage: systemImage,
                 isSelected: isSelected,
+                selectedIconColor: selectedIconColor,
                 diameter: diameter,
                 externalFocus: externalIsFocused ?? isDirectFocused
             )
@@ -358,6 +363,7 @@ private struct LunaIconButtonLabel: View {
 
     let systemImage: String
     let isSelected: Bool
+    let selectedIconColor: Color?
     let diameter: CGFloat
     let externalFocus: Bool
 
@@ -371,7 +377,8 @@ private struct LunaIconButtonLabel: View {
             .foregroundStyle(
                 LunaIconButton.resolveIconForeground(
                     isFocused: effectiveFocused,
-                    isSelected: isSelected
+                    isSelected: isSelected,
+                    selectedColor: selectedIconColor
                 )
             )
             .transaction { $0.animation = nil }

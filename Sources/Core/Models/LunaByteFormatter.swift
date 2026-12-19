@@ -17,6 +17,24 @@ public enum LunaByteFormatter: Sendable {
         return "\(mb) MB"
     }
 
+    /// Formats binary GB cleanly without trailing `,0` decimals on whole numbers (`50 GB` vs `14,2 GB`).
+    public static func formatBinaryCleanSize(
+        bytes: Int64,
+        zeroLabel: String = "0 GB"
+    ) -> String {
+        guard bytes > 0 else { return zeroLabel }
+        let gb = Double(bytes) / 1_073_741_824.0
+        if gb >= 1.0 {
+            let roundedTenths = (gb * 10.0).rounded() / 10.0
+            if abs(roundedTenths - roundedTenths.rounded()) < 0.05 {
+                return "\(Int(roundedTenths.rounded())) GB"
+            }
+            return LunaCopy.formatGigabytes(roundedTenths, decimals: 1)
+        }
+        let mb = max(1, Int((Double(bytes) / 1_048_576.0).rounded()))
+        return "\(mb) MB"
+    }
+
     public static func formatBinaryMegabytes(bytes: Int64, decimals: Int = 1) -> String {
         guard bytes > 0 else { return "0 MB" }
         let mb = Double(bytes) / 1_048_576.0

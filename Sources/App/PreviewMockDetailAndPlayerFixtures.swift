@@ -129,7 +129,7 @@ extension PreviewMockFixtures {
             posterUrl: "/preview-art/teal-poster.png",
             backdropUrl: "/preview-art/teal-backdrop.png",
             cardBackdropUrl: "/preview-art/teal-backdrop.png",
-            logoUrl: "/preview-art/luksusfellen-logo-dark.png",
+            logoUrl: nil,
             dominantColor: "#152726",
             blurHash: nil,
             badges: ["4K", "Dolby Vision", "HDR10+", "Atmos"],

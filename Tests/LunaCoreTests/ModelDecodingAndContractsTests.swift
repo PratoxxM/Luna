@@ -270,7 +270,8 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         let preflight = try decode(TvDeletePreflightResponse.self, preflightJSON)
         XCTAssertEqual(preflight.preflightId, "pf_abc123456789")
         XCTAssertEqual(preflight.files.freedDisplayBytes, 53_687_091_200)
-        XCTAssertEqual(TvDeleteFilesSummary.formatGigabytesOrMegabytes(bytes: preflight.files.freedDisplayBytes), "50,00 GB")
+        XCTAssertEqual(TvDeleteFilesSummary.formatGigabytesOrMegabytes(bytes: preflight.files.freedDisplayBytes), "50 GB")
+        XCTAssertEqual(TvDeleteFilesSummary.formatGigabytesOrMegabytes(bytes: Int64((14.2 * 1_073_741_824.0).rounded())), "14,2 GB")
         XCTAssertEqual(TvDeleteFilesSummary.formatGigabytesOrMegabytes(bytes: 42 * 1_048_576), "42 MB")
         XCTAssertEqual(TvDeleteFilesSummary.formatGigabytesOrMegabytes(bytes: 0), "0 GB")
         XCTAssertEqual(preflight.blockers.first?.code, "active_playback")
@@ -408,6 +409,14 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(structArchive.structuredTrailingTags(), [TvCandidateMicroTag(label: "I Arkiv", tone: .archive)])
         let structStream = TvCandidateInfo(candidateId: "cand-struct-vfs", displayHeadline: "4K HDR10", releaseTitle: "Eksempel.VFS", source: "infinidysk", tier: "vfs", resolution: "2160p", videoRangeType: "HDR10", dvProfile: nil, dvEnhancementLayer: nil, audioCodec: nil, sizeBytes: nil, tvScore: 780, isActive: false, explanationChips: nil, releaseGroup: "GruppeB", isNorwegian: true, videoCodec: "hevc")
         XCTAssertEqual(structStream.structuredTrailingTags(), [TvCandidateMicroTag(label: "Norsk", tone: .language), TvCandidateMicroTag(label: "Strømmes", tone: .stream)])
+        let structLossless = TvCandidateInfo(
+            candidateId: "cand-struct-lossless", displayHeadline: "1080p BluRay DTS-HD MA 5.1", releaseTitle: "Eksempel.BluRay.DTS-HD",
+            source: "archive", tier: "archive", resolution: "1080p", videoRangeType: "SDR", dvProfile: nil, dvEnhancementLayer: nil,
+            audioCodec: "DTS-HD MA", sizeBytes: 15_247_133_900, tvScore: 890, isActive: false,
+            explanationChips: ["I arkiv", "Tapsfri lyd"], releaseGroup: "GruppeC", isNorwegian: true, videoCodec: "h.264", sourceQuality: "BluRay"
+        )
+        XCTAssertTrue(structLossless.hasLosslessAudioInHeadline)
+        XCTAssertFalse(structLossless.technicalSubtitle().contains("Tapsfri lyd"))
 
         // Strict 4.0.0 decoding rejects missing required fields and legacy flex types
         for malformed in [

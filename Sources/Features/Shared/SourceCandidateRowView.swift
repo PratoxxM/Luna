@@ -35,6 +35,13 @@ struct SourceCandidateRowView: View {
     nonisolated static let nvmeTagTextColor: Color = LunaTheme.pairingDigitChampagne
     nonisolated static let nvmeTagFillColor: Color = Color(red: 40.0 / 255.0, green: 31.0 / 255.0, blue: 22.0 / 255.0)
     nonisolated static let secondaryTierTagFillColor: Color = Color(red: 29.0 / 255.0, green: 23.0 / 255.0, blue: 17.0 / 255.0)
+    nonisolated static let checkmarkColumnWidth: CGFloat = 30
+    nonisolated static let languageTagMinWidth: CGFloat = 82
+    nonisolated static let storageTagMinWidth: CGFloat = 122
+
+    nonisolated static func minWidth(for tone: TvCandidateTagTone) -> CGFloat {
+        tone == .language ? languageTagMinWidth : storageTagMinWidth
+    }
 
     nonisolated static func tagTextColor(for tone: TvCandidateTagTone, hdrSafe: Bool) -> Color {
         switch tone {
@@ -83,6 +90,7 @@ struct SourceCandidateRowView: View {
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
+                            .frame(minWidth: Self.minWidth(for: tag.tone), alignment: .center)
                             .background {
                                 chipShape.fill(Self.tagFillColor(for: tag.tone))
                             }
@@ -108,7 +116,7 @@ struct SourceCandidateRowView: View {
                 Image(systemName: "checkmark")
                     .font(LunaTheme.Font.listRowIcon)
                     .foregroundStyle(isSelected ? LunaTheme.primaryRestingIconColor : .clear)
-                    .frame(width: 28, alignment: .center)
+                    .frame(width: Self.checkmarkColumnWidth, alignment: .center)
                     .accessibilityHidden(!isSelected)
             }
             .padding(.horizontal, LunaTokens.Layout.listRowPadX)

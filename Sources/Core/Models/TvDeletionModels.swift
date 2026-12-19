@@ -82,7 +82,7 @@ public struct TvDeleteFilesSummary: Decodable, Equatable, Sendable {
     }
 
     public static func formatGigabytesOrMegabytes(bytes: Int64) -> String {
-        LunaByteFormatter.formatBinarySize(bytes: bytes, gbDecimals: 2, zeroLabel: "0 GB") ?? "0 GB"
+        LunaByteFormatter.formatBinaryCleanSize(bytes: bytes, zeroLabel: "0 GB")
     }
 }
 

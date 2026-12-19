@@ -17,6 +17,7 @@ struct CatalogFilterBarView: View {
     @Binding var selectedGenreLabel: String?
     var genreCounts: [String: CatalogGenreCount] = [:]
     var allGenresTitleCount: CatalogGenreCount? = nil
+    var resultCountText: String? = nil
     let entryFocusNonce: Int
     let isEntryActive: Bool
     let onScrollToTop: @MainActor () -> Void
@@ -38,6 +39,14 @@ struct CatalogFilterBarView: View {
     @Namespace private var filterBarFocusNamespace
 
     nonisolated static let showsLocalBulletDot: Bool = false
+    nonisolated static let localIconName: String = "internaldrive"
+    nonisolated static let norskIconName: String = "globe"
+    nonisolated static let sortTrailingIconName: String = "chevron.down"
+
+    nonisolated static func formattedResultCount(count: Int, hasMore: Bool) -> String? {
+        guard count > 0 else { return nil }
+        return hasMore ? "\(count)+ titler" : LunaCopy.titlesCount(count)
+    }
 
     nonisolated static func hideWatchedIconName(unwatchedOnly: Bool) -> String {
         unwatchedOnly ? "eye.slash.fill" : "eye.slash"
@@ -133,9 +142,13 @@ struct CatalogFilterBarView: View {
                 Button {
                     norskOnly.toggle()
                 } label: {
-                    Text("Norsk")
-                        .font(LunaTheme.Font.compactPillLabel)
-                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Image(systemName: Self.norskIconName)
+                            .font(LunaTheme.Font.pillIcon)
+                        Text("Norsk")
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
+                    }
                 }
                 .buttonStyle(LunaFilterPillButtonStyle(isSelected: norskOnly))
                 .focusEffectDisabled(true)
@@ -173,9 +186,13 @@ struct CatalogFilterBarView: View {
                 Button {
                     localOnly.toggle()
                 } label: {
-                    Text("Lokalt")
-                        .font(LunaTheme.Font.compactPillLabel)
-                        .lineLimit(1)
+                    HStack(spacing: 8) {
+                        Image(systemName: Self.localIconName)
+                            .font(LunaTheme.Font.pillIcon)
+                        Text("Lokalt")
+                            .font(LunaTheme.Font.compactPillLabel)
+                            .lineLimit(1)
+                    }
                 }
                 .buttonStyle(LunaFilterPillButtonStyle(isSelected: localOnly))
                 .focusEffectDisabled(true)
@@ -209,12 +226,23 @@ struct CatalogFilterBarView: View {
                         Text(CatalogSortOption.label(for: selectedSort))
                             .font(LunaTheme.Font.compactPillLabel)
                             .lineLimit(1)
+                        Image(systemName: Self.sortTrailingIconName)
+                            .font(LunaTheme.Font.pillIcon)
                     }
                 }
                 .buttonStyle(LunaFilterPillButtonStyle(isSelected: selectedSort != CatalogSortOption.defaultSortId))
                 .focusEffectDisabled(true)
                 .focused($focusedFilterId, equals: "sort-trigger")
                 .prefersDefaultFocus(lastFocusedFilterId == "sort-trigger", in: filterBarFocusNamespace)
+
+                if let resultCountText, !resultCountText.isEmpty {
+                    Text(resultCountText)
+                        .font(LunaTheme.Font.caption.monospacedDigit())
+                        .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.leading, 6)
+                }
             }
             .fixedSize(horizontal: true, vertical: false)
         }

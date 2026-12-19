@@ -5,8 +5,10 @@ struct DetailCastSectionView: View {
     let client: LunaCoreClient?
     let detailGutter: CGFloat
     var sectionTitle: String = LunaCopy.castSectionTitle
+    var focusRequestNonce: Int = 0
     var onSelectCastMember: ((TvCastMember) -> Void)? = nil
 
+    @FocusState private var focusedCastIndex: Int?
     @Namespace private var castFocusNamespace
 
     private static let avatarSize: CGFloat = 64
@@ -28,6 +30,7 @@ struct DetailCastSectionView: View {
                             ) {
                                 onSelectCastMember?(member)
                             }
+                            .focused($focusedCastIndex, equals: index)
                             .prefersDefaultFocus(index == 0, in: castFocusNamespace)
                         }
                     }
@@ -39,6 +42,13 @@ struct DetailCastSectionView: View {
                 .lunaTrailingEdgeFade(width: 96, verticalBleed: 64, leadingBleed: 48)
                 .focusScope(castFocusNamespace)
                 .focusSection()
+                .lunaEntryFocusTarget(
+                    nonce: focusRequestNonce,
+                    isActive: true,
+                    triggerOnInitialNonZeroNonce: false,
+                    focus: $focusedCastIndex,
+                    target: { 0 }
+                )
             }
         }
     }

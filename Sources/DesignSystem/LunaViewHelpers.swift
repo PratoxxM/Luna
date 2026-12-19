@@ -77,3 +77,56 @@ extension View {
         }
     }
 }
+
+/// Atmospheric espresso vignette along the top (`52 pt` when scrolled past the top bar)
+/// or bottom (`36 pt` over scrollable grids) so artwork and captions glide out softly.
+struct LunaScrollEdgeVignette: View {
+    enum Edge: Sendable {
+        case top
+        case bottom
+    }
+
+    nonisolated static let scrolledTopHeight: CGFloat = 52
+    nonisolated static let scrollableBottomHeight: CGFloat = 36
+
+    let edge: Edge
+    let height: CGFloat
+
+    init(edge: Edge, height: CGFloat? = nil) {
+        self.edge = edge
+        self.height = height ?? (edge == .top ? Self.scrolledTopHeight : Self.scrollableBottomHeight)
+    }
+
+    var body: some View {
+        Group {
+            switch edge {
+            case .top:
+                LinearGradient(
+                    stops: [
+                        .init(color: LunaTheme.espressoBase, location: 0.0),
+                        .init(color: LunaTheme.espressoBase.opacity(0.62), location: 0.48),
+                        .init(color: .clear, location: 1.0),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: height)
+                .ignoresSafeArea(edges: [.top, .horizontal])
+            case .bottom:
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: LunaTheme.espressoBase.opacity(0.55), location: 0.52),
+                        .init(color: LunaTheme.espressoBase.opacity(0.94), location: 1.0),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: height)
+                .ignoresSafeArea(edges: [.bottom, .horizontal])
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .allowsHitTesting(false)
+    }
+}

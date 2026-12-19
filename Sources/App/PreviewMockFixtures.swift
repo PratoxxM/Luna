@@ -10,6 +10,8 @@ enum PreviewMockFixtures {
     static let previewBaseURL = URL(string: "https://\(previewHost)")!
     static let previewRoomName = "Stua"
     static let previewHardwareProfile = HardwareProfilePreset.hdr10512.rawValue
+    /// Fixed UTC reference clock (`2026-11-20T21:58:00Z`) so detail end times stay deterministic in CI screenshots.
+    static let deterministicReferenceClockDate = Date(timeIntervalSince1970: 1_795_211_880)
 
     static func makeClient() -> LunaCoreClient {
         PreviewMockURLProtocol.installIfNeeded()
@@ -172,7 +174,8 @@ enum PreviewMockFixtures {
         monitored: Bool? = nil,
         fileSizeBytes: Int64? = nil,
         formatLabel: String? = nil,
-        hasNewEpisode: Bool? = nil
+        hasNewEpisode: Bool? = nil,
+        episodeCode: String? = nil
     ) -> TvMediaCard {
         TvMediaCard(
             itemId: itemId,
@@ -185,6 +188,7 @@ enum PreviewMockFixtures {
             dominantColor: color,
             imdbRating: rating,
             badges: badges,
+            episodeCode: episodeCode,
             availability: TvAvailabilityInfo(state: "instant", tier: tier),
             progress: watched == true ? TvWatchProgress(percent: 100, watched: true) : nil,
             isMonitored: monitored,
@@ -216,13 +220,13 @@ enum PreviewMockFixtures {
         luksusfellenCard,
         quickCard("series:tmdb:83867", mediaType: "series", tmdb: 83867, imdb: "tt9253284", title: "Andor", year: 2022, art: "teal", color: "#152726", rating: 8.4, badges: ["4K", "Dolby Vision"], tier: "nvme", monitored: true, fileSizeBytes: 88_000_000_000, formatLabel: "4K DV"),
         quickCard("series:tmdb:126308", mediaType: "series", tmdb: 126308, title: "Shōgun", year: 2024, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Atmos"], tier: "usenet", monitored: true, hasNewEpisode: true),
-        quickCard("series:tmdb:136315", mediaType: "series", tmdb: 136315, title: "The Bear", year: 2022, art: "ochre", color: "#2d1d12", rating: 8.5, badges: ["4K", "HDR10+"], tier: "archive", watched: true, fileSizeBytes: 56_000_000_000, formatLabel: "4K HDR10+"),
-        quickCard("series:tmdb:214592", mediaType: "series", tmdb: 214592, title: "Makta", year: 2023, art: "sand", color: "#2d1d12", rating: 8.3, badges: ["4K", "Norsk"], tier: "nvme", fileSizeBytes: 44_000_000_000, formatLabel: "4K HDR"),
-        quickCard("series:tmdb:124834", mediaType: "series", tmdb: 124834, title: "Pørni", year: 2021, art: "crimson", color: "#2a1216", rating: 8.1, badges: ["4K", "Norsk"], tier: "nvme"),
-        quickCard("series:tmdb:76331", mediaType: "series", tmdb: 76331, title: "Succession", year: 2018, art: "navy", color: "#141d2e", rating: 8.8, badges: ["4K", "Dolby Vision", "Atmos"], tier: "nvme", monitored: true),
-        quickCard("series:tmdb:87108", mediaType: "series", tmdb: 87108, title: "Chernobyl", year: 2019, art: "aubergine", color: "#22182b", rating: 9.3, badges: ["4K", "HDR10", "Atmos"], tier: "archive", watched: true),
-        quickCard("series:tmdb:90228", mediaType: "series", tmdb: 90228, title: "Dune: Prophecy", year: 2024, art: "aubergine", color: "#22182b", rating: 7.4, badges: ["4K", "Dolby Vision"], tier: "usenet", monitored: true, hasNewEpisode: true),
-        quickCard("series:tmdb:64230", mediaType: "series", tmdb: 64230, title: "Skam", year: 2015, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Norsk"], tier: "archive"),
+        quickCard("series:tmdb:136315", mediaType: "series", tmdb: 136315, title: "The Bear", year: 2022, art: "ochre", color: "#2d1d12", rating: 8.5, badges: ["4K", "HDR10+"], tier: "archive", watched: true, fileSizeBytes: 56_000_000_000, formatLabel: "4K HDR10+", episodeCode: "S03E01"),
+        quickCard("series:tmdb:214592", mediaType: "series", tmdb: 214592, title: "Makta", year: 2023, art: "sand", color: "#2d1d12", rating: 8.3, badges: ["4K", "Norsk"], tier: "nvme", fileSizeBytes: 44_000_000_000, formatLabel: "4K HDR", episodeCode: "S01E08"),
+        quickCard("series:tmdb:124834", mediaType: "series", tmdb: 124834, title: "Pørni", year: 2021, art: "crimson", color: "#2a1216", rating: 8.1, badges: ["4K", "Norsk"], tier: "nvme", episodeCode: "S04E03"),
+        quickCard("series:tmdb:76331", mediaType: "series", tmdb: 76331, title: "Succession", year: 2018, art: "navy", color: "#141d2e", rating: 8.8, badges: ["4K", "Dolby Vision", "Atmos"], tier: "nvme", monitored: true, episodeCode: "S04E09"),
+        quickCard("series:tmdb:87108", mediaType: "series", tmdb: 87108, title: "Chernobyl", year: 2019, art: "aubergine", color: "#22182b", rating: 9.3, badges: ["4K", "HDR10", "Atmos"], tier: "archive", watched: true, episodeCode: "S01E05"),
+        quickCard("series:tmdb:90228", mediaType: "series", tmdb: 90228, title: "Dune: Prophecy", year: 2024, art: "aubergine", color: "#22182b", rating: 7.4, badges: ["4K", "Dolby Vision"], tier: "usenet", monitored: true, hasNewEpisode: true, episodeCode: "S01E04"),
+        quickCard("series:tmdb:64230", mediaType: "series", tmdb: 64230, title: "Skam", year: 2015, art: "crimson", color: "#2a1216", rating: 8.6, badges: ["4K", "Norsk"], tier: "archive", episodeCode: "S04E10"),
     ]
 
     static let libraryLocalMovies: [TvMediaCard] = Array(catalogMovies.prefix(8))

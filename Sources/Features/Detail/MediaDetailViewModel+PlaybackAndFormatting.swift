@@ -30,6 +30,30 @@ extension MediaDetailViewModel {
         )
     }
 
+    func launchPrimaryPlaybackFromBeginning() {
+        guard let detail else { return }
+        ItemDetailMemoryCache.invalidate(itemId: itemId, tmdbId: detail.ids.tmdb)
+        let target = primaryTargetInfo(detail)
+        preResolve.discardPreparedSession(client: refreshedClient())
+        sessionContext?.activePlaybackTarget = PlaybackLaunchRequest(
+            itemId: target.itemId,
+            title: target.title,
+            seriesTitle: target.seriesTitle,
+            season: target.season,
+            episode: target.episode,
+            startPositionSeconds: 0,
+            backdropUrl: detail.backdropUrl ?? detail.cardBackdropUrl,
+            logoUrl: detail.logoUrl
+        )
+    }
+
+    func primaryPlayProgressFraction(_ item: TvItemDetail) -> Double? {
+        TvItemDetail.activeProgressRemainingAndEndTime(
+            item: item,
+            episodes: episodes
+        )?.fraction
+    }
+
     nonisolated static func effectiveStartPosition(for ep: TvEpisodeCard) -> Double {
         guard let prog = ep.progress,
               prog.positionSeconds.isFinite,

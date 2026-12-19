@@ -23,6 +23,24 @@ struct SourcePickerSheetView: View {
 
     private static let scrollFadeHeight: CGFloat = 36
 
+    nonisolated static func roomTargetHeaderLabel(
+        roomName: String,
+        hardwareProfile: String
+    ) -> String {
+        let cleanRoom = roomName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let profileLower = hardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let roomLower = cleanRoom.lowercased()
+        let spec: String
+        if profileLower == "dv-fel-714" || roomLower.contains("kjeller") || roomLower.contains("kino") {
+            spec = "DV FEL / Atmos"
+        } else if profileLower == "hdr10-512" || roomLower.contains("stua") {
+            spec = "4K HDR / Atmos"
+        } else {
+            spec = "4K HDR"
+        }
+        return cleanRoom.isEmpty ? spec : "\(cleanRoom)\u{00A0}· \(spec)"
+    }
+
     private var isScrollable: Bool {
         scrollViewportHeight > 10 && scrollContentHeight > scrollViewportHeight + 2
     }
@@ -65,6 +83,10 @@ struct SourcePickerSheetView: View {
             title: "Velg utgave",
             titleUsesSerif: true,
             subtitle: context.displaySubject,
+            trailingMeta: Self.roomTargetHeaderLabel(
+                roomName: sessionStore.roomName,
+                hardwareProfile: sessionStore.hardwareProfile
+            ),
             width: .wide,
             maxHeight: 860,
             onClose: onCancel

@@ -25,6 +25,7 @@ struct DetailSeasonsSectionView: View {
 
     @State private var didAutoOpenPreviewSeasonPicker: Bool = false
     @State private var episodeScrollPosition = ScrollPosition(idType: String.self)
+    @State private var focusedEpisode: TvEpisodeCard? = nil
     @FocusState private var isSeasonPickerTriggerFocused: Bool
     @Namespace private var seasonsFocusNamespace
     @Namespace private var episodesFocusNamespace
@@ -103,23 +104,26 @@ struct DetailSeasonsSectionView: View {
     ) -> String? {
         let count = !episodes.isEmpty ? episodes.count : (selectedSeasonSummary?.episodeCount ?? 0)
         guard count > 0 else { return nil }
-        let countLabel = LunaCopy.episodesCount(count)
+        let watchedCount = episodes.filter(\.watched).count
+        let leadingLabel: String = (!episodes.isEmpty && watchedCount > 0)
+            ? "\(watchedCount) av \(count) sett"
+            : LunaCopy.episodesCount(count)
         let validRuntimes = episodes.compactMap { ep -> Double? in
             guard let sec = ep.runtimeSeconds, sec.isFinite, sec >= 60 else { return nil }
             return sec
         }
-        guard !validRuntimes.isEmpty else { return countLabel }
+        guard !validRuntimes.isEmpty else { return leadingLabel }
         let avgMins = Int((validRuntimes.reduce(0, +) / Double(validRuntimes.count) / 60.0).rounded())
-        guard avgMins > 0 else { return countLabel }
-        return "\(countLabel)\u{00A0}· Ca. \(avgMins) min"
+        guard avgMins > 0 else { return leadingLabel }
+        return "\(leadingLabel)\u{00A0}· Ca. \(avgMins) min"
     }
 
-    nonisolated static func seasonPickerCardSubtitle(
+    nonisolated static func resolvedSeasonWatchedCounts(
         for season: TvSeasonSummary,
         selectedSeasonNumber: Int,
         loadedEpisodes: [TvEpisodeCard],
         seriesWatched: Bool
-    ) -> String? {
+    ) -> (total: Int, watchedCount: Int?) {
         let total = season.episodeCount > 0
             ? season.episodeCount
             : (season.seasonNumber == selectedSeasonNumber ? loadedEpisodes.count : 0)
@@ -135,7 +139,80 @@ struct DetailSeasonsSectionView: View {
             }
             return nil
         }()
-        if let watchedCount {
+        return (total, watchedCount)
+    }
+
+    nonisolated static func isSeasonFullyWatched(
+        for season: TvSeasonSummary,
+        selectedSeasonNumber: Int,
+        loadedEpisodes: [TvEpisodeCard],
+        seriesWatched: Bool
+    ) -> Bool {
+        let resolved = resolvedSeasonWatchedCounts(
+            for: season,
+            selectedSeasonNumber: selectedSeasonNumber,
+            loadedEpisodes: loadedEpisodes,
+            seriesWatched: seriesWatched
+        )
+        guard let watched = resolved.watchedCount else { return false }
+        if resolved.total > 0 {
+            return watched >= resolved.total
+        }
+        return season.watched == true || watched > 0
+    }
+
+    nonisolated static func seasonProgressFraction(
+        for season: TvSeasonSummary,
+        selectedSeasonNumber: Int,
+        loadedEpisodes: [TvEpisodeCard],
+        seriesWatched: Bool
+    ) -> Double? {
+        let resolved = resolvedSeasonWatchedCounts(
+            for: season,
+            selectedSeasonNumber: selectedSeasonNumber,
+            loadedEpisodes: loadedEpisodes,
+            seriesWatched: seriesWatched
+        )
+        guard let watched = resolved.watchedCount,
+              resolved.total > 0,
+              watched > 0,
+              watched < resolved.total else {
+            return nil
+        }
+        return Double(watched) / Double(resolved.total)
+    }
+
+    nonisolated static func focusedEpisodeSynopsisText(
+        for episode: TvEpisodeCard?,
+        hideSpoilers: Bool
+    ) -> String? {
+        guard let episode else { return nil }
+        let pct = min(100.0, max(0.0, episode.progress?.percent ?? 0))
+        let hasProgress = pct > 2 && pct < 95 && !episode.watched && episode.isUpcoming != true
+        if hideSpoilers && !episode.watched && episode.isUpcoming != true && !hasProgress {
+            return LunaCopy.episodeSpoilerHiddenCopy
+        }
+        guard let overview = episode.overview?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !overview.isEmpty else {
+            return nil
+        }
+        return overview
+    }
+
+    nonisolated static func seasonPickerCardSubtitle(
+        for season: TvSeasonSummary,
+        selectedSeasonNumber: Int,
+        loadedEpisodes: [TvEpisodeCard],
+        seriesWatched: Bool
+    ) -> String? {
+        let resolved = resolvedSeasonWatchedCounts(
+            for: season,
+            selectedSeasonNumber: selectedSeasonNumber,
+            loadedEpisodes: loadedEpisodes,
+            seriesWatched: seriesWatched
+        )
+        let total = resolved.total
+        if let watchedCount = resolved.watchedCount {
             if total > 0 && watchedCount >= total {
                 return "\(LunaCopy.episodesCount(total))\u{00A0}· ✓"
             }
@@ -234,7 +311,10 @@ struct DetailSeasonsSectionView: View {
                                 focusRequestNonce: ep.id == restoreFocusEpisodeID ? restoreFocusNonce : 0,
                                 onFocusChanged: { focused in
                                     if focused {
+                                        focusedEpisode = ep
                                         onEpisodeFocused?(ep)
+                                    } else if focusedEpisode?.id == ep.id {
+                                        focusedEpisode = nil
                                     }
                                 },
                                 onPlay: { onPlayEpisode(ep) },
@@ -265,6 +345,21 @@ struct DetailSeasonsSectionView: View {
                 .onChange(of: restoreFocusNonce) { _, _ in
                     scrollToTargetEpisode(overrideID: restoreFocusEpisodeID)
                 }
+
+                let synopsisText = Self.focusedEpisodeSynopsisText(for: focusedEpisode, hideSpoilers: hideEpisodeSpoilers)
+                Color.clear
+                    .frame(maxWidth: 1080, minHeight: 68, maxHeight: 68, alignment: .topLeading)
+                    .overlay(alignment: .topLeading) {
+                        if let synopsisText {
+                            Text(synopsisText)
+                                .lunaEditorialBodyStyle(opacity: 0.78)
+                                .lineLimit(2)
+                                .truncationMode(.tail)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    .padding(.horizontal, detailGutter)
+                    .allowsHitTesting(false)
             }
         }
         .onAppear {
@@ -294,6 +389,7 @@ struct DetailSeasonsSectionView: View {
             .presentationBackground(.clear)
         }
         .onChange(of: selectedSeasonNumber) { _, _ in
+            focusedEpisode = nil
             episodeScrollPosition = ScrollPosition(idType: String.self)
         }
         .onChange(of: showSeasonPickerSheet) { wasShowing, isShowing in
@@ -318,104 +414,6 @@ struct DetailSeasonsSectionView: View {
             episodeScrollPosition.scrollTo(id: targetID, anchor: .leading)
         } else if let firstID = episodes.first?.id {
             episodeScrollPosition.scrollTo(id: firstID, anchor: .leading)
-        }
-    }
-}
-
-private struct DetailSeasonPickerSheetView: View {
-    nonisolated static let gridColumnCount: Int = 3
-    nonisolated static let minimumColumnWidth: CGFloat = 280
-    nonisolated static let preferredGridWidth: CGFloat = LunaTokens.Layout.sheetWideW - LunaTokens.Layout.sheetPadding * 2
-    private static let scrollFadeHeight: CGFloat = 36
-
-    let seriesTitle: String
-    let seasons: [TvSeasonSummary]
-    let selectedSeasonNumber: Int
-    let loadedEpisodes: [TvEpisodeCard]
-    let seriesWatched: Bool
-    let onPickSeason: (Int) -> Void
-    let onClose: () -> Void
-
-    @State private var seasonScrollPosition = ScrollPosition(idType: Int.self)
-    @State private var scrollViewportHeight: CGFloat = 0
-    @State private var scrollContentHeight: CGFloat = 0
-    @FocusState private var focusedSeasonNumber: Int?
-    @Namespace private var seasonGridNamespace
-
-    private let gridColumns = Array(
-        repeating: GridItem(.flexible(minimum: minimumColumnWidth), spacing: 18, alignment: .leading),
-        count: gridColumnCount
-    )
-
-    private var isScrollable: Bool {
-        scrollViewportHeight > 10 && scrollContentHeight > scrollViewportHeight + 2
-    }
-
-    var body: some View {
-        LunaSheetContainer(
-            title: "Velg sesong",
-            titleUsesSerif: true,
-            subtitle: seriesTitle,
-            trailingMeta: DetailSeasonsSectionView.seasonPickerTrailingMeta(for: seasons),
-            width: .wide,
-            maxHeight: 794,
-            onClose: onClose
-        ) {
-            ScrollView(.vertical, showsIndicators: false) {
-                LazyVGrid(columns: gridColumns, alignment: .leading, spacing: 14) {
-                    ForEach(seasons) { season in
-                        let isSelected = (season.seasonNumber == selectedSeasonNumber)
-                        LunaSelectableRow(
-                            title: season.localizedName,
-                            subtitle: DetailSeasonsSectionView.seasonPickerCardSubtitle(
-                                for: season,
-                                selectedSeasonNumber: selectedSeasonNumber,
-                                loadedEpisodes: loadedEpisodes,
-                                seriesWatched: seriesWatched
-                            ),
-                            isSelected: isSelected,
-                            externalIsFocused: focusedSeasonNumber == season.seasonNumber,
-                            usesRestingCardSurface: true
-                        ) {
-                            onPickSeason(season.seasonNumber)
-                        }
-                        .id(season.seasonNumber)
-                        .focused($focusedSeasonNumber, equals: season.seasonNumber)
-                        .prefersDefaultFocus(isSelected, in: seasonGridNamespace)
-                    }
-                }
-                .scrollTargetLayout()
-                .padding(.horizontal, 6)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { geo in
-                    geo.size.height
-                } action: { newHeight in
-                    if newHeight > 10, abs(scrollContentHeight - newHeight) > 1 {
-                        scrollContentHeight = newHeight
-                    }
-                }
-            }
-            .frame(idealWidth: Self.preferredGridWidth, maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { geo in
-                geo.size.height
-            } action: { newHeight in
-                if newHeight > 10, abs(scrollViewportHeight - newHeight) > 1 {
-                    scrollViewportHeight = newHeight
-                }
-            }
-            .lunaVerticalScrollFadeMask(
-                enabled: isScrollable,
-                topHeight: Self.scrollFadeHeight,
-                bottomHeight: Self.scrollFadeHeight
-            )
-            .scrollPosition($seasonScrollPosition)
-            .onAppear {
-                focusedSeasonNumber = selectedSeasonNumber
-                seasonScrollPosition.scrollTo(id: selectedSeasonNumber, anchor: .center)
-            }
-            .defaultFocus($focusedSeasonNumber, selectedSeasonNumber, priority: .userInitiated)
-            .focusScope(seasonGridNamespace)
         }
     }
 }

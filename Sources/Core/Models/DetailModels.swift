@@ -106,6 +106,33 @@ public struct TvEpisodeCard: Codable, Identifiable, Equatable, Hashable, Sendabl
               let mins = Int(exactly: (runtimeSeconds / 60.0).rounded()) else { return nil }
         return "\(mins) min"
     }
+
+    public var remainingMinutesLabel: String? {
+        guard !watched,
+              isUpcoming != true,
+              let prog = progress,
+              prog.positionSeconds.isFinite,
+              prog.percent.isFinite,
+              prog.positionSeconds > 30,
+              prog.percent > 2,
+              prog.percent < 95 else {
+            return nil
+        }
+        let totalSec: Double
+        if prog.durationSeconds.isFinite, prog.durationSeconds > prog.positionSeconds {
+            totalSec = prog.durationSeconds
+        } else if let rt = runtimeSeconds, rt.isFinite, rt > prog.positionSeconds {
+            totalSec = rt
+        } else {
+            return nil
+        }
+        let mins = max(1, Int(floor((totalSec - prog.positionSeconds) / 60.0)))
+        return "\(mins) min igjen"
+    }
+
+    public var cardMetaDurationLabel: String? {
+        remainingMinutesLabel ?? formattedRuntime
+    }
 }
 
 public struct TvCastMember: Codable, Identifiable, Equatable, Hashable, Sendable {
@@ -345,6 +372,76 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
             return mins > 0 ? "\(hours) t \(mins) min" : "\(hours) t"
         }
         return "\(totalMins) min"
+    }
+
+    public nonisolated static func activeProgressRemainingAndEndTime(
+        item: TvItemDetail,
+        episodes: [TvEpisodeCard] = [],
+        referenceDate: Date = Date(),
+        timeZone: TimeZone = .current
+    ) -> (remainingMinutes: Int, remainingLabel: String, endTimeLabel: String, fraction: Double)? {
+        let resolvedProgress: (position: Double, duration: Double, percent: Double)? = {
+            if item.mediaType == "series" {
+                if let next = item.nextUp,
+                   let match = episodes.first(where: { $0.seasonNumber == next.season && $0.episodeNumber == next.episode }),
+                   let epProg = match.progress,
+                   !match.watched,
+                   epProg.positionSeconds.isFinite,
+                   epProg.positionSeconds > 30,
+                   epProg.percent.isFinite,
+                   epProg.percent > 2,
+                   epProg.percent < 90 {
+                    let dur = (epProg.durationSeconds.isFinite && epProg.durationSeconds > epProg.positionSeconds)
+                        ? epProg.durationSeconds
+                        : (match.runtimeSeconds ?? item.runtimeSeconds ?? 0)
+                    if dur.isFinite, dur > epProg.positionSeconds {
+                        return (epProg.positionSeconds, dur, epProg.percent)
+                    }
+                }
+                if let itemProg = item.progress,
+                   itemProg.positionSeconds.isFinite,
+                   itemProg.positionSeconds > 30,
+                   itemProg.percent.isFinite,
+                   itemProg.percent > 2,
+                   itemProg.percent < 90,
+                   (item.nextUp == nil || (itemProg.season == item.nextUp?.season && itemProg.episode == item.nextUp?.episode)) {
+                    let dur = (itemProg.durationSeconds.isFinite && itemProg.durationSeconds > itemProg.positionSeconds)
+                        ? itemProg.durationSeconds
+                        : (item.runtimeSeconds ?? 0)
+                    if dur.isFinite, dur > itemProg.positionSeconds {
+                        return (itemProg.positionSeconds, dur, itemProg.percent)
+                    }
+                }
+                return nil
+            }
+            guard !item.watched,
+                  let prog = item.progress,
+                  prog.positionSeconds.isFinite,
+                  prog.positionSeconds > 30,
+                  prog.percent.isFinite,
+                  prog.percent > 2,
+                  prog.percent < 90 else {
+                return nil
+            }
+            let dur = (prog.durationSeconds.isFinite && prog.durationSeconds > prog.positionSeconds)
+                ? prog.durationSeconds
+                : (item.runtimeSeconds ?? 0)
+            guard dur.isFinite, dur > prog.positionSeconds else { return nil }
+            return (prog.positionSeconds, dur, prog.percent)
+        }()
+
+        guard let resolvedProgress else { return nil }
+        let remainingSeconds = resolvedProgress.duration - resolvedProgress.position
+        let remainingMinutes = max(1, Int(floor(remainingSeconds / 60.0)))
+        let endDate = referenceDate.addingTimeInterval(Double(remainingMinutes) * 60.0)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let comps = calendar.dateComponents([.hour, .minute], from: endDate)
+        let hour = comps.hour ?? 0
+        let minute = comps.minute ?? 0
+        let endTimeLabel = String(format: "Slutter %02d:%02d", hour, minute)
+        let fraction = min(0.95, max(0.02, resolvedProgress.position / resolvedProgress.duration))
+        return (remainingMinutes, "\(remainingMinutes) min igjen", endTimeLabel, fraction)
     }
 }
 

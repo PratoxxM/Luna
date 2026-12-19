@@ -9,7 +9,10 @@ struct LibraryFilterStripsView: View {
 
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
 
+    nonisolated static let sortTrailingIconName: String = "chevron.down"
+
     @Bindable var viewModel: LibraryViewModel
+    var resultCountText: String? = nil
     let entryFocusNonce: Int
     let sortRestoreFocusNonce: Int
     let isEntryActive: Bool
@@ -69,12 +72,23 @@ struct LibraryFilterStripsView: View {
                         Text(viewModel.activeSortOption.label)
                             .font(LunaTheme.Font.compactPillLabel)
                             .lineLimit(1)
+                        Image(systemName: Self.sortTrailingIconName)
+                            .font(LunaTheme.Font.pillIcon)
                     }
                 }
                 .buttonStyle(LunaFilterPillButtonStyle(isSelected: viewModel.activeSortOption != .recent))
                 .focusEffectDisabled(true)
                 .focused($focusedControl, equals: .sort)
                 .prefersDefaultFocus(lastFocusedControl == .sort, in: headerFocusNamespace)
+
+                if let resultCountText, !resultCountText.isEmpty {
+                    Text(resultCountText)
+                        .font(LunaTheme.Font.caption.monospacedDigit())
+                        .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.leading, 6)
+                }
             }
             .fixedSize(horizontal: true, vertical: false)
         }

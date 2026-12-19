@@ -123,6 +123,51 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         XCTAssertEqual(context.disappearCalls.count, 2)
     }
 
+    @MainActor
+    func testStageE1ProgressHelpersRestartPlaybackPersonSortAndPairingURL() throws {
+        let refUTC = Date(timeIntervalSince1970: 1_795_211_880)
+        let utc = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let movie = TvItemDetail(
+            itemId: "movie:tmdb:50001", mediaType: "movie", ids: TvMediaIds(tmdb: 50001),
+            title: "Eksempelfilm", runtimeSeconds: 9960, inWatchlist: true, watched: false,
+            progress: TvWatchProgress(positionSeconds: 5640, durationSeconds: 9960, percent: 56.6, watched: false)
+        )
+        let info = try XCTUnwrap(TvItemDetail.activeProgressRemainingAndEndTime(item: movie, referenceDate: refUTC, timeZone: utc))
+        XCTAssertEqual(info.remainingMinutes, 72)
+        XCTAssertEqual(info.remainingLabel, "72 min igjen")
+        XCTAssertEqual(info.endTimeLabel, "Slutter 23:10")
+        XCTAssertEqual(info.fraction, 5640.0 / 9960.0, accuracy: 0.001)
+
+        let ep = TvEpisodeCard(
+            itemId: "episode:tmdb:50002:s2:e2", seasonNumber: 2, episodeNumber: 2,
+            title: "Eksempelepisode", runtimeSeconds: 2640, watched: false,
+            progress: TvWatchProgress(positionSeconds: 1110, durationSeconds: 2640, percent: 42.0, season: 2, episode: 2, watched: false)
+        )
+        XCTAssertEqual(ep.remainingMinutesLabel, "25 min igjen")
+        XCTAssertEqual(ep.cardMetaDurationLabel, "25 min igjen")
+
+        let ctx = LinuxDetailSessionContext()
+        let vm = MediaDetailViewModel(mediaType: "movie", itemId: movie.itemId, initialTitle: movie.title)
+        vm.bind(sessionContext: ctx)
+        vm.detail = movie
+        vm.launchPrimaryPlaybackFromBeginning()
+        XCTAssertEqual(ctx.activePlaybackTarget?.startPositionSeconds, 0)
+
+        let items = [
+            TvMediaCard(itemId: "a", mediaType: "movie", ids: TvMediaIds(tmdb: 1), title: "Zebra", year: 2020, imdbRating: 7.0),
+            TvMediaCard(itemId: "b", mediaType: "movie", ids: TvMediaIds(tmdb: 2), title: "Alpha", year: 2024, imdbRating: 8.5),
+            TvMediaCard(itemId: "c", mediaType: "movie", ids: TvMediaIds(tmdb: 3), title: "Middle", year: 2022, imdbRating: 7.8),
+        ]
+        XCTAssertEqual(PersonFilmographySortOption.sort(items, by: .popular).map(\.id), ["a", "b", "c"])
+        XCTAssertEqual(PersonFilmographySortOption.sort(items, by: .rating).map(\.id), ["b", "c", "a"])
+        XCTAssertEqual(PersonFilmographySortOption.sort(items, by: .newest).map(\.id), ["b", "c", "a"])
+        XCTAssertEqual(PersonFilmographySortOption.sort(items, by: .title).map(\.id), ["b", "c", "a"])
+
+        let base = try XCTUnwrap(URL(string: "https://example.invalid"))
+        let url = TvPairingRequestResponse.pairingApprovalURL(baseURL: base, displayCode: "482 917", pairingCode: "pair-1")
+        XCTAssertEqual(url.absoluteString, "https://example.invalid/tv/pair?code=482917")
+    }
+
     // MARK: - DetailPreResolveController Cleanup, Candidate Mismatch & Nil-Client Modal Disappear (L-F7)
 
 

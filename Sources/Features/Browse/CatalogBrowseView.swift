@@ -81,6 +81,9 @@ struct CatalogBrowseView: View {
                     selectedGenreLabel: $viewModel.selectedGenreLabel,
                     genreCounts: viewModel.genreCounts,
                     allGenresTitleCount: viewModel.allGenresTitleCount,
+                    resultCountText: (viewModel.isLoading && items.isEmpty)
+                        ? nil
+                        : CatalogFilterBarView.formattedResultCount(count: items.count, hasMore: viewModel.hasMore),
                     entryFocusNonce: contentEntryFocusNonce,
                     isEntryActive: isRootTab && isActiveTab,
                     onScrollToTop: {
@@ -239,6 +242,9 @@ struct CatalogBrowseView: View {
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay(alignment: .bottom) {
+                LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()

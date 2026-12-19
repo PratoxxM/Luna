@@ -7,12 +7,20 @@ enum BackdropCardVariant: Sendable {
 }
 
 struct BackdropCardView: View {
-    static let captionSpacing: CGFloat = 10
+    static let captionSpacing: CGFloat = 12
+    nonisolated static let focusedTitleColor: Color = LunaTheme.linenPrimary
+    nonisolated static let restingTitleColor: Color = LunaTheme.restingCardTitleColor
+    nonisolated static let artworkFocusedZIndex: Double = 1
+    nonisolated static let captionFocusedZIndex: Double = 2
+    nonisolated static let progressScrimStartLocation: Double = 0.76
+    nonisolated static let continuePlayTriangleColor: Color = LunaTheme.continuePlayTriangleColor
+    nonisolated static let continuePlayTriangleOffsetX: CGFloat = 1.5
 
     let card: TvMediaCard
     let client: LunaCoreClient?
     let variant: BackdropCardVariant
     let width: CGFloat
+    let explicitHeight: CGFloat?
     let isSiblingDimmed: Bool
     let focusRequestNonce: Int
     let zoomTransitionID: String?
@@ -28,6 +36,7 @@ struct BackdropCardView: View {
         client: LunaCoreClient?,
         variant: BackdropCardVariant,
         width: CGFloat = LunaTokens.Layout.backdropW,
+        height: CGFloat? = nil,
         isSiblingDimmed: Bool = false,
         focusRequestNonce: Int = 0,
         zoomTransitionID: String? = nil,
@@ -40,6 +49,7 @@ struct BackdropCardView: View {
         self.client = client
         self.variant = variant
         self.width = width
+        self.explicitHeight = height
         self.isSiblingDimmed = isSiblingDimmed
         self.focusRequestNonce = focusRequestNonce
         self.zoomTransitionID = zoomTransitionID
@@ -68,7 +78,7 @@ struct BackdropCardView: View {
     }
 
     private var height: CGFloat {
-        (width * 9.0 / 16.0).rounded()
+        explicitHeight ?? (width * 9.0 / 16.0).rounded()
     }
 
     var body: some View {
@@ -140,7 +150,16 @@ private struct BackdropCardFocusContentView: View {
                     .opacity(isFocused ? 1.0 : 0.96)
                     .clipped()
 
-                    if variant == .continueWatching {
+                    if progressBar.isVisible {
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: BackdropCardView.progressScrimStartLocation),
+                                .init(color: LunaTheme.espressoBase.opacity(0.72), location: 1.0),
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    } else if variant == .continueWatching {
                         LinearGradient(
                             stops: [
                                 .init(color: .clear, location: 0.50),
@@ -182,8 +201,8 @@ private struct BackdropCardFocusContentView: View {
 
                                     Image(systemName: "play.fill")
                                         .font(LunaTheme.Font.pillIcon)
-                                        .foregroundStyle(LunaTheme.linenPrimary.opacity(0.88))
-                                        .offset(x: 1.5)
+                                        .foregroundStyle(BackdropCardView.continuePlayTriangleColor)
+                                        .offset(x: BackdropCardView.continuePlayTriangleOffsetX)
                                         .frame(
                                             width: LunaTokens.Layout.playBadgeSize,
                                             height: LunaTokens.Layout.playBadgeSize
@@ -235,7 +254,7 @@ private struct BackdropCardFocusContentView: View {
                 onFocusChanged?(focused)
             }
             .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
-            .zIndex(isFocused ? 1 : 0)
+            .zIndex(isFocused ? BackdropCardView.artworkFocusedZIndex : 0)
             .accessibilityLabel(card.title)
             .onPlayPauseCommand {
                 switch variant {
@@ -249,7 +268,7 @@ private struct BackdropCardFocusContentView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title)
                     .font(isCompactWidth ? LunaTheme.Font.subtitle.weight(.semibold) : LunaTheme.Font.cardTitle)
-                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.linenPrimary.opacity(0.90))
+                    .foregroundStyle(isFocused ? BackdropCardView.focusedTitleColor : BackdropCardView.restingTitleColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
@@ -271,7 +290,9 @@ private struct BackdropCardFocusContentView: View {
                 }
             }
             .frame(width: width, alignment: .leading)
+            .zIndex(isFocused ? BackdropCardView.captionFocusedZIndex : 0)
         }
+        .zIndex(isFocused ? 1 : 0)
         .opacity((isSiblingDimmed && !isFocused) ? 0.90 : 1.0)
         .animation(LunaFocusStyle.calmEaseOut(duration: 0.18, reduceMotion: reduceMotion), value: isSiblingDimmed && !isFocused)
     }

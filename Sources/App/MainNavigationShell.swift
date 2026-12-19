@@ -536,6 +536,7 @@ private struct TopBarOverlayHostView: View {
     var body: some View {
         let hideTopBar = navBarVisibility.isTopBarHidden
         let showTopBarScrim = !hideTopBar && navBarVisibility.isActiveTabScrolledAwayFromTop
+        let showScrolledTopVignette = hideTopBar && !navBarVisibility.isSubpageActive && !isPlaybackActive
         let isUpwardBridgeEnabled = !hideTopBar
             && !isPreviewFocusDeferred
             && selectedTab != .search
@@ -544,6 +545,13 @@ private struct TopBarOverlayHostView: View {
             && !isPlaybackActive
 
         ZStack(alignment: .topLeading) {
+            LunaScrollEdgeVignette(edge: .top, height: LunaScrollEdgeVignette.scrolledTopHeight)
+                .opacity(showScrolledTopVignette ? 1 : 0)
+                .animation(
+                    LunaFocusStyle.calmEaseOut(duration: 0.22, reduceMotion: reduceMotion) ?? .linear(duration: 0.01),
+                    value: showScrolledTopVignette
+                )
+
             LinearGradient(
                 stops: [
                     .init(color: LunaTheme.espressoBase.opacity(0.64), location: 0.0),

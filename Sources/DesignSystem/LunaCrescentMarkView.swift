@@ -84,6 +84,7 @@ struct LunaCrescentShape: Shape, Sendable {
 
 /// Clean single-path vector crescent moon brand mark filled without even-odd cutter artifacts.
 struct LunaCrescentMarkView: View {
+    nonisolated static let organicTiltDegrees: Double = -17.0
     nonisolated static let moonlightAuraColor = Color(
         red: 212.0 / 255.0,
         green: 182.0 / 255.0,
@@ -137,6 +138,7 @@ struct LunaCrescentMarkView: View {
                 crescent.fill(color, style: FillStyle(eoFill: false))
             }
         }
+        .rotationEffect(.degrees(Self.organicTiltDegrees))
         .frame(width: size, height: size)
         .background {
             if sculpted {

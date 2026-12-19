@@ -11,8 +11,10 @@ struct CustomRowBrowseView: View {
     let title: String
     let pathOrRowId: String
     var isOngoingList: Bool = false
+    var personRoleLabel: String? = nil
 
     @State private var subpageToken = UUID()
+    @State private var sortModalToken = UUID()
 
     @State private var items: [TvMediaCard] = []
     @State private var rowSourceKind: String?
@@ -28,16 +30,19 @@ struct CustomRowBrowseView: View {
     @State private var reloadGeneration: UInt64 = 0
     @State private var loadMoreTask: Task<Void, Never>?
     @State private var scrollPosition = ScrollPosition(idType: String.self)
+    @State private var isScrolledDown: Bool = false
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var entryCardID: String?
     @State private var cardFocusNonce: Int = 0
     @State private var selectedPersonKind: TvSearchKindFilter = .all
     @State private var loadedPersonKind: TvSearchKindFilter = .all
-    @State private var suppressDownMoveUntil: Date = .distantPast
+    @State private var selectedPersonSort: PersonFilmographySortOption = .popular
+    @State private var showPersonSortSheet: Bool = false
+    @State private var sortRestoreFocusNonce: Int = 0
     @State private var lastOpenedCardID: String?
     @State private var lastOpenedSnapshotIDs: [String] = []
     @FocusState private var isRetryButtonFocused: Bool
-    @FocusState private var focusedPersonFilter: TvSearchKindFilter?
+    @FocusState private var focusedPersonControl: PersonHeaderFocus?
     @Namespace private var customRowGridNamespace
     @Namespace private var personFilterNamespace
     @Namespace private var detailZoomNamespace
@@ -48,21 +53,16 @@ struct CustomRowBrowseView: View {
         CustomRowContextPolicy.isPersonRow(pathOrRowId)
     }
 
+    private var displayedItems: [TvMediaCard] {
+        isPersonRow ? PersonFilmographySortOption.sort(items, by: selectedPersonSort) : items
+    }
+
     private var pageSize: Int {
         CustomRowContextPolicy.pageSize(for: pathOrRowId)
     }
 
     private var activeKindQuery: String? {
         isPersonRow ? selectedPersonKind.rawValue : nil
-    }
-
-    private static func personFilterLabel(for kind: TvSearchKindFilter) -> String {
-        switch kind {
-        case .all: return LunaCopy.personFilterAllTitle
-        case .movie: return LunaCopy.personFilterMoviesTitle
-        case .series: return LunaCopy.personFilterSeriesTitle
-        case .person: return LunaCopy.searchPeopleSectionTitle
-        }
     }
 
     nonisolated static func resolveInitialFocusTarget(
@@ -88,7 +88,34 @@ struct CustomRowBrowseView: View {
         ZStack(alignment: .topLeading) {
             if isPersonRow {
                 VStack(alignment: .leading, spacing: 0) {
-                    personFixedHeader
+                    PersonFilmographyHeaderView(
+                        title: title,
+                        roleLabel: personRoleLabel ?? "Skuespiller",
+                        itemCount: items.count,
+                        isLoading: isLoading,
+                        hasItems: !items.isEmpty,
+                        selectedKind: $selectedPersonKind,
+                        selectedSort: selectedPersonSort,
+                        focusedControl: $focusedPersonControl,
+                        focusNamespace: personFilterNamespace,
+                        sortRestoreFocusNonce: sortRestoreFocusNonce,
+                        onKindChanged: { _ in
+                            entryCardID = nil
+                            scrollPosition.scrollTo(edge: .top)
+                        },
+                        onOpenSortSheet: {
+                            showPersonSortSheet = true
+                        },
+                        onMoveDown: {
+                            let ordered = displayedItems
+                            if let targetID = mountedTracker.resolveEntryID(orderedIDs: ordered.map(\.id)) ?? ordered.first?.id {
+                                entryCardID = targetID
+                                cardFocusNonce &+= 1
+                            } else if errorMessage != nil && items.isEmpty {
+                                isRetryButtonFocused = true
+                            }
+                        }
+                    )
 
                     ScrollView(.vertical, showsIndicators: false) {
                         gridOrStateContent(client: client, removeTitle: removeTitle)
@@ -99,24 +126,50 @@ struct CustomRowBrowseView: View {
                     .contentMargins(.zero, for: .scrollContent)
                     .scrollClipDisabled()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .overlay(alignment: .bottom) {
+                        LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
+                    }
                 }
                 .ignoresSafeArea()
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: Self.headerToGridSpacing) {
-                        Text(title)
-                            .font(LunaTheme.Font.titleSerif)
-                            .foregroundStyle(LunaTheme.linenPrimary)
-                            .padding(.horizontal, LunaTheme.horizontalGutter)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(title)
+                                .font(LunaTheme.Font.titleSerif)
+                                .foregroundStyle(LunaTheme.linenPrimary)
+
+                            if !items.isEmpty {
+                                Text(LunaCopy.titlesCount(items.count))
+                                    .font(LunaTheme.Font.subtitle.monospacedDigit())
+                                    .foregroundStyle(LunaTheme.sandMuted)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, LunaTheme.horizontalGutter)
 
                         gridOrStateContent(client: client, removeTitle: removeTitle)
                     }
-                    .padding(.top, 52)
+                    .padding(.top, 56)
                     .padding(.bottom, 120)
                 }
                 .scrollPosition($scrollPosition)
                 .contentMargins(.zero, for: .scrollContent)
                 .scrollClipDisabled()
+                .onScrollGeometryChange(for: Bool.self) { geo in
+                    (geo.contentOffset.y + geo.contentInsets.top) > 36
+                } action: { _, scrolled in
+                    if isScrolledDown != scrolled {
+                        isScrolledDown = scrolled
+                    }
+                }
+                .overlay(alignment: .top) {
+                    LunaScrollEdgeVignette(edge: .top, height: LunaScrollEdgeVignette.scrolledTopHeight)
+                        .opacity(isScrolledDown ? 1 : 0)
+                }
+                .overlay(alignment: .bottom) {
+                    LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
+                }
                 .ignoresSafeArea()
             }
         }
@@ -129,9 +182,41 @@ struct CustomRowBrowseView: View {
             MediaDetailView(mediaType: card.mediaType, itemId: card.itemId, initialTitle: card.title)
                 .lunaZoomNavigationTransition(sourceID: card.id, in: detailZoomNamespace)
         }
+        .fullScreenCover(isPresented: $showPersonSortSheet, onDismiss: {
+            sortRestoreFocusNonce &+= 1
+        }) {
+            LunaSortPickerSheetView(
+                subtitle: title,
+                options: PersonFilmographySortOption.allCases.map {
+                    LunaSortOptionItem(id: $0.id, label: $0.label, subtitle: $0.subtitle)
+                },
+                selectedID: selectedPersonSort.id,
+                maxHeight: 620,
+                onSelect: { nextID in
+                    showPersonSortSheet = false
+                    if let nextSort = PersonFilmographySortOption(rawValue: nextID),
+                       selectedPersonSort != nextSort {
+                        selectedPersonSort = nextSort
+                        scrollPosition.scrollTo(edge: .top)
+                    }
+                },
+                onClose: {
+                    showPersonSortSheet = false
+                }
+            )
+            .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
+        }
+        .onChange(of: showPersonSortSheet) { _, isPresented in
+            if isPresented {
+                subpageVisibility.enterModal(sortModalToken)
+            } else {
+                subpageVisibility.leaveModal(sortModalToken)
+            }
+        }
         .onChange(of: selectedCard == nil) { wasVisibleOnTop, isVisibleOnTop in
             if !wasVisibleOnTop && isVisibleOnTop, let returnID = lastOpenedCardID {
-                let availableIDs = items.map(\.id)
+                let availableIDs = displayedItems.map(\.id)
                 let snapshot = lastOpenedSnapshotIDs
                 lastOpenedCardID = nil
                 lastOpenedSnapshotIDs = []
@@ -149,20 +234,20 @@ struct CustomRowBrowseView: View {
         .onAppear {
             subpageVisibility.enterSubpage(subpageToken)
             if entryCardID == nil,
-               focusedPersonFilter == nil,
+               focusedPersonControl == nil,
                let target = Self.resolveInitialFocusTarget(
                    currentEntryCardID: entryCardID,
                    oldFirstID: nil,
-                   newFirstID: items.first?.id
+                   newFirstID: displayedItems.first?.id
                ) {
                 entryCardID = target
                 cardFocusNonce &+= 1
-            } else if errorMessage != nil && items.isEmpty && focusedPersonFilter == nil {
+            } else if errorMessage != nil && items.isEmpty && focusedPersonControl == nil {
                 isRetryButtonFocused = true
             }
         }
         .onChange(of: items.first?.id) { oldFirst, newFirst in
-            if focusedPersonFilter == nil,
+            if focusedPersonControl == nil,
                let target = Self.resolveInitialFocusTarget(
                    currentEntryCardID: entryCardID,
                    oldFirstID: oldFirst,
@@ -173,7 +258,7 @@ struct CustomRowBrowseView: View {
             }
         }
         .onChange(of: errorMessage != nil && items.isEmpty) { _, hasError in
-            if hasError && focusedPersonFilter == nil {
+            if hasError && focusedPersonControl == nil {
                 isRetryButtonFocused = true
             }
         }
@@ -190,90 +275,28 @@ struct CustomRowBrowseView: View {
             await loadInitial(generation: gen)
         }
         .onChange(of: handoffDismissNonce) { _, _ in
+            showPersonSortSheet = false
             selectedCard = nil
         }
         .onDisappear {
             loadMoreTask?.cancel()
             loadMoreTask = nil
+            if !showPersonSortSheet {
+                subpageVisibility.leaveModal(sortModalToken)
+            }
             if SubpageVisibilityPolicy.shouldLeaveSubpageOnDisappear(
                 hasPushedChildDestination: selectedCard != nil,
-                hasActivePlayback: sessionStore.activePlaybackTarget != nil
+                hasActivePlayback: sessionStore.activePlaybackTarget != nil,
+                isShowingModalSheet: showPersonSortSheet
             ) {
                 subpageVisibility.leaveSubpage(subpageToken)
             }
         }
     }
 
-    private var personFixedHeader: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text(title)
-                    .font(LunaTheme.Font.titleSerif)
-                    .foregroundStyle(LunaTheme.linenPrimary)
-                    .lineLimit(1)
-
-                if !items.isEmpty {
-                    Text(LunaCopy.titlesCount(items.count))
-                        .font(LunaTheme.Font.subtitle.monospacedDigit())
-                        .foregroundStyle(LunaTheme.sandMuted)
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                }
-
-                if isLoading && !items.isEmpty {
-                    ProgressView()
-                        .scaleEffect(0.8)
-                }
-
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 12) {
-                LunaFilterSegmentedRail(
-                    options: TvSearchKindFilter.mediaOnlyCases.map {
-                        LunaSegmentedOption($0, title: Self.personFilterLabel(for: $0))
-                    },
-                    selection: selectedPersonKind,
-                    focused: $focusedPersonFilter,
-                    focusValue: { $0 },
-                    defaultFocusValue: selectedPersonKind,
-                    focusNamespace: personFilterNamespace
-                ) { kind in
-                    if selectedPersonKind != kind {
-                        entryCardID = nil
-                        selectedPersonKind = kind
-                        scrollPosition.scrollTo(edge: .top)
-                    }
-                }
-                .fixedSize(horizontal: true, vertical: false)
-
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, 6)
-            .focusScope(personFilterNamespace)
-            .focusSection()
-            .onChange(of: focusedPersonFilter) { _, newValue in
-                if newValue != nil {
-                    suppressDownMoveUntil = Date().addingTimeInterval(0.14)
-                }
-            }
-            .onMoveCommand { direction in
-                guard direction == .down, Date() >= suppressDownMoveUntil else { return }
-                if let targetID = mountedTracker.resolveEntryID(orderedIDs: items.map(\.id)) ?? items.first?.id {
-                    entryCardID = targetID
-                    cardFocusNonce &+= 1
-                } else if errorMessage != nil && items.isEmpty {
-                    isRetryButtonFocused = true
-                }
-            }
-        }
-        .padding(.top, 52)
-        .padding(.horizontal, LunaTheme.horizontalGutter)
-        .padding(.bottom, 16)
-    }
-
     @ViewBuilder
     private func gridOrStateContent(client: LunaCoreClient?, removeTitle: String?) -> some View {
+        let visibleItems = displayedItems
         if isLoading && items.isEmpty {
             LunaLoadingRow(message: "Henter innhold…")
                 .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -304,9 +327,9 @@ struct CustomRowBrowseView: View {
                 }
                 .padding(.horizontal, LunaTheme.horizontalGutter)
             }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
-                let prefetchThreshold = max(0, items.count - 6)
-                ForEach(Array(items.enumerated()), id: \.element.id) { idx, card in
+            LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
+                let prefetchThreshold = max(0, visibleItems.count - 6)
+                ForEach(Array(visibleItems.enumerated()), id: \.element.id) { idx, card in
                     PosterCardView(
                         card: card,
                         client: client,
@@ -317,7 +340,7 @@ struct CustomRowBrowseView: View {
                         zoomTransitionNamespace: detailZoomNamespace,
                         onSelect: {
                             lastOpenedCardID = card.id
-                            lastOpenedSnapshotIDs = items.map(\.id)
+                            lastOpenedSnapshotIDs = visibleItems.map(\.id)
                             selectedCard = card
                         },
                         onPlayShortcut: {
@@ -326,7 +349,7 @@ struct CustomRowBrowseView: View {
                     )
                     .id(card.id)
                     .lunaTrackMountedCard(id: card.id, in: mountedTracker)
-                    .prefersDefaultFocus((entryCardID ?? items.first?.id) == card.id, in: customRowGridNamespace)
+                    .prefersDefaultFocus((entryCardID ?? visibleItems.first?.id) == card.id, in: customRowGridNamespace)
                     .contextMenu {
                         StandardPosterContextMenuItems(
                             card: card,
@@ -335,7 +358,7 @@ struct CustomRowBrowseView: View {
                             },
                             onOpenDetails: {
                                 lastOpenedCardID = card.id
-                                lastOpenedSnapshotIDs = items.map(\.id)
+                                lastOpenedSnapshotIDs = visibleItems.map(\.id)
                                 selectedCard = card
                             },
                             onToggleWatched: {
@@ -352,7 +375,7 @@ struct CustomRowBrowseView: View {
                     }
                     .onAppear {
                         ArtworkPipeline.shared.prefetchUpcomingCards(
-                            in: items,
+                            in: visibleItems,
                             afterIndex: idx,
                             scope: "row:\(pathOrRowId)",
                             client: client

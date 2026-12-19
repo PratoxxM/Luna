@@ -2,7 +2,9 @@ import SwiftUI
 
 struct DetailMoreSheetView: View {
     enum ActionRowID: Hashable, Sendable {
+        case restartFromBeginning
         case readOverview
+        case jumpToCast
         case toggleWatched
         case toggleSeasonWatched
         case monitor
@@ -15,10 +17,14 @@ struct DetailMoreSheetView: View {
     var selectedSeasonNumber: Int? = nil
     var canDeleteSelectedSeason: Bool = false
     var canReadOverview: Bool = false
+    var canRestartFromBeginning: Bool = false
+    var canJumpToCast: Bool = false
     var watchedActionTitle: String = "Marker som sett"
     var seasonWatchedActionTitle: String? = nil
     var isSelectedSeasonWatched: Bool = false
+    var onRestartFromBeginning: (() -> Void)? = nil
     let onReadOverview: () -> Void
+    var onJumpToCast: (() -> Void)? = nil
     let onToggleWatched: () -> Void
     var onToggleSeasonWatched: ((Int) -> Void)? = nil
     let onToggleMonitor: () -> Void
@@ -30,7 +36,10 @@ struct DetailMoreSheetView: View {
     @Namespace private var moreSheetFocusNamespace
 
     private var defaultAction: ActionRowID {
-        Self.defaultAction(canReadOverview: canReadOverview)
+        Self.defaultAction(
+            canReadOverview: canReadOverview,
+            canRestartFromBeginning: canRestartFromBeginning && onRestartFromBeginning != nil
+        )
     }
 
     private var shouldShowMonitorButton: Bool {
@@ -41,8 +50,26 @@ struct DetailMoreSheetView: View {
         Self.shouldShowDeleteButton(item: item, hasLocalEpisodes: hasLocalEpisodes)
     }
 
-    nonisolated static func defaultAction(canReadOverview: Bool) -> ActionRowID {
-        canReadOverview ? .readOverview : .toggleWatched
+    nonisolated static func defaultAction(
+        canReadOverview: Bool,
+        canRestartFromBeginning: Bool = false
+    ) -> ActionRowID {
+        if canRestartFromBeginning { return .restartFromBeginning }
+        return canReadOverview ? .readOverview : .toggleWatched
+    }
+
+    nonisolated static func headerSubtitle(for item: TvItemDetail) -> String? {
+        var parts: [String] = []
+        if let year = item.year {
+            parts.append(String(year))
+        }
+        if let seasons = item.seasons, !seasons.isEmpty {
+            let regularCount = seasons.filter { $0.seasonNumber > 0 }.count
+            parts.append(LunaCopy.seasonsCount(regularCount > 0 ? regularCount : seasons.count))
+        } else if let runtime = item.formattedRuntime, !runtime.isEmpty {
+            parts.append(runtime)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\u{00A0}· ")
     }
 
     nonisolated static func shouldShowMonitorButton(item: TvItemDetail) -> Bool {
@@ -85,13 +112,31 @@ struct DetailMoreSheetView: View {
     }
 
     var body: some View {
+        let showRestart = canRestartFromBeginning && onRestartFromBeginning != nil
+        let showCast = canJumpToCast && onJumpToCast != nil
+
         LunaSheetContainer(
             title: item.title,
             titleUsesSerif: true,
+            subtitle: Self.headerSubtitle(for: item),
             width: .narrow,
             onClose: onClose
         ) {
             LunaListGroup(showsSurface: false) {
+                if showRestart, let onRestartFromBeginning {
+                    LunaSelectableRow(
+                        title: "Start fra begynnelsen",
+                        leadingSystemImage: "arrow.counterclockwise",
+                        externalIsFocused: focusedAction == .restartFromBeginning
+                    ) {
+                        onRestartFromBeginning()
+                    }
+                    .focused($focusedAction, equals: .restartFromBeginning)
+                    .prefersDefaultFocus(defaultAction == .restartFromBeginning, in: moreSheetFocusNamespace)
+
+                    LunaSelectableRowDivider()
+                }
+
                 if canReadOverview {
                     LunaSelectableRow(
                         title: "Les hele handlingen",
@@ -103,6 +148,20 @@ struct DetailMoreSheetView: View {
                     }
                     .focused($focusedAction, equals: .readOverview)
                     .prefersDefaultFocus(defaultAction == .readOverview, in: moreSheetFocusNamespace)
+
+                    LunaSelectableRowDivider()
+                }
+
+                if showCast, let onJumpToCast {
+                    LunaSelectableRow(
+                        title: "Gå til medvirkende",
+                        leadingSystemImage: "person.2",
+                        showsChevron: true,
+                        externalIsFocused: focusedAction == .jumpToCast
+                    ) {
+                        onJumpToCast()
+                    }
+                    .focused($focusedAction, equals: .jumpToCast)
 
                     LunaSelectableRowDivider()
                 }
@@ -257,9 +316,27 @@ struct DetailOverviewSheetView: View {
         return chunks.isEmpty ? [raw] : chunks
     }
 
+    nonisolated static func editorialCreditsFooter(for item: TvItemDetail) -> String? {
+        var parts: [String] = []
+        if let credits = item.compactCreditsLine, !credits.isEmpty {
+            parts.append(credits)
+        }
+        if let genres = item.genres, !genres.isEmpty {
+            let localized = LunaCopy.localizedGenres(genres)
+            if !localized.isEmpty {
+                parts.append(localized.prefix(2).joined(separator: ", "))
+            }
+        }
+        if let year = item.year {
+            parts.append(String(year))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "\u{00A0}· ")
+    }
+
     var body: some View {
         let paragraphs = focusableParagraphs
         let isScrollable = contentHeight > Self.maxScrollAreaHeight + 2
+        let creditsFooter = Self.editorialCreditsFooter(for: item)
 
         LunaSheetContainer(
             title: item.title,
@@ -267,37 +344,53 @@ struct DetailOverviewSheetView: View {
             width: .narrow,
             onClose: onClose
         ) {
-            ScrollView(.vertical, showsIndicators: isScrollable) {
-                VStack(alignment: .leading, spacing: 22) {
-                    ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
-                        Text(paragraph)
-                            .lunaEditorialBodyStyle()
-                            .lineSpacing(Self.bodyLineSpacing)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .focusable(true)
-                            .focusEffectDisabled(true)
-                            .focused($focusedChunkIndex, equals: index)
-                            .prefersDefaultFocus(index == 0, in: overviewFocusNamespace)
+            VStack(alignment: .leading, spacing: 0) {
+                ScrollView(.vertical, showsIndicators: isScrollable) {
+                    VStack(alignment: .leading, spacing: 22) {
+                        ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
+                            Text(paragraph)
+                                .lunaEditorialBodyStyle()
+                                .lineSpacing(Self.bodyLineSpacing)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .focusable(true)
+                                .focusEffectDisabled(true)
+                                .focused($focusedChunkIndex, equals: index)
+                                .prefersDefaultFocus(index == 0, in: overviewFocusNamespace)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .onGeometryChange(for: CGFloat.self) { geo in
+                        geo.size.height
+                    } action: { newHeight in
+                        if newHeight > 10, abs(contentHeight - newHeight) > 1 {
+                            contentHeight = newHeight
+                        }
                     }
                 }
-                .padding(.vertical, 4)
-                .onGeometryChange(for: CGFloat.self) { geo in
-                    geo.size.height
-                } action: { newHeight in
-                    if newHeight > 10, abs(contentHeight - newHeight) > 1 {
-                        contentHeight = newHeight
-                    }
+                .frame(height: Self.resolvedScrollHeight(contentHeight: contentHeight))
+                .lunaVerticalScrollFadeMask(
+                    enabled: isScrollable,
+                    topHeight: Self.topScrollFadeHeight,
+                    bottomHeight: Self.bottomScrollFadeHeight
+                )
+                .defaultFocus($focusedChunkIndex, 0, priority: .userInitiated)
+                .focusScope(overviewFocusNamespace)
+
+                if let creditsFooter {
+                    Rectangle()
+                        .fill(LunaTheme.rowSeparator)
+                        .frame(height: 1)
+                        .padding(.top, 22)
+                        .padding(.bottom, 16)
+
+                    Text(creditsFooter)
+                        .font(LunaTheme.Font.caption)
+                        .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                 }
             }
-            .frame(height: Self.resolvedScrollHeight(contentHeight: contentHeight))
-            .lunaVerticalScrollFadeMask(
-                enabled: isScrollable,
-                topHeight: Self.topScrollFadeHeight,
-                bottomHeight: Self.bottomScrollFadeHeight
-            )
-            .defaultFocus($focusedChunkIndex, 0, priority: .userInitiated)
-            .focusScope(overviewFocusNamespace)
         }
         .onAppear {
             focusedChunkIndex = 0

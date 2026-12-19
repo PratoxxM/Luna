@@ -33,6 +33,39 @@ extension MediaDetailViewModel {
         )
     }
 
+    func scheduleAvailableSourceCountLoad(for item: TvItemDetail) {
+        sourceCountTask?.cancel()
+        sourceCountTask = nil
+        guard let client = refreshedClient() else { return }
+        let target = primaryTargetInfo(item)
+        let apiTitle = EpisodeTitleFormatter.apiEpisodeTitle(
+            rawTitle: target.title,
+            seriesTitle: target.seriesTitle,
+            itemId: target.itemId,
+            season: target.season,
+            episode: target.episode
+        )
+        let expectedItemId = item.itemId
+        sourceCountTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let res = try await client.fetchItemCandidates(
+                    itemId: target.itemId,
+                    title: apiTitle,
+                    seriesTitle: target.seriesTitle
+                )
+                guard !Task.isCancelled, self.detail?.itemId == expectedItemId else { return }
+                self.availableSourceCount = res.alternatives.isEmpty ? nil : res.alternatives.count
+            } catch {
+                // Lightweight badge count only; ignore network/401 errors silently.
+                return
+            }
+            if self.detail?.itemId == expectedItemId {
+                self.sourceCountTask = nil
+            }
+        }
+    }
+
     func launchSerializedDetailLoad(
         preserveSeason: Bool,
         expectedScope: String? = nil,
@@ -140,6 +173,7 @@ extension MediaDetailViewModel {
                 if isLoadingEpisodes { isLoadingEpisodes = false }
                 if sessionContext?.activePlaybackTarget == nil {
                     schedulePreResolve(for: cached.detail, immediate: true)
+                    scheduleAvailableSourceCountLoad(for: cached.detail)
                 }
                 return
             }
@@ -179,6 +213,7 @@ extension MediaDetailViewModel {
                    generation == detailLoadGeneration,
                    sessionContext?.activePlaybackTarget == nil {
                     schedulePreResolve(for: loaded, immediate: true)
+                    scheduleAvailableSourceCountLoad(for: loaded)
                 }
             }
 
@@ -204,6 +239,7 @@ extension MediaDetailViewModel {
                     return
                 }
                 schedulePreResolve(for: loaded, immediate: true)
+                scheduleAvailableSourceCountLoad(for: loaded)
             }
         } catch where LunaCoreError.isCancellation(error) {
             return

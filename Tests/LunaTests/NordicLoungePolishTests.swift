@@ -24,8 +24,8 @@ final class NordicLoungePolishTests: XCTestCase {
         XCTAssertEqual(CustomRowBrowseView.headerToGridSpacing, 26.0, accuracy: 0.1)
         XCTAssertEqual(TopBarTabPillButton.restingIndicatorBottomPadding, 1.0, accuracy: 0.1)
 
-        // Resting poster title ink (#D8CEC0) & episode secondary metadata prefix
-        try assertRGB(PosterCardView.restingTitleColor, r: 216, g: 206, b: 192)
+        // Resting poster title ink (#CFC3B4) & episode secondary metadata prefix
+        try assertRGB(PosterCardView.restingTitleColor, r: 207, g: 195, b: 180)
         let newSeriesCard = TvMediaCard(
             itemId: "series:tmdb:1001",
             mediaType: "series",

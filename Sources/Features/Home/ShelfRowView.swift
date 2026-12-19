@@ -7,6 +7,9 @@ struct ShelfRowView: View {
     static let compactBackdropWidth: CGFloat = 416
     static let compactBackdropHeight: CGFloat = 234
     static let compactBackdropSpacing: CGFloat = 32
+    nonisolated static let compactThreeColumnBackdropWidth: CGFloat = 564
+    nonisolated static let compactThreeColumnBackdropHeight: CGFloat = 252
+    nonisolated static let compactThreeColumnBackdropSpacing: CGFloat = 34
     nonisolated static let posterCardWidth: CGFloat = LunaTokens.Layout.gridPosterW
     nonisolated static let posterCardHeight: CGFloat = LunaTokens.Layout.gridPosterH
     nonisolated static let posterCardSpacing: CGFloat = LunaTokens.Layout.cardGap
@@ -16,6 +19,31 @@ struct ShelfRowView: View {
     nonisolated static let backdropTrailingClearTailWidth: CGFloat = 50
     nonisolated static let posterTrailingFadeWidth: CGFloat = 14
     nonisolated static let posterTrailingClearTailWidth: CGFloat = 50
+
+    nonisolated static func resolvedCompactBackdropMetrics(itemCount: Int) -> (width: CGFloat, height: CGFloat, spacing: CGFloat) {
+        if itemCount == 3 {
+            return (
+                width: compactThreeColumnBackdropWidth,
+                height: compactThreeColumnBackdropHeight,
+                spacing: compactThreeColumnBackdropSpacing
+            )
+        }
+        return (
+            width: compactBackdropWidth,
+            height: compactBackdropHeight,
+            spacing: compactBackdropSpacing
+        )
+    }
+
+    nonisolated static func isNewEpisodesRow(_ row: TvShelfRow) -> Bool {
+        let lowerId = row.rowId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lowerSource = (row.sourceKind ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let lowerTitle = row.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lowerId == "new-episodes"
+            || lowerSource == "active_series"
+            || lowerSource == "system_active_series"
+            || lowerTitle == "nye episoder"
+    }
 
     let row: TvShelfRow
     var tonightReasonLabel: String? = nil
@@ -95,10 +123,13 @@ struct ShelfRowView: View {
             || row.sourceKind == "upcoming"
         )
         let isBackdrop = isContinue || isUpcoming || row.rowStyle == "backdrop"
-        let backdropWidth = isContinue ? Self.continueBackdropWidth : Self.compactBackdropWidth
+        let isNewEpisodes = Self.isNewEpisodesRow(row)
+        let compactMetrics = Self.resolvedCompactBackdropMetrics(itemCount: row.items.count)
+        let backdropWidth = isContinue ? Self.continueBackdropWidth : compactMetrics.width
+        let backdropHeight = isContinue ? Self.continueBackdropHeight : compactMetrics.height
         let seeAllHeight = isContinue
             ? Self.continueBackdropHeight
-            : (isBackdrop ? Self.compactBackdropHeight : Self.posterCardHeight)
+            : (isBackdrop ? backdropHeight : Self.posterCardHeight)
         let seeAllRadius = isBackdrop ? LunaTheme.cardRadius : LunaTheme.posterRadius
         let removeTitle = rowRemoveActionTitle
         let headerMetaText = Self.resolvedHeaderMetaText(
@@ -109,7 +140,7 @@ struct ShelfRowView: View {
 
         let rowSpacing: CGFloat = isContinue
             ? Self.continueCardSpacing
-            : (isBackdrop ? Self.compactBackdropSpacing : Self.posterCardSpacing)
+            : (isBackdrop ? compactMetrics.spacing : Self.posterCardSpacing)
 
         VStack(alignment: .leading, spacing: Self.headerToShelfSpacing) {
             LunaSectionHeader(
@@ -157,6 +188,7 @@ struct ShelfRowView: View {
                                     client: client,
                                     variant: .upcomingEpisode,
                                     width: backdropWidth,
+                                    height: backdropHeight,
                                     isSiblingDimmed: isSiblingDimmed,
                                     focusRequestNonce: directNonce,
                                     zoomTransitionID: cardKey,
@@ -181,6 +213,7 @@ struct ShelfRowView: View {
                                     client: client,
                                     variant: .standard,
                                     width: backdropWidth,
+                                    height: backdropHeight,
                                     isSiblingDimmed: isSiblingDimmed,
                                     focusRequestNonce: directNonce,
                                     zoomTransitionID: cardKey,
@@ -207,6 +240,8 @@ struct ShelfRowView: View {
                                     width: Self.posterCardWidth,
                                     showRestingTitle: true,
                                     preferEpisodeMeta: true,
+                                    hideNewEpisodeCornerBadge: isNewEpisodes,
+                                    suppressNewLabelInMeta: isNewEpisodes,
                                     isSiblingDimmed: isSiblingDimmed,
                                     focusRequestNonce: directNonce,
                                     zoomTransitionID: cardKey,

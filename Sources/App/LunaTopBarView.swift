@@ -15,6 +15,8 @@ struct LunaTopBarView: View {
     static let contentTopPadding: CGFloat = LunaTokens.Layout.contentTop
     static let focusDebounceNanoseconds: UInt64 = LunaTokens.Motion.focusSelectDebounceNanoseconds
     nonisolated static let topBarEmblemSize: CGFloat = 36
+    nonisolated static let emblemToTabsSpacing: CGFloat = 28
+    nonisolated static let primaryTabSpacing: CGFloat = 16
 
     @Binding var selectedTab: MainNavigationTab
     var focusRequestNonce: Int = 0
@@ -48,10 +50,10 @@ struct LunaTopBarView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 24) {
-                HStack(spacing: 18) {
+                HStack(spacing: Self.emblemToTabsSpacing) {
                     emblemView
 
-                    HStack(spacing: 10) {
+                    HStack(spacing: Self.primaryTabSpacing) {
                         ForEach(MainNavigationTab.primaryTabs) { tab in
                             tabButton(for: tab, isIconOnly: false)
                         }
@@ -213,14 +215,20 @@ struct TopBarTabPillButton: View {
     let action: () -> Void
 
     nonisolated static let primaryTabHeight: CGFloat = 50
+    nonisolated static let primaryTabHorizontalPadding: CGFloat = 22
     nonisolated static let utilityButtonSize: CGFloat = 56
     nonisolated static let utilityActiveRestingFill: Color = LunaTheme.tabFocusedTop
     nonisolated static let utilityActiveRestingIconColor: Color = LunaTheme.primaryCTARimTop
     nonisolated static let utilityActiveRestingBorderOpacity: Double = 0.34
     nonisolated static let utilityRestingIndicatorWidth: CGFloat = 18
     nonisolated static let restingIndicatorWidth: CGFloat = 28
+    nonisolated static let restingIndicatorWidthRatio: CGFloat = 0.62
     nonisolated static let restingIndicatorHeight: CGFloat = 1.75
     nonisolated static let restingIndicatorBottomPadding: CGFloat = 1
+
+    nonisolated static func restingIndicatorWidth(forTextWidth textWidth: CGFloat) -> CGFloat {
+        max(18, (textWidth * restingIndicatorWidthRatio).rounded())
+    }
 
     nonisolated static func shouldShowRestingActiveIndicator(
         isActive: Bool,
@@ -282,7 +290,8 @@ struct TopBarTabPillButton: View {
                     Text(tab.title)
                         .font(LunaTheme.Font.tabTitle)
                         .lineLimit(1)
-                        .padding(.horizontal, 22)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, Self.primaryTabHorizontalPadding)
                         .frame(height: Self.primaryTabHeight)
                 }
             }
@@ -422,13 +431,17 @@ private struct TopBarTabButtonBody: View {
             }
             .overlay(alignment: .bottom) {
                 if showRestingUnderline {
-                    Capsule()
-                        .fill(LunaTheme.tabActiveThread)
-                        .frame(height: TopBarTabPillButton.restingIndicatorHeight)
-                        .shadow(color: LunaTheme.tabActiveThread.opacity(0.28), radius: 5, x: 0, y: 1)
-                        .padding(.horizontal, 22)
-                        .padding(.bottom, TopBarTabPillButton.restingIndicatorBottomPadding)
-                        .allowsHitTesting(false)
+                    GeometryReader { geo in
+                        let textWidth = max(16, geo.size.width - TopBarTabPillButton.primaryTabHorizontalPadding * 2)
+                        let threadWidth = TopBarTabPillButton.restingIndicatorWidth(forTextWidth: textWidth)
+                        Capsule()
+                            .fill(LunaTheme.tabActiveThread)
+                            .frame(width: threadWidth, height: TopBarTabPillButton.restingIndicatorHeight)
+                            .shadow(color: LunaTheme.tabActiveThread.opacity(0.28), radius: 5, x: 0, y: 1)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                            .padding(.bottom, TopBarTabPillButton.restingIndicatorBottomPadding)
+                    }
+                    .allowsHitTesting(false)
                 }
             }
             .contentShape(Capsule())

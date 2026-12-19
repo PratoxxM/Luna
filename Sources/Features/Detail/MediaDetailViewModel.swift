@@ -85,6 +85,7 @@ final class MediaDetailViewModel {
     var showMoreSheet: Bool = false
     var showFullOverviewSheet: Bool = false
     var showSeasonPickerSheet: Bool = false
+    var availableSourceCount: Int? = nil
 
     let preResolve: DetailPreResolveController
 
@@ -93,6 +94,7 @@ final class MediaDetailViewModel {
     @ObservationIgnored var postPlaybackReloadFallbackTask: Task<Void, Never>?
     @ObservationIgnored var postPlaybackReloadGeneration: UInt64 = 0
     @ObservationIgnored var episodePreResolveTask: Task<Void, Never>?
+    @ObservationIgnored var sourceCountTask: Task<Void, Never>?
     @ObservationIgnored var detailLoadTask: Task<Void, Never>?
     @ObservationIgnored var seasonLoadTask: Task<Void, Never>?
     @ObservationIgnored var detailLoadGeneration: UInt64 = 0
@@ -210,6 +212,8 @@ final class MediaDetailViewModel {
             postPlaybackReloadFallbackTask = nil
             episodePreResolveTask?.cancel()
             episodePreResolveTask = nil
+            sourceCountTask?.cancel()
+            sourceCountTask = nil
             detailLoadTask?.cancel()
             detailLoadTask = nil
             seasonLoadTask?.cancel()
@@ -404,6 +408,8 @@ final class MediaDetailViewModel {
         postPlaybackReloadFallbackTask = nil
         episodePreResolveTask?.cancel()
         episodePreResolveTask = nil
+        sourceCountTask?.cancel()
+        sourceCountTask = nil
         detailLoadTask?.cancel()
         detailLoadTask = nil
         seasonLoadTask?.cancel()

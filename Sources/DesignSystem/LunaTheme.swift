@@ -151,8 +151,10 @@ enum LunaTheme {
     static let primaryRestingLabelColor = Color(red: 232.0 / 255.0, green: 222.0 / 255.0, blue: 206.0 / 255.0)
     /// Resting active fill for Settings sidebar & utility top-bar buttons (`#241C15`).
     static let sidebarSelectedRestingFill = Color(red: 36.0 / 255.0, green: 28.0 / 255.0, blue: 21.0 / 255.0)
-    /// Calibrated resting title ink for poster rows & grids (`#D8CEC0`).
-    static let restingCardTitleColor = Color(red: 216.0 / 255.0, green: 206.0 / 255.0, blue: 192.0 / 255.0)
+    /// Calibrated resting title ink for poster, backdrop & episode cards (`#CFC3B4`).
+    static let restingCardTitleColor = Color(red: 207.0 / 255.0, green: 195.0 / 255.0, blue: 180.0 / 255.0)
+    /// Warm champagne triangle fill (`#EADBC3`) for the focused `Fortsett` card play badge.
+    static let continuePlayTriangleColor = Color(red: 234.0 / 255.0, green: 219.0 / 255.0, blue: 195.0 / 255.0)
     /// Emphasized active-menu pill surface (`#36291C`) for open player drawers.
     static let emphasizedSelectedPillFill = Color(red: 54.0 / 255.0, green: 41.0 / 255.0, blue: 28.0 / 255.0)
     /// Card focus double-edge tokens: inner espresso separator (`#0D0A07`), bolder specular bronze rim & warm halo.

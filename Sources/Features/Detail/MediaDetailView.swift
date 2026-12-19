@@ -73,9 +73,13 @@ struct MediaDetailView: View {
     @State private var restoreFocusNonce: Int = 0
     @State private var didAutoOpenPreviewSheet: Bool = false
     @State private var selectedCastMember: TvCastMember?
+    @State private var detailScrollPosition = ScrollPosition(idType: String.self)
+    @State private var castFocusNonce: Int = 0
 
     private enum PendingMoreSheetAction {
+        case restartFromBeginning
         case readOverview
+        case jumpToCast
         case toggleWatched
         case toggleSeasonWatched(Int)
         case deleteSeason(Int)
@@ -118,10 +122,17 @@ struct MediaDetailView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     if let detail = viewModel.detail {
+                        let isPreview = PreviewLaunchConfiguration.current != nil
+                        let progressFraction = viewModel.primaryPlayProgressFraction(detail)
                         DetailHeroHeaderView(
                             item: detail,
                             client: viewModel.client,
                             primaryPlayTitle: viewModel.primaryPlayLabel(detail),
+                            episodes: viewModel.episodes,
+                            primaryPlayProgressFraction: progressFraction,
+                            availableSourceCount: viewModel.availableSourceCount,
+                            referenceDate: isPreview ? PreviewMockFixtures.deterministicReferenceClockDate : Date(),
+                            referenceTimeZone: isPreview ? TimeZone(secondsFromGMT: 0) : .current,
                             horizontalGutter: detailGutter,
                             focusNamespace: detailFocusNamespace,
                             prefersDefaultPlayFocus: !preserveEpisodeFocusAfterAction && !viewModel.isShowingModal && previewAutoOpenSheet == nil,
@@ -133,6 +144,9 @@ struct MediaDetailView: View {
                             onPlay: {
                                 viewModel.launchPrimaryPlayback()
                             },
+                            onRestartFromBeginning: progressFraction != nil ? {
+                                viewModel.launchPrimaryPlaybackFromBeginning()
+                            } : nil,
                             onToggleWatchlist: {
                                 Task { await viewModel.toggleWatchlist() }
                             },
@@ -149,6 +163,7 @@ struct MediaDetailView: View {
                                 viewModel.showFullOverviewSheet = true
                             }
                         )
+                        .id("detail-hero-section")
                         .zIndex(0)
 
                         if detail.mediaType == "series", let seasons = detail.seasons, !seasons.isEmpty {
@@ -215,11 +230,13 @@ struct MediaDetailView: View {
                             DetailCastSectionView(
                                 castMembers: castMembers,
                                 client: viewModel.client,
-                                detailGutter: detailGutter
+                                detailGutter: detailGutter,
+                                focusRequestNonce: castFocusNonce
                             ) { member in
                                 selectedCastMember = member
                             }
-                            .padding(.top, detail.mediaType == "movie" ? 48 : 88)
+                            .id("detail-cast-section")
+                            .padding(.top, detail.mediaType == "movie" ? 48 : 32)
                         }
                     } else if viewModel.isLoading {
                         LunaLoadingRow(message: "Henter detaljer for \(initialTitle)…")
@@ -235,6 +252,7 @@ struct MediaDetailView: View {
                 }
                 .padding(.bottom, (viewModel.detail?.mediaType == "series" || !(viewModel.detail?.castMembers?.isEmpty ?? true)) ? 84 : 0)
             }
+            .scrollPosition($detailScrollPosition)
             .scrollBounceBehavior(.basedOnSize)
             .contentMargins(.zero, for: .scrollContent)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -294,8 +312,13 @@ struct MediaDetailView: View {
             Task { @MainActor in
                 await Task.yield()
                 switch action {
+                case .restartFromBeginning:
+                    viewModel.launchPrimaryPlaybackFromBeginning()
                 case .readOverview:
                     viewModel.showFullOverviewSheet = true
+                case .jumpToCast:
+                    detailScrollPosition.scrollTo(id: "detail-cast-section", anchor: .center)
+                    castFocusNonce &+= 1
                 case .toggleWatched:
                     await viewModel.handleHeroWatchedTap()
                 case .toggleSeasonWatched(let seasonNumber):
@@ -320,11 +343,21 @@ struct MediaDetailView: View {
                     selectedSeasonNumber: seasonNum,
                     canDeleteSelectedSeason: detail.mediaType == "series" && hasLocalEpisodes,
                     canReadOverview: detail.preferredOverview != nil,
+                    canRestartFromBeginning: viewModel.primaryPlayProgressFraction(detail) != nil,
+                    canJumpToCast: !(detail.castMembers?.isEmpty ?? true),
                     watchedActionTitle: moreWatchedActionTitle(detail),
                     seasonWatchedActionTitle: seasonWatchedTitle,
                     isSelectedSeasonWatched: isSeasonWatched,
+                    onRestartFromBeginning: {
+                        pendingMoreAction = .restartFromBeginning
+                        viewModel.showMoreSheet = false
+                    },
                     onReadOverview: {
                         pendingMoreAction = .readOverview
+                        viewModel.showMoreSheet = false
+                    },
+                    onJumpToCast: {
+                        pendingMoreAction = .jumpToCast
                         viewModel.showMoreSheet = false
                     },
                     onToggleWatched: {

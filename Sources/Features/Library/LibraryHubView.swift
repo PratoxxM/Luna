@@ -58,6 +58,9 @@ struct LibraryHubView: View {
         VStack(alignment: .leading, spacing: 0) {
             LibraryFilterStripsView(
                 viewModel: viewModel,
+                resultCountText: (viewModel.libraryPayload != nil && !viewModel.activeMediaCards.isEmpty)
+                    ? LunaCopy.titlesCount(viewModel.activeMediaCards.count)
+                    : nil,
                 entryFocusNonce: contentEntryFocusNonce,
                 sortRestoreFocusNonce: sortRestoreFocusNonce,
                 isEntryActive: isActiveTab,
@@ -104,6 +107,9 @@ struct LibraryHubView: View {
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay(alignment: .bottom) {
+                LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {

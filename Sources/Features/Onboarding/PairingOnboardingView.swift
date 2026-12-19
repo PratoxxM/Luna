@@ -8,6 +8,12 @@ struct PairingOnboardingView: View {
 
     nonisolated static let digitColor: Color = LunaTheme.pairingDigitChampagne
 
+    nonisolated static func statusPillText(baseURL: URL, isExpired: Bool) -> String {
+        let host = baseURL.host?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = (host?.isEmpty == false) ? host! : baseURL.absoluteString
+        return isExpired ? "Kode utløpt · \(label)" : "Venter på godkjenning · \(label)"
+    }
+
     @Environment(AppSessionStore.self) private var sessionStore
     @State private var viewModel: PairingViewModel
     @FocusState private var focusedCodeAction: PairingCodeAction?
@@ -164,27 +170,51 @@ struct PairingOnboardingView: View {
     private func pairingCodePanel(pairingInfo: TvPairingRequestResponse, baseURL: URL) -> some View {
         let isCodeExpired = viewModel.isCodeExpired
         let groups = pairingInfo.codeTileGroups(isExpired: isCodeExpired)
+        let approvalURL = TvPairingRequestResponse.pairingApprovalURL(
+            baseURL: baseURL,
+            displayCode: pairingInfo.displayCode,
+            pairingCode: pairingInfo.pairingCode
+        )
 
         return VStack(spacing: 30) {
             Text(isCodeExpired ? "Paringskoden er utløpt" : "Godkjenn TV-en i LunaCore")
                 .font(LunaTheme.Font.sectionSerif)
                 .foregroundStyle(isCodeExpired ? LunaTheme.warn : LunaTheme.linenPrimary)
 
-            HStack(spacing: 28) {
-                ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                    pairingCodeTile(group: group, isExpired: isCodeExpired)
+            HStack(alignment: .center, spacing: 32) {
+                HStack(spacing: 20) {
+                    ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                        pairingCodeTile(group: group, isExpired: isCodeExpired)
+                    }
                 }
+
+                PairingQRCodeTileView(approvalURL: approvalURL, isExpired: isCodeExpired)
             }
 
-            VStack(spacing: 8) {
+            VStack(spacing: 10) {
                 Text("Åpne LunaCore på iPhone eller Mac → Apple TV.")
                     .lunaEditorialBodyStyle()
                 Text("Velg rom («Kjellerstua» eller «Stua») og trykk Godkjenn — Luna logger inn automatisk.")
                     .lunaEditorialBodyStyle()
-                Text("Tilkobling: \(baseURL.absoluteString)")
-                    .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.sandMuted)
-                    .padding(.top, 4)
+
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(isCodeExpired ? LunaTheme.warn : Self.digitColor)
+                        .frame(width: 8, height: 8)
+                    Text(Self.statusPillText(baseURL: baseURL, isExpired: isCodeExpired))
+                        .font(LunaTheme.Font.badge)
+                        .foregroundStyle(LunaTheme.sandMuted)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 8)
+                .background(Capsule().fill(LunaTheme.secondaryRestingFill))
+                .overlay(
+                    Capsule()
+                        .strokeBorder(LunaTheme.controlRestingRimGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .allowsHitTesting(false)
+                )
+                .padding(.top, 6)
             }
             .multilineTextAlignment(.center)
 
@@ -232,23 +262,49 @@ struct PairingOnboardingView: View {
             borderWidth: 1.0,
             showsShadow: true
         ) {
-            HStack(spacing: 18) {
-                ForEach(Array(chars.enumerated()), id: \.offset) { _, ch in
+            HStack(spacing: 0) {
+                ForEach(Array(chars.enumerated()), id: \.offset) { index, ch in
                     Text(String(ch))
                         .font(LunaTheme.Font.pairingCode.monospacedDigit())
                         .foregroundStyle(isExpired ? LunaTheme.sandMuted.opacity(0.55) : Self.digitColor)
+                        .frame(width: 78)
+
+                    if index < chars.count - 1 {
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.0),
+                                        .init(color: LunaTheme.warmSpecular.opacity(0.11), location: 0.5),
+                                        .init(color: .clear, location: 1.0),
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .frame(width: 1, height: 76)
+                    }
                 }
             }
-            .padding(.horizontal, 38)
-            .padding(.vertical, 24)
-            .frame(minWidth: 296)
-            .background(
-                LinearGradient(
-                    colors: [LunaTheme.pairingTileTop, LunaTheme.pairingTileBottom],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
+            .padding(.horizontal, 28)
+            .frame(minWidth: 292, height: PairingQRCodeTileView.tileHeight)
+            .background {
+                ZStack {
+                    LinearGradient(
+                        colors: [LunaTheme.pairingTileTop, LunaTheme.pairingTileBottom],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    LinearGradient(
+                        stops: [
+                            .init(color: LunaTheme.warmSpecular.opacity(0.06), location: 0.0),
+                            .init(color: .clear, location: 0.50),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            }
         }
     }
 }

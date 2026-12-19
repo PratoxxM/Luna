@@ -4,6 +4,7 @@ struct DetailHeroHeaderView: View {
     enum HeroActionFocus: Hashable, Sendable {
         case play
         case edition
+        case restart
         case watchlist
         case watched
         case more
@@ -12,7 +13,35 @@ struct DetailHeroHeaderView: View {
     nonisolated static let heroActionOrder: [HeroActionFocus] = [
         .play, .edition, .watchlist, .watched, .more
     ]
+    nonisolated static func resolvedHeroActionOrder(canRestart: Bool) -> [HeroActionFocus] {
+        canRestart
+            ? [.play, .edition, .restart, .watchlist, .watched, .more]
+            : heroActionOrder
+    }
     nonisolated static let heroActionHeight: CGFloat = LunaTokens.Layout.controlH
+    nonisolated static let watchlistSavedIconColor: Color = LunaTheme.primaryCTARimTop
+    nonisolated static let synopsisMoreAccentColor: Color = LunaTheme.pairingDigitChampagne
+
+    nonisolated static func editionButtonTitle(sourceCount: Int?) -> String {
+        guard let sourceCount, sourceCount > 1 else {
+            return "Utgave"
+        }
+        return "Utgave\u{00A0}· \(sourceCount)"
+    }
+
+    nonisolated static func formattedSynopsisAttributedText(
+        previewText: String,
+        isTruncated: Bool,
+        canOpenOverview: Bool
+    ) -> AttributedString {
+        var result = AttributedString(previewText)
+        if isTruncated && canOpenOverview {
+            var more = AttributedString(" Mer")
+            more.foregroundColor = synopsisMoreAccentColor
+            result.append(more)
+        }
+        return result
+    }
 
     nonisolated static func synopsisMaxCharacters(isMovie: Bool) -> Int {
         isMovie ? 192 : 128
@@ -23,12 +52,18 @@ struct DetailHeroHeaderView: View {
     let item: TvItemDetail
     let client: LunaCoreClient?
     let primaryPlayTitle: String
+    var episodes: [TvEpisodeCard] = []
+    var primaryPlayProgressFraction: Double? = nil
+    var availableSourceCount: Int? = nil
+    var referenceDate: Date? = nil
+    var referenceTimeZone: TimeZone? = nil
     var horizontalGutter: CGFloat = LunaTheme.horizontalGutter
     let focusNamespace: Namespace.ID
     var prefersDefaultPlayFocus: Bool = true
     var onHeroInteracted: (() -> Void)? = nil
 
     let onPlay: () -> Void
+    var onRestartFromBeginning: (() -> Void)? = nil
     let onToggleWatchlist: () -> Void
     var onToggleWatched: () -> Void = {}
     var onPickSource: () -> Void = {}
@@ -69,7 +104,7 @@ struct DetailHeroHeaderView: View {
     }
 
     nonisolated static func watchlistIconName(inWatchlist: Bool) -> String {
-        inWatchlist ? "checkmark" : "plus"
+        inWatchlist ? "bookmark.fill" : "bookmark"
     }
 
     nonisolated static func watchedIconName(watched: Bool) -> String {
@@ -81,8 +116,10 @@ struct DetailHeroHeaderView: View {
         item: TvItemDetail
     ) -> String? {
         switch focusedAction {
+        case .restart:
+            return "Start fra begynnelsen"
         case .watchlist:
-            return item.inWatchlist ? "Fjern fra huskeliste" : "Legg til i huskeliste"
+            return item.inWatchlist ? "I huskeliste" : "Legg i huskeliste"
         case .watched:
             return item.watched ? "Marker som usett" : "Marker som sett"
         case .more:
@@ -113,7 +150,7 @@ struct DetailHeroHeaderView: View {
 
             // Single calm metadata line with champagne star
             heroMetadataView
-                .frame(maxWidth: 960, alignment: .leading)
+                .frame(maxWidth: 1120, alignment: .leading)
 
             // Sleek, frameless 6 pt cinema format micro-rectangles
             if !formatBadges.isEmpty {
@@ -131,6 +168,7 @@ struct DetailHeroHeaderView: View {
                         )
                     }
                 }
+                .padding(.vertical, 3)
                 .frame(maxWidth: 960, alignment: .leading)
             }
 
@@ -140,12 +178,18 @@ struct DetailHeroHeaderView: View {
                     overview,
                     maxCharacters: Self.synopsisMaxCharacters(isMovie: isMovie)
                 )
-                let synopsisText = Text(preview.text)
-                    .lunaEditorialBodyStyle()
-                    .lineLimit(isMovie ? 3 : 2)
-                    .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: 960, alignment: .leading)
+                let synopsisText = Text(
+                    Self.formattedSynopsisAttributedText(
+                        previewText: preview.text,
+                        isTruncated: preview.isTruncated,
+                        canOpenOverview: onOpenOverview != nil
+                    )
+                )
+                .lunaEditorialBodyStyle()
+                .lineLimit(isMovie ? 3 : 2)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 960, alignment: .leading)
 
                 if preview.isTruncated, let onOpenOverview {
                     Button {
@@ -192,13 +236,15 @@ struct DetailHeroHeaderView: View {
                     .frame(maxWidth: 960, alignment: .leading)
             }
 
-            // Unified 5-button action row: Calm Primary Play + Utgave + circular icon actions with reserved helper line
+            // Unified action row: Calm Primary Play + Utgave (+ Restart when in progress) + circular icon actions with reserved helper line
+            let canRestart = primaryPlayProgressFraction != nil && onRestartFromBeginning != nil
             HStack(alignment: .top, spacing: 12) {
                 LunaPillButton(
                     primaryPlayTitle,
                     systemImage: "play.fill",
                     prominence: .primary,
-                    size: .regular
+                    size: .regular,
+                    progressFraction: primaryPlayProgressFraction
                 ) {
                     onHeroInteracted?()
                     onPlay()
@@ -208,7 +254,7 @@ struct DetailHeroHeaderView: View {
                 .prefersDefaultFocus(prefersDefaultPlayFocus, in: focusNamespace)
 
                 LunaPillButton(
-                    "Utgave",
+                    Self.editionButtonTitle(sourceCount: availableSourceCount),
                     systemImage: "film.stack",
                     prominence: .glassPill
                 ) {
@@ -220,12 +266,28 @@ struct DetailHeroHeaderView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 12) {
+                        if canRestart, let onRestartFromBeginning {
+                            LunaIconButton(
+                                systemImage: "arrow.counterclockwise",
+                                isSelected: false,
+                                externalIsFocused: focusedHeroAction == .restart,
+                                diameter: Self.heroActionHeight,
+                                accessibilityLabel: "Start fra begynnelsen"
+                            ) {
+                                onHeroInteracted?()
+                                onRestartFromBeginning()
+                            }
+                            .focusEffectDisabled(true)
+                            .focused($focusedHeroAction, equals: .restart)
+                        }
+
                         LunaIconButton(
                             systemImage: Self.watchlistIconName(inWatchlist: item.inWatchlist),
                             isSelected: item.inWatchlist,
+                            selectedIconColor: Self.watchlistSavedIconColor,
                             externalIsFocused: focusedHeroAction == .watchlist,
                             diameter: Self.heroActionHeight,
-                            accessibilityLabel: item.inWatchlist ? "Fjern fra huskeliste" : "Legg til i huskeliste"
+                            accessibilityLabel: item.inWatchlist ? "I huskeliste" : "Legg i huskeliste"
                         ) {
                             onHeroInteracted?()
                             onToggleWatchlist()
@@ -261,7 +323,7 @@ struct DetailHeroHeaderView: View {
                     }
 
                     Color.clear
-                        .frame(width: 192, height: 28)
+                        .frame(minWidth: 240, maxWidth: 260, minHeight: 28, maxHeight: 28)
                         .overlay(alignment: .leading) {
                             Text(helperText ?? " ")
                                 .font(LunaTheme.Font.iconHelperLabel)
@@ -396,7 +458,12 @@ struct DetailHeroHeaderView: View {
     @ViewBuilder
     private var heroMetadataView: some View {
         let baseParts = Self.detailLeadingMetadataParts(for: item)
-        let trailingParts = Self.detailTrailingMetadataParts(for: item)
+        let trailingParts = Self.detailTrailingMetadataParts(
+            for: item,
+            episodes: episodes,
+            referenceDate: referenceDate,
+            timeZone: referenceTimeZone
+        )
         let hasBase = !baseParts.isEmpty
         let hasRating = item.displayRating != nil
         let hasTrailing = !trailingParts.isEmpty
@@ -454,16 +521,33 @@ struct DetailHeroHeaderView: View {
         return parts
     }
 
-    nonisolated static func detailTrailingMetadataParts(for item: TvItemDetail) -> [String] {
+    nonisolated static func detailTrailingMetadataParts(
+        for item: TvItemDetail,
+        episodes: [TvEpisodeCard] = [],
+        referenceDate: Date? = nil,
+        timeZone: TimeZone? = nil
+    ) -> [String] {
+        var parts: [String] = []
+        if let info = TvItemDetail.activeProgressRemainingAndEndTime(
+            item: item,
+            episodes: episodes,
+            referenceDate: referenceDate ?? Date(),
+            timeZone: timeZone ?? .current
+        ) {
+            parts.append(info.remainingLabel)
+            if referenceDate != nil {
+                parts.append(info.endTimeLabel)
+            }
+        }
         if let upcomingBadge = item.nextAirDateBadge, !upcomingBadge.isEmpty {
             let formatted = LunaCopy.formatShortNorwegianDate(upcomingBadge)
             let normalizedLeading: String = {
                 guard let first = formatted.first, first.isLetter else { return formatted }
                 return first.lowercased() + formatted.dropFirst()
             }()
-            return ["Ny episode \(normalizedLeading)"]
+            parts.append("Ny episode \(normalizedLeading)")
         }
-        return []
+        return parts
     }
 
     nonisolated static func distinctOriginalTitle(for item: TvItemDetail) -> String? {

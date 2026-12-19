@@ -4,6 +4,27 @@ struct EpisodeCardView: View {
     static let captionSpacing: CGFloat = 10
     static let spoilerBlurRadius: CGFloat = 24
     static let spoilerOverlayOpacity: Double = 0.30
+    nonisolated static let focusedTitleColor: Color = LunaTheme.linenPrimary
+    nonisolated static let restingTitleColor: Color = LunaTheme.restingCardTitleColor
+    nonisolated static let artworkFocusedZIndex: Double = 1
+    nonisolated static let captionFocusedZIndex: Double = 2
+    nonisolated static let progressScrimStartLocation: Double = 0.76
+
+    nonisolated static func showsNextForYouRestingContour(isNextForYou: Bool, isFocused: Bool) -> Bool {
+        isNextForYou && !isFocused
+    }
+
+    nonisolated static var nextForYouRestingRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: LunaTheme.pairingDigitChampagne.opacity(0.46), location: 0.0),
+                .init(color: LunaTheme.specularRimMid.opacity(0.28), location: 0.55),
+                .init(color: LunaTheme.specularRimBottom.opacity(0.20), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
 
     let episode: TvEpisodeCard
     var seriesTitle: String? = nil
@@ -60,8 +81,8 @@ struct EpisodeCardView: View {
                     if hasProgressBar {
                         LinearGradient(
                             stops: [
-                                .init(color: .clear, location: 0.58),
-                                .init(color: LunaTheme.espressoBase.opacity(0.55), location: 1.0),
+                                .init(color: .clear, location: Self.progressScrimStartLocation),
+                                .init(color: LunaTheme.espressoBase.opacity(0.72), location: 1.0),
                             ],
                             startPoint: .top,
                             endPoint: .bottom
@@ -101,6 +122,13 @@ struct EpisodeCardView: View {
                     cornerRadius: LunaTheme.cardRadius,
                     isFocused: isFocused
                 )
+                .overlay {
+                    if Self.showsNextForYouRestingContour(isNextForYou: isNextForYou, isFocused: isFocused) {
+                        RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous)
+                            .strokeBorder(Self.nextForYouRestingRimGradient, lineWidth: 1.25)
+                            .allowsHitTesting(false)
+                    }
+                }
             }
             .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
             .focused($isFocused)
@@ -109,7 +137,7 @@ struct EpisodeCardView: View {
             .onChange(of: isFocused) { _, focused in
                 onFocusChanged?(focused)
             }
-            .zIndex(isFocused ? 1 : 0)
+            .zIndex(isFocused ? Self.artworkFocusedZIndex : 0)
             .accessibilityLabel(displayTitle)
             .onPlayPauseCommand {
                 if !upcoming {
@@ -141,14 +169,16 @@ struct EpisodeCardView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayTitle)
                     .font(LunaTheme.Font.subtitle.weight(.semibold))
-                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : LunaTheme.linenPrimary.opacity(0.90))
+                    .foregroundStyle(isFocused ? Self.focusedTitleColor : Self.restingTitleColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                episodeMetaRow(runtime: episode.formattedRuntime)
+                episodeMetaRow(runtime: episode.cardMetaDurationLabel)
             }
             .frame(width: cardWidth, alignment: .leading)
+            .zIndex(isFocused ? Self.captionFocusedZIndex : 0)
         }
+        .zIndex(isFocused ? 1 : 0)
     }
 
     @ViewBuilder
