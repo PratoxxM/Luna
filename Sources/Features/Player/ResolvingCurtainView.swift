@@ -6,21 +6,6 @@ import SwiftUI
 struct PlayerCurtainBackdropView: View {
     nonisolated static let opaqueCinemaBlack = Color(red: 5.0 / 255.0, green: 4.0 / 255.0, blue: 3.0 / 255.0)
     nonisolated static let backdropBaseOpacity: Double = 1.0
-    nonisolated static let leaksBackdropArtwork: Bool = false
-
-    let backdropURL: URL?
-    let client: LunaCoreClient?
-
-    static func resolveBackdropURL(
-        request: PlaybackLaunchRequest,
-        session: TvPlaybackSession?,
-        client: LunaCoreClient?
-    ) -> URL? {
-        let raw = request.backdropUrl
-            ?? session?.item.backdropUrl
-            ?? request.preparedSession?.item.backdropUrl
-        return client?.resolveArtworkURL(raw, target: .backdrop)
-    }
 
     var body: some View {
         ZStack {
@@ -78,21 +63,19 @@ struct ResolvingCurtainView: View {
     }
 
     var body: some View {
-        let display = curtainDisplay
+        let logoURL = resolvedLogoURL
+        let display = curtainDisplay(hasLogo: logoURL != nil)
 
         ZStack {
             LunaTheme.pureBlack.ignoresSafeArea()
 
             ZStack {
-                PlayerCurtainBackdropView(
-                    backdropURL: resolvedBackdropURL,
-                    client: client
-                )
+                PlayerCurtainBackdropView()
 
                 VStack(spacing: 26) {
                     Spacer()
 
-                    if let logoURL = resolvedLogoURL {
+                    if let logoURL {
                         CachedArtworkView(
                             url: logoURL,
                             client: client,
@@ -162,14 +145,6 @@ struct ResolvingCurtainView: View {
         }
     }
 
-    private var resolvedBackdropURL: URL? {
-        PlayerCurtainBackdropView.resolveBackdropURL(
-            request: initialRequest,
-            session: viewModel.activeSession,
-            client: client
-        )
-    }
-
     private var resolvedLogoURL: URL? {
         let raw = viewModel.activeSession?.item.logoUrl
             ?? initialRequest.logoUrl
@@ -177,7 +152,7 @@ struct ResolvingCurtainView: View {
         return client?.resolveArtworkURL(raw)
     }
 
-    private var curtainDisplay: (seriesLine: String?, mainLine: String?) {
+    private func curtainDisplay(hasLogo: Bool) -> (seriesLine: String?, mainLine: String?) {
         let item = viewModel.activeSession?.item ?? initialRequest.preparedSession?.item
         return EpisodeTitleFormatter.curtainLabels(
             title: item?.title ?? initialRequest.title,
@@ -185,7 +160,7 @@ struct ResolvingCurtainView: View {
             itemId: item?.itemId ?? initialRequest.itemId,
             season: item?.season ?? initialRequest.season,
             episode: item?.episode ?? initialRequest.episode,
-            hasLogo: resolvedLogoURL != nil
+            hasLogo: hasLogo
         )
     }
 }

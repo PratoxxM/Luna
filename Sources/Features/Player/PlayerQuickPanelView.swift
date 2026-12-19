@@ -205,7 +205,7 @@ struct PlayerQuickPanelView: View {
         guard currentSeconds.isFinite, currentSeconds >= 1.0 else {
             return nil
         }
-        return "Fortsetter ved \(TimelineScrubberLeafView.formatSeconds(currentSeconds))"
+        return "Fortsetter ved \(PlayerTimelinePolicy.formatSeconds(currentSeconds))"
     }
 
     private var currentPlaybackSecondsForSourceHeader: Double {

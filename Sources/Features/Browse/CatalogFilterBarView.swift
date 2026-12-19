@@ -8,7 +8,7 @@ struct CatalogFilterBarView: View {
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     let categoryTitle: String
-    let availableGenres: [TvGenreChip]
+    let realGenres: [TvGenreChip]
     @Binding var selectedSort: String
     @Binding var localOnly: Bool
     @Binding var unwatchedOnly: Bool
@@ -38,18 +38,12 @@ struct CatalogFilterBarView: View {
     @FocusState private var focusedFilterId: String?
     @Namespace private var filterBarFocusNamespace
 
-    nonisolated static let showsLocalBulletDot: Bool = false
     nonisolated static let localIconName: String = "internaldrive"
     nonisolated static let norskIconName: String = "globe"
-    nonisolated static let sortTrailingIconName: String = "chevron.down"
 
     nonisolated static func formattedResultCount(count: Int, hasMore: Bool) -> String? {
         guard count > 0 else { return nil }
         return hasMore ? "\(count)+ titler" : LunaCopy.titlesCount(count)
-    }
-
-    nonisolated static func hideWatchedIconName(unwatchedOnly: Bool) -> String {
-        unwatchedOnly ? "eye.slash.fill" : "eye.slash"
     }
 
     nonisolated static func compactGenreLabel(_ rawLabel: String, slug: String) -> String {
@@ -90,10 +84,6 @@ struct CatalogFilterBarView: View {
         unwatchedOnly: Bool
     ) -> Bool {
         selectedGenreSlug != nil || norskOnly || localOnly || unwatchedOnly
-    }
-
-    private var realGenres: [TvGenreChip] {
-        availableGenres.filter { !CatalogBrowseViewModel.isNorwegianGenreChip($0) }
     }
 
     private var defaultEntryFocusID: String {
@@ -200,48 +190,23 @@ struct CatalogFilterBarView: View {
                 .prefersDefaultFocus(lastFocusedFilterId == "local-only", in: filterBarFocusNamespace)
                 .accessibilityAddTraits(localOnly ? [.isSelected] : [])
 
-                Button {
+                LunaFilterHideWatchedButton(isActive: unwatchedOnly) {
                     unwatchedOnly.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: Self.hideWatchedIconName(unwatchedOnly: unwatchedOnly))
-                            .font(LunaTheme.Font.pillIcon)
-                        Text(LunaCopy.libraryHideWatchedLabel)
-                            .font(LunaTheme.Font.compactPillLabel)
-                            .lineLimit(1)
-                    }
                 }
-                .buttonStyle(LunaFilterPillButtonStyle(isSelected: unwatchedOnly))
-                .focusEffectDisabled(true)
                 .focused($focusedFilterId, equals: "unwatched")
                 .prefersDefaultFocus(lastFocusedFilterId == "unwatched", in: filterBarFocusNamespace)
-                .accessibilityAddTraits(unwatchedOnly ? [.isSelected] : [])
 
-                Button {
+                LunaFilterSortTriggerButton(
+                    label: CatalogSortOption.label(for: selectedSort),
+                    isActive: selectedSort != CatalogSortOption.defaultSortId
+                ) {
                     showSortSheet = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(LunaTheme.Font.pillIcon)
-                        Text(CatalogSortOption.label(for: selectedSort))
-                            .font(LunaTheme.Font.compactPillLabel)
-                            .lineLimit(1)
-                        Image(systemName: Self.sortTrailingIconName)
-                            .font(LunaTheme.Font.pillIcon)
-                    }
                 }
-                .buttonStyle(LunaFilterPillButtonStyle(isSelected: selectedSort != CatalogSortOption.defaultSortId))
-                .focusEffectDisabled(true)
                 .focused($focusedFilterId, equals: "sort-trigger")
                 .prefersDefaultFocus(lastFocusedFilterId == "sort-trigger", in: filterBarFocusNamespace)
 
                 if let resultCountText, !resultCountText.isEmpty {
-                    Text(resultCountText)
-                        .font(LunaTheme.Font.caption.monospacedDigit())
-                        .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.leading, 6)
+                    LunaFilterResultCountLabel(text: resultCountText)
                 }
             }
             .fixedSize(horizontal: true, vertical: false)

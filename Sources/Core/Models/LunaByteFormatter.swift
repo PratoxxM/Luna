@@ -41,6 +41,12 @@ public enum LunaByteFormatter: Sendable {
         return LunaCopy.formatMegabytes(mb, decimals: decimals)
     }
 
+    public static func formatBinaryMebibytes(bytes: Int64, decimals: Int = 1) -> String {
+        guard bytes > 0 else { return "0 MiB" }
+        let mib = Double(bytes) / 1_048_576.0
+        return "\(LunaCopy.formatDecimal(mib, decimals: decimals)) MiB"
+    }
+
     public static func formatDecimalCompactSize(bytes: Int64) -> String? {
         guard bytes > 0 else { return nil }
         let gb = Double(bytes) / 1_000_000_000.0

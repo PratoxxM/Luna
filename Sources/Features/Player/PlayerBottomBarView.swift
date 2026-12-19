@@ -308,13 +308,12 @@ private struct EndsAtLeafView: View {
     }
 
     var body: some View {
-        let activeScrubBucket: Int? = viewModel.isScrubbing
-            ? PlayerTimelinePolicy.finishTimeBucket(scrubState.targetSeconds)
-            : nil
+        let isScrubbing = viewModel.isScrubbing
+        let scrubFinishSeconds = isScrubbing ? scrubState.bucketedFinishSeconds : 0
 
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let currentSeconds = viewModel.isScrubbing
-                ? scrubState.targetSeconds
+            let currentSeconds = isScrubbing
+                ? scrubFinishSeconds
                 : (nonScrubOverrideSeconds ?? (lastFinishBucket >= 0 ? bucketedCurrentSeconds : max(0, engine.currentTime)))
             let displayedEndsAtText = PlayerTimelinePolicy.formatFinishTimeText(
                 currentSeconds: currentSeconds,
@@ -337,20 +336,17 @@ private struct EndsAtLeafView: View {
         }
         .onAppear {
             let initial = viewModel.isScrubbing
-                ? scrubState.targetSeconds
+                ? scrubState.bucketedFinishSeconds
                 : (nonScrubOverrideSeconds ?? max(0, engine.currentTime))
             bucketedCurrentSeconds = initial
             lastFinishBucket = PlayerTimelinePolicy.finishTimeBucket(initial)
         }
-        .onChange(of: activeScrubBucket) { _, nextBucket in
-            if let nextBucket, viewModel.isScrubbing {
-                bucketedCurrentSeconds = scrubState.targetSeconds
-                lastFinishBucket = nextBucket
-            } else if !viewModel.isScrubbing {
-                let settled = nonScrubOverrideSeconds ?? scrubState.targetSeconds
-                bucketedCurrentSeconds = settled
-                lastFinishBucket = PlayerTimelinePolicy.finishTimeBucket(settled)
-            }
+        .onChange(of: viewModel.isScrubbing) { _, scrubbing in
+            let settled = scrubbing
+                ? scrubState.bucketedFinishSeconds
+                : (nonScrubOverrideSeconds ?? scrubState.bucketedFinishSeconds)
+            bucketedCurrentSeconds = settled
+            lastFinishBucket = PlayerTimelinePolicy.finishTimeBucket(settled)
         }
         .onChange(of: nonScrubOverrideSeconds) { _, nextOverride in
             guard !viewModel.isScrubbing else { return }

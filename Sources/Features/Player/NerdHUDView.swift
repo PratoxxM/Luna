@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import AetherBridge
 
@@ -18,8 +19,7 @@ struct NerdHUDView: View {
 
     static func formatSessionCacheBytes(_ currentForwardBytes: Int64, isInactive: Bool = false) -> String? {
         guard !isInactive, currentForwardBytes > 0 else { return nil }
-        let mib = Double(currentForwardBytes) / 1_048_576.0
-        return "+\(LunaCopy.formatDecimal(mib)) MiB \(LunaCopy.ramBufferTitle)"
+        return "+\(LunaByteFormatter.formatBinaryMebibytes(bytes: currentForwardBytes)) \(LunaCopy.ramBufferTitle)"
     }
 
     static func localizedVideoRouteLabel(_ route: VideoRoute) -> String {
@@ -94,12 +94,14 @@ struct NerdHUDView: View {
         .onAppear {
             audioRouteSummary = PlayerAudioSessionCoordinator.currentAudioRouteDiagnosticSummary()
         }
-        .onReceive(engine.diagnostics.$liveTelemetry) { nextTelemetry in
-            telemetry = nextTelemetry
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             let nextRouteSummary = PlayerAudioSessionCoordinator.currentAudioRouteDiagnosticSummary()
             if audioRouteSummary != nextRouteSummary {
                 audioRouteSummary = nextRouteSummary
             }
+        }
+        .onReceive(engine.diagnostics.$liveTelemetry) { nextTelemetry in
+            telemetry = nextTelemetry
         }
         .onReceive(engine.diagnostics.$sessionCacheStatus) { nextStatus in
             if cacheStatus != nextStatus {
@@ -264,9 +266,9 @@ struct NerdHUDView: View {
         }
         parts.append("\(LunaCopy.formatDecimal(safeFwd)) s buffer")
         if aheadBytes > 0 {
-            parts.append("+\(LunaCopy.formatDecimal(Double(aheadBytes) / 1_048_576.0)) MiB vindu")
+            parts.append("+\(LunaByteFormatter.formatBinaryMebibytes(bytes: aheadBytes)) vindu")
         } else if cacheBytes > 0 {
-            parts.append("+\(LunaCopy.formatDecimal(Double(cacheBytes) / 1_048_576.0)) MiB \(LunaCopy.quickBufferTitle)")
+            parts.append("+\(LunaByteFormatter.formatBinaryMebibytes(bytes: cacheBytes)) \(LunaCopy.quickBufferTitle)")
         }
         return parts.joined(separator: " · ")
     }

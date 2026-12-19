@@ -433,13 +433,11 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         guard let resolvedProgress else { return nil }
         let remainingSeconds = resolvedProgress.duration - resolvedProgress.position
         let remainingMinutes = max(1, Int(floor(remainingSeconds / 60.0)))
-        let endDate = referenceDate.addingTimeInterval(Double(remainingMinutes) * 60.0)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        let comps = calendar.dateComponents([.hour, .minute], from: endDate)
-        let hour = comps.hour ?? 0
-        let minute = comps.minute ?? 0
-        let endTimeLabel = String(format: "Slutter %02d:%02d", hour, minute)
+        let endTimeLabel = PlayerTimelinePolicy.formatFinishTimeText(
+            remainingSeconds: Double(remainingMinutes) * 60.0,
+            now: referenceDate,
+            timeZone: timeZone
+        ) ?? "Slutter --:--"
         let fraction = min(0.95, max(0.02, resolvedProgress.position / resolvedProgress.duration))
         return (remainingMinutes, "\(remainingMinutes) min igjen", endTimeLabel, fraction)
     }

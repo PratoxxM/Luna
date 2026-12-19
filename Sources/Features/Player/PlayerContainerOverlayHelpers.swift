@@ -235,12 +235,6 @@ extension PlayerContainerView {
             canPickSource: viewModel.activeSession != nil,
             isMidStreamFailure: viewModel.isPictureReadyForReveal,
             showsCurtainBackdrop: !viewModel.isPictureReadyForReveal,
-            backdropURL: PlayerCurtainBackdropView.resolveBackdropURL(
-                request: effectiveRequest,
-                session: viewModel.activeSession,
-                client: client
-            ),
-            client: client,
             onRetry: {
                 osd.suspendedFatalErrorForPanel = nil
                 let base = viewModel.currentRequest ?? initialRequest

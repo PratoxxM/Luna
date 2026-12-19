@@ -16,9 +16,7 @@ struct LunaSelectableRowDivider: View {
 /// Focused state uses a rounded `12 pt` mahogany/espresso card (`#2C2219` -> `#1F1812`, or `#31201A` -> `#1E1410`
 /// when destructive) with a directional beeswax/bronze specular rim and soft warm drop shadow — zero leading bar.
 struct LunaSelectableRow: View {
-    nonisolated static let usesRecessedToggleWell: Bool = true
     nonisolated static let focusedScale: CGFloat = 1.015
-    nonisolated static let focusedFillOpacity: Double = 0.16
     nonisolated static let selectedUnfocusedFillOpacity: Double = 0.07
 
     let title: String
@@ -315,15 +313,15 @@ private struct LunaSelectableRowStyledBody: View {
             .contentShape(shape)
             .shadow(
                 color: effectiveFocused ? Color.black.opacity(0.54) : .clear,
-                radius: 18,
+                radius: effectiveFocused ? 18 : 0,
                 x: 0,
-                y: 8
+                y: effectiveFocused ? 8 : 0
             )
             .shadow(
                 color: effectiveFocused ? glowTint.opacity(0.12) : .clear,
-                radius: 18,
+                radius: effectiveFocused ? 18 : 0,
                 x: 0,
-                y: 6
+                y: effectiveFocused ? 6 : 0
             )
             .scaleEffect(focusScale * pressScale)
             .focusEffectDisabled(true)

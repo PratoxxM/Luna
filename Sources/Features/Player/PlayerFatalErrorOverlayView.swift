@@ -52,8 +52,6 @@ struct PlayerFatalErrorOverlayView: View {
     let canPickSource: Bool
     var isMidStreamFailure: Bool = false
     var showsCurtainBackdrop: Bool = true
-    var backdropURL: URL? = nil
-    var client: LunaCoreClient? = nil
     let onRetry: () -> Void
     let onPickSource: () -> Void
     let onDismiss: () -> Void
@@ -63,10 +61,7 @@ struct PlayerFatalErrorOverlayView: View {
 
     var body: some View {
         ZStack {
-            PlayerCurtainBackdropView(
-                backdropURL: backdropURL,
-                client: client
-            )
+            PlayerCurtainBackdropView()
 
             VStack(spacing: 22) {
                 Image(systemName: "exclamationmark.triangle.fill")

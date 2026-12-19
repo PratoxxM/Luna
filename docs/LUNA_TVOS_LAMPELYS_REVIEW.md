@@ -1,6 +1,6 @@
 # Luna tvOS: Lampelys 4K v2 komponentstandard (10-foot UI)
 
-> **Gjelder:** Luna `v4.5.0` (`tvOS 26.0`, `1920×1080` / 4K `@2x`) på Apple TV 4K (A19, 8 GB RAM, 128 GB NVMe, Wi-Fi 7) i to låste rom: **`Stua`** (HDR10+ `5.1.2` `living`) og **`Kjellerstua`** (Dolby Vision Profile 7 FEL `7.1.4` `cinema`).
+> **Gjelder:** Luna `v4.6.0` (`tvOS 26.0`, `1920×1080` / 4K `@2x`) på Apple TV 4K (A19, 8 GB RAM, 128 GB NVMe, Wi-Fi 7) i to låste rom: **`Stua`** (HDR10+ `5.1.2` `living`) og **`Kjellerstua`** (Dolby Vision Profile 7 FEL `7.1.4` `cinema`).
 > **Dekning:** `30` skjermer i `PreviewScreenTarget` (`31` opptak inkl. `search-focused`; `6` standard i `.github/workflows/tvos-vision.yml`: `home,catalog,library,details,player-osd,settings`). Kalibrerte paper-white HDR-undertekster (`1.0×`/`0.88×`/`0.78×` + single-pass GPU-skygge), `0-RTT` prewarm (`180 ms`), og mid-stream failover (`10 s`/`14 s`, maks 2 forsøk).
 > **Søsterdokument:** `LunaCore` iPhone-PWA-designsystem (eget repo). Samme prinsipper: maks én ramme, én variant per komponenttype, maks én badge, ingen forklarende undertitler.
 

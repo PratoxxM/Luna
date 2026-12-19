@@ -253,9 +253,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         try assertRGB(LunaTheme.walnutGlow, r: 33, g: 26, b: 20)
         try assertRGB(LunaTheme.champagneLight, r: 214, g: 183, b: 122)
         try assertRGB(LunaTheme.champagneDeep, r: 181, g: 146, b: 84)
-        try assertRGB(LunaTheme.ctaBronzeLight, r: 194, g: 160, b: 112)
         try assertRGB(LunaTheme.ctaBronzeDeep, r: 162, g: 126, b: 80)
-        try assertRGB(LunaTheme.espressoInk, r: 26, g: 17, b: 9)
         try assertRGB(LunaTheme.linenPrimary, r: 244, g: 235, b: 221)
         try assertRGB(LunaTheme.sandMuted, r: 184, g: 169, b: 151)
         try assertRGB(LunaTheme.warmSpecular, r: 255, g: 244, b: 232)
@@ -274,13 +272,12 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
 
         let glass = try rgbaComponents(LunaTheme.cinemaGlass)
         XCTAssertEqual(glass.a, 0.92, accuracy: 0.01)
-        XCTAssertEqual(try rgbaComponents(LunaTheme.warmBorder).a, 0.09, accuracy: 0.01)
         XCTAssertEqual(LunaTheme.horizontalGutter, 80.0, accuracy: 0.01)
 
         for warmToken in [
             LunaTheme.espressoBase, LunaTheme.walnutGlow, LunaTheme.surface, LunaTheme.surfaceRaised,
-            LunaTheme.surfaceSelected, LunaTheme.linenPrimary, LunaTheme.sandMuted, LunaTheme.muted,
-            LunaTheme.champagneLight, LunaTheme.champagneDeep, LunaTheme.espressoInk, LunaTheme.warmSpecular,
+            LunaTheme.linenPrimary, LunaTheme.sandMuted, LunaTheme.muted,
+            LunaTheme.champagneLight, LunaTheme.champagneDeep, LunaTheme.warmSpecular,
             LunaTheme.warn, LunaTheme.terracottaAlert,
         ] {
             let c = try rgbaComponents(warmToken)
@@ -292,8 +289,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.sandMuted, background: LunaTheme.surfaceRaised), 6.5)
         XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.champagneLight, background: LunaTheme.surfacePanel), 8.5)
         XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.muted, background: LunaTheme.espressoBase), 6.2)
-        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.espressoInk, background: LunaTheme.champagneDeep), 6.0)
-        XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.espressoInk, background: LunaTheme.ctaBronzeDeep), 4.5)
         XCTAssertGreaterThan(try contrastRatio(foreground: LunaTheme.terracottaAlert, background: LunaTheme.espressoBase), 5.0)
 
         let accentUI = try XCTUnwrap(UIColor(named: "AccentColor"))
@@ -323,16 +318,11 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         try assertRGB(LunaPillButton.resolveIconForeground(isFocused: false, isSelected: false, prominence: .primary, accent: .amber), r: 200, g: 172, b: 120)
         try assertRGB(LunaPillButton.resolveLabelForeground(isFocused: true, isSelected: false, prominence: .primary, accent: .amber), r: 244, g: 235, b: 221)
         try assertRGB(LunaPillButton.resolveIconForeground(isFocused: true, isSelected: false, prominence: .primary, accent: .amber), r: 244, g: 235, b: 221)
-        XCTAssertFalse(LunaPillButton.showsFocusedOuterRing(isFocused: false, isSelected: false, prominence: .primary))
-        XCTAssertFalse(LunaPillButton.showsFocusedOuterRing(isFocused: true, isSelected: false, prominence: .primary))
         try assertRGB(LunaPillButton.resolveLabelForeground(isFocused: false, isSelected: true, emphasizedSelection: true, prominence: .glassPill, accent: .amber), r: 214, g: 183, b: 122)
-        XCTAssertFalse(LunaPillButton.showsFocusedOuterRing(isFocused: true, isSelected: true, emphasizedSelection: true, prominence: .glassPill))
         XCTAssertEqual(LunaSegmentedControlState.resolve(isSelected: true, isFocused: true), .selectedFocused)
         XCTAssertEqual(LunaSegmentedControlState.resolve(isSelected: true, isFocused: false), .selectedUnfocused)
         XCTAssertEqual(LunaSegmentedControlState.resolve(isSelected: false, isFocused: true), .unselectedFocused)
         XCTAssertEqual(LunaSegmentedControlState.resolve(isSelected: false, isFocused: false), .unselectedUnfocused)
-        XCTAssertEqual(LunaSegmentedControlState.unselectedFocused.borderColor, .clear)
-        XCTAssertEqual(LunaSegmentedControlState.selectedFocused.borderColor, .clear)
         XCTAssertEqual(LunaSegmentedControlState.selectedUnfocused.textColor, LunaTheme.primaryRestingIconColor)
         XCTAssertEqual(LunaSegmentedControlState.unselectedFocused.textColor, LunaTheme.linenPrimary)
         XCTAssertEqual(LunaSegmentedControlState.selectedFocused.textColor(hdrSafe: true), LunaTheme.hdrSafeTextPrimary)
@@ -371,7 +361,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertFalse(stars.isEmpty)
         XCTAssertTrue(stars.allSatisfy { $0.y > 0 && $0.y <= 0.16 && $0.opacity <= 0.16 })
         XCTAssertEqual(Set(stars.map(\.layer)), [1, 2, 3])
-        XCTAssertTrue(stars.filter(\.isFourPointGlint).isEmpty)
 
         let crescentPoints = LunaCrescentGeometry.crescentPoints(side: 100, center: CGPoint(x: 50, y: 50))
         XCTAssertGreaterThan(crescentPoints.count, 100)
@@ -384,9 +373,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertFalse(LunaCardProgressBar(percent: 2.0, trackWidth: 400).isVisible)
         XCTAssertTrue(LunaCardProgressBar(percent: 50.0, trackWidth: 400).isVisible)
         XCTAssertFalse(LunaCardProgressBar(percent: 95.0, trackWidth: 400).isVisible)
-        XCTAssertEqual(LunaTierDotView.resolveIndicatorStyle(for: TvAvailabilityInfo(state: "instant", tier: "nvme")), .nvme)
-        XCTAssertEqual(LunaTierDotView.resolveIndicatorStyle(for: TvAvailabilityInfo(state: "instant", tier: "archive")), .archive)
-        XCTAssertEqual(LunaTierDotView.resolveIndicatorStyle(for: TvAvailabilityInfo(state: "remote", tier: "vfs")), .none)
 
         // CachedArtworkView key-matched image selection, epoch skip policy & URL memoization
         let staleImg = try XCTUnwrap(BlurHashDecoder.decode("LEHV6nWB2yk8pyo0adR*.7kCMdnj", width: 8, height: 12))
@@ -450,13 +436,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         }
         MockURLProtocol.unregister(host: host)
         await ArtworkPipeline.shared.clearAll()
-    }
-
-    private func assertRGB(_ color: Color, r: Double, g: Double, b: Double, file: StaticString = #filePath, line: UInt = #line) throws {
-        let c = try rgbaComponents(color)
-        XCTAssertEqual(c.r, r / 255.0, accuracy: 0.01, file: file, line: line)
-        XCTAssertEqual(c.g, g / 255.0, accuracy: 0.01, file: file, line: line)
-        XCTAssertEqual(c.b, b / 255.0, accuracy: 0.01, file: file, line: line)
     }
 
     private func rgbaComponents(_ color: Color) throws -> (r: Double, g: Double, b: Double, a: Double) {

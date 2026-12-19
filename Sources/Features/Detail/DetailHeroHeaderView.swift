@@ -70,9 +70,10 @@ struct DetailHeroHeaderView: View {
     var onOpenMore: () -> Void = {}
     var onOpenOverview: (() -> Void)? = nil
 
-    @FocusState private var focusedHeroAction: HeroActionFocus?
-    @FocusState private var isOverviewFocused: Bool
-    @State private var didApplyInitialPlayFocus: Bool = false
+    @State private var backdropURLMemo = ArtworkURLMemoBox()
+    @State private var fallbackPosterURLMemo = ArtworkURLMemoBox()
+    @State private var logoURLMemo = ArtworkURLMemoBox()
+    @State private var overviewFocusResetBox = OverviewFocusResetBox()
 
     private var heroMinHeight: CGFloat {
         Self.heroMinHeight(for: item.mediaType)
@@ -130,17 +131,23 @@ struct DetailHeroHeaderView: View {
     }
 
     var body: some View {
-        let landscapeURL = client?.resolveArtworkURL(item.backdropUrl ?? item.cardBackdropUrl, target: .backdrop)
-        let fallbackPosterURL = landscapeURL == nil ? client?.resolveArtworkURL(item.posterUrl, target: .poster2x) : nil
+        let landscapeURL = backdropURLMemo.resolve(
+            path: item.backdropUrl ?? item.cardBackdropUrl,
+            client: client,
+            target: .backdrop
+        )
+        let fallbackPosterURL = landscapeURL == nil
+            ? fallbackPosterURLMemo.resolve(path: item.posterUrl, client: client, target: .poster2x)
+            : nil
+        let logoURL = logoURLMemo.resolve(path: item.logoUrl, client: client, target: .preserve)
         let isMovie = (item.mediaType == "movie")
         let formatBadges = Array(displayedBadges.prefix(4))
         let originalTitleLine = Self.distinctOriginalTitle(for: item)
         let creditsLine = item.compactCreditsLine
-        let helperText = Self.iconHelperText(for: focusedHeroAction, item: item)
 
         VStack(alignment: .leading, spacing: isMovie ? 16 : 10) {
             DetailHeroTitleLogoView(
-                logoURL: client?.resolveArtworkURL(item.logoUrl),
+                logoURL: logoURL,
                 fallbackTitle: item.title,
                 fallbackOriginalTitle: originalTitleLine,
                 client: client,
@@ -192,36 +199,20 @@ struct DetailHeroHeaderView: View {
                 .frame(maxWidth: 960, alignment: .leading)
 
                 if preview.isTruncated, let onOpenOverview {
-                    Button {
-                        onHeroInteracted?()
-                        onOpenOverview()
-                    } label: {
-                        synopsisText
-                            .padding(.horizontal, isOverviewFocused ? 12 : 0)
-                            .padding(.vertical, isOverviewFocused ? 6 : 0)
-                            .background {
-                                if isOverviewFocused {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(LunaTheme.sidebarSelectedRestingFill.opacity(0.78))
-                                }
-                            }
-                            .overlay {
-                                if isOverviewFocused {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(
-                                            LunaTheme.specularFocusRimGradient,
-                                            lineWidth: LunaTheme.controlFocusedBorderWidth
-                                        )
-                                        .allowsHitTesting(false)
-                                }
-                            }
-                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-                    .lunaChromelessButton(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .focused($isOverviewFocused)
-                    .prefersDefaultFocus(false, in: focusNamespace)
-                    .focusSection()
-                    .accessibilityLabel("Les hele handlingen")
+                    DetailSynopsisExpandButtonView(
+                        attributedText: Self.formattedSynopsisAttributedText(
+                            previewText: preview.text,
+                            isTruncated: preview.isTruncated,
+                            canOpenOverview: true
+                        ),
+                        isMovie: isMovie,
+                        focusNamespace: focusNamespace,
+                        resetBox: overviewFocusResetBox,
+                        onAction: {
+                            onHeroInteracted?()
+                            onOpenOverview()
+                        }
+                    )
                 } else {
                     synopsisText
                 }
@@ -236,143 +227,30 @@ struct DetailHeroHeaderView: View {
                     .frame(maxWidth: 960, alignment: .leading)
             }
 
-            // Unified action row: Calm Primary Play + Utgave (+ Restart when in progress) + circular icon actions with reserved helper line
-            let canRestart = primaryPlayProgressFraction != nil && onRestartFromBeginning != nil
-            HStack(alignment: .top, spacing: 12) {
-                LunaPillButton(
-                    primaryPlayTitle,
-                    systemImage: "play.fill",
-                    prominence: .primary,
-                    size: .regular,
-                    progressFraction: primaryPlayProgressFraction
-                ) {
-                    onHeroInteracted?()
-                    onPlay()
-                }
-                .focusEffectDisabled(true)
-                .focused($focusedHeroAction, equals: .play)
-                .prefersDefaultFocus(prefersDefaultPlayFocus, in: focusNamespace)
-
-                LunaPillButton(
-                    Self.editionButtonTitle(sourceCount: availableSourceCount),
-                    systemImage: "film.stack",
-                    prominence: .glassPill
-                ) {
-                    onHeroInteracted?()
-                    onPickSource()
-                }
-                .focusEffectDisabled(true)
-                .focused($focusedHeroAction, equals: .edition)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 12) {
-                        if canRestart, let onRestartFromBeginning {
-                            LunaIconButton(
-                                systemImage: "arrow.counterclockwise",
-                                isSelected: false,
-                                externalIsFocused: focusedHeroAction == .restart,
-                                diameter: Self.heroActionHeight,
-                                accessibilityLabel: "Start fra begynnelsen"
-                            ) {
-                                onHeroInteracted?()
-                                onRestartFromBeginning()
-                            }
-                            .focusEffectDisabled(true)
-                            .focused($focusedHeroAction, equals: .restart)
-                        }
-
-                        LunaIconButton(
-                            systemImage: Self.watchlistIconName(inWatchlist: item.inWatchlist),
-                            isSelected: item.inWatchlist,
-                            selectedIconColor: Self.watchlistSavedIconColor,
-                            externalIsFocused: focusedHeroAction == .watchlist,
-                            diameter: Self.heroActionHeight,
-                            accessibilityLabel: item.inWatchlist ? "I huskeliste" : "Legg i huskeliste"
-                        ) {
-                            onHeroInteracted?()
-                            onToggleWatchlist()
-                        }
-                        .focusEffectDisabled(true)
-                        .focused($focusedHeroAction, equals: .watchlist)
-
-                        LunaIconButton(
-                            systemImage: Self.watchedIconName(watched: item.watched),
-                            isSelected: item.watched,
-                            externalIsFocused: focusedHeroAction == .watched,
-                            diameter: Self.heroActionHeight,
-                            accessibilityLabel: watchedButtonAccessibilityLabel
-                        ) {
-                            onHeroInteracted?()
-                            onToggleWatched()
-                        }
-                        .focusEffectDisabled(true)
-                        .focused($focusedHeroAction, equals: .watched)
-
-                        LunaIconButton(
-                            systemImage: "ellipsis",
-                            isSelected: false,
-                            externalIsFocused: focusedHeroAction == .more,
-                            diameter: Self.heroActionHeight,
-                            accessibilityLabel: "Flere valg"
-                        ) {
-                            onHeroInteracted?()
-                            onOpenMore()
-                        }
-                        .focusEffectDisabled(true)
-                        .focused($focusedHeroAction, equals: .more)
-                    }
-
-                    Color.clear
-                        .frame(minWidth: 240, maxWidth: 260, minHeight: 28, maxHeight: 28)
-                        .overlay(alignment: .leading) {
-                            Text(helperText ?? " ")
-                                .font(LunaTheme.Font.iconHelperLabel)
-                                .foregroundStyle(LunaTheme.sandMuted)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .opacity(helperText == nil ? 0.0 : 1.0)
-                                .animation(
-                                    LunaFocusStyle.calmEaseOut(duration: 0.16, reduceMotion: reduceMotion),
-                                    value: helperText
-                                )
-                        }
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-            }
-            .onChange(of: focusedHeroAction) { _, focused in
-                if focused != nil {
-                    onHeroInteracted?()
-                }
-            }
+            DetailHeroActionsRow(
+                item: item,
+                primaryPlayTitle: primaryPlayTitle,
+                primaryPlayProgressFraction: primaryPlayProgressFraction,
+                availableSourceCount: availableSourceCount,
+                focusNamespace: focusNamespace,
+                prefersDefaultPlayFocus: prefersDefaultPlayFocus,
+                onClearOverviewFocus: {
+                    overviewFocusResetBox.clearIfFocused?()
+                },
+                onHeroInteracted: onHeroInteracted,
+                onPlay: onPlay,
+                onRestartFromBeginning: onRestartFromBeginning,
+                onToggleWatchlist: onToggleWatchlist,
+                onToggleWatched: onToggleWatched,
+                onPickSource: onPickSource,
+                onOpenMore: onOpenMore
+            )
             .padding(.top, isMovie ? 12 : 8)
-            .focusSection()
-            .onPlayPauseCommand {
-                onHeroInteracted?()
-                onPlay()
-            }
         }
         .padding(.top, isMovie ? 120 : 132)
         .padding(.bottom, isMovie ? 44 : 0)
         .padding(.horizontal, horizontalGutter)
         .frame(maxWidth: .infinity, minHeight: heroMinHeight, alignment: .bottomLeading)
-        .defaultFocus($focusedHeroAction, prefersDefaultPlayFocus ? .play : nil, priority: .userInitiated)
-        .task(id: item.itemId) {
-            guard prefersDefaultPlayFocus, !didApplyInitialPlayFocus else { return }
-            isOverviewFocused = false
-            focusedHeroAction = .play
-            for delayNs: UInt64 in [16_000_000, 48_000_000, 140_000_000] {
-                try? await Task.sleep(nanoseconds: delayNs)
-                guard !Task.isCancelled, prefersDefaultPlayFocus, !didApplyInitialPlayFocus else { return }
-                if focusedHeroAction != nil {
-                    didApplyInitialPlayFocus = true
-                    return
-                }
-                isOverviewFocused = false
-                focusedHeroAction = .play
-            }
-            didApplyInitialPlayFocus = true
-        }
         .background(alignment: .top) {
             GeometryReader { geo in
                 let backdropHeight = Self.heroBackdropHeight(for: item.mediaType, contentHeight: geo.size.height)
@@ -439,62 +317,6 @@ struct DetailHeroHeaderView: View {
             }
             .allowsHitTesting(false)
         }
-    }
-
-    private var watchedButtonAccessibilityLabel: String {
-        if item.watched {
-            return "Marker som usett"
-        }
-        if item.mediaType == "series", let next = item.nextUp {
-            let code = LunaCopy.formatCompactEpisodeCode(
-                season: next.season,
-                episode: next.episode
-            ) ?? "S\(next.season)E\(next.episode)"
-            return "Marker \(code) som sett"
-        }
-        return "Marker som sett"
-    }
-
-    @ViewBuilder
-    private var heroMetadataView: some View {
-        let baseParts = Self.detailLeadingMetadataParts(for: item)
-        let trailingParts = Self.detailTrailingMetadataParts(
-            for: item,
-            episodes: episodes,
-            referenceDate: referenceDate,
-            timeZone: referenceTimeZone
-        )
-        let hasBase = !baseParts.isEmpty
-        let hasRating = item.displayRating != nil
-        let hasTrailing = !trailingParts.isEmpty
-
-        HStack(spacing: 0) {
-            if hasBase {
-                Text(baseParts.joined(separator: "\u{00A0}· "))
-                    .foregroundStyle(LunaTheme.sandMuted)
-            }
-            if let disp = item.displayRating {
-                if hasBase {
-                    Text("\u{00A0}· ")
-                        .foregroundStyle(LunaTheme.sandMuted)
-                }
-                Text("★")
-                    .foregroundStyle(LunaTheme.champagneLight)
-                Text(" \(LunaCopy.formatDecimal(disp.value, decimals: 1))")
-                    .foregroundStyle(LunaTheme.sandMuted)
-            }
-            if hasTrailing {
-                if hasBase || hasRating {
-                    Text("\u{00A0}· ")
-                        .foregroundStyle(LunaTheme.sandMuted)
-                }
-                Text(trailingParts.joined(separator: "\u{00A0}· "))
-                    .foregroundStyle(LunaTheme.sandMuted)
-            }
-        }
-        .font(LunaTheme.Font.subtitle.monospacedDigit())
-        .lineLimit(1)
-        .truncationMode(.tail)
     }
 
     private var displayedBadges: [String] {
@@ -604,5 +426,107 @@ struct DetailHeroHeaderView: View {
             if result.count >= 4 { break }
         }
         return result
+    }
+
+    @ViewBuilder
+    private var heroMetadataView: some View {
+        let baseParts = Self.detailLeadingMetadataParts(for: item)
+        let trailingParts = Self.detailTrailingMetadataParts(
+            for: item,
+            episodes: episodes,
+            referenceDate: referenceDate,
+            timeZone: referenceTimeZone
+        )
+        let hasBase = !baseParts.isEmpty
+        let hasRating = item.displayRating != nil
+        let hasTrailing = !trailingParts.isEmpty
+
+        HStack(spacing: 0) {
+            if hasBase {
+                Text(baseParts.joined(separator: "\u{00A0}· "))
+                    .foregroundStyle(LunaTheme.sandMuted)
+            }
+            if let disp = item.displayRating {
+                if hasBase {
+                    Text("\u{00A0}· ")
+                        .foregroundStyle(LunaTheme.sandMuted)
+                }
+                Text("★")
+                    .foregroundStyle(LunaTheme.champagneLight)
+                Text(" \(LunaCopy.formatDecimal(disp.value, decimals: 1))")
+                    .foregroundStyle(LunaTheme.sandMuted)
+            }
+            if hasTrailing {
+                if hasBase || hasRating {
+                    Text("\u{00A0}· ")
+                        .foregroundStyle(LunaTheme.sandMuted)
+                }
+                Text(trailingParts.joined(separator: "\u{00A0}· "))
+                    .foregroundStyle(LunaTheme.sandMuted)
+            }
+        }
+        .font(LunaTheme.Font.subtitle.monospacedDigit())
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+}
+
+@MainActor
+private final class OverviewFocusResetBox {
+    var clearIfFocused: (@MainActor () -> Void)?
+}
+
+private struct DetailSynopsisExpandButtonView: View {
+    let attributedText: AttributedString
+    let isMovie: Bool
+    let focusNamespace: Namespace.ID
+    let resetBox: OverviewFocusResetBox
+    let onAction: () -> Void
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: onAction) {
+            Text(attributedText)
+                .lunaEditorialBodyStyle()
+                .lineLimit(isMovie ? 3 : 2)
+                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 960, alignment: .leading)
+                .padding(.horizontal, isFocused ? 12 : 0)
+                .padding(.vertical, isFocused ? 6 : 0)
+                .background {
+                    if isFocused {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(LunaTheme.sidebarSelectedRestingFill.opacity(0.78))
+                    }
+                }
+                .overlay {
+                    if isFocused {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                LunaTheme.specularFocusRimGradient,
+                                lineWidth: LunaTheme.controlFocusedBorderWidth
+                            )
+                            .allowsHitTesting(false)
+                    }
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .lunaChromelessButton(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .focused($isFocused)
+        .prefersDefaultFocus(false, in: focusNamespace)
+        .focusSection()
+        .accessibilityLabel("Les hele handlingen")
+        .onAppear {
+            resetBox.clearIfFocused = {
+                if isFocused {
+                    isFocused = false
+                }
+            }
+        }
+        .onDisappear {
+            resetBox.clearIfFocused = nil
+        }
     }
 }

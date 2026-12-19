@@ -63,14 +63,14 @@ struct ScrubPreviewBubbleView: View {
             }
 
             HStack(spacing: 8) {
-                Text(TimelineScrubberLeafView.formatSeconds(targetSeconds))
+                Text(PlayerTimelinePolicy.formatSeconds(targetSeconds))
                     .font(LunaTheme.Font.subtitle.monospacedDigit())
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .lineLimit(1)
 
                 let delta = targetSeconds - originSeconds
                 if abs(delta) >= 1.0 {
-                    Text(Self.formatSignedDelta(delta))
+                    Text(PlayerTimelinePolicy.formatSignedDelta(delta))
                         .font(LunaTheme.Font.badge.monospacedDigit())
                         .foregroundStyle(LunaTheme.primaryRestingIconColor)
                         .lineLimit(1)
@@ -111,21 +111,6 @@ struct ScrubPreviewBubbleView: View {
             }
         }
         .allowsHitTesting(false)
-    }
-
-    private static func formatSignedDelta(_ delta: Double) -> String {
-        let sign = delta >= 0 ? "+" : "−"
-        guard delta.isFinite,
-              let absTotal = Int(exactly: abs(delta).rounded()) else {
-            return "\(sign)--:--"
-        }
-        let h = absTotal / 3600
-        let m = (absTotal % 3600) / 60
-        let s = absTotal % 60
-        if h > 0 {
-            return "\(sign)\(h):" + String(format: "%02d:%02d", m, s)
-        }
-        return "\(sign)" + String(format: "%d:%02d", m, s)
     }
 }
 

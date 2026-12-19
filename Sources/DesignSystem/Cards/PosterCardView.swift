@@ -180,13 +180,9 @@ private struct PosterCardFocusContentView: View {
                     .clipped()
 
                     if progressBar.isVisible {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: PosterCardView.progressScrimStartLocation),
-                                .init(color: LunaTheme.espressoBase.opacity(0.76), location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
+                        LunaCardProgressScrim(
+                            startLocation: PosterCardView.progressScrimStartLocation,
+                            bottomOpacity: 0.76
                         )
                     }
 
@@ -208,7 +204,6 @@ private struct PosterCardFocusContentView: View {
                     }
                 }
                 .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: LunaTheme.posterRadius, style: .continuous))
                 .lunaOptionalZoomTransitionSource(id: zoomTransitionID, in: zoomTransitionNamespace)
                 .lunaCardFocusFrame(
                     cornerRadius: LunaTheme.posterRadius,

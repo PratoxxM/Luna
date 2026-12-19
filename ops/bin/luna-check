@@ -58,7 +58,7 @@ RETIRED_IDENT_RE = re.compile(
     r"\b(?:BFF[A-Za-z0-9_]*|[A-Za-z0-9_]*FixesTests|[A-Za-z0-9_]*ForTesting|nativeAudioActivatorForTesting)\b"
 )
 RETIRED_NAME_RE = re.compile(r"FixesTests|^BFF")
-MILESTONE_TEST_RE = re.compile(r"^(?:Etappe\d|Round\d|M\d[A-Z0-9_])")
+MILESTONE_TEST_RE = re.compile(r"^(?:Etappe\d|Round\d|M\d[A-Z0-9_])|(?:Stage[A-Z0-9]+|Polish)Tests\.swift$")
 PRIVATE_IP_RE = re.compile(
     r"\b(?:10|100|172|192)\.(?:(?<=10\.)\d{1,3}|(?<=100\.)(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])|(?<=192\.)168|(?<=172\.)(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b"
 )

@@ -242,7 +242,6 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(PlaybackSyncTimingPolicy.formatSignedDelayMs(150), "+150 ms")
         XCTAssertEqual(PlaybackSyncTimingPolicy.formatSignedDelayMs(-50), "−50 ms")
         XCTAssertEqual(PlaybackSyncTimingPolicy.formatSignedDelayMs(Int.min), "−9223372036854775808 ms")
-        XCTAssertEqual(PlaybackSyncTimingPolicy.headerTitle(baseTitle: "Tekstsynk", delayMs: 100), "Tekstsynk · +100 ms")
         XCTAssertEqual(PlaybackSyncTimingPolicy.stepSubtitleDelayMs(from: Int.max, deltaMs: Int.max), 10_000)
         XCTAssertEqual(PlaybackSyncTimingPolicy.stepSubtitleDelayMs(from: Int.min, deltaMs: Int.min), -5_000)
         XCTAssertEqual(PlaybackSyncTimingPolicy.stepAudioDelayMs(from: Int.max, deltaMs: Int.max), 2_000)

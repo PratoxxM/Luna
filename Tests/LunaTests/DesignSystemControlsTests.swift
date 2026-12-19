@@ -8,7 +8,7 @@ import XCTest
 
 final class DesignSystemControlsTests: XCTestCase {
     @MainActor
-    func testSegmentedWellAntiqueToggleAndSyncStepperControls() throws {
+    func testSegmentedWellAntiqueToggleRecessedWellInlineStepperAndFilterRail() throws {
         try assertRGB(LunaSegmentedControl<Int>.wellFillColor, r: 20, g: 16, b: 12)
         try assertRGB(LunaTheme.segmentSelectedFill, r: 38, g: 29, b: 21)
         try assertRGB(LunaSegmentedControlState.selectedUnfocused.textColor(hdrSafe: false), r: 200, g: 172, b: 120)
@@ -22,25 +22,96 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertEqual(LunaToggleSwitch.resolveThumbFill(isOn: true, isFocused: false, hdrSafe: true), LunaTheme.toggleOnThumbHDRSafe)
         XCTAssertEqual(LunaToggleSwitch.resolveThumbFill(isOn: true, isFocused: true, hdrSafe: true), LunaTheme.hdrSafeTextPrimary)
 
+        try assertRGB(LunaRecessedToggleWell.wellFillColor, r: 20, g: 16, b: 12)
+        XCTAssertEqual(LunaRecessedToggleWell.wellPadding, 4.0, accuracy: 0.01)
+        XCTAssertEqual(LunaRecessedToggleWell.wellOuterHeight, 50.0, accuracy: 0.01)
+
+        try assertRGB(LunaInlineSyncStepper.wellFillColor, r: 20, g: 16, b: 12)
+        XCTAssertEqual(LunaInlineSyncStepper.formattedOffset(0), "0 ms")
+        XCTAssertEqual(LunaInlineSyncStepper.formattedOffset(50), "+50 ms")
+        XCTAssertEqual(LunaInlineSyncStepper.formattedOffset(-25), "\u{2212}25 ms")
+        XCTAssertFalse(LunaInlineSyncStepper.isCenterResetEnabled(offsetMs: 0, isEnabled: true))
+        XCTAssertTrue(LunaInlineSyncStepper.isCenterResetEnabled(offsetMs: 25, isEnabled: true))
+        XCTAssertFalse(LunaInlineSyncStepper.isCenterResetEnabled(offsetMs: 25, isEnabled: false))
+        XCTAssertEqual(
+            LunaInlineSyncStepper.centerTextColor(offsetMs: 50, isFocused: true, isHDRSafe: true),
+            LunaTheme.hdrSafeTextPrimary
+        )
+        XCTAssertEqual(
+            LunaInlineSyncStepper.centerTextColor(offsetMs: 50, isFocused: false, isHDRSafe: true),
+            LunaTheme.primaryRestingIconColor
+        )
+
         let bounds = CGSize(width: 960, height: 120)
-        for isNonZero in [false, true] {
+        for offset in [0, 50] {
             for hdrSafe in [false, true] {
-                let stepper = LunaSyncStepperControl(
-                    minusLabel: "−25 ms",
-                    plusLabel: "+25 ms",
-                    resetTitle: LunaCopy.audioSyncResetTitle,
-                    isNonZero: isNonZero,
-                    compact: true,
-                    hdrSafe: hdrSafe,
+                let wellFit = UIHostingController(
+                    rootView: LunaRecessedToggleWell(isOn: offset != 0, isFocused: false, isHDRSafe: hdrSafe)
+                ).sizeThatFits(in: bounds)
+                XCTAssertEqual(wellFit.height, 50.0, accuracy: 1.0)
+
+                let stepper = LunaInlineSyncStepper(
+                    offsetMs: offset,
+                    isHDRSafe: hdrSafe,
                     onMinus: {},
                     onReset: {},
                     onPlus: {}
                 )
                 let fit = UIHostingController(rootView: stepper).sizeThatFits(in: bounds)
-                XCTAssertGreaterThan(fit.width, 160)
+                XCTAssertGreaterThan(fit.width, 220)
                 XCTAssertLessThanOrEqual(fit.height, 96)
             }
         }
+
+        // Unified recessed capsule filter rail matches compact 48 pt pill height
+        struct RailHost: View {
+            @FocusState var focused: TvSearchKindFilter?
+            @Namespace var ns
+            var body: some View {
+                LunaFilterSegmentedRail(
+                    options: TvSearchKindFilter.mediaOnlyCases.map { LunaSegmentedOption($0, title: $0.label) },
+                    selection: .all,
+                    focused: $focused,
+                    focusValue: { $0 },
+                    defaultFocusValue: .all,
+                    focusNamespace: ns,
+                    onSelect: { _ in }
+                )
+            }
+        }
+        XCTAssertEqual(UIHostingController(rootView: RailHost()).sizeThatFits(in: CGSize(width: 900, height: 120)).height, 48.0, accuracy: 0.5)
+
+        // Tactile dropdown chip for Sesong X ⌄ vs lowered inline underline
+        XCTAssertTrue(LunaUnderlineTabButton.usesDropdownChipStyle(trailingSystemImage: "chevron.down"))
+        XCTAssertFalse(LunaUnderlineTabButton.usesDropdownChipStyle(trailingSystemImage: nil))
+        XCTAssertFalse(LunaUnderlineTabButton.showsRestingUnderline(isActive: true, isFocused: false, trailingSystemImage: "chevron.down"))
+        XCTAssertTrue(LunaUnderlineTabButton.showsRestingUnderline(isActive: true, isFocused: false, trailingSystemImage: nil))
+        try assertRGB(LunaUnderlineTabButton.dropdownChipRestingFill, r: 34, g: 26, b: 19)
+        XCTAssertGreaterThanOrEqual(LunaUnderlineTabButton.restingUnderlineOffsetY, 9.0)
+
+        // Person pill focus tokens, monograms & portrait detection
+        XCTAssertEqual(PersonPillButton.focusedBorderWidth, 2.0, accuracy: 0.01)
+        XCTAssertEqual(PersonPillButton.focusedGlowOpacity, LunaFocusStyle.cardGlowOpacity, accuracy: 0.001)
+        XCTAssertEqual(PersonPillButton.monogramInitials(for: "Timothée Chalamet"), "TC")
+        XCTAssertEqual(PersonPillButton.monogramInitials(for: "Zendaya"), "Z")
+        XCTAssertEqual(PersonPillButton.monogramInitials(for: "Rebecca Ferguson"), "RF")
+        XCTAssertEqual(PersonPillButton.monogramInitials(for: "   "), "?")
+        XCTAssertFalse(PersonPillButton.hasRealPortraitURL(nil))
+        XCTAssertFalse(PersonPillButton.hasRealPortraitURL(""))
+        XCTAssertFalse(PersonPillButton.hasRealPortraitURL("/preview-art/sand-poster.png"))
+        XCTAssertTrue(PersonPillButton.hasRealPortraitURL("/preview-art/person-portrait.png"))
+        XCTAssertTrue(PersonPillButton.hasRealPortraitURL("/img/profile.jpg"))
+        let personFit = UIHostingController(
+            rootView: PersonPillButton(
+                member: TvCastMember(personId: 10, name: "Timothée Chalamet", character: "Eksempelrolle"),
+                client: nil,
+                avatarSize: 52,
+                compact: true,
+                action: {}
+            )
+        ).sizeThatFits(in: CGSize(width: 1920, height: 1080))
+        XCTAssertGreaterThan(personFit.width, 180)
+        XCTAssertLessThanOrEqual(personFit.height, 96)
     }
 
     @MainActor
@@ -97,6 +168,26 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(font.pointSize, LunaTheme.Font.minimumPointSizeFloor)
         XCTAssertEqual(font.pointSize, 30.0, accuracy: 0.1)
 
+        XCTAssertEqual(NativeTVSearchChromeStyler.restingRimBorderWidth, 1.0, accuracy: 0.01)
+        try assertUIRGB(NativeTVSearchChromeStyler.searchFieldRestingRimUIColor, r: 61, g: 46, b: 32)
+        XCTAssertTrue(NativeTVSearchDictationHintLayer.shouldShowDictationHint(isFieldFocused: true, queryText: "", fieldWidth: 1140))
+        XCTAssertFalse(NativeTVSearchDictationHintLayer.shouldShowDictationHint(isFieldFocused: false, queryText: "", fieldWidth: 1140))
+        XCTAssertFalse(NativeTVSearchDictationHintLayer.shouldShowDictationHint(isFieldFocused: true, queryText: "Dune", fieldWidth: 1140))
+        XCTAssertFalse(NativeTVSearchDictationHintLayer.shouldShowDictationHint(isFieldFocused: true, queryText: "", fieldWidth: 500))
+        let hintField = UITextField(frame: rawFrame)
+        let hintLeft = UIImageView(frame: CGRect(x: 0, y: 0, width: 30, height: 30))
+        hintField.leftView = hintLeft
+        let subviewCountBefore = hintField.subviews.count
+        NativeTVSearchDictationHintLayer.update(on: hintField, isFieldFocused: true)
+        XCTAssertEqual(hintField.frame, rawFrame)
+        XCTAssertTrue(hintField.leftView === hintLeft)
+        XCTAssertEqual(hintField.subviews.count, subviewCountBefore)
+        let hintLayer = try XCTUnwrap(hintField.layer.sublayers?.first(where: { $0.name == NativeTVSearchDictationHintLayer.layerName }))
+        XCTAssertFalse(hintLayer.isHidden)
+        hintField.text = "Test"
+        NativeTVSearchDictationHintLayer.update(on: hintField, isFieldFocused: true)
+        XCTAssertTrue(hintLayer.isHidden)
+
         // Non-UIView UIFocusEnvironment parented to searchController/searchBar counts as search header,
         // while resultsHostingController descendants and external environments (e.g. top bar) do not.
         let resultsHost = UIHostingController(rootView: AnyView(EmptyView()))
@@ -122,13 +213,13 @@ final class DesignSystemControlsTests: XCTestCase {
     }
 
     @MainActor
-    func testEtappeCAtmosphereFocusLayoutAndCraftTokens() throws {
+    func testAtmosphereFocusLayoutAndCraftTokens() throws {
         // 1. Cohesive night sky & larger crescent moon aura
         try assertRGB(LunaCrescentMarkView.moonlightAuraColor, r: 212, g: 182, b: 126)
         XCTAssertEqual(LunaTopBarView.topBarEmblemSize, 36, accuracy: 0.1)
         let stars = AmbientBackdropView.nordicStars
         XCTAssertFalse(stars.isEmpty)
-        XCTAssertTrue(stars.allSatisfy { $0.x <= 0.60 && $0.y <= 0.14 && !$0.isFourPointGlint })
+        XCTAssertTrue(stars.allSatisfy { $0.x <= 0.60 && $0.y <= 0.14 })
 
         // 2. Utility top-bar buttons never wear a false focus rim or floating underline at rest
         XCTAssertFalse(TopBarTabPillButton.usesSpecularFocusRim(isActive: true, isFocused: false, isIconOnly: true))
@@ -255,19 +346,6 @@ final class DesignSystemControlsTests: XCTestCase {
         }
         let overlaysFit = UIHostingController(rootView: FocusWrapper(nextEp: nextEp)).sizeThatFits(in: canvas)
         XCTAssertGreaterThan(overlaysFit.width, 400)
-    }
-
-    private func assertRGB(_ color: Color, r: Double, g: Double, b: Double, file: StaticString = #filePath, line: UInt = #line) throws {
-        try assertUIRGB(UIColor(color), r: r, g: g, b: b, file: file, line: line)
-    }
-
-    private func assertUIRGB(_ color: UIColor, r: Double, g: Double, b: Double, file: StaticString = #filePath, line: UInt = #line) throws {
-        let resolved = color.resolvedColor(with: UITraitCollection(userInterfaceStyle: .dark))
-        var cr: CGFloat = 0, cg: CGFloat = 0, cb: CGFloat = 0, ca: CGFloat = 0
-        XCTAssertTrue(resolved.getRed(&cr, green: &cg, blue: &cb, alpha: &ca), file: file, line: line)
-        XCTAssertEqual(Double(cr), r / 255.0, accuracy: 0.01, file: file, line: line)
-        XCTAssertEqual(Double(cg), g / 255.0, accuracy: 0.01, file: file, line: line)
-        XCTAssertEqual(Double(cb), b / 255.0, accuracy: 0.01, file: file, line: line)
     }
 }
 

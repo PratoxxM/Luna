@@ -4,11 +4,22 @@ import Observation
 import AetherBridge
 
 /// Isolated high-frequency scrubbing state so touch-surface updates during
-/// 60–120 Hz Siri Remote panning only invalidate `TimelineScrubberLeafView`.
+/// 60–120 Hz Siri Remote panning only invalidate `TimelineScrubberLeafView`,
+/// while `EndsAtLeafView` observes the 10-second `bucketedFinishSeconds`.
 @MainActor
 @Observable
 final class PlayerScrubState {
-    var targetSeconds: Double = 0
+    var targetSeconds: Double = 0 {
+        didSet {
+            let nextBucket = PlayerTimelinePolicy.finishTimeBucket(targetSeconds)
+            if nextBucket != lastFinishTimeBucket {
+                lastFinishTimeBucket = nextBucket
+                bucketedFinishSeconds = targetSeconds
+            }
+        }
+    }
+    private(set) var bucketedFinishSeconds: Double = 0
+    @ObservationIgnored private var lastFinishTimeBucket: Int = -1
     var originSeconds: Double = 0
     var previewImage: CGImage?
 }

@@ -6,8 +6,6 @@ enum PersonHeaderFocus: Hashable {
 }
 
 struct PersonFilmographyHeaderView: View {
-    nonisolated static let sortTrailingIconName: String = "chevron.down"
-
     nonisolated static func subtitleText(role: String, count: Int) -> String? {
         let trimmedRole = role.trimmingCharacters(in: .whitespacesAndNewlines)
         guard count > 0 else {
@@ -89,19 +87,11 @@ struct PersonFilmographyHeaderView: View {
 
                 Spacer(minLength: 24)
 
-                Button(action: onOpenSortSheet) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(LunaTheme.Font.pillIcon)
-                        Text(selectedSort.label)
-                            .font(LunaTheme.Font.compactPillLabel)
-                            .lineLimit(1)
-                        Image(systemName: Self.sortTrailingIconName)
-                            .font(LunaTheme.Font.pillIcon)
-                    }
-                }
-                .buttonStyle(LunaFilterPillButtonStyle(isSelected: selectedSort != .popular))
-                .focusEffectDisabled(true)
+                LunaFilterSortTriggerButton(
+                    label: selectedSort.label,
+                    isActive: selectedSort != .popular,
+                    action: onOpenSortSheet
+                )
                 .focused(focusedControl, equals: .sort)
             }
             .padding(.vertical, 6)

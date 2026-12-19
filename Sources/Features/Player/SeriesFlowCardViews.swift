@@ -73,6 +73,8 @@ struct SeriesNextEpisodeCardView: View {
     let onPlayNow: () -> Void
     let onDismiss: () -> Void
 
+    @State private var urlMemo = ArtworkURLMemoBox()
+
     private var trimmedStillPath: String? {
         guard let raw = next.stillUrl?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty else {
@@ -81,9 +83,11 @@ struct SeriesNextEpisodeCardView: View {
         return raw
     }
 
-    private var resolvedStillURL: URL? {
-        guard let raw = trimmedStillPath else { return nil }
-        return client?.resolveArtworkURL(raw, target: .landscape2x) ?? URL(string: raw)
+    private func resolvedStillURL(rawPath: String?) -> URL? {
+        guard let rawPath else { return nil }
+        return urlMemo.resolve(path: rawPath, baseURL: client?.baseURL, target: .landscape2x) {
+            client?.resolveArtworkURL(rawPath, target: .landscape2x) ?? URL(string: rawPath)
+        }
     }
 
     nonisolated static func headerMetadataLabel(for next: TvNextEpisodeSummary) -> String {
@@ -112,12 +116,13 @@ struct SeriesNextEpisodeCardView: View {
             remainingSeconds: remainingCountdownSeconds
         )
         let hasThumb = (trimmedStillPath != nil)
+        let stillURL = resolvedStillURL(rawPath: trimmedStillPath)
 
         HStack(alignment: .center, spacing: 20) {
             if hasThumb {
                 ZStack(alignment: .bottom) {
                     CachedArtworkView(
-                        url: resolvedStillURL,
+                        url: stillURL,
                         client: client,
                         maxPixelSize: 640,
                         placeholderSymbol: "play.tv",
@@ -302,7 +307,6 @@ private struct NextEpisodeCountdownPlayLabel: View {
 struct SeriesResumeBannerView: View {
     static let standardTopPadding: CGFloat = 64
     static let shiftedBelowStatusToastTopPadding: CGFloat = 132
-    nonisolated static let encapsulatesUpHintInsideActionPill: Bool = true
     nonisolated static let softShadowOpacity: Double = 0.32
     nonisolated static let softShadowRadius: CGFloat = 18.0
     nonisolated static let innerActionFillColor = Color(red: 43.0 / 255.0, green: 34.0 / 255.0, blue: 25.0 / 255.0)
@@ -312,7 +316,7 @@ struct SeriesResumeBannerView: View {
     let onRestart: () -> Void
 
     var body: some View {
-        let timeText = TimelineScrubberLeafView.formatSeconds(seconds)
+        let timeText = PlayerTimelinePolicy.formatSeconds(seconds)
         HStack(spacing: 18) {
             Text("Fortsetter fra \(timeText)")
                 .font(LunaTheme.Font.subtitle.monospacedDigit())

@@ -35,6 +35,15 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
         XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: 1800, durationSeconds: 7200, now: now, calendar: usCal), "Slutter 21:35")
         XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: 0, durationSeconds: 4 * 3600, now: now, calendar: usCal), "Slutter 00:05")
         XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(currentSeconds: -15, durationSeconds: 3600, now: now, calendar: usCal), "Slutter 21:05")
+        XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(remainingSeconds: 72 * 60, now: now, timeZone: tz), "Slutter 21:17")
+        XCTAssertEqual(PlayerTimelinePolicy.formatFinishTimeText(remainingSeconds: 60, now: now, timeZone: TimeZone(secondsFromGMT: 0)), "Slutter 19:06")
+        XCTAssertEqual(PlayerTimelinePolicy.formatSeconds(0), "00:00")
+        XCTAssertEqual(PlayerTimelinePolicy.formatSeconds(1122), "18:42")
+        XCTAssertEqual(PlayerTimelinePolicy.formatSeconds(3723), "1:02:03")
+        XCTAssertEqual(PlayerTimelinePolicy.formatSeconds(-5), "--:--")
+        XCTAssertEqual(PlayerTimelinePolicy.formatSignedDelta(65), "+1:05")
+        XCTAssertEqual(PlayerTimelinePolicy.formatSignedDelta(-30), "\u{2212}0:30")
+        XCTAssertEqual(PlayerTimelinePolicy.formatSignedDelta(3723), "+1:02:03")
 
         // All 6 steps of Menu exit resolution ladder
         XCTAssertEqual(PlayerTimelinePolicy.resolveExitAction(hasActiveQuickPanel: true, isScrubbing: true, hasSeriesPrompt: true, isHUDResting: false, isQuickActionsModeActive: true, showBottomBar: true, isPlaying: true), .closeQuickPanel)

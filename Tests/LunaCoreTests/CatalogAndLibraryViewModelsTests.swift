@@ -674,5 +674,17 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         let seriesOpts = CatalogBrowseViewModel.buildGenreModalOptions(from: seriesVM.availableGenres, counts: seriesVM.genreCounts)
         XCTAssertFalse(seriesOpts.contains { $0.chip.slug == "norsk" || $0.chip.slug == "krim" })
         XCTAssertEqual(seriesOpts.first?.chip.slug, "drama")
+        XCTAssertFalse(seriesVM.realGenres.contains { CatalogBrowseViewModel.isNorwegianGenreChip($0) })
+        let libVM = LibraryViewModel()
+        let m1 = TvMediaCard(itemId: "movie:tmdb:1", mediaType: "movie", ids: TvMediaIds(tmdb: 1), title: "B", imdbRating: 7.0)
+        let s1 = TvMediaCard(itemId: "series:tmdb:2", mediaType: "series", ids: TvMediaIds(tmdb: 2), title: "A", imdbRating: 9.0, progress: TvWatchProgress(positionSeconds: 100, durationSeconds: 100, percent: 100, watched: true))
+        libVM.libraryPayload = TvLibraryResponse(ok: true, section: "watchlist", counts: TvLibraryCounts(watchlist: 2, localTotal: 0, nvme: 0, archive: 0, vfs: 0, customLists: 0), watchlist: [m1, s1], localItems: [])
+        XCTAssertEqual(libVM.activeMediaCards.map(\.id), ["movie:tmdb:1", "series:tmdb:2"])
+        libVM.watchlistSort = .rating
+        XCTAssertEqual(libVM.activeMediaCards.map(\.id), ["series:tmdb:2", "movie:tmdb:1"])
+        libVM.hideWatched = true
+        XCTAssertEqual(libVM.activeMediaCards.map(\.id), ["movie:tmdb:1"])
+        libVM.activeSection = .series
+        XCTAssertTrue(libVM.activeMediaCards.isEmpty)
     }
 }

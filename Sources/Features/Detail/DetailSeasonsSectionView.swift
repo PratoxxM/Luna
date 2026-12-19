@@ -25,7 +25,7 @@ struct DetailSeasonsSectionView: View {
 
     @State private var didAutoOpenPreviewSeasonPicker: Bool = false
     @State private var episodeScrollPosition = ScrollPosition(idType: String.self)
-    @State private var focusedEpisode: TvEpisodeCard? = nil
+    @State private var focusedEpisodeBox = FocusedEpisodeBox()
     @FocusState private var isSeasonPickerTriggerFocused: Bool
     @Namespace private var seasonsFocusNamespace
     @Namespace private var episodesFocusNamespace
@@ -311,10 +311,10 @@ struct DetailSeasonsSectionView: View {
                                 focusRequestNonce: ep.id == restoreFocusEpisodeID ? restoreFocusNonce : 0,
                                 onFocusChanged: { focused in
                                     if focused {
-                                        focusedEpisode = ep
+                                        focusedEpisodeBox.episode = ep
                                         onEpisodeFocused?(ep)
-                                    } else if focusedEpisode?.id == ep.id {
-                                        focusedEpisode = nil
+                                    } else if focusedEpisodeBox.episode?.id == ep.id {
+                                        focusedEpisodeBox.episode = nil
                                     }
                                 },
                                 onPlay: { onPlayEpisode(ep) },
@@ -346,20 +346,11 @@ struct DetailSeasonsSectionView: View {
                     scrollToTargetEpisode(overrideID: restoreFocusEpisodeID)
                 }
 
-                let synopsisText = Self.focusedEpisodeSynopsisText(for: focusedEpisode, hideSpoilers: hideEpisodeSpoilers)
-                Color.clear
-                    .frame(maxWidth: 1080, minHeight: 68, maxHeight: 68, alignment: .topLeading)
-                    .overlay(alignment: .topLeading) {
-                        if let synopsisText {
-                            Text(synopsisText)
-                                .lunaEditorialBodyStyle(opacity: 0.78)
-                                .lineLimit(2)
-                                .truncationMode(.tail)
-                                .multilineTextAlignment(.leading)
-                        }
-                    }
-                    .padding(.horizontal, detailGutter)
-                    .allowsHitTesting(false)
+                FocusedEpisodeSynopsisLeafView(
+                    box: focusedEpisodeBox,
+                    hideSpoilers: hideEpisodeSpoilers,
+                    detailGutter: detailGutter
+                )
             }
         }
         .onAppear {
@@ -389,7 +380,7 @@ struct DetailSeasonsSectionView: View {
             .presentationBackground(.clear)
         }
         .onChange(of: selectedSeasonNumber) { _, _ in
-            focusedEpisode = nil
+            focusedEpisodeBox.episode = nil
             episodeScrollPosition = ScrollPosition(idType: String.self)
         }
         .onChange(of: showSeasonPickerSheet) { wasShowing, isShowing in
@@ -415,5 +406,37 @@ struct DetailSeasonsSectionView: View {
         } else if let firstID = episodes.first?.id {
             episodeScrollPosition.scrollTo(id: firstID, anchor: .leading)
         }
+    }
+}
+
+@MainActor
+@Observable
+private final class FocusedEpisodeBox {
+    var episode: TvEpisodeCard?
+}
+
+private struct FocusedEpisodeSynopsisLeafView: View {
+    let box: FocusedEpisodeBox
+    let hideSpoilers: Bool
+    let detailGutter: CGFloat
+
+    var body: some View {
+        let synopsisText = DetailSeasonsSectionView.focusedEpisodeSynopsisText(
+            for: box.episode,
+            hideSpoilers: hideSpoilers
+        )
+        Color.clear
+            .frame(maxWidth: 1080, minHeight: 68, maxHeight: 68, alignment: .topLeading)
+            .overlay(alignment: .topLeading) {
+                if let synopsisText {
+                    Text(synopsisText)
+                        .lunaEditorialBodyStyle(opacity: 0.78)
+                        .lineLimit(2)
+                        .truncationMode(.tail)
+                        .multilineTextAlignment(.leading)
+                }
+            }
+            .padding(.horizontal, detailGutter)
+            .allowsHitTesting(false)
     }
 }

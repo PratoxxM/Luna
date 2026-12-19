@@ -156,7 +156,6 @@ public enum LunaCopy: Sendable {
     public static let subtitlePlacementStandardTitle = "Standard"
     public static let subtitlePlacementCinemaLowTitle = "Lavt i kinofelt"
     public static let playerDiagnosticsHUDTitle = "Spillerdiagnostikk (HUD)"
-    public static let audioSyncResetTitle = "Nullstill"
     public static let autoPlayNextEpisodeSubtitle = "Viser nedtelling ved rulletekst og starter neste episode automatisk"
     public static let norwegianAudioTitle = "Norsk tale"
     public static let fetchSubtitlesTitle = "Hent undertekst…"

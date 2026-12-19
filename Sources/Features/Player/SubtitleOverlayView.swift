@@ -122,6 +122,7 @@ struct SubtitleOverlayView: View {
         clockBox.cues = nextCues
         clockBox.index = SubtitleCueIndex(nextCues, startTime: \.startTime, endTime: \.endTime)
         clockBox.lastActiveIndices = []
+        clockBox.styledPairCache.removeAll(keepingCapacity: true)
         recomputeVisibleCues(at: clockBox.lastSourceTime, cueSource: nextCues)
     }
 
@@ -310,14 +311,39 @@ struct SubtitleOverlayView: View {
     @ViewBuilder
     private func renderTextCue(_ entry: PartitionedTextCue, rangeMode: SubtitleDynamicRangeMode) -> some View {
         let boxAlpha = comfort.subtitleBoxOpacity.alpha
+        let applyOutline = (boxAlpha == 0)
+        let pointSize = comfort.subtitleFontSize.pointSize
+        let preset = comfort.hdrSubtitlePreset
+        let cacheKey = StyledCueCacheKey(
+            cueID: entry.cue.id,
+            textOverride: entry.overrideText,
+            pointSize: pointSize,
+            preset: preset,
+            rangeMode: rangeMode,
+            applyOutline: applyOutline,
+            fontRevision: fontRegistry?.registrationRevision ?? 0
+        )
+
         switch entry.cue.body {
         case .text(let plain):
-            Self.makeStyledPlainCue(plain, comfort: comfort, rangeMode: rangeMode)
-        case .richText(let runs):
-            let styled = buildRichStyledPair(
-                from: runs, pointSize: comfort.subtitleFontSize.pointSize,
-                rangeMode: rangeMode, applyOutline: boxAlpha == 0
+            let styled = clockBox.cachedStyledPair(for: cacheKey) {
+                Self.makePlainStyledPair(
+                    plain, pointSize: pointSize, preset: preset,
+                    rangeMode: rangeMode, applyOutline: applyOutline
+                )
+            }
+            Self.styledCueContainer(
+                fillAttributedText: styled.fill,
+                outlineAttributedText: styled.outline,
+                boxAlpha: boxAlpha
             )
+        case .richText(let runs):
+            let styled = clockBox.cachedStyledPair(for: cacheKey) {
+                buildRichStyledPair(
+                    from: runs, pointSize: pointSize,
+                    rangeMode: rangeMode, applyOutline: applyOutline
+                )
+            }
             Self.styledCueContainer(
                 fillAttributedText: styled.fill,
                 outlineAttributedText: styled.outline,
@@ -325,7 +351,17 @@ struct SubtitleOverlayView: View {
             )
         case .image:
             if let ocrText = entry.overrideText {
-                Self.makeStyledPlainCue(ocrText, comfort: comfort, rangeMode: rangeMode)
+                let styled = clockBox.cachedStyledPair(for: cacheKey) {
+                    Self.makePlainStyledPair(
+                        ocrText, pointSize: pointSize, preset: preset,
+                        rangeMode: rangeMode, applyOutline: applyOutline
+                    )
+                }
+                Self.styledCueContainer(
+                    fillAttributedText: styled.fill,
+                    outlineAttributedText: styled.outline,
+                    boxAlpha: boxAlpha
+                )
             } else {
                 EmptyView()
             }
@@ -403,177 +439,6 @@ struct SubtitleOverlayView: View {
         return .bottom
     }
 
-    /// Two-pass CoreText glyph rendering (positive `strokeWidth` + `round` lineJoin behind clean fill)
-    /// via `OutlinedSubtitleLabel` for calibrated paper-white HDR subtitles on Apple TV 4K:
-    /// - Single-pass negative `strokeWidth` (`fillStroke`) draws black seams across internal overlapping
-    ///   contours of variable SF Pro glyphs (`e`, `a`, `k`, `m`, `n`, `r`, `b`, `p`, `g`).
-    /// - Drawing a positive stroke-only pass (with drop shadow) first and opaque fill on top keeps a
-    ///   crisp ~2.6% outer outline with zero internal seams.
-    /// - When `boxAlpha > 0`, the dark rounded background box provides full contrast with zero outline pass.
-    @ViewBuilder
-    static func previewCueView(
-        text: String,
-        comfort: ComfortPreferences,
-        rangeMode: SubtitleDynamicRangeMode
-    ) -> some View {
-        makeStyledPlainCue(text, comfort: comfort, rangeMode: rangeMode)
-    }
-
-    @ViewBuilder
-    private static func makeStyledPlainCue(
-        _ text: String,
-        comfort: ComfortPreferences,
-        rangeMode: SubtitleDynamicRangeMode
-    ) -> some View {
-        let boxAlpha = comfort.subtitleBoxOpacity.alpha
-        let styled = makePlainStyledPair(
-            text, pointSize: comfort.subtitleFontSize.pointSize,
-            preset: comfort.hdrSubtitlePreset, rangeMode: rangeMode, applyOutline: boxAlpha == 0
-        )
-        styledCueContainer(
-            fillAttributedText: styled.fill,
-            outlineAttributedText: styled.outline,
-            boxAlpha: boxAlpha
-        )
-    }
-
-    @ViewBuilder
-    private static func styledCueContainer(
-        fillAttributedText: NSAttributedString,
-        outlineAttributedText: NSAttributedString?,
-        boxAlpha: Double
-    ) -> some View {
-        if boxAlpha > 0 {
-            SubtitleCueLabelView(fillAttributedText: fillAttributedText, outlineAttributedText: nil)
-                .padding(.horizontal, 22)
-                .padding(.vertical, 6)
-                .background {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(LunaTheme.pureBlack.opacity(boxAlpha))
-                }
-        } else {
-            SubtitleCueLabelView(
-                fillAttributedText: fillAttributedText,
-                outlineAttributedText: outlineAttributedText
-            )
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-        }
-    }
-
-    private static func subtitleParagraphStyle() -> NSParagraphStyle {
-        let style = NSMutableParagraphStyle()
-        style.alignment = .center
-        style.lineBreakMode = .byWordWrapping
-        style.lineSpacing = 4
-        return style
-    }
-
-    private static func outlinePassAttributes(
-        font: UIFont,
-        paragraph: NSParagraphStyle,
-        shadow: NSShadow,
-        style: SubtitleOverlayLayout.SubtitleOutlineStyle
-    ) -> [NSAttributedString.Key: Any] {
-        [
-            .font: font,
-            .foregroundColor: UIColor.clear,
-            .strokeColor: UIColor.black.withAlphaComponent(style.strokeAlpha),
-            .strokeWidth: NSNumber(value: style.strokeWidthPercent),
-            .paragraphStyle: paragraph,
-            .shadow: shadow,
-        ]
-    }
-
-    private static func subtitleDropShadow(
-        style: SubtitleOverlayLayout.SubtitleOutlineStyle
-    ) -> NSShadow {
-        let shadow = NSShadow()
-        shadow.shadowColor = UIColor.black.withAlphaComponent(style.shadowAlpha)
-        shadow.shadowBlurRadius = style.shadowBlurRadius
-        shadow.shadowOffset = CGSize(width: 0, height: style.shadowOffsetY)
-        return shadow
-    }
-
-    static func makePlainStyledPair(
-        _ text: String, pointSize: CGFloat, preset: HDRSubtitlePreset,
-        rangeMode: SubtitleDynamicRangeMode, applyOutline: Bool
-    ) -> (fill: NSAttributedString, outline: NSAttributedString?) {
-        let mult = preset.paperWhiteComponents(for: rangeMode)
-        let font = LunaTheme.Font.subtitleCueUIFont(size: pointSize)
-        let paragraph = subtitleParagraphStyle()
-        let fillAttrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: UIColor(red: mult.r, green: mult.g, blue: mult.b, alpha: 1.0),
-            .paragraphStyle: paragraph,
-        ]
-        let fill = NSAttributedString(string: text, attributes: fillAttrs)
-        guard applyOutline else { return (fill, nil) }
-        let outlineStyle = SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: preset, rangeMode: rangeMode)
-        let outline = NSAttributedString(
-            string: text,
-            attributes: outlinePassAttributes(
-                font: font,
-                paragraph: paragraph,
-                shadow: subtitleDropShadow(style: outlineStyle),
-                style: outlineStyle
-            )
-        )
-        return (fill, outline)
-    }
-
-    private func buildRichStyledPair(
-        from runs: [SubtitleTextRun], pointSize: CGFloat,
-        rangeMode: SubtitleDynamicRangeMode, applyOutline: Bool
-    ) -> (fill: NSAttributedString, outline: NSAttributedString?) {
-        _ = fontRegistry?.registrationRevision
-        let fillResult = NSMutableAttributedString()
-        let outlineResult = applyOutline ? NSMutableAttributedString() : nil
-        let mult = comfort.hdrSubtitlePreset.paperWhiteComponents(for: rangeMode)
-        let paragraph = Self.subtitleParagraphStyle()
-        let outlineStyle = applyOutline
-            ? SubtitleOverlayLayout.SubtitleOutlineStyle.resolve(preset: comfort.hdrSubtitlePreset, rangeMode: rangeMode)
-            : nil
-        let shadow = outlineStyle.map { Self.subtitleDropShadow(style: $0) }
-
-        for run in runs {
-            let descriptor = run.fontName.flatMap { fontRegistry?.descriptor(forFontName: $0) }
-            let font = LunaTheme.Font.subtitleCueUIFont(
-                descriptor: descriptor, size: pointSize, isBold: run.isBold, isItalic: run.isItalic
-            )
-            let fgColor = run.color.map { c in
-                UIColor(
-                    red: (Double(c.r) / 255.0) * mult.r,
-                    green: (Double(c.g) / 255.0) * mult.g,
-                    blue: (Double(c.b) / 255.0) * mult.b,
-                    alpha: 1.0
-                )
-            } ?? UIColor(red: mult.r, green: mult.g, blue: mult.b, alpha: 1.0)
-
-            var fillAttrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: fgColor,
-                .paragraphStyle: paragraph,
-            ]
-            if run.isUnderlined { fillAttrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
-            if run.isStruckThrough { fillAttrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-            fillResult.append(NSAttributedString(string: run.text, attributes: fillAttrs))
-
-            if let outlineResult, let shadow, let outlineStyle {
-                outlineResult.append(NSAttributedString(
-                    string: run.text,
-                    attributes: Self.outlinePassAttributes(
-                        font: font,
-                        paragraph: paragraph,
-                        shadow: shadow,
-                        style: outlineStyle
-                    )
-                ))
-            }
-        }
-        return (fillResult, outlineResult)
-    }
-
     static func adjustedBitmapRect(
         baseRect: CGRect,
         containerSize: CGSize,
@@ -607,4 +472,20 @@ private final class SubtitleClockBox {
     var cues: [SubtitleCue] = []
     var index = SubtitleCueIndex([SubtitleCue](), startTime: \.startTime, endTime: \.endTime)
     fileprivate var lastActiveIndices: [Int] = []
+    fileprivate var styledPairCache: [SubtitleOverlayView.StyledCueCacheKey: (fill: NSAttributedString, outline: NSAttributedString?)] = [:]
+
+    func cachedStyledPair(
+        for key: SubtitleOverlayView.StyledCueCacheKey,
+        build: () -> (fill: NSAttributedString, outline: NSAttributedString?)
+    ) -> (fill: NSAttributedString, outline: NSAttributedString?) {
+        if let hit = styledPairCache[key] {
+            return hit
+        }
+        let built = build()
+        if styledPairCache.count >= 32 {
+            styledPairCache.removeAll(keepingCapacity: true)
+        }
+        styledPairCache[key] = built
+        return built
+    }
 }

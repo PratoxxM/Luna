@@ -319,10 +319,4 @@ extension View {
             .lineSpacing(LunaTheme.bodyLineSpacing)
             .foregroundStyle(LunaTheme.linenPrimary.opacity(opacity))
     }
-
-    func lunaTechBadgeStyle() -> some View {
-        self
-            .font(LunaTheme.Font.badge)
-            .tracking(LunaTheme.techBadgeTracking)
-    }
 }

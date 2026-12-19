@@ -37,13 +37,44 @@ struct PersonPillButton: View {
     var compact: Bool = false
     let action: () -> Void
 
-    @FocusState private var isFocused: Bool
+    @State private var urlMemo = ArtworkURLMemoBox()
 
     var body: some View {
         let usesPortrait = Self.hasRealPortraitURL(member.profileUrl)
-        let profileURL = usesPortrait ? client?.resolveArtworkURL(member.profileUrl, target: .poster2x) : nil
+        let profileURL = usesPortrait
+            ? urlMemo.resolve(path: member.profileUrl, client: client, target: .poster2x)
+            : nil
+        let initials = usesPortrait ? "" : Self.monogramInitials(for: member.name)
         let role = member.character?.trimmingCharacters(in: .whitespacesAndNewlines)
 
+        PersonPillFocusContentView(
+            name: member.name,
+            role: role,
+            initials: initials,
+            usesPortrait: usesPortrait,
+            profileURL: profileURL,
+            client: client,
+            avatarSize: avatarSize,
+            compact: compact,
+            action: action
+        )
+    }
+}
+
+private struct PersonPillFocusContentView: View {
+    let name: String
+    let role: String?
+    let initials: String
+    let usesPortrait: Bool
+    let profileURL: URL?
+    let client: LunaCoreClient?
+    let avatarSize: CGFloat
+    let compact: Bool
+    let action: () -> Void
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
         Button(action: action) {
             HStack(spacing: compact ? 14 : 16) {
                 ZStack {
@@ -64,13 +95,16 @@ struct PersonPillButton: View {
                         Circle()
                             .fill(
                                 LinearGradient(
-                                    colors: [Self.monogramMedallionTopColor, Self.monogramMedallionBottomColor],
+                                    colors: [
+                                        PersonPillButton.monogramMedallionTopColor,
+                                        PersonPillButton.monogramMedallionBottomColor,
+                                    ],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
                             )
 
-                        Text(Self.monogramInitials(for: member.name))
+                        Text(initials)
                             .font(LunaTheme.Font.monogramSerif)
                             .foregroundStyle(isFocused ? LunaTheme.champagneLight : LunaTheme.pairingDigitChampagne)
                             .lineLimit(1)
@@ -91,7 +125,7 @@ struct PersonPillButton: View {
                 )
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(member.name)
+                    Text(name)
                         .font(LunaTheme.Font.subtitle.weight(.semibold))
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(1)
@@ -122,21 +156,21 @@ struct PersonPillButton: View {
                 Capsule()
                     .strokeBorder(
                         isFocused ? LunaTheme.cardSpecularFocusRimGradient : LunaTheme.controlRestingRimGradient,
-                        lineWidth: isFocused ? Self.focusedBorderWidth : LunaTheme.topLitBorderWidth
+                        lineWidth: isFocused ? PersonPillButton.focusedBorderWidth : LunaTheme.topLitBorderWidth
                     )
                     .allowsHitTesting(false)
             }
             .shadow(
                 color: isFocused ? .clear : LunaFocusStyle.restingCardShadowColor,
-                radius: LunaFocusStyle.restingCardShadowRadius,
+                radius: isFocused ? 0 : LunaFocusStyle.restingCardShadowRadius,
                 x: 0,
-                y: LunaFocusStyle.restingCardShadowY
+                y: isFocused ? 0 : LunaFocusStyle.restingCardShadowY
             )
             .lunaTwoLayerFocusLift(
                 isFocused: isFocused,
                 scale: LunaFocusStyle.cardScale,
                 glowColor: LunaTheme.cardFocusHaloColor,
-                glowOpacity: Self.focusedGlowOpacity,
+                glowOpacity: PersonPillButton.focusedGlowOpacity,
                 glowBlur: LunaFocusStyle.cardGlowBlur,
                 dropShadowColor: LunaFocusStyle.cardDropShadowColor,
                 dropShadowRadius: LunaFocusStyle.cardDropShadowRadius,
@@ -146,7 +180,7 @@ struct PersonPillButton: View {
         .lunaChromelessButton(Capsule())
         .focused($isFocused)
         .accessibilityLabel(
-            member.character.map { "\(member.name), \($0)" } ?? member.name
+            role.flatMap { $0.isEmpty ? nil : "\(name), \($0)" } ?? name
         )
     }
 }

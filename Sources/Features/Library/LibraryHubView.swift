@@ -28,7 +28,7 @@ struct LibraryHubView: View {
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var cardFocusBox = LibraryCardFocusBox()
     @State private var focusHandoff = CardFocusHandoffState()
-    @State private var focusedArtworkURL: URL?
+    @State private var ambientGlowBox = FocusedArtworkGlowBox()
     @State private var sortRestoreFocusNonce: Int = 0
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
@@ -54,12 +54,13 @@ struct LibraryHubView: View {
     var body: some View {
         @Bindable var viewModel = viewModel
         let client = sessionStore.makeClient()
+        let activeItems = viewModel.activeMediaCards
 
         VStack(alignment: .leading, spacing: 0) {
             LibraryFilterStripsView(
                 viewModel: viewModel,
-                resultCountText: (viewModel.libraryPayload != nil && !viewModel.activeMediaCards.isEmpty)
-                    ? LunaCopy.titlesCount(viewModel.activeMediaCards.count)
+                resultCountText: (viewModel.libraryPayload != nil && !activeItems.isEmpty)
+                    ? LunaCopy.titlesCount(activeItems.count)
                     : nil,
                 entryFocusNonce: contentEntryFocusNonce,
                 sortRestoreFocusNonce: sortRestoreFocusNonce,
@@ -95,7 +96,7 @@ struct LibraryHubView: View {
                             viewModel.scheduleReloadLibrary(forceNetwork: true, session: sessionStore)
                         }
                     } else {
-                        sectionGrid(client: client)
+                        sectionGrid(activeItems: activeItems, client: client)
                             .focusSection()
                     }
                 }
@@ -114,7 +115,8 @@ struct LibraryHubView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
             LunaFocusAmbientGlowView(
-                focusedArtworkURL: sessionStore.activePlaybackTarget == nil ? focusedArtworkURL : nil,
+                glowBox: ambientGlowBox,
+                isPaused: sessionStore.activePlaybackTarget != nil,
                 client: client
             )
         }
@@ -263,14 +265,12 @@ struct LibraryHubView: View {
     }
 
     @ViewBuilder
-    private func sectionGrid(client: LunaCoreClient?) -> some View {
-        let activeItems = viewModel.activeMediaCards
-
+    private func sectionGrid(activeItems: [TvMediaCard], client: LunaCoreClient?) -> some View {
         if activeItems.isEmpty {
             emptyStateCard
         } else {
             LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
-                ForEach(Array(activeItems.enumerated()), id: \.element.id) { idx, card in
+                ForEach(activeItems) { card in
                     PosterCardView(
                         card: card,
                         client: client,
@@ -286,7 +286,7 @@ struct LibraryHubView: View {
                                     focusHandoff.clear()
                                 }
                                 cardFocusBox.lastFocusedCardID = card.id
-                                focusedArtworkURL = client?.resolveArtworkURL(
+                                ambientGlowBox.artworkURL = client?.resolveArtworkURL(
                                     card.preferredPosterPath,
                                     target: .poster2x
                                 )
@@ -334,12 +334,14 @@ struct LibraryHubView: View {
                         )
                     }
                     .onAppear {
-                        ArtworkPipeline.shared.prefetchUpcomingCards(
-                            in: activeItems,
-                            afterIndex: idx,
-                            scope: "library:\(viewModel.activeSection.rawValue)",
-                            client: client
-                        )
+                        if let idx = activeItems.firstIndex(where: { $0.id == card.id }) {
+                            ArtworkPipeline.shared.prefetchUpcomingCards(
+                                in: activeItems,
+                                afterIndex: idx,
+                                scope: "library:\(viewModel.activeSection.rawValue)",
+                                client: client
+                            )
+                        }
                     }
                 }
             }

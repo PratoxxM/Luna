@@ -418,8 +418,6 @@ private struct SettingsReconnectSheetView: View {
 }
 
 struct SettingsToggleRowButton: View {
-    nonisolated static let usesRecessedToggleWell: Bool = LunaListRow.usesRecessedToggleWell
-
     let title: String
     var subtitle: String? = nil
     @Binding var isOn: Bool

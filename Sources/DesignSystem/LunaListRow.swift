@@ -239,7 +239,6 @@ struct LunaQuickPanelSectionHeader: View {
 /// `#2C2219` -> `#1F1812` or `#31201A` -> `#1E1410` with directional specular rim on focus, zero leading bar;
 /// `champagneLight @ 7%` + `✓` when selected unfocused).
 struct LunaListRow: View {
-    nonisolated static let usesRecessedToggleWell: Bool = true
     let title: String
     let subtitle: String?
     let leadingSystemImage: String?
@@ -465,15 +464,15 @@ private struct LunaListRowLabel: View {
         }
         .shadow(
             color: effectiveFocused ? Color.black.opacity(0.54) : .clear,
-            radius: 18,
+            radius: effectiveFocused ? 18 : 0,
             x: 0,
-            y: 8
+            y: effectiveFocused ? 8 : 0
         )
         .shadow(
             color: effectiveFocused ? glowTint.opacity(0.12) : .clear,
-            radius: 18,
+            radius: effectiveFocused ? 18 : 0,
             x: 0,
-            y: 6
+            y: effectiveFocused ? 6 : 0
         )
         .scaleEffect(reduceMotion ? 1.0 : (effectiveFocused ? LunaFocusStyle.listRowScale : 1.0))
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: effectiveFocused)

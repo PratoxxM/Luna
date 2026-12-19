@@ -32,8 +32,8 @@ struct CustomRowBrowseView: View {
     @State private var scrollPosition = ScrollPosition(idType: String.self)
     @State private var isScrolledDown: Bool = false
     @State private var mountedTracker = MountedEntryCardTracker()
-    @State private var entryCardID: String?
-    @State private var cardFocusNonce: Int = 0
+    @State private var focusHandoff = CardFocusHandoffState()
+    @State private var cachedDisplayedItems: [TvMediaCard] = []
     @State private var selectedPersonKind: TvSearchKindFilter = .all
     @State private var loadedPersonKind: TvSearchKindFilter = .all
     @State private var selectedPersonSort: PersonFilmographySortOption = .popular
@@ -54,7 +54,14 @@ struct CustomRowBrowseView: View {
     }
 
     private var displayedItems: [TvMediaCard] {
-        isPersonRow ? PersonFilmographySortOption.sort(items, by: selectedPersonSort) : items
+        cachedDisplayedItems
+    }
+
+    private func refreshDisplayedItems() {
+        let next = isPersonRow ? PersonFilmographySortOption.sort(items, by: selectedPersonSort) : items
+        if cachedDisplayedItems != next {
+            cachedDisplayedItems = next
+        }
     }
 
     private var pageSize: Int {
@@ -100,7 +107,7 @@ struct CustomRowBrowseView: View {
                         focusNamespace: personFilterNamespace,
                         sortRestoreFocusNonce: sortRestoreFocusNonce,
                         onKindChanged: { _ in
-                            entryCardID = nil
+                            focusHandoff.clear()
                             scrollPosition.scrollTo(edge: .top)
                         },
                         onOpenSortSheet: {
@@ -109,8 +116,7 @@ struct CustomRowBrowseView: View {
                         onMoveDown: {
                             let ordered = displayedItems
                             if let targetID = mountedTracker.resolveEntryID(orderedIDs: ordered.map(\.id)) ?? ordered.first?.id {
-                                entryCardID = targetID
-                                cardFocusNonce &+= 1
+                                focusHandoff.handoff(to: targetID)
                             } else if errorMessage != nil && items.isEmpty {
                                 isRetryButtonFocused = true
                             }
@@ -226,35 +232,40 @@ struct CustomRowBrowseView: View {
                     beforeIDs: snapshot,
                     fallbackMountedID: mountedTracker.resolveEntryID(orderedIDs: availableIDs)
                 ) {
-                    entryCardID = resolvedID
-                    cardFocusNonce &+= 1
+                    focusHandoff.handoff(to: resolvedID, clearAfterNs: 520_000_000)
                 }
             }
         }
+        .onChange(of: items) { _, _ in
+            refreshDisplayedItems()
+        }
+        .onChange(of: selectedPersonSort) { _, _ in
+            refreshDisplayedItems()
+        }
         .onAppear {
             subpageVisibility.enterSubpage(subpageToken)
-            if entryCardID == nil,
+            refreshDisplayedItems()
+            if focusHandoff.targetID == nil,
                focusedPersonControl == nil,
                let target = Self.resolveInitialFocusTarget(
-                   currentEntryCardID: entryCardID,
+                   currentEntryCardID: focusHandoff.targetID,
                    oldFirstID: nil,
                    newFirstID: displayedItems.first?.id
                ) {
-                entryCardID = target
-                cardFocusNonce &+= 1
+                focusHandoff.handoff(to: target)
             } else if errorMessage != nil && items.isEmpty && focusedPersonControl == nil {
                 isRetryButtonFocused = true
             }
         }
         .onChange(of: items.first?.id) { oldFirst, newFirst in
+            refreshDisplayedItems()
             if focusedPersonControl == nil,
                let target = Self.resolveInitialFocusTarget(
-                   currentEntryCardID: entryCardID,
+                   currentEntryCardID: focusHandoff.targetID,
                    oldFirstID: oldFirst,
                    newFirstID: newFirst
                ) {
-                entryCardID = target
-                cardFocusNonce &+= 1
+                focusHandoff.handoff(to: target)
             }
         }
         .onChange(of: errorMessage != nil && items.isEmpty) { _, hasError in
@@ -279,6 +290,7 @@ struct CustomRowBrowseView: View {
             selectedCard = nil
         }
         .onDisappear {
+            focusHandoff.clear()
             loadMoreTask?.cancel()
             loadMoreTask = nil
             if !showPersonSortSheet {
@@ -329,15 +341,21 @@ struct CustomRowBrowseView: View {
             }
             LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
                 let prefetchThreshold = max(0, visibleItems.count - 6)
-                ForEach(Array(visibleItems.enumerated()), id: \.element.id) { idx, card in
+                let defaultFocusID = focusHandoff.targetID ?? visibleItems.first?.id
+                ForEach(visibleItems) { card in
                     PosterCardView(
                         card: card,
                         client: client,
                         width: LunaTokens.Layout.gridPosterW,
                         showRestingTitle: true,
-                        focusRequestNonce: card.id == entryCardID ? cardFocusNonce : 0,
+                        focusRequestNonce: focusHandoff.nonce(for: card.id),
                         zoomTransitionID: card.id,
                         zoomTransitionNamespace: detailZoomNamespace,
+                        onFocusChanged: { focused in
+                            if focused, let target = focusHandoff.targetID, target != card.id {
+                                focusHandoff.clear()
+                            }
+                        },
                         onSelect: {
                             lastOpenedCardID = card.id
                             lastOpenedSnapshotIDs = visibleItems.map(\.id)
@@ -349,7 +367,7 @@ struct CustomRowBrowseView: View {
                     )
                     .id(card.id)
                     .lunaTrackMountedCard(id: card.id, in: mountedTracker)
-                    .prefersDefaultFocus((entryCardID ?? visibleItems.first?.id) == card.id, in: customRowGridNamespace)
+                    .prefersDefaultFocus(defaultFocusID == card.id, in: customRowGridNamespace)
                     .contextMenu {
                         StandardPosterContextMenuItems(
                             card: card,
@@ -374,16 +392,18 @@ struct CustomRowBrowseView: View {
                         )
                     }
                     .onAppear {
-                        ArtworkPipeline.shared.prefetchUpcomingCards(
-                            in: visibleItems,
-                            afterIndex: idx,
-                            scope: "row:\(pathOrRowId)",
-                            client: client
-                        )
-                        if idx >= prefetchThreshold && hasMore && !isLoadingMore {
-                            loadMoreTask?.cancel()
-                            loadMoreTask = Task { @MainActor in
-                                await loadMore()
+                        if let idx = visibleItems.firstIndex(where: { $0.id == card.id }) {
+                            ArtworkPipeline.shared.prefetchUpcomingCards(
+                                in: visibleItems,
+                                afterIndex: idx,
+                                scope: "row:\(pathOrRowId)",
+                                client: client
+                            )
+                            if idx >= prefetchThreshold && hasMore && !isLoadingMore {
+                                loadMoreTask?.cancel()
+                                loadMoreTask = Task { @MainActor in
+                                    await loadMore()
+                                }
                             }
                         }
                     }

@@ -31,38 +31,6 @@ enum LunaRoomAtmosphere: String, CaseIterable, Equatable, Sendable {
         if room.contains("kjeller") || room.contains("kino") { return .cinema }
         return .neutral
     }
-
-    var lampColor: Color {
-        switch self {
-        case .cinema: return LunaTokens.Room.cinemaLamp
-        case .living: return LunaTokens.Room.livingLamp
-        case .neutral: return LunaTheme.amber
-        }
-    }
-
-    var lampStrength: Double {
-        switch self {
-        case .cinema: return LunaTokens.Room.cinemaLampStrength
-        case .living: return LunaTokens.Room.livingLampStrength
-        case .neutral: return LunaTokens.Glow.lampStrength
-        }
-    }
-
-    var ambientOpacity: Double {
-        switch self {
-        case .cinema: return LunaTokens.Room.cinemaAmbientOpacity
-        case .living: return LunaTokens.Room.livingAmbientOpacity
-        case .neutral: return (LunaTokens.Room.cinemaAmbientOpacity + LunaTokens.Room.livingAmbientOpacity) * 0.5
-        }
-    }
-
-    var tintColor: Color {
-        switch self {
-        case .cinema: return LunaTheme.walnutGlow
-        case .living: return Color(red: 34.0 / 255.0, green: 24.0 / 255.0, blue: 18.0 / 255.0)
-        case .neutral: return LunaTheme.surface
-        }
-    }
 }
 
 private struct LunaRoomAtmosphereKey: EnvironmentKey {
@@ -93,12 +61,8 @@ enum LunaTheme {
     static let champagneLight = Color(red: 214.0 / 255.0, green: 183.0 / 255.0, blue: 122.0 / 255.0)
     /// Deep champagne stop (`#B59254`) for accent gradients.
     static let champagneDeep = Color(red: 181.0 / 255.0, green: 146.0 / 255.0, blue: 84.0 / 255.0)
-    /// Calibrated brushed bronze-gold light stop (`#C2A070`) for switches & highlights.
-    static let ctaBronzeLight = Color(red: 194.0 / 255.0, green: 160.0 / 255.0, blue: 112.0 / 255.0)
-    /// Calibrated brushed bronze-gold deep stop (`#A27E50`) for switches & highlights.
+    /// Calibrated brushed bronze-gold deep stop (`#A27E50`) for countdown fills & highlights.
     static let ctaBronzeDeep = Color(red: 162.0 / 255.0, green: 126.0 / 255.0, blue: 80.0 / 255.0)
-    /// Deep espresso ink (`#1A1109`) for high-contrast dark ink over bright surfaces.
-    static let espressoInk = Color(red: 26.0 / 255.0, green: 17.0 / 255.0, blue: 9.0 / 255.0)
     /// Warm ivory primary text (`#F4EBDD`; capped at 86% opacity for body copy & HDR player).
     static let linenPrimary = Color(red: 244.0 / 255.0, green: 235.0 / 255.0, blue: 221.0 / 255.0)
     /// Warm sand (`#B8A997`) for secondary copy, metadata & resting controls.
@@ -107,24 +71,6 @@ enum LunaTheme {
     static let warmSpecular = Color(red: 255.0 / 255.0, green: 244.0 / 255.0, blue: 232.0 / 255.0)
     /// Warm copper/terracotta (`#D97757`) for destructive actions, maintenance & error indicators.
     static let terracottaAlert = Color(red: 217.0 / 255.0, green: 119.0 / 255.0, blue: 87.0 / 255.0)
-
-    // MARK: - Nordic Cinema Lounge Gradients & Control Surfaces
-
-    static var champagneGradient: LinearGradient {
-        LinearGradient(
-            colors: [champagneLight, champagneDeep],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    static var primaryCTAFocusedGradient: LinearGradient {
-        LinearGradient(
-            colors: [ctaBronzeLight, ctaBronzeDeep],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
 
     // MARK: - Directional Lampelys & Tactile Surface Tokens
 
@@ -392,17 +338,7 @@ enum LunaTheme {
         )
     }
 
-    static var tabFocusedPillGradient: LinearGradient {
-        LinearGradient(
-            colors: [tabFocusedTop, controlFocusedBottom],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
-
     static let controlFocusedFill: Color = surfaceCard
-    static let controlRestingFill: Color = secondaryRestingFill
-    static let controlSelectedFill: Color = surfaceCard
     static let controlFocusedBorderColor: Color = specularRimTop.opacity(0.78)
     static let controlFocusedBorderWidth: CGFloat = 1.25
 
@@ -410,10 +346,7 @@ enum LunaTheme {
     static let controlSelectedBorderWidth: CGFloat = 1.0
     static let controlRestingBorderColor: Color = warmSpecular.opacity(0.11)
 
-    static let primaryCTARestingBorderColor: Color = champagneLight.opacity(0.24)
-
     static let destructiveFocusedSurface: Color = destructiveFocusedTop
-    static let destructiveFocusedBorderColor: Color = terracottaAlert.opacity(0.72)
     static let destructiveRestingBorderColor: Color = terracottaAlert.opacity(0.36)
     static let modalBorderColor: Color = champagneLight.opacity(0.14)
     /// Deep patinated antique-bronze track for ON switches (`#6E5638` resting / `#7D6240` focused)
@@ -436,7 +369,6 @@ enum LunaTheme {
 
     static let topLitBorderWidth: CGFloat = 0.8
     static let rowSeparator = linenPrimary.opacity(0.06)
-    static let bodyTextPrimary = linenPrimary.opacity(0.86)
     static let hdrSafeTextPrimary = linenPrimary.opacity(0.86)
     static let bodyLineSpacing: CGFloat = 5.0
     static let techBadgeTracking: CGFloat = 0.75
@@ -450,21 +382,14 @@ enum LunaTheme {
     static let pureBlack = oledBlack
     static let surface = surfacePanel
     static let surfaceRaised = surfaceCard
-    static let surfaceElevated = surfaceCard
-    static let surfaceSelected = Color(red: 50.0 / 255.0, green: 40.0 / 255.0, blue: 30.0 / 255.0)
     static let cinemaGlass = surfacePanel.opacity(0.92)
-    static let pillSurface = surfacePanel.opacity(0.90)
-    static let badgeDarkGlass = surfaceCard.opacity(0.92)
-    static let focusOuterContour = champagneLight.opacity(0.45)
 
     static let linen = linenPrimary
     static let moonlight = sandMuted
     /// Calibrated warm taupe (`#A69786`) harmonized with `#B8A997` (`6.5:1` on `#17130F`).
     static let muted = Color(red: 166.0 / 255.0, green: 151.0 / 255.0, blue: 134.0 / 255.0)
-    static let pauseWarmLine = linenPrimary.opacity(0.86)
 
     static let amber = champagneLight
-    static let amberDeep = champagneDeep
     static let emerald = LunaTokens.Status.ok
     static let statusOk = LunaTokens.Status.ok
     static let warn = LunaTokens.Status.warn
@@ -475,12 +400,6 @@ enum LunaTheme {
     static let tierNvme = LunaTokens.Tier.nvme
     static let tierArchive = sandMuted
 
-    static let warmBorderSubtle = warmSpecular.opacity(0.045)
-    static let warmBorder = warmSpecular.opacity(0.09)
-    static let warmBorderStrong = warmSpecular.opacity(0.15)
-
-    static let playFocusTop = champagneLight
-
     /// Unified 80 pt side margin across all tvOS screens (action-safe & clipping-free).
     static let horizontalGutter: CGFloat = 80.0
     static let posterRadius: CGFloat = 14.0
@@ -489,14 +408,6 @@ enum LunaTheme {
         repeating: GridItem(.fixed(LunaTokens.Layout.gridPosterW), spacing: LunaTokens.Layout.gridCardGap, alignment: .topLeading),
         count: 6
     )
-
-    static var playFocusGradient: LinearGradient {
-        primaryCTAFocusedGradient
-    }
-
-    static var primaryAmberGradient: LinearGradient {
-        primaryCTAFocusedGradient
-    }
 
     static func topLightEdgeGradient(
         topColor: Color = LunaTheme.warmSpecular.opacity(0.15),

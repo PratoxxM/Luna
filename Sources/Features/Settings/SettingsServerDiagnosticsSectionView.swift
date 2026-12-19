@@ -4,9 +4,6 @@ import AetherBridge
 struct SettingsServerDiagnosticsSectionView: View {
     nonisolated static let maintenanceRowsAreDestructive: Bool = false
     nonisolated static let systemSectionSpacing: CGFloat = 22.0
-    nonisolated static let infoSectionRowOrder: [String] = [
-        "app", "hardware", "avChain", "server", "cache", "fallbackServer"
-    ]
 
     nonisolated static func clearCacheRowTitle(formattedCacheSize: String, cacheBytes: Int64) -> String {
         cacheBytes > 0 ? "Tøm hurtigbuffer\u{00A0}· \(formattedCacheSize)" : "Tøm hurtigbuffer"
@@ -30,6 +27,7 @@ struct SettingsServerDiagnosticsSectionView: View {
     @State private var fallbackURLDraft: String = ""
     @State private var fallbackURLError: String? = nil
     @State private var cacheNoticeTask: Task<Void, Never>? = nil
+    @State private var fallbackFocusTask: Task<Void, Never>? = nil
     @FocusState private var fallbackFocus: FallbackEditorFocus?
 
     var body: some View {
@@ -95,8 +93,10 @@ struct SettingsServerDiagnosticsSectionView: View {
                         fallbackURLDraft = sessionStore.fallbackServerURL?.absoluteString ?? ""
                         fallbackURLError = nil
                         isEditingFallbackURL = true
-                        Task { @MainActor in
+                        fallbackFocusTask?.cancel()
+                        fallbackFocusTask = Task { @MainActor in
                             await Task.yield()
+                            guard !Task.isCancelled else { return }
                             fallbackFocus = .textField
                             try? await Task.sleep(nanoseconds: 16_000_000)
                             if !Task.isCancelled, isEditingFallbackURL, fallbackFocus == nil {
@@ -210,6 +210,8 @@ struct SettingsServerDiagnosticsSectionView: View {
         .onDisappear {
             cacheNoticeTask?.cancel()
             cacheNoticeTask = nil
+            fallbackFocusTask?.cancel()
+            fallbackFocusTask = nil
         }
     }
 
@@ -228,8 +230,10 @@ struct SettingsServerDiagnosticsSectionView: View {
         fallbackURLError = nil
         fallbackFocus = .row
         isEditingFallbackURL = false
-        Task { @MainActor in
+        fallbackFocusTask?.cancel()
+        fallbackFocusTask = Task { @MainActor in
             await Task.yield()
+            guard !Task.isCancelled else { return }
             if fallbackFocus != .row {
                 fallbackFocus = .row
             }

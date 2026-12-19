@@ -147,16 +147,9 @@ struct PlayerContainerView: View {
             // 2. Opaque Resolving Curtain (locked until hasFirstFrameReadyForDisplay == true)
             if !viewModel.isPictureReadyForReveal && viewModel.fatalError == nil {
                 if osd.suspendedFatalErrorForPanel != nil {
-                    PlayerCurtainBackdropView(
-                        backdropURL: PlayerCurtainBackdropView.resolveBackdropURL(
-                            request: effectiveRequest,
-                            session: viewModel.activeSession,
-                            client: client
-                        ),
-                        client: client
-                    )
-                    .transition(.opacity)
-                    .zIndex(2)
+                    PlayerCurtainBackdropView()
+                        .transition(.opacity)
+                        .zIndex(2)
                 } else {
                     ResolvingCurtainView(
                         viewModel: viewModel,

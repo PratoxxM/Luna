@@ -5,7 +5,6 @@ struct SettingsAdvancedSectionView: View {
     nonisolated static let dualLayerRowAxis: Axis = .horizontal
     nonisolated static let audioSyncRowAxis: Axis = .horizontal
     nonisolated static let audioSyncTitle: String = "Fast lydsynk (HDMI / eARC)"
-    nonisolated static let usesInlineAudioSyncStepper: Bool = true
 
     @Environment(ComfortPreferences.self) private var comfort
 

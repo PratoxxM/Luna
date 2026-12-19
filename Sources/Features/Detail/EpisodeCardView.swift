@@ -38,63 +38,82 @@ struct EpisodeCardView: View {
     let onToggleWatched: () -> Void
     var onRequestDelete: (() -> Void)? = nil
 
+    @State private var urlMemo = ArtworkURLMemoBox()
+
+    var body: some View {
+        let stillURL = urlMemo.resolve(
+            path: episode.stillUrl,
+            client: client,
+            target: .landscape2x
+        )
+        let displayTitle = EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: episode, seriesTitle: seriesTitle)
+
+        EpisodeCardFocusContentView(
+            episode: episode,
+            stillURL: stillURL,
+            displayTitle: displayTitle,
+            isNextForYou: isNextForYou,
+            hideSpoilers: hideSpoilers,
+            client: client,
+            focusRequestNonce: focusRequestNonce,
+            onFocusChanged: onFocusChanged,
+            onPlay: onPlay,
+            onPickSource: onPickSource,
+            onToggleWatched: onToggleWatched,
+            onRequestDelete: onRequestDelete
+        )
+    }
+}
+
+private struct EpisodeCardFocusContentView: View {
+    let episode: TvEpisodeCard
+    let stillURL: URL?
+    let displayTitle: String
+    let isNextForYou: Bool
+    let hideSpoilers: Bool
+    let client: LunaCoreClient?
+    let focusRequestNonce: Int
+    let onFocusChanged: ((Bool) -> Void)?
+    let onPlay: () -> Void
+    let onPickSource: () -> Void
+    let onToggleWatched: () -> Void
+    let onRequestDelete: (() -> Void)?
+
     @FocusState private var isFocused: Bool
 
     var body: some View {
         let cardWidth = LunaTokens.Layout.episodeW
         let cardHeight = LunaTokens.Layout.episodeH
-        let stillURL = client?.resolveArtworkURL(episode.stillUrl, target: .landscape2x)
         let pct = min(100.0, max(0.0, episode.progress?.percent ?? 0))
         let upcoming = episode.isUpcoming == true
         let hasProgressBar = pct > 2 && pct < 95 && !episode.watched && !upcoming
         let shouldMaskSpoilers = hideSpoilers && !episode.watched && !upcoming && !hasProgressBar
-        let displayTitle = EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: episode, seriesTitle: seriesTitle)
 
-        VStack(alignment: .leading, spacing: Self.captionSpacing) {
+        VStack(alignment: .leading, spacing: EpisodeCardView.captionSpacing) {
             Button(action: onPlay) {
                 ZStack {
                     LunaTheme.surfaceCard
 
-                    CachedArtworkView(
-                        url: stillURL,
-                        client: client,
-                        maxPixelSize: shouldMaskSpoilers ? 240 : ArtworkDecodeTargets.episodeCardMaxPixelSize,
-                        placeholderSymbol: upcoming ? "calendar" : "play.tv",
-                        contentMode: .fill
+                    episodeArtwork(
+                        width: cardWidth,
+                        height: cardHeight,
+                        upcoming: upcoming,
+                        shouldMaskSpoilers: shouldMaskSpoilers
                     )
-                    .equatable()
-                    .frame(width: cardWidth, height: cardHeight)
-                    .scaleEffect(shouldMaskSpoilers ? 1.12 : 1.0)
-                    .blur(radius: shouldMaskSpoilers ? Self.spoilerBlurRadius : 0)
-                    .opacity(
-                        shouldMaskSpoilers
-                            ? 0.85
-                            : (upcoming ? 0.65 : (isFocused ? 1.0 : 0.96))
-                    )
-                    .frame(width: cardWidth, height: cardHeight)
-                    .clipped()
 
                     if shouldMaskSpoilers {
-                        LunaTheme.espressoBase.opacity(Self.spoilerOverlayOpacity)
+                        LunaTheme.espressoBase.opacity(EpisodeCardView.spoilerOverlayOpacity)
                     }
 
                     if hasProgressBar {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: Self.progressScrimStartLocation),
-                                .init(color: LunaTheme.espressoBase.opacity(0.72), location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
+                        LunaCardProgressScrim(
+                            startLocation: EpisodeCardView.progressScrimStartLocation,
+                            bottomOpacity: 0.72
                         )
                     } else {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: 0.72),
-                                .init(color: LunaTheme.espressoBase.opacity(0.24), location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
+                        LunaCardProgressScrim(
+                            startLocation: 0.72,
+                            bottomOpacity: 0.24
                         )
                     }
 
@@ -123,21 +142,20 @@ struct EpisodeCardView: View {
                     isFocused: isFocused
                 )
                 .overlay {
-                    if Self.showsNextForYouRestingContour(isNextForYou: isNextForYou, isFocused: isFocused) {
+                    if EpisodeCardView.showsNextForYouRestingContour(isNextForYou: isNextForYou, isFocused: isFocused) {
                         RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous)
-                            .strokeBorder(Self.nextForYouRestingRimGradient, lineWidth: 1.25)
+                            .strokeBorder(EpisodeCardView.nextForYouRestingRimGradient, lineWidth: 1.25)
                             .allowsHitTesting(false)
                     }
                 }
             }
             .lunaChromelessButton(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
             .focused($isFocused)
-            .focusEffectDisabled(true)
             .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
             .onChange(of: isFocused) { _, focused in
                 onFocusChanged?(focused)
             }
-            .zIndex(isFocused ? Self.artworkFocusedZIndex : 0)
+            .zIndex(isFocused ? EpisodeCardView.artworkFocusedZIndex : 0)
             .accessibilityLabel(displayTitle)
             .onPlayPauseCommand {
                 if !upcoming {
@@ -169,16 +187,46 @@ struct EpisodeCardView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(displayTitle)
                     .font(LunaTheme.Font.subtitle.weight(.semibold))
-                    .foregroundStyle(isFocused ? Self.focusedTitleColor : Self.restingTitleColor)
+                    .foregroundStyle(isFocused ? EpisodeCardView.focusedTitleColor : EpisodeCardView.restingTitleColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 episodeMetaRow(runtime: episode.cardMetaDurationLabel)
             }
             .frame(width: cardWidth, alignment: .leading)
-            .zIndex(isFocused ? Self.captionFocusedZIndex : 0)
+            .zIndex(isFocused ? EpisodeCardView.captionFocusedZIndex : 0)
         }
         .zIndex(isFocused ? 1 : 0)
+    }
+
+    @ViewBuilder
+    private func episodeArtwork(
+        width: CGFloat,
+        height: CGFloat,
+        upcoming: Bool,
+        shouldMaskSpoilers: Bool
+    ) -> some View {
+        let base = CachedArtworkView(
+            url: stillURL,
+            client: client,
+            maxPixelSize: shouldMaskSpoilers ? 240 : ArtworkDecodeTargets.episodeCardMaxPixelSize,
+            placeholderSymbol: upcoming ? "calendar" : "play.tv",
+            contentMode: .fill
+        )
+        .equatable()
+        .frame(width: width, height: height)
+
+        if shouldMaskSpoilers {
+            base
+                .scaleEffect(1.12)
+                .blur(radius: EpisodeCardView.spoilerBlurRadius)
+                .opacity(0.85)
+                .clipped()
+        } else {
+            base
+                .opacity(upcoming ? 0.65 : (isFocused ? 1.0 : 0.96))
+                .clipped()
+        }
     }
 
     @ViewBuilder

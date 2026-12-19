@@ -75,6 +75,9 @@ struct MediaDetailView: View {
     @State private var selectedCastMember: TvCastMember?
     @State private var detailScrollPosition = ScrollPosition(idType: String.self)
     @State private var castFocusNonce: Int = 0
+    @State private var referenceDate: Date = PreviewLaunchConfiguration.current != nil
+        ? PreviewMockFixtures.deterministicReferenceClockDate
+        : Date()
 
     private enum PendingMoreSheetAction {
         case restartFromBeginning
@@ -131,7 +134,7 @@ struct MediaDetailView: View {
                             episodes: viewModel.episodes,
                             primaryPlayProgressFraction: progressFraction,
                             availableSourceCount: viewModel.availableSourceCount,
-                            referenceDate: isPreview ? PreviewMockFixtures.deterministicReferenceClockDate : Date(),
+                            referenceDate: referenceDate,
                             referenceTimeZone: isPreview ? TimeZone(secondsFromGMT: 0) : .current,
                             horizontalGutter: detailGutter,
                             focusNamespace: detailFocusNamespace,
@@ -434,6 +437,9 @@ struct MediaDetailView: View {
             }
         }
         .task(id: scopeKey) {
+            if PreviewLaunchConfiguration.current == nil {
+                referenceDate = Date()
+            }
             await viewModel.handleTaskAppearance(scopeKey: scopeKey, sessionContext: sessionStore)
             if let sheet = previewAutoOpenSheet, !didAutoOpenPreviewSheet, viewModel.detail != nil {
                 didAutoOpenPreviewSheet = true

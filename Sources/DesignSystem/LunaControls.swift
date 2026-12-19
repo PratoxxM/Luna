@@ -76,11 +76,6 @@ enum LunaSegmentedControlState: Equatable, Sendable {
             return 0
         }
     }
-
-    var borderColor: Color {
-        // Section 2C.2: no harsh rectangular border rings on focused or selected segments.
-        .clear
-    }
 }
 
 /// Unified recessed dark capsule rail (`#14100C` well, subtle inner bevel).
@@ -190,10 +185,13 @@ internal struct LunaSegmentedSegmentLabel: View {
     let state: LunaSegmentedControlState
     let compact: Bool
     let hdrSafe: Bool
+    var horizontalPadding: CGFloat? = nil
+    var fixedHeight: CGFloat? = nil
+    var useCompactPillFont: Bool = false
 
     var body: some View {
         let isFocused = (state == .selectedFocused || state == .unselectedFocused)
-        let font: SwiftUI.Font = compact
+        let font: SwiftUI.Font = (compact && !useCompactPillFont)
             ? LunaTheme.Font.badge.weight(.semibold)
             : LunaTheme.Font.compactPillLabel.weight(.semibold)
 
@@ -202,8 +200,11 @@ internal struct LunaSegmentedSegmentLabel: View {
             .foregroundStyle(state.textColor(hdrSafe: hdrSafe))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, compact ? 18 : 22)
-            .frame(minHeight: compact ? 42 : 48)
+            .padding(.horizontal, horizontalPadding ?? (compact ? 18 : 22))
+            .frame(
+                minHeight: fixedHeight ?? (compact ? 42 : 48),
+                maxHeight: fixedHeight
+            )
             .background {
                 if isFocused {
                     Capsule().fill(LunaTheme.controlFocusedGradient)
@@ -399,26 +400,15 @@ struct LunaFilterSegmentedRail<Value: Hashable & Sendable, FocusID: Hashable>: V
                 let state = LunaSegmentedControlState.resolve(isSelected: isSelected, isFocused: isFocused)
 
                 Button { onSelect(option.value) } label: {
-                    Text(option.title)
-                        .font(LunaTheme.Font.compactPillLabel.weight(.semibold))
-                        .foregroundStyle(state.textColor(hdrSafe: false))
-                        .lineLimit(1)
-                        .fixedSize(horizontal: true, vertical: false)
-                        .padding(.horizontal, 20)
-                        .frame(minHeight: Self.segmentHeight, maxHeight: Self.segmentHeight)
-                        .background {
-                            if isFocused { Capsule().fill(LunaTheme.controlFocusedGradient) }
-                            else if state == .selectedUnfocused { Capsule().fill(LunaTheme.segmentSelectedFill) }
-                        }
-                        .overlay {
-                            if isFocused {
-                                Capsule().strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth).allowsHitTesting(false)
-                            } else if state == .selectedUnfocused {
-                                Capsule().strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 0.9).allowsHitTesting(false)
-                            }
-                        }
-                        .transaction { $0.animation = nil }
-                        .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
+                    LunaSegmentedSegmentLabel(
+                        title: option.title,
+                        state: state,
+                        compact: true,
+                        hdrSafe: false,
+                        horizontalPadding: 20,
+                        fixedHeight: Self.segmentHeight,
+                        useCompactPillFont: true
+                    )
                 }
                 .lunaChromelessButton(Capsule())
                 .focused(focused, equals: targetFocusID)
@@ -436,26 +426,5 @@ struct LunaFilterSegmentedRail<Value: Hashable & Sendable, FocusID: Hashable>: V
         .frame(minHeight: Self.outerHeight, maxHeight: Self.outerHeight)
         .background(Capsule().fill(LunaTheme.segmentedWellFill))
         .overlay(Capsule().strokeBorder(LunaTheme.segmentedWellRimGradient, lineWidth: 0.9).allowsHitTesting(false))
-    }
-}
-
-/// Compact frameless micro-rectangle technical badge (`[4K UHD]`, `[Dolby Vision]`, `[Atmos]`).
-struct LunaOutlineBadge: View {
-    let text: String
-    var dotColor: Color? = nil
-    var textColor: Color = LunaTheme.sandMuted
-    var borderColor: Color = .clear
-    var fillColor: Color = .clear
-
-    var body: some View {
-        LunaSmokedBadge(
-            text: text,
-            dotColor: dotColor,
-            textColor: textColor,
-            cornerRadius: LunaTheme.cinemaTagRadius,
-            horizontalPadding: 10,
-            verticalPadding: 4,
-            tracking: LunaTheme.techBadgeTracking
-        )
     }
 }

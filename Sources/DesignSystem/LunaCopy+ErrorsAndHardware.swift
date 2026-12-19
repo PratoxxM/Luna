@@ -100,38 +100,6 @@ extension LunaCopy {
         return "Apple TV 4K · Direkte avspilling"
     }
 
-    public nonisolated static func roomProfileStatusSubtitle(
-        lockMode: RoomProfileLockMode,
-        supportsDolbyVision: Bool,
-        supportsHDR10: Bool,
-        supportsHLG: Bool,
-        activeRoomName: String,
-        speakerLayout: String
-    ) -> String {
-        let hdmiLabel: String = {
-            if supportsDolbyVision {
-                return "Dolby Vision"
-            }
-            if supportsHDR10 {
-                return "HDR10+ / HDR10"
-            }
-            if supportsHLG {
-                return "HLG"
-            }
-            return "SDR"
-        }()
-        let room = activeRoomName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let roomLabel = room.isEmpty ? "Standard" : room
-        let layout = speakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
-        let layoutLabel = layout.isEmpty ? "Auto" : layout
-        switch lockMode {
-        case .auto:
-            return "HDMI: \(hdmiLabel) · Aktiv: \(roomLabel) (\(layoutLabel))"
-        case .stua, .kjellerstua:
-            return "Låst til \(lockMode.displayTitle) · HDMI: \(hdmiLabel) · Aktiv: \(roomLabel) (\(layoutLabel))"
-        }
-    }
-
     public nonisolated static func a19HardwareSummary(
         physicalMemoryGB: Int,
         supportsHardwareAV1: Bool

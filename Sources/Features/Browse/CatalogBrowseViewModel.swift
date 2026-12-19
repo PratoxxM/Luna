@@ -93,7 +93,15 @@ public final class CatalogBrowseViewModel {
     public var localOnly: Bool = false
     public var unwatchedOnly: Bool = false
 
-    public internal(set) var availableGenres: [TvGenreChip] = []
+    public internal(set) var availableGenres: [TvGenreChip] = [] {
+        didSet {
+            let filtered = availableGenres.filter { !Self.isNorwegianGenreChip($0) }
+            if realGenres != filtered {
+                realGenres = filtered
+            }
+        }
+    }
+    public private(set) var realGenres: [TvGenreChip] = []
     public internal(set) var items: [TvMediaCard] = []
     public internal(set) var genreCounts: [String: CatalogGenreCount] = [:]
     public internal(set) var allGenresTitleCount: CatalogGenreCount?

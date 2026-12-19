@@ -33,7 +33,7 @@ struct HomeView: View {
 
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var focusHandoff = CardFocusHandoffState()
-    @State private var focusedArtworkURL: URL?
+    @State private var ambientGlowBox = FocusedArtworkGlowBox()
     @State private var lastOpenedDetailKey: String?
     @State private var lastOpenedRowKeys: [String] = []
     @State private var didPerformInitialColdFocus: Bool = false
@@ -139,7 +139,7 @@ struct HomeView: View {
                         focusNamespace: homeFocusNamespace,
                         client: client,
                         onFocusArtworkURL: { url in
-                            focusedArtworkURL = url
+                            ambientGlowBox.artworkURL = url
                         },
                         zoomTransitionNamespace: detailZoomNamespace,
                         onCardFocusedKey: { key in
@@ -197,7 +197,8 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
             LunaFocusAmbientGlowView(
-                focusedArtworkURL: sessionStore.activePlaybackTarget == nil ? focusedArtworkURL : nil,
+                glowBox: ambientGlowBox,
+                isPaused: sessionStore.activePlaybackTarget != nil,
                 client: client
             )
         }

@@ -152,7 +152,8 @@ struct ShelfRowView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: rowSpacing) {
-                    ForEach(Array(row.items.enumerated()), id: \.element.id) { idx, card in
+                    let firstItemID = row.items.first?.id
+                    ForEach(row.items) { card in
                         let cardKey = DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: card.itemId)
                         let directNonce = cardKey == entryCardKey ? entryFocusNonce : 0
                         let isSiblingDimmed = focusedRowItemKey != nil && focusedRowItemKey != cardKey
@@ -264,16 +265,18 @@ struct ShelfRowView: View {
                             }
                         }
                         .lunaTrackMountedCard(id: cardKey, in: mountedTracker)
-                        .prefersDefaultFocus(isDefaultFocusRow && idx == 0, in: focusNamespace)
+                        .prefersDefaultFocus(isDefaultFocusRow && card.id == firstItemID, in: focusNamespace)
                         .onAppear {
-                            ArtworkPipeline.shared.prefetchUpcomingCards(
-                                in: row.items,
-                                afterIndex: idx,
-                                isBackdrop: isBackdrop,
-                                maxLookahead: 10,
-                                scope: "home:\(row.id)",
-                                client: client
-                            )
+                            if let idx = row.items.firstIndex(where: { $0.id == card.id }) {
+                                ArtworkPipeline.shared.prefetchUpcomingCards(
+                                    in: row.items,
+                                    afterIndex: idx,
+                                    isBackdrop: isBackdrop,
+                                    maxLookahead: 10,
+                                    scope: "home:\(row.id)",
+                                    client: client
+                                )
+                            }
                         }
                     }
 

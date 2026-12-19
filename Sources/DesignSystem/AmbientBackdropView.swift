@@ -19,7 +19,6 @@ struct NordicStarSpec: Sendable, Equatable {
     let opacity: Double
     let isChampagne: Bool
     let layer: Int
-    let isFourPointGlint: Bool
 
     init(
         x: Double,
@@ -27,8 +26,7 @@ struct NordicStarSpec: Sendable, Equatable {
         radius: Double,
         opacity: Double,
         isChampagne: Bool,
-        layer: Int = 1,
-        isFourPointGlint: Bool = false
+        layer: Int = 1
     ) {
         self.x = x
         self.y = y
@@ -36,7 +34,6 @@ struct NordicStarSpec: Sendable, Equatable {
         self.opacity = opacity
         self.isChampagne = isChampagne
         self.layer = layer
-        self.isFourPointGlint = isFourPointGlint
     }
 }
 
@@ -163,110 +160,8 @@ struct AmbientBackdropView: View {
                     endPoint: .bottom
                 )
 
-                ZStack {
-                    // Primary asymmetric diagonal moonlight wash fading smoothly before card rows
-                    LinearGradient(
-                        stops: [
-                            .init(color: Self.veilWarmShadow.opacity(0.125 * roomVeilScale), location: 0.0),
-                            .init(color: Self.veilWarmHighlight.opacity(0.072 * roomVeilScale), location: 0.24),
-                            .init(color: Self.veilWarmShadow.opacity(0.036 * roomVeilScale), location: 0.50),
-                            .init(color: Self.veilWarmShadow.opacity(0.012 * roomVeilScale), location: 0.74),
-                            .init(color: .clear, location: 0.96),
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: UnitPoint(x: 0.76, y: 0.26)
-                    )
-
-                    // Moon-anchored asymmetric elliptical glow radiating from the upper-left crescent emblem
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: Self.veilWarmHighlight.opacity(0.115 * roomVeilScale), location: 0.0),
-                            .init(color: Self.veilWarmShadow.opacity(0.072 * roomVeilScale), location: 0.28),
-                            .init(color: Self.veilWarmShadow.opacity(0.032 * roomVeilScale), location: 0.58),
-                            .init(color: Self.veilWarmShadow.opacity(0.010 * roomVeilScale), location: 0.82),
-                            .init(color: .clear, location: 1.0),
-                        ],
-                        center: UnitPoint(x: 0.11, y: 0.02),
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.64
-                    )
-
-                    // Soft offset nebula ribbon unifying the top bar without concentric rings
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: Self.veilWarmHighlight.opacity(0.075 * roomVeilScale), location: 0.0),
-                            .init(color: Self.veilWarmShadow.opacity(0.042 * roomVeilScale), location: 0.36),
-                            .init(color: Self.veilWarmShadow.opacity(0.015 * roomVeilScale), location: 0.68),
-                            .init(color: .clear, location: 1.0),
-                        ],
-                        center: UnitPoint(x: 0.36, y: -0.02),
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.54
-                    )
-
-                    // Gentle upper-right warm whisper near utility buttons
-                    EllipticalGradient(
-                        stops: [
-                            .init(color: Self.veilWarmShadow.opacity(0.040 * roomVeilScale), location: 0.0),
-                            .init(color: Self.veilWarmShadow.opacity(0.014 * roomVeilScale), location: 0.52),
-                            .init(color: .clear, location: 1.0),
-                        ],
-                        center: UnitPoint(x: 0.88, y: 0.01),
-                        startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.34
-                    )
-
-                    Canvas { context, size in
-                        for star in Self.nordicStars {
-                            let px = star.x * size.width
-                            let py = star.y * size.height
-                            let leadingFade = min(1.0, max(0.0, (star.x - 0.02) / 0.08))
-                            let trailingFade = min(1.0, max(0.0, (0.58 - star.x) / 0.18))
-                            let verticalFade = max(0.0, min(1.0, (0.145 - star.y) / 0.075))
-                            let veilEnvelope = leadingFade * trailingFade * verticalFade
-                            let effectiveOpacity = star.opacity * veilEnvelope * roomVeilScale
-                            guard effectiveOpacity > 0.004 else { continue }
-
-                            let tint = star.isChampagne ? Self.veilWarmHighlight : LunaTheme.linenPrimary
-                            if star.layer >= 3 {
-                                let haloRadius = star.radius * 3.0
-                                let haloRect = CGRect(
-                                    x: px - haloRadius,
-                                    y: py - haloRadius,
-                                    width: haloRadius * 2.0,
-                                    height: haloRadius * 2.0
-                                )
-                                context.fill(
-                                    Path(ellipseIn: haloRect),
-                                    with: .color(Self.veilWarmHighlight.opacity(effectiveOpacity * 0.28))
-                                )
-                            }
-                            let dotRect = CGRect(
-                                x: px - star.radius,
-                                y: py - star.radius,
-                                width: star.radius * 2.0,
-                                height: star.radius * 2.0
-                            )
-                            context.fill(
-                                Path(ellipseIn: dotRect),
-                                with: .color(tint.opacity(effectiveOpacity))
-                            )
-                        }
-                    }
-                }
-                .mask {
-                    LinearGradient(
-                        stops: [
-                            .init(color: LunaTheme.pureBlack, location: 0.0),
-                            .init(color: LunaTheme.pureBlack.opacity(0.90), location: 0.08),
-                            .init(color: LunaTheme.pureBlack.opacity(0.42), location: 0.145),
-                            .init(color: LunaTheme.pureBlack.opacity(0.09), location: 0.19),
-                            .init(color: .clear, location: 0.22),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
+                AmbientSkyVeilLayer(roomVeilScale: roomVeilScale)
+                    .equatable()
 
                 // Static deterministic 128×128 monochrome micro-dither eliminates 8-bit gradient banding
                 if let ditherTile = Self.cachedDitherUIImage {
@@ -283,22 +178,137 @@ struct AmbientBackdropView: View {
     }
 }
 
+private struct AmbientSkyVeilLayer: View, Equatable {
+    let roomVeilScale: Double
+
+    var body: some View {
+        ZStack {
+            // Primary asymmetric diagonal moonlight wash fading smoothly before card rows
+            LinearGradient(
+                stops: [
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.125 * roomVeilScale), location: 0.0),
+                    .init(color: AmbientBackdropView.veilWarmHighlight.opacity(0.072 * roomVeilScale), location: 0.24),
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.036 * roomVeilScale), location: 0.50),
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.012 * roomVeilScale), location: 0.74),
+                    .init(color: .clear, location: 0.96),
+                ],
+                startPoint: .topLeading,
+                endPoint: UnitPoint(x: 0.76, y: 0.26)
+            )
+
+            // Moon-anchored asymmetric elliptical glow radiating from the upper-left crescent emblem
+            EllipticalGradient(
+                stops: [
+                    .init(color: AmbientBackdropView.veilWarmHighlight.opacity(0.115 * roomVeilScale), location: 0.0),
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.072 * roomVeilScale), location: 0.28),
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.032 * roomVeilScale), location: 0.58),
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.010 * roomVeilScale), location: 0.82),
+                    .init(color: .clear, location: 1.0),
+                ],
+                center: UnitPoint(x: 0.11, y: 0.02),
+                startRadiusFraction: 0.0,
+                endRadiusFraction: 0.64
+            )
+
+            // Soft offset nebula ribbon unifying the top bar without concentric rings
+            EllipticalGradient(
+                stops: [
+                    .init(color: AmbientBackdropView.veilWarmHighlight.opacity(0.075 * roomVeilScale), location: 0.0),
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.042 * roomVeilScale), location: 0.36),
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.015 * roomVeilScale), location: 0.68),
+                    .init(color: .clear, location: 1.0),
+                ],
+                center: UnitPoint(x: 0.36, y: -0.02),
+                startRadiusFraction: 0.0,
+                endRadiusFraction: 0.54
+            )
+
+            // Gentle upper-right warm whisper near utility buttons
+            EllipticalGradient(
+                stops: [
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.040 * roomVeilScale), location: 0.0),
+                    .init(color: AmbientBackdropView.veilWarmShadow.opacity(0.014 * roomVeilScale), location: 0.52),
+                    .init(color: .clear, location: 1.0),
+                ],
+                center: UnitPoint(x: 0.88, y: 0.01),
+                startRadiusFraction: 0.0,
+                endRadiusFraction: 0.34
+            )
+
+            Canvas { context, size in
+                for star in AmbientBackdropView.nordicStars {
+                    let px = star.x * size.width
+                    let py = star.y * size.height
+                    let leadingFade = min(1.0, max(0.0, (star.x - 0.02) / 0.08))
+                    let trailingFade = min(1.0, max(0.0, (0.58 - star.x) / 0.18))
+                    let verticalFade = max(0.0, min(1.0, (0.145 - star.y) / 0.075))
+                    let veilEnvelope = leadingFade * trailingFade * verticalFade
+                    let effectiveOpacity = star.opacity * veilEnvelope * roomVeilScale
+                    guard effectiveOpacity > 0.004 else { continue }
+
+                    let tint = star.isChampagne ? AmbientBackdropView.veilWarmHighlight : LunaTheme.linenPrimary
+                    if star.layer >= 3 {
+                        let haloRadius = star.radius * 3.0
+                        let haloRect = CGRect(
+                            x: px - haloRadius,
+                            y: py - haloRadius,
+                            width: haloRadius * 2.0,
+                            height: haloRadius * 2.0
+                        )
+                        context.fill(
+                            Path(ellipseIn: haloRect),
+                            with: .color(AmbientBackdropView.veilWarmHighlight.opacity(effectiveOpacity * 0.28))
+                        )
+                    }
+                    let dotRect = CGRect(
+                        x: px - star.radius,
+                        y: py - star.radius,
+                        width: star.radius * 2.0,
+                        height: star.radius * 2.0
+                    )
+                    context.fill(
+                        Path(ellipseIn: dotRect),
+                        with: .color(tint.opacity(effectiveOpacity))
+                    )
+                }
+            }
+        }
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: LunaTheme.pureBlack, location: 0.0),
+                    .init(color: LunaTheme.pureBlack.opacity(0.90), location: 0.08),
+                    .init(color: LunaTheme.pureBlack.opacity(0.42), location: 0.145),
+                    .init(color: LunaTheme.pureBlack.opacity(0.09), location: 0.19),
+                    .init(color: .clear, location: 0.22),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+}
+
 /// 200 ms focus-debounced blurred artwork ambient glow (`blur: 100`, `saturation: 1.2`, `opacity: 0.16`)
-/// for Home & Watchlist backdrops without hitching rapid remote scrolling.
+/// for Home & Watchlist backdrops without hitching rapid remote scrolling or invalidating parent views.
 struct LunaFocusAmbientGlowView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let focusedArtworkURL: URL?
+    let glowBox: FocusedArtworkGlowBox
+    let isPaused: Bool
     let client: LunaCoreClient?
 
     @State private var settledArtworkURL: URL?
 
-    init(focusedArtworkURL: URL?, client: LunaCoreClient?) {
-        self.focusedArtworkURL = focusedArtworkURL
+    init(glowBox: FocusedArtworkGlowBox, isPaused: Bool = false, client: LunaCoreClient?) {
+        self.glowBox = glowBox
+        self.isPaused = isPaused
         self.client = client
     }
 
     var body: some View {
+        let targetArtworkURL = isPaused ? nil : glowBox.artworkURL
+
         Group {
             if let settledArtworkURL {
                 CachedArtworkView(
@@ -335,8 +345,8 @@ struct LunaFocusAmbientGlowView: View {
             reduceMotion ? nil : .easeInOut(duration: 0.75),
             value: settledArtworkURL
         )
-        .task(id: focusedArtworkURL) {
-            guard let target = focusedArtworkURL else {
+        .task(id: targetArtworkURL) {
+            guard let target = targetArtworkURL else {
                 settledArtworkURL = nil
                 return
             }
@@ -548,7 +558,7 @@ extension View {
     /// tvOS SDK marks `ContainerBackgroundPlacement.navigation` & `.tabView` unavailable, so
     /// each view inside `NavigationStack` pairs a full-bleed SwiftUI backdrop with a non-focusable
     /// UIKit probe that paints the enclosing `UIHostingController`, `UINavigationController`,
-    /// `UITabBarController`, transition container, and `UIWindow` to `#0A0908` (`LunaTheme.canvas`).
+    /// `UITabBarController`, transition container, and `UIWindow` to `#17130F` (`LunaTheme.espressoBase`).
     @MainActor
     func lunaNavigationContainerBackdrop(
         isEnabled: Bool = true,

@@ -4,12 +4,35 @@ import Observation
 @MainActor
 @Observable
 public final class LibraryViewModel {
-    public var activeSection: LibraryFilterSection = .all
-    public var hideWatched: Bool = false
-    public var watchlistSort: LibrarySortOption = .recent
+    public var activeSection: LibraryFilterSection = .all {
+        didSet {
+            if activeSection != oldValue {
+                recomputeActiveMediaCards()
+            }
+        }
+    }
+    public var hideWatched: Bool = false {
+        didSet {
+            if hideWatched != oldValue {
+                recomputeActiveMediaCards()
+            }
+        }
+    }
+    public var watchlistSort: LibrarySortOption = .recent {
+        didSet {
+            if watchlistSort != oldValue {
+                recomputeActiveMediaCards()
+            }
+        }
+    }
     public var didApplyInitialSectionFallback: Bool = false
 
-    public internal(set) var libraryPayload: TvLibraryResponse?
+    public internal(set) var libraryPayload: TvLibraryResponse? {
+        didSet {
+            recomputeActiveMediaCards()
+        }
+    }
+    public private(set) var activeMediaCards: [TvMediaCard] = []
     public internal(set) var lastKnownCounts: TvLibraryCounts?
     public internal(set) var lastKnownStorage: TvLibraryStorageSummary?
     @ObservationIgnored public internal(set) var cachedEtag: String?
@@ -56,7 +79,7 @@ public final class LibraryViewModel {
         }
     }
 
-    public var activeMediaCards: [TvMediaCard] {
+    private func recomputeActiveMediaCards() {
         let base = libraryPayload?.watchlist ?? []
         let filtered = base.filter { card in
             switch activeSection {
@@ -72,20 +95,24 @@ public final class LibraryViewModel {
             }
             return true
         }
+        let nextCards: [TvMediaCard]
         switch watchlistSort {
         case .recent:
-            return filtered
+            nextCards = filtered
         case .rating:
-            return filtered.sorted { lhs, rhs in
+            nextCards = filtered.sorted { lhs, rhs in
                 let r0 = lhs.imdbRating ?? -1
                 let r1 = rhs.imdbRating ?? -1
                 if r0 != r1 { return r0 > r1 }
                 return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
             }
         case .title:
-            return filtered.sorted {
+            nextCards = filtered.sorted {
                 $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
             }
+        }
+        if activeMediaCards != nextCards {
+            activeMediaCards = nextCards
         }
     }
 

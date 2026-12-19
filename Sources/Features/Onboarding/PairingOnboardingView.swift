@@ -252,53 +252,47 @@ struct PairingOnboardingView: View {
 
     private func pairingCodeTile(group: String, isExpired: Bool) -> some View {
         let chars = Array(group)
-        return LunaGlassSurface(
-            cornerRadius: 20,
-            tintColor: LunaTheme.surfacePanel,
-            opaqueBaseOpacity: 0.78,
-            specularOpacity: 0.02,
-            borderColor: nil,
-            borderGradient: LunaTheme.pairingTileRimGradient,
-            borderWidth: 1.0,
-            showsShadow: true
-        ) {
-            HStack(spacing: 0) {
-                ForEach(Array(chars.enumerated()), id: \.offset) { index, ch in
-                    Text(String(ch))
-                        .font(LunaTheme.Font.pairingCode.monospacedDigit())
-                        .foregroundStyle(isExpired ? LunaTheme.sandMuted.opacity(0.55) : Self.digitColor)
-                        .frame(width: 78)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        return HStack(spacing: 0) {
+            ForEach(Array(chars.enumerated()), id: \.offset) { index, ch in
+                Text(String(ch))
+                    .font(LunaTheme.Font.pairingCode.monospacedDigit())
+                    .foregroundStyle(isExpired ? LunaTheme.sandMuted.opacity(0.55) : Self.digitColor)
+                    .frame(width: 78)
 
-                    if index < chars.count - 1 {
-                        Rectangle()
-                            .fill(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0.0),
-                                        .init(color: LunaTheme.warmSpecular.opacity(0.11), location: 0.5),
-                                        .init(color: .clear, location: 1.0),
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
+                if index < chars.count - 1 {
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.0),
+                                    .init(color: LunaTheme.warmSpecular.opacity(0.11), location: 0.5),
+                                    .init(color: .clear, location: 1.0),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
                             )
-                            .frame(width: 1, height: 76)
-                    }
+                        )
+                        .frame(width: 1, height: 76)
                 }
             }
-            .padding(.horizontal, 28)
-            .frame(
-                minWidth: 292,
-                minHeight: PairingQRCodeTileView.tileHeight,
-                maxHeight: PairingQRCodeTileView.tileHeight
-            )
-            .background {
-                ZStack {
+        }
+        .padding(.horizontal, 28)
+        .frame(
+            minWidth: 292,
+            minHeight: PairingQRCodeTileView.tileHeight,
+            maxHeight: PairingQRCodeTileView.tileHeight
+        )
+        .background {
+            ZStack {
+                shape.fill(
                     LinearGradient(
                         colors: [LunaTheme.pairingTileTop, LunaTheme.pairingTileBottom],
                         startPoint: .top,
                         endPoint: .bottom
                     )
+                )
+                shape.fill(
                     LinearGradient(
                         stops: [
                             .init(color: LunaTheme.warmSpecular.opacity(0.06), location: 0.0),
@@ -307,9 +301,16 @@ struct PairingOnboardingView: View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                }
+                )
             }
         }
+        .clipShape(shape)
+        .overlay {
+            shape
+                .strokeBorder(LunaTheme.pairingTileRimGradient, lineWidth: 1.0)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: Color.black.opacity(0.55), radius: 22, x: 0, y: 12)
     }
 }
 

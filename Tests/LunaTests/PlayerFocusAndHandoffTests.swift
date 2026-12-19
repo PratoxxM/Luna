@@ -416,4 +416,93 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
         XCTAssertTrue(coordinator.dismissedStingerChapterIDs.isEmpty)
         XCTAssertNil(coordinator.loadSeriesCountdownState(for: "s2").remainingSeconds)
     }
+
+    @MainActor
+    func testPlayerCurtainScrubberBucketsDrawersNextEpisodeOutlineAndHUDFormatting() throws {
+        // Opaque OLED curtain & bottom bar overlay visibility policies
+        try assertRGB(PlayerCurtainBackdropView.opaqueCinemaBlack, r: 5, g: 4, b: 3)
+        XCTAssertEqual(PlayerCurtainBackdropView.backdropBaseOpacity, 1.0, accuracy: 0.001)
+        XCTAssertFalse(PlayerBottomBarView.shouldHideHeaderForOverlay(isScrubbing: false, activeQuickPanel: nil))
+        XCTAssertTrue(PlayerBottomBarView.shouldHideHeaderForOverlay(isScrubbing: true, activeQuickPanel: nil))
+        XCTAssertFalse(PlayerBottomBarView.shouldSuppressFloatingNextPill(activeSeriesOverlay: .none))
+        XCTAssertFalse(PlayerBottomBarView.shouldSuppressFloatingNextPill(activeSeriesOverlay: .skipPrompt))
+        XCTAssertTrue(PlayerBottomBarView.shouldSuppressFloatingNextPill(activeSeriesOverlay: .nextEpisodeCard))
+        XCTAssertTrue(PlayerBottomBarView.shouldShowEndsAtLabel(activeQuickPanel: nil))
+        XCTAssertFalse(PlayerBottomBarView.shouldShowEndsAtLabel(activeQuickPanel: .subtitles))
+        XCTAssertTrue(PlayerBottomBarView.showsActiveIndicatorDot(for: .subtitles, isOpenPopover: true, hasActiveSubtitle: true, hasCustomAudioAdjustment: false))
+        XCTAssertFalse(PlayerBottomBarView.showsActiveIndicatorDot(for: .subtitles, isOpenPopover: true, hasActiveSubtitle: false, hasCustomAudioAdjustment: false))
+        try assertRGB(LunaPillButton.resolveRestingFill(isSelected: true, emphasizedSelection: true, prominence: .glassPill), r: 54, g: 41, b: 28)
+
+        // Drawer geometry, labels & resume header
+        for tab in PlayerQuickPanelTab.allCases {
+            XCTAssertTrue(PlayerBottomBarView.shouldHideHeaderForOverlay(isScrubbing: false, activeQuickPanel: tab))
+            XCTAssertEqual(
+                PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 420, y: 950, width: 120, height: 48), tab: tab),
+                LunaTheme.horizontalGutter,
+                accuracy: 0.1
+            )
+        }
+        XCTAssertEqual(PlayerQuickPanelView.bottomPaddingAboveProgressBar, 232, accuracy: 0.1)
+        XCTAssertEqual(PlayerQuickPanelView.maxScrollAreaHeight(for: .subtitles), 684, accuracy: 0.1)
+        XCTAssertEqual(PlayerQuickPanelView.upscaleRowTitle(for: .off), "Av")
+        XCTAssertEqual(PlayerQuickPanelView.upscaleRowTitle(for: .auto), "Automatisk")
+        XCTAssertEqual(PlayerQuickPanelView.upscaleRowTitle(for: .animeLineArt), "Animasjon")
+        XCTAssertEqual(PlayerQuickPanelView.sourceHeaderResumeLabel(currentSeconds: 1122), "Fortsetter ved 18:42")
+        XCTAssertNil(PlayerQuickPanelView.sourceHeaderResumeLabel(currentSeconds: 0))
+        XCTAssertTrue(PlayerQuickPanelView.hdr10SwitchRowShowsChevron)
+
+        // Scrubber delta track, 10 s finish-time bucketing & focus knob sizing
+        let scrubState = PlayerScrubState()
+        scrubState.targetSeconds = 121
+        XCTAssertEqual(scrubState.bucketedFinishSeconds, 121)
+        scrubState.targetSeconds = 125
+        XCTAssertEqual(scrubState.bucketedFinishSeconds, 121)
+        scrubState.targetSeconds = 130
+        XCTAssertEqual(scrubState.bucketedFinishSeconds, 130)
+
+        XCTAssertEqual(TimelineScrubberLeafView.scrubDeltaFillOpacity, 0.42, accuracy: 0.001)
+        let fwd = TimelineScrubberLeafView.scrubTrackSegments(originRatio: 0.35, targetRatio: 0.67)
+        XCTAssertEqual(fwd.solidEndRatio, 0.35, accuracy: 0.001)
+        XCTAssertEqual(fwd.deltaStartRatio, 0.35, accuracy: 0.001)
+        XCTAssertEqual(fwd.deltaEndRatio, 0.67, accuracy: 0.001)
+        let back = TimelineScrubberLeafView.scrubTrackSegments(originRatio: 0.67, targetRatio: 0.35)
+        XCTAssertEqual(back.solidEndRatio, 0.35, accuracy: 0.001)
+        XCTAssertEqual(back.deltaStartRatio, 0.35, accuracy: 0.001)
+        XCTAssertEqual(back.deltaEndRatio, 0.67, accuracy: 0.001)
+        XCTAssertEqual(TimelineScrubberLeafView.barHeight(isScrubbing: false, isTimelineFocused: true), 6.0, accuracy: 0.01)
+        XCTAssertLessThan(TimelineScrubberLeafView.barHeight(isScrubbing: false, isTimelineFocused: false), TimelineScrubberLeafView.barHeight(isScrubbing: false, isTimelineFocused: true))
+        XCTAssertTrue(TimelineScrubberLeafView.showsKnobFocusHalo(isScrubbing: false, isTimelineFocused: true))
+        XCTAssertFalse(TimelineScrubberLeafView.showsKnobFocusHalo(isScrubbing: false, isTimelineFocused: false))
+        XCTAssertGreaterThan(ScrubPreviewBubbleView.thumbnailInnerBorderWidth, 0)
+
+        // Kveldslys outline width scaling
+        let p100 = try XCTUnwrap(SubtitleOverlayView.makePlainStyledPair("Test", pointSize: 42, preset: .white100, rangeMode: .hdr10, applyOutline: true).outline)
+        let p50 = try XCTUnwrap(SubtitleOverlayView.makePlainStyledPair("Test", pointSize: 42, preset: .soft50, rangeMode: .hdr10, applyOutline: true).outline)
+        let w100 = (p100.attribute(.strokeWidth, at: 0, effectiveRange: nil) as? NSNumber)?.doubleValue ?? 0
+        let w50 = (p50.attribute(.strokeWidth, at: 0, effectiveRange: nil) as? NSNumber)?.doubleValue ?? 0
+        XCTAssertGreaterThan(w100, w50)
+
+        // Balanced 2-column Next Episode card geometry
+        let nextEp = TvNextEpisodeSummary(itemId: "episode:test:5", season: 2, episode: 5, title: "Eksempel", runtimeSeconds: 2880, stillUrl: "/preview-art/teal-backdrop.png")
+        XCTAssertEqual(SeriesNextEpisodeCardView.headerMetadataLabel(for: nextEp), "Neste episode\u{00A0}· S2 E5\u{00A0}· 48 min")
+        struct NextCardHost: View {
+            let nextEp: TvNextEpisodeSummary
+            @FocusState var prompt: SeriesPromptControl?
+            var body: some View {
+                SeriesNextEpisodeCardView(next: nextEp, seriesTitle: "Testserie", client: nil, autoPlayEnabled: true, remainingCountdownSeconds: 7, focusBinding: $prompt, onPlayNow: {}, onDismiss: {})
+            }
+        }
+        let nextFit = UIHostingController(rootView: NextCardHost(nextEp: nextEp)).sizeThatFits(in: CGSize(width: 1920, height: 1080))
+        XCTAssertEqual(nextFit.width, 672, accuracy: 1.0)
+        XCTAssertLessThanOrEqual(nextFit.height, 200)
+
+        // NerdHUD formatting via LunaByteFormatter MiB helper
+        XCTAssertEqual(NerdHUDView.formatBitrateSummary(instantMbps: nil, averageMbps: nil), "Måler…")
+        XCTAssertEqual(NerdHUDView.formatBitrateSummary(instantMbps: 42.5, averageMbps: 38.0), "42,5 Mbps (snitt 38,0 Mbps)")
+        XCTAssertEqual(NerdHUDView.formatBufferAndNetworkSummary(throughputMbps: nil, forwardBufferSeconds: 0, readerWindowAheadBytes: nil, sessionCacheForwardBytes: 0), "Måler…")
+        XCTAssertEqual(NerdHUDView.formatBufferAndNetworkSummary(throughputMbps: 120, forwardBufferSeconds: 12.5, readerWindowAheadBytes: 2_621_440, sessionCacheForwardBytes: 0), "120 Mbps · 12,5 s buffer · +2,5 MiB vindu")
+        XCTAssertEqual(NerdHUDView.formatSessionCacheBytes(2_621_440), "+2,5 MiB RAM-buffer")
+        XCTAssertEqual(NerdHUDView.formatEditionAndMemorySummary(tierLabel: "På NVMe", rssMb: nil, sessionCacheLabel: nil), "På NVMe")
+        XCTAssertEqual(NerdHUDView.formatEditionAndMemorySummary(tierLabel: "På NVMe", rssMb: 412, sessionCacheLabel: "+2,5 MiB RAM-buffer"), "På NVMe · 412 MB RAM · +2,5 MiB RAM-buffer")
+    }
 }

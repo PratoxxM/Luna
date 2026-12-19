@@ -20,124 +20,6 @@ private func scheduleSyncResetFocusRecovery(
     }
 }
 
-// MARK: - Sync Stepper Rail
-
-/// Unified recessed dark capsule stepper group (`Nullstill` optional + `−25 ms` / `+25 ms`)
-/// matching `LunaSegmentedControl` visually across Settings and Player drawers.
-struct LunaSyncStepperControl: View {
-    private enum InternalFocus: Hashable {
-        case reset
-        case minus
-        case plus
-    }
-
-    let minusLabel: String
-    let plusLabel: String
-    var resetTitle: String = "Nullstill"
-    let isNonZero: Bool
-    var compact: Bool = true
-    var hdrSafe: Bool = false
-    var isEnabled: Bool = true
-    var externalFocus: FocusState<String?>.Binding? = nil
-    var focusPrefix: String = "sync"
-    let onMinus: () -> Void
-    let onReset: () -> Void
-    let onPlus: () -> Void
-
-    @FocusState private var internalFocus: InternalFocus?
-    @State private var resetFocusTask: Task<Void, Never>? = nil
-
-    private var resetID: String { "\(focusPrefix)-zero" }
-    private var minusID: String { "\(focusPrefix)-minus" }
-    private var plusID: String { "\(focusPrefix)-plus" }
-
-    private var isResetFocused: Bool {
-        if let externalFocus { return externalFocus.wrappedValue == resetID }
-        return internalFocus == .reset
-    }
-
-    private var isMinusFocused: Bool {
-        if let externalFocus { return externalFocus.wrappedValue == minusID }
-        return internalFocus == .minus
-    }
-
-    private var isPlusFocused: Bool {
-        if let externalFocus { return externalFocus.wrappedValue == plusID }
-        return internalFocus == .plus
-    }
-
-    var body: some View {
-        let hideFirstDivider = isResetFocused || isMinusFocused || isNonZero
-        let hideSecondDivider = isMinusFocused || isPlusFocused
-
-        HStack(spacing: 4) {
-            if isNonZero {
-                stepperButton(
-                    title: resetTitle,
-                    state: LunaSegmentedControlState.resolve(isSelected: true, isFocused: isResetFocused),
-                    externalID: resetID,
-                    internalTarget: .reset,
-                    action: handleReset
-                )
-
-                Rectangle()
-                    .fill(LunaTheme.rowSeparator.opacity(hideFirstDivider ? 0 : 0.85))
-                    .frame(width: 1, height: compact ? 20 : 24)
-            }
-
-            stepperButton(
-                title: minusLabel,
-                state: LunaSegmentedControlState.resolve(isSelected: false, isFocused: isMinusFocused),
-                externalID: minusID,
-                internalTarget: .minus,
-                action: onMinus
-            )
-
-            Rectangle()
-                .fill(LunaTheme.rowSeparator.opacity(hideSecondDivider ? 0 : 0.85))
-                .frame(width: 1, height: compact ? 20 : 24)
-
-            stepperButton(
-                title: plusLabel,
-                state: LunaSegmentedControlState.resolve(isSelected: false, isFocused: isPlusFocused),
-                externalID: plusID,
-                internalTarget: .plus,
-                action: onPlus
-            )
-        }
-        .padding(4)
-        .background(Capsule().fill(LunaTheme.segmentedWellFill))
-        .overlay(Capsule().strokeBorder(LunaTheme.segmentedWellRimGradient, lineWidth: 0.9).allowsHitTesting(false))
-        .focusSection()
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1.0 : 0.45)
-        .onDisappear { resetFocusTask?.cancel(); resetFocusTask = nil }
-    }
-
-    @ViewBuilder
-    private func stepperButton(title: String, state: LunaSegmentedControlState, externalID: String, internalTarget: InternalFocus, action: @escaping () -> Void) -> some View {
-        let base = Button(action: action) {
-            LunaSegmentedSegmentLabel(title: title, state: state, compact: compact, hdrSafe: hdrSafe)
-        }.lunaChromelessButton(Capsule())
-        if let externalFocus { base.id(externalID).focused(externalFocus, equals: externalID) }
-        else { base.focused($internalFocus, equals: internalTarget) }
-    }
-
-    private func handleReset() {
-        scheduleSyncResetFocusRecovery(
-            existingTask: &resetFocusTask,
-            moveFocusToPlus: moveFocusToPlus,
-            isOnPlusOrMinus: { isPlusFocused || isMinusFocused }
-        )
-        onReset()
-    }
-
-    private func moveFocusToPlus() {
-        if let externalFocus { externalFocus.wrappedValue = plusID }
-        else { internalFocus = .plus }
-    }
-}
-
 // MARK: - Inline Sync Stepper
 
 /// Unified recessed `#14100C` capsule stepper (`[-X ms | active value | +X ms]`).
@@ -153,13 +35,7 @@ struct LunaInlineSyncStepper: View {
     nonisolated static var wellFillColor: Color { LunaTheme.segmentedWellFill }
 
     nonisolated static func formattedOffset(_ offsetMs: Int) -> String {
-        if offsetMs > 0 {
-            return "+\(offsetMs) ms"
-        }
-        if offsetMs < 0 {
-            return "\u{2212}\(abs(offsetMs)) ms"
-        }
-        return "0 ms"
+        PlaybackSyncTimingPolicy.formatSignedDelayMs(offsetMs)
     }
 
     nonisolated static func isCenterResetEnabled(offsetMs: Int, isEnabled: Bool = true) -> Bool {
@@ -380,11 +256,6 @@ struct LunaToggleSwitch: View {
     nonisolated static func resolveBorderColor(isOn: Bool, isFocused: Bool) -> Color {
         if isFocused { return LunaTheme.controlFocusedBorderColor }
         return isOn ? LunaTheme.champagneLight.opacity(0.36) : LunaTheme.linenPrimary.opacity(0.12)
-    }
-
-    nonisolated static func resolveBorderWidth(isOn: Bool, isFocused: Bool) -> CGFloat {
-        if isFocused { return LunaTheme.controlFocusedBorderWidth }
-        return isOn ? LunaTheme.controlSelectedBorderWidth : LunaTheme.topLitBorderWidth
     }
 
     var body: some View {

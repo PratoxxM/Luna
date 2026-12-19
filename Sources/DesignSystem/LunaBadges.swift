@@ -7,90 +7,65 @@ struct LunaArtBadge: View {
     nonisolated static let badgeVerticalPadding: CGFloat = 6
     nonisolated static let badgeMinWidth: CGFloat = 92
 
-    let label: String?
-    let systemImage: String?
+    let label: String
     let dotColor: Color?
-    let iconColor: Color
 
     init(
         label: String,
         dotColor: Color? = nil
     ) {
         self.label = label
-        self.systemImage = nil
         self.dotColor = dotColor
-        self.iconColor = LunaTheme.linenPrimary
-    }
-
-    private init(systemImage: String, iconColor: Color) {
-        self.label = nil
-        self.systemImage = systemImage
-        self.dotColor = nil
-        self.iconColor = iconColor
-    }
-
-    static func watchedCheckmark() -> LunaArtBadge {
-        LunaArtBadge(systemImage: "checkmark", iconColor: LunaTheme.champagneLight)
     }
 
     var body: some View {
-        if label == nil, let systemImage {
-            Image(systemName: systemImage)
-                .font(LunaTheme.Font.badge.weight(.semibold))
-                .foregroundStyle(iconColor)
-                .frame(width: 32, height: 32)
-                .lunaSmokedSurface(isCapsule: true)
-                .shadow(color: Color.black.opacity(0.45), radius: 4, x: 0, y: 1)
-        } else if let label {
-            let badgeShape = RoundedRectangle(cornerRadius: Self.badgeCornerRadius, style: .continuous)
-            HStack(spacing: 6) {
-                if let dotColor {
-                    Circle()
-                        .fill(dotColor)
-                        .frame(width: 6, height: 6)
-                }
-                Text(label)
-                    .font(LunaTheme.Font.badge.weight(.medium))
-                    .tracking(0.25)
-                    .foregroundStyle(LunaTheme.linenPrimary.opacity(0.92))
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
+        let badgeShape = RoundedRectangle(cornerRadius: Self.badgeCornerRadius, style: .continuous)
+        HStack(spacing: 6) {
+            if let dotColor {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 6, height: 6)
             }
-            .padding(.horizontal, Self.badgeHorizontalPadding)
-            .padding(.vertical, Self.badgeVerticalPadding)
-            .frame(minWidth: Self.badgeMinWidth)
-            .background {
-                ZStack {
-                    badgeShape.fill(Color(red: 32.0 / 255.0, green: 25.0 / 255.0, blue: 19.0 / 255.0).opacity(0.76))
-                    badgeShape.fill(
-                        LinearGradient(
-                            colors: [LunaTheme.warmSpecular.opacity(0.08), .clear],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                }
-            }
-            .overlay {
-                badgeShape
-                    .strokeBorder(
-                        LunaTheme.topLightEdgeGradient(
-                            topColor: LunaTheme.specularRimTop.opacity(0.32),
-                            sideColor: LunaTheme.warmSpecular.opacity(0.05)
-                        ),
-                        lineWidth: 0.85
-                    )
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 3)
+            Text(label)
+                .font(LunaTheme.Font.badge.weight(.medium))
+                .tracking(0.25)
+                .foregroundStyle(LunaTheme.linenPrimary.opacity(0.92))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
+        .padding(.horizontal, Self.badgeHorizontalPadding)
+        .padding(.vertical, Self.badgeVerticalPadding)
+        .frame(minWidth: Self.badgeMinWidth)
+        .background {
+            ZStack {
+                badgeShape.fill(Color(red: 32.0 / 255.0, green: 25.0 / 255.0, blue: 19.0 / 255.0).opacity(0.76))
+                badgeShape.fill(
+                    LinearGradient(
+                        colors: [LunaTheme.warmSpecular.opacity(0.08), .clear],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+        }
+        .overlay {
+            badgeShape
+                .strokeBorder(
+                    LunaTheme.topLightEdgeGradient(
+                        topColor: LunaTheme.specularRimTop.opacity(0.32),
+                        sideColor: LunaTheme.warmSpecular.opacity(0.05)
+                    ),
+                    lineWidth: 0.85
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 3)
     }
 }
 
 /// Top-right frameless smoked-glass `Ny ep.` badge without leading bullet dot.
 struct LunaNewEpisodeCornerBadge: View {
     nonisolated static let labelText: String = "Ny ep."
-    nonisolated static let showsLeadingDot: Bool = false
 
     var body: some View {
         LunaArtBadge(label: Self.labelText)
@@ -233,55 +208,6 @@ struct LunaCardProgressBar: View {
     }
 }
 
-/// Subtle `8 pt` storage tier indicator placed ahead of card/detail metadata text (never over artwork).
-struct LunaTierDotView: View {
-    enum TierIndicatorStyle: Equatable, Sendable {
-        case nvme
-        case archive
-        case split
-        case none
-    }
-
-    let availability: TvAvailabilityInfo
-
-    init(availability: TvAvailabilityInfo) {
-        self.availability = availability
-    }
-
-    nonisolated static func resolveIndicatorStyle(for availability: TvAvailabilityInfo) -> TierIndicatorStyle {
-        if availability.isLocalSplit { return .split }
-        if availability.isLocalNvme { return .nvme }
-        if availability.isLocalArchive { return .archive }
-        return .none
-    }
-
-    var body: some View {
-        switch Self.resolveIndicatorStyle(for: availability) {
-        case .nvme:
-            Circle()
-                .fill(LunaTheme.tierNvme)
-                .frame(width: 8, height: 8)
-                .accessibilityLabel(availability.resolvedBenefitLabel)
-        case .archive:
-            Circle()
-                .strokeBorder(LunaTheme.tierArchive, lineWidth: 1.5)
-                .frame(width: 8, height: 8)
-                .accessibilityLabel(availability.resolvedBenefitLabel)
-        case .split:
-            Circle()
-                .fill(LunaTheme.tierNvme)
-                .overlay(
-                    Circle()
-                        .strokeBorder(LunaTheme.tierArchive, lineWidth: 1.5)
-                )
-                .frame(width: 8, height: 8)
-                .accessibilityLabel(availability.resolvedBenefitLabel)
-        case .none:
-            EmptyView()
-        }
-    }
-}
-
 /// Canonical `56×56 pt` circular icon button:
 /// - Unfocused: `#211A14` surface + `#B8A997` icon (or `#292119` + `#D6B77A` when selected)
 /// - Focused: `#292119` surface + `1.5 pt` `#D6B77A` border + `#F4EBDD` icon + two-layer focus lift.
@@ -332,13 +258,6 @@ struct LunaIconButton: View {
         default:
             return .medium
         }
-    }
-
-    nonisolated static func resolveBorderColor(
-        isFocused: Bool,
-        isSelected: Bool
-    ) -> Color {
-        .clear
     }
 
     var body: some View {

@@ -151,13 +151,9 @@ private struct BackdropCardFocusContentView: View {
                     .clipped()
 
                     if progressBar.isVisible {
-                        LinearGradient(
-                            stops: [
-                                .init(color: .clear, location: BackdropCardView.progressScrimStartLocation),
-                                .init(color: LunaTheme.espressoBase.opacity(0.72), location: 1.0),
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
+                        LunaCardProgressScrim(
+                            startLocation: BackdropCardView.progressScrimStartLocation,
+                            bottomOpacity: 0.72
                         )
                     } else if variant == .continueWatching {
                         LinearGradient(
@@ -196,41 +192,43 @@ private struct BackdropCardFocusContentView: View {
 
                         if variant == .continueWatching {
                             VStack(alignment: .leading, spacing: 12) {
-                                HStack {
-                                    Spacer(minLength: 0)
+                                if showsFocusedPlayBadge {
+                                    HStack {
+                                        Spacer(minLength: 0)
 
-                                    Image(systemName: "play.fill")
-                                        .font(LunaTheme.Font.pillIcon)
-                                        .foregroundStyle(BackdropCardView.continuePlayTriangleColor)
-                                        .offset(x: BackdropCardView.continuePlayTriangleOffsetX)
-                                        .frame(
-                                            width: LunaTokens.Layout.playBadgeSize,
-                                            height: LunaTokens.Layout.playBadgeSize
-                                        )
-                                        .background {
-                                            ZStack {
-                                                Circle().fill(LunaTheme.espressoBase.opacity(0.68))
-                                                Circle().fill(LunaTheme.surfaceCard.opacity(0.32))
+                                        Image(systemName: "play.fill")
+                                            .font(LunaTheme.Font.pillIcon)
+                                            .foregroundStyle(BackdropCardView.continuePlayTriangleColor)
+                                            .offset(x: BackdropCardView.continuePlayTriangleOffsetX)
+                                            .frame(
+                                                width: LunaTokens.Layout.playBadgeSize,
+                                                height: LunaTokens.Layout.playBadgeSize
+                                            )
+                                            .background {
+                                                ZStack {
+                                                    Circle().fill(LunaTheme.espressoBase.opacity(0.68))
+                                                    Circle().fill(LunaTheme.surfaceCard.opacity(0.32))
+                                                }
                                             }
-                                        }
-                                        .overlay(
-                                            Circle()
-                                                .strokeBorder(
-                                                    LinearGradient(
-                                                        stops: [
-                                                            .init(color: LunaTheme.specularRimTop.opacity(0.68), location: 0.0),
-                                                            .init(color: LunaTheme.specularRimMid.opacity(0.34), location: 0.50),
-                                                            .init(color: LunaTheme.specularRimBottom.opacity(0.20), location: 1.0),
-                                                        ],
-                                                        startPoint: .top,
-                                                        endPoint: .bottom
-                                                    ),
-                                                    lineWidth: 1.0
-                                                )
-                                                .allowsHitTesting(false)
-                                        )
-                                        .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
-                                        .opacity(showsFocusedPlayBadge ? 1.0 : 0.0)
+                                            .overlay(
+                                                Circle()
+                                                    .strokeBorder(
+                                                        LinearGradient(
+                                                            stops: [
+                                                                .init(color: LunaTheme.specularRimTop.opacity(0.68), location: 0.0),
+                                                                .init(color: LunaTheme.specularRimMid.opacity(0.34), location: 0.50),
+                                                                .init(color: LunaTheme.specularRimBottom.opacity(0.20), location: 1.0),
+                                                            ],
+                                                            startPoint: .top,
+                                                            endPoint: .bottom
+                                                        ),
+                                                        lineWidth: 1.0
+                                                    )
+                                                    .allowsHitTesting(false)
+                                            )
+                                            .shadow(color: Color.black.opacity(0.45), radius: 8, x: 0, y: 4)
+                                    }
+                                    .transition(.opacity)
                                 }
 
                                 progressBar
@@ -241,7 +239,6 @@ private struct BackdropCardFocusContentView: View {
                     }
                 }
                 .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: LunaTheme.cardRadius, style: .continuous))
                 .lunaOptionalZoomTransitionSource(id: zoomTransitionID, in: zoomTransitionNamespace)
                 .lunaCardFocusFrame(
                     cornerRadius: LunaTheme.cardRadius,

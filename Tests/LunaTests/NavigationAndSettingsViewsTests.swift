@@ -385,11 +385,24 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
     }
 
     @MainActor
-    func testSearchFocusSettingsBadgesAndMoreSheetSeasonAction() throws {
-        XCTAssertFalse(SearchView.shouldForceKindFilterEntryFocus(trimmedQuery: ""))
-        XCTAssertTrue(SearchView.shouldForceKindFilterEntryFocus(trimmedQuery: "Dune"))
+    func testShellAtmospherePairingQRSettingsAndMoreSheetSeasonAction() throws {
         XCTAssertTrue(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, isOnTopSearchField: true))
         XCTAssertFalse(SearchView.shouldRevealTopBarOnUpMove(isRootTab: true, isActiveTab: true, directionIsUp: true, isOnTopSearchField: false))
+        XCTAssertEqual(TopBarTabPillButton.restingIndicatorBottomPadding, 1.0, accuracy: 0.1)
+        XCTAssertEqual(TopBarTabPillButton.restingIndicatorWidthRatio, 0.62, accuracy: 0.001)
+        XCTAssertEqual(TopBarTabPillButton.restingIndicatorWidth(forTextWidth: 100), 62.0, accuracy: 0.1)
+        XCTAssertEqual(LunaTopBarView.emblemToTabsSpacing, 28.0, accuracy: 0.1)
+        XCTAssertEqual(LunaTopBarView.primaryTabSpacing, 16.0, accuracy: 0.1)
+        XCTAssertEqual(LunaCrescentMarkView.organicTiltDegrees, -17.0, accuracy: 0.1)
+        XCTAssertFalse(LunaCrescentShape().path(in: CGRect(x: 0, y: 0, width: 100, height: 100)).isEmpty)
+        XCTAssertEqual(LunaScrollEdgeVignette.scrolledTopHeight, 52.0, accuracy: 0.1)
+        XCTAssertEqual(LunaScrollEdgeVignette.scrollableBottomHeight, 36.0, accuracy: 0.1)
+
+        XCTAssertTrue(TopBarTabPillButton.isUtilityActiveResting(isActive: true, isFocused: false, isBarFocused: false))
+        XCTAssertFalse(TopBarTabPillButton.isUtilityActiveResting(isActive: true, isFocused: true, isBarFocused: true))
+        try assertRGB(TopBarTabPillButton.utilityActiveRestingFill, r: 40, g: 31, b: 23)
+        try assertRGB(TopBarTabPillButton.utilityActiveRestingIconColor, r: 223, g: 194, b: 140)
+        XCTAssertEqual(TopBarTabPillButton.utilityActiveRestingBorderOpacity, 0.34, accuracy: 0.001)
         XCTAssertEqual(
             TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: false, isBarFocused: false, isIconOnly: true),
             TopBarTabPillButton.utilityActiveRestingIconColor
@@ -398,16 +411,29 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
             TopBarTabPillButton.resolveTextColor(isActive: true, isFocused: true, isBarFocused: true, isIconOnly: true),
             LunaTheme.linenPrimary
         )
-        let badges = SettingsAudioVideoSectionView.roomProfileBadgeLabels(
-            lockMode: .auto,
-            supportsDolbyVision: false,
-            supportsHDR10: true,
-            supportsHLG: true,
-            activeRoomName: "Stua",
-            speakerLayout: "5.1.2"
-        )
-        XCTAssertEqual(badges.hdmi, "HDMI: HDR10+")
-        XCTAssertEqual(badges.active, "Aktiv: Stua 5.1.2")
+
+        // Static deterministic 128×128 anti-banding dither tile
+        XCTAssertEqual(AmbientBackdropView.ditherTileSize, 128)
+        XCTAssertEqual(AmbientBackdropView.ditherTileOpacity, 0.015, accuracy: 0.001)
+        let tileA = try XCTUnwrap(AmbientBackdropView.makeDeterministicDitherCGImage())
+        let tileB = try XCTUnwrap(AmbientBackdropView.makeDeterministicDitherCGImage())
+        let bytesA = try XCTUnwrap(tileA.dataProvider?.data as Data?)
+        XCTAssertEqual(bytesA, try XCTUnwrap(tileB.dataProvider?.data as Data?))
+        XCTAssertGreaterThan(Set(bytesA).count, 200)
+
+        // Onboarding QR renderer & status pill copy
+        let qrImage = try XCTUnwrap(LunaPairingQRRenderer.makeCGImage(for: "https://example.invalid/tv/pair?code=482917"))
+        XCTAssertGreaterThan(qrImage.width, 20)
+        XCTAssertGreaterThan(qrImage.height, 20)
+        let hostURL = try XCTUnwrap(URL(string: "https://example.invalid"))
+        XCTAssertEqual(PairingOnboardingView.statusPillText(baseURL: hostURL, isExpired: false), "Venter på godkjenning · example.invalid")
+        XCTAssertEqual(PairingOnboardingView.statusPillText(baseURL: hostURL, isExpired: true), "Kode utløpt · example.invalid")
+
+        // Settings two-tier sidebar, natural room profile subtitle, live subtitle preview & storage
+        let sdrAuto = SettingsAudioVideoSectionView.roomProfileNaturalSubtitle(lockMode: .auto, supportsDolbyVision: false, supportsHDR10: false, supportsHLG: false, activeRoomName: "Stua", speakerLayout: "5.1.2")
+        XCTAssertEqual(sdrAuto.prefix + sdrAuto.detail, "Oppdaget automatisk: Stua\u{00A0}· SDR\u{00A0}· 5.1.2")
+        let hdrAuto = SettingsAudioVideoSectionView.roomProfileNaturalSubtitle(lockMode: .auto, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: false, activeRoomName: "Stua", speakerLayout: "5.1.2", supportsAtmos: true)
+        XCTAssertEqual(hdrAuto.prefix + hdrAuto.detail, "Oppdaget automatisk: Stua\u{00A0}· HDR10+\u{00A0}· Atmos 5.1.2")
 
         XCTAssertEqual(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .subtitles, selectedCategory: .audioAndVideo), .subtitles)
         XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .audioAndVideo, selectedCategory: .audioAndVideo))
@@ -416,10 +442,33 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: true, isSelected: true), LunaTheme.controlFocusedTop)
         XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: true), LunaTheme.sidebarSelectedRestingFill)
         XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: false), .clear)
+        XCTAssertEqual(SettingsView.sidebarRowVisualState(isFocused: true, isSelected: true), .focused)
+        XCTAssertEqual(SettingsView.sidebarRowVisualState(isFocused: false, isSelected: true), .selectedResting)
+        XCTAssertEqual(SettingsView.sidebarRowVisualState(isFocused: false, isSelected: false), .unselected)
+        XCTAssertTrue(SettingsView.sidebarRowUsesSpecularRim(isFocused: true, isSelected: true))
+        XCTAssertFalse(SettingsView.sidebarRowUsesSpecularRim(isFocused: false, isSelected: true))
+        XCTAssertFalse(SettingsView.sidebarRowUsesSpecularRim(isFocused: false, isSelected: false))
         XCTAssertEqual(SettingsSectionPanel<EmptyView>.headerFont, LunaTheme.Font.sectionSerif)
         XCTAssertEqual(SettingsAdvancedSectionView.audioSyncRowAxis, .horizontal)
+        XCTAssertEqual(SettingsAdvancedSectionView.audioSyncTitle, "Fast lydsynk (HDMI / eARC)")
+        XCTAssertEqual(SettingsSubtitlesSectionView.kveldslysRowAxis, .horizontal)
+        XCTAssertGreaterThanOrEqual(SettingsSubtitlePreviewStripView.stripHeight, 76)
+        XCTAssertLessThanOrEqual(SettingsSubtitlePreviewStripView.stripHeight, 84)
+        XCTAssertEqual(SettingsSubtitlePreviewStripView.previewPointSize(for: .small), 22.0)
+        XCTAssertEqual(SettingsSubtitlePreviewStripView.previewPointSize(for: .normal), 26.0)
+        XCTAssertEqual(SettingsSubtitlePreviewStripView.previewPointSize(for: .large), 30.0)
+        XCTAssertGreaterThanOrEqual(SettingsStorageCapacityCard.barHeight, 10.0)
         XCTAssertEqual(SettingsStorageCapacityCard.nvmeBarColor, LunaTheme.champagneLight)
         XCTAssertEqual(SettingsStorageCapacityCard.archiveBarColor, LunaTheme.sandMuted)
+        XCTAssertFalse(SettingsServerDiagnosticsSectionView.maintenanceRowsAreDestructive)
+        XCTAssertEqual(SettingsServerDiagnosticsSectionView.clearCacheRowTitle(formattedCacheSize: "5,7 MB", cacheBytes: 5_976_883), "Tøm hurtigbuffer\u{00A0}· 5,7 MB")
+        XCTAssertEqual(SettingsServerDiagnosticsSectionView.clearCacheRowTitle(formattedCacheSize: "0 MB", cacheBytes: 0), "Tøm hurtigbuffer")
+
+        let previewScope = try IsolatedDefaultsScope(prefix: "luna.test.nav.subpreview")
+        defer { previewScope.cleanup() }
+        let stripFit = UIHostingController(rootView: SettingsSubtitlePreviewStripView(comfort: ComfortPreferences(defaults: previewScope.defaults))).sizeThatFits(in: CGSize(width: 1200, height: 240))
+        XCTAssertGreaterThan(stripFit.width, 400)
+        XCTAssertLessThanOrEqual(stripFit.height, 140)
 
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
         let host = UIHostingController(

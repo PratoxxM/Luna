@@ -135,28 +135,6 @@ struct LunaPillButton: View {
         )
     }
 
-    nonisolated static func resolveBorderColor(
-        isFocused: Bool,
-        isSelected: Bool,
-        emphasizedSelection: Bool = false,
-        prominence: LunaButtonProminence,
-        accent: LunaButtonAccent
-    ) -> Color {
-        // Flat borders removed across Section 2; top-lit gradient handles resting glass edges.
-        .clear
-    }
-
-    nonisolated static func showsFocusedOuterRing(
-        isFocused: Bool,
-        isSelected: Bool,
-        emphasizedSelection: Bool = false,
-        prominence: LunaButtonProminence,
-        accent: LunaButtonAccent = .amber
-    ) -> Bool {
-        // White tvOS focus rings are strictly forbidden (Section 3.1).
-        false
-    }
-
     nonisolated static func resolveRestingFill(
         isSelected: Bool,
         emphasizedSelection: Bool,

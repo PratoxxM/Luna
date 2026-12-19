@@ -7,37 +7,6 @@ struct SettingsAudioVideoSectionView: View {
 
     let caps: DisplayCapabilities
 
-    nonisolated static func roomProfileBadgeLabels(
-        lockMode: RoomProfileLockMode,
-        supportsDolbyVision: Bool,
-        supportsHDR10: Bool,
-        supportsHLG: Bool,
-        activeRoomName: String,
-        speakerLayout: String
-    ) -> (hdmi: String, active: String) {
-        let hdmiLabel: String = {
-            if supportsDolbyVision { return "Dolby Vision" }
-            if supportsHDR10 { return "HDR10+" }
-            if supportsHLG { return "HLG" }
-            return "SDR"
-        }()
-        let room = activeRoomName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolvedRoom: String = {
-            switch lockMode {
-            case .stua: return "Stua"
-            case .kjellerstua: return "Kjellerstua"
-            case .auto: return room.isEmpty ? "Standard" : room
-            }
-        }()
-        let layout = speakerLayout.trimmingCharacters(in: .whitespacesAndNewlines)
-        let activeValue = layout.isEmpty ? resolvedRoom : "\(resolvedRoom) \(layout)"
-        return ("HDMI: \(hdmiLabel)", "Aktiv: \(activeValue)")
-    }
-
-    nonisolated static func roomProfileStatusLine(badges: (hdmi: String, active: String)) -> String {
-        "\(badges.hdmi)\u{00A0}· \(badges.active)"
-    }
-
     nonisolated static func roomProfileNaturalSubtitle(
         lockMode: RoomProfileLockMode,
         supportsDolbyVision: Bool,
@@ -168,7 +137,6 @@ struct SettingsAudioVideoSectionView: View {
 
 struct SettingsSubtitlesSectionView: View {
     nonisolated static let kveldslysRowAxis: Axis = .horizontal
-    nonisolated static let showsLiveSubtitlePreviewStrip: Bool = true
 
     @Environment(ComfortPreferences.self) private var comfort
 

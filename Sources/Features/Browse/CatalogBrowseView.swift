@@ -72,7 +72,7 @@ struct CatalogBrowseView: View {
 
                 CatalogFilterBarView(
                     categoryTitle: viewModel.headerTitle,
-                    availableGenres: viewModel.availableGenres,
+                    realGenres: viewModel.realGenres,
                     selectedSort: $viewModel.selectedSort,
                     localOnly: $viewModel.localOnly,
                     unwatchedOnly: $viewModel.unwatchedOnly,
@@ -159,7 +159,8 @@ struct CatalogBrowseView: View {
                     } else {
                         LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
                             let prefetchThreshold = max(0, items.count - 6)
-                            ForEach(Array(items.enumerated()), id: \.element.id) { idx, card in
+                            let firstItemID = items.first?.id
+                            ForEach(items) { card in
                                 PosterCardView(
                                     card: card,
                                     client: client,
@@ -184,7 +185,7 @@ struct CatalogBrowseView: View {
                                 )
                                 .id(card.id)
                                 .lunaTrackMountedCard(id: card.id, in: mountedTracker)
-                                .prefersDefaultFocus(!isRootTab && idx == 0, in: catalogGridNamespace)
+                                .prefersDefaultFocus(!isRootTab && card.id == firstItemID, in: catalogGridNamespace)
                                 .contextMenu {
                                     StandardPosterContextMenuItems(
                                         card: card,
@@ -205,14 +206,16 @@ struct CatalogBrowseView: View {
                                     )
                                 }
                                 .onAppear {
-                                    ArtworkPipeline.shared.prefetchUpcomingCards(
-                                        in: items,
-                                        afterIndex: idx,
-                                        scope: "catalog:\(viewModel.mediaType)",
-                                        client: client
-                                    )
-                                    if idx >= prefetchThreshold && viewModel.hasMore && !viewModel.isLoadingMore {
-                                        viewModel.scheduleLoadNextPage(session: sessionStore)
+                                    if let idx = items.firstIndex(where: { $0.id == card.id }) {
+                                        ArtworkPipeline.shared.prefetchUpcomingCards(
+                                            in: items,
+                                            afterIndex: idx,
+                                            scope: "catalog:\(viewModel.mediaType)",
+                                            client: client
+                                        )
+                                        if idx >= prefetchThreshold && viewModel.hasMore && !viewModel.isLoadingMore {
+                                            viewModel.scheduleLoadNextPage(session: sessionStore)
+                                        }
                                     }
                                 }
                             }

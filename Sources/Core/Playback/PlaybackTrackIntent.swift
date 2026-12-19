@@ -42,10 +42,6 @@ public enum PlaybackSyncTimingPolicy: Sendable {
         }
         return ms > 0 ? "+\(ms) ms" : "−\(ms.magnitude) ms"
     }
-
-    public static func headerTitle(baseTitle: String, delayMs: Int) -> String {
-        "\(baseTitle) · \(formatSignedDelayMs(delayMs))"
-    }
 }
 
 public struct PlaybackAudioTrackDescriptor: Identifiable, Equatable, Sendable {
