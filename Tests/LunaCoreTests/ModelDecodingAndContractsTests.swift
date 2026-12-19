@@ -639,4 +639,30 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityRange(usedBytes: 500_000_000_000, totalBytes: 900_000_000_000), "500 / 900 GB")
         XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityRange(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000), "12,8 / 20 TB")
     }
+
+    func testSynopsisPreviewResultAndSeasonWatchedDecoding() throws {
+        let shortRes = TvItemDetail.synopsisPreviewResult("Kort sammendrag.", maxCharacters: 128)
+        XCTAssertEqual(shortRes.text, "Kort sammendrag.")
+        XCTAssertFalse(shortRes.isTruncated)
+
+        let seriesOverview = "Erfarne eksperter hjelper familier med å ta tilbake styringen over hverdagsliv før problemene vokser over hodet på dem."
+        let longRes = TvItemDetail.synopsisPreviewResult(seriesOverview, maxCharacters: 112)
+        XCTAssertTrue(longRes.isTruncated)
+        XCTAssertTrue(longRes.text.hasSuffix("…"))
+        XCTAssertFalse(longRes.text.contains("hode…"))
+
+        let seasonWithProgress = try decode(
+            TvSeasonSummary.self,
+            #"{"seasonNumber":3,"name":"Season 3","episodeCount":10,"watchedCount":8,"watched":false}"#
+        )
+        XCTAssertEqual(seasonWithProgress.watchedCount, 8)
+        XCTAssertEqual(seasonWithProgress.watched, false)
+
+        let seasonMinimal = try decode(
+            TvSeasonSummary.self,
+            #"{"seasonNumber":1,"name":"Season 1","episodeCount":6}"#
+        )
+        XCTAssertNil(seasonMinimal.watchedCount)
+        XCTAssertNil(seasonMinimal.watched)
+    }
 }

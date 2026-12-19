@@ -47,6 +47,44 @@ struct AmbientBackdropView: View {
 
     nonisolated static let veilWarmHighlight = Color(red: 200.0 / 255.0, green: 164.0 / 255.0, blue: 104.0 / 255.0)
     nonisolated static let veilWarmShadow = Color(red: 125.0 / 255.0, green: 95.0 / 255.0, blue: 56.0 / 255.0)
+    nonisolated static let ditherTileSize: Int = 128
+    nonisolated static let ditherTileOpacity: Double = 0.015
+
+    nonisolated static func makeDeterministicDitherCGImage(size: Int = ditherTileSize) -> CGImage? {
+        let clampedSize = max(16, size)
+        let pixelCount = clampedSize * clampedSize
+        var pixels = [UInt8](repeating: 128, count: pixelCount)
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        for i in 0..<pixelCount {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            z = z ^ (z >> 31)
+            pixels[i] = UInt8(truncatingIfNeeded: z >> 56)
+        }
+        let colorSpace = CGColorSpaceCreateDeviceGray()
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData) else {
+            return nil
+        }
+        return CGImage(
+            width: clampedSize,
+            height: clampedSize,
+            bitsPerComponent: 8,
+            bitsPerPixel: 8,
+            bytesPerRow: clampedSize,
+            space: colorSpace,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
+    }
+
+    private static let cachedDitherUIImage: UIImage? = {
+        makeDeterministicDitherCGImage(size: ditherTileSize).map { UIImage(cgImage: $0, scale: 1.0, orientation: .up) }
+    }()
 
     nonisolated static let nordicStars: [NordicStarSpec] = [
         // Layer 1: ultra-fine stardust clustered strictly inside the diagonal moon/nebula corridor
@@ -105,70 +143,77 @@ struct AmbientBackdropView: View {
                 RadialGradient(
                     stops: [
                         .init(color: .clear, location: 0.0),
-                        .init(color: Color.black.opacity(0.14), location: 0.65),
-                        .init(color: Color.black.opacity(0.42), location: 1.0),
+                        .init(color: .clear, location: 0.42),
+                        .init(color: Color.black.opacity(0.07), location: 0.68),
+                        .init(color: Color.black.opacity(0.19), location: 0.86),
+                        .init(color: Color.black.opacity(0.34), location: 1.0),
                     ],
-                    center: UnitPoint(x: 0.5, y: 0.38),
-                    startRadius: 620,
-                    endRadius: 1240
+                    center: UnitPoint(x: 0.46, y: 0.36),
+                    startRadius: 520,
+                    endRadius: 1380
                 )
 
                 LinearGradient(
                     stops: [
-                        .init(color: .clear, location: 0.86),
-                        .init(color: Color.black.opacity(0.28), location: 1.0),
+                        .init(color: .clear, location: 0.80),
+                        .init(color: Color.black.opacity(0.10), location: 0.91),
+                        .init(color: Color.black.opacity(0.24), location: 1.0),
                     ],
                     startPoint: .top,
                     endPoint: .bottom
                 )
 
                 ZStack {
-                    // Primary diagonal top-left moonlight wash fading smoothly before card rows
+                    // Primary asymmetric diagonal moonlight wash fading smoothly before card rows
                     LinearGradient(
                         stops: [
-                            .init(color: Self.veilWarmShadow.opacity(0.135 * roomVeilScale), location: 0.0),
-                            .init(color: Self.veilWarmHighlight.opacity(0.065 * roomVeilScale), location: 0.32),
-                            .init(color: Self.veilWarmShadow.opacity(0.025 * roomVeilScale), location: 0.62),
-                            .init(color: .clear, location: 0.92),
+                            .init(color: Self.veilWarmShadow.opacity(0.125 * roomVeilScale), location: 0.0),
+                            .init(color: Self.veilWarmHighlight.opacity(0.072 * roomVeilScale), location: 0.24),
+                            .init(color: Self.veilWarmShadow.opacity(0.036 * roomVeilScale), location: 0.50),
+                            .init(color: Self.veilWarmShadow.opacity(0.012 * roomVeilScale), location: 0.74),
+                            .init(color: .clear, location: 0.96),
                         ],
                         startPoint: .topLeading,
-                        endPoint: UnitPoint(x: 0.72, y: 0.24)
+                        endPoint: UnitPoint(x: 0.76, y: 0.26)
                     )
 
-                    // Moon-anchored elliptical glow radiating from the upper-left crescent emblem
+                    // Moon-anchored asymmetric elliptical glow radiating from the upper-left crescent emblem
                     EllipticalGradient(
                         stops: [
-                            .init(color: Self.veilWarmHighlight.opacity(0.13 * roomVeilScale), location: 0.0),
-                            .init(color: Self.veilWarmShadow.opacity(0.08 * roomVeilScale), location: 0.38),
-                            .init(color: Self.veilWarmShadow.opacity(0.025 * roomVeilScale), location: 0.72),
+                            .init(color: Self.veilWarmHighlight.opacity(0.115 * roomVeilScale), location: 0.0),
+                            .init(color: Self.veilWarmShadow.opacity(0.072 * roomVeilScale), location: 0.28),
+                            .init(color: Self.veilWarmShadow.opacity(0.032 * roomVeilScale), location: 0.58),
+                            .init(color: Self.veilWarmShadow.opacity(0.010 * roomVeilScale), location: 0.82),
                             .init(color: .clear, location: 1.0),
                         ],
-                        center: UnitPoint(x: 0.13, y: 0.03),
+                        center: UnitPoint(x: 0.11, y: 0.02),
                         startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.56
+                        endRadiusFraction: 0.64
                     )
 
-                    // Soft upper-center nebula ribbon unifying the top bar
+                    // Soft offset nebula ribbon unifying the top bar without concentric rings
                     EllipticalGradient(
                         stops: [
-                            .init(color: Self.veilWarmHighlight.opacity(0.095 * roomVeilScale), location: 0.0),
-                            .init(color: Self.veilWarmShadow.opacity(0.045 * roomVeilScale), location: 0.48),
+                            .init(color: Self.veilWarmHighlight.opacity(0.075 * roomVeilScale), location: 0.0),
+                            .init(color: Self.veilWarmShadow.opacity(0.042 * roomVeilScale), location: 0.36),
+                            .init(color: Self.veilWarmShadow.opacity(0.015 * roomVeilScale), location: 0.68),
                             .init(color: .clear, location: 1.0),
                         ],
-                        center: UnitPoint(x: 0.43, y: 0.01),
+                        center: UnitPoint(x: 0.36, y: -0.02),
                         startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.46
+                        endRadiusFraction: 0.54
                     )
 
                     // Gentle upper-right warm whisper near utility buttons
                     EllipticalGradient(
                         stops: [
-                            .init(color: Self.veilWarmShadow.opacity(0.05 * roomVeilScale), location: 0.0),
+                            .init(color: Self.veilWarmShadow.opacity(0.040 * roomVeilScale), location: 0.0),
+                            .init(color: Self.veilWarmShadow.opacity(0.014 * roomVeilScale), location: 0.52),
                             .init(color: .clear, location: 1.0),
                         ],
-                        center: UnitPoint(x: 0.86, y: 0.02),
+                        center: UnitPoint(x: 0.88, y: 0.01),
                         startRadiusFraction: 0.0,
-                        endRadiusFraction: 0.28
+                        endRadiusFraction: 0.34
                     )
 
                     Canvas { context, size in
@@ -221,6 +266,15 @@ struct AmbientBackdropView: View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
+                }
+
+                // Static deterministic 128×128 monochrome micro-dither eliminates 8-bit gradient banding
+                if let ditherTile = Self.cachedDitherUIImage {
+                    Image(uiImage: ditherTile)
+                        .resizable(resizingMode: .tile)
+                        .opacity(Self.ditherTileOpacity)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
         }

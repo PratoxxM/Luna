@@ -163,6 +163,18 @@ public enum SeriesFlowPolicy: Sendable {
         return "Spill nå"
     }
 
+    public static func nextEpisodeCountdownFillProgress(
+        autoPlayEnabled: Bool,
+        remainingSeconds: Int?,
+        totalSeconds: Int = nextEpisodeCountdownStartSeconds
+    ) -> Double {
+        guard autoPlayEnabled, let remainingSeconds, totalSeconds > 0 else {
+            return 0
+        }
+        let clampedRemaining = max(0, min(totalSeconds, remainingSeconds))
+        return Double(totalSeconds - clampedRemaining) / Double(totalSeconds)
+    }
+
     /// Ensures EOF (`playbackPhase == .ended`) respects an explicit `Skjul` or `Menu` dismissal
     /// of the `Neste episode` card for the active session, closing cleanly instead of forcing a jump.
     public static func shouldAutoPlayNextEpisodeOnEnded(

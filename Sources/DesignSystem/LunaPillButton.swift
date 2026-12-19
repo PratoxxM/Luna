@@ -378,6 +378,20 @@ struct LunaPillButton: View {
         false
     }
 
+    nonisolated static func resolveRestingFill(
+        isSelected: Bool,
+        emphasizedSelection: Bool,
+        prominence: LunaButtonProminence
+    ) -> Color {
+        if isSelected && emphasizedSelection && prominence != .primary {
+            return LunaTheme.emphasizedSelectedPillFill
+        }
+        if prominence == .primary || isSelected {
+            return LunaTheme.primaryCTARestingFill
+        }
+        return LunaTheme.secondaryRestingFill
+    }
+
     nonisolated static func resolveTrailingDotColor(
         isFocused: Bool,
         prominence: LunaButtonProminence = .glassPill,
@@ -507,7 +521,7 @@ private struct LunaPillLabel: View {
         }
         .transaction { $0.animation = nil }
         .padding(.horizontal, title.isEmpty ? (isCompact ? 14 : 16) : (isCompact ? 18 : 24))
-        .frame(minWidth: minWidth, minHeight: minHeight)
+        .frame(minWidth: minWidth, minHeight: minHeight, maxHeight: minHeight)
         .background(backgroundView)
         .overlay {
             borderOverlay
@@ -547,6 +561,9 @@ private struct LunaPillLabel: View {
         } else if prominence == .primary {
             Capsule()
                 .strokeBorder(LunaTheme.primaryRestingRimGradient, lineWidth: 1.0)
+        } else if isSelected && emphasizedSelection {
+            Capsule()
+                .strokeBorder(LunaTheme.emphasizedSelectedRimGradient, lineWidth: 1.35)
         } else if isSelected {
             Capsule()
                 .strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 1.0)
@@ -624,10 +641,14 @@ private struct LunaPillLabel: View {
                 } else {
                     Capsule().fill(LunaTheme.controlFocusedGradient)
                 }
-            } else if prominence == .primary || isSelected {
-                Capsule().fill(LunaTheme.primaryCTARestingFill)
             } else {
-                Capsule().fill(LunaTheme.secondaryRestingFill)
+                Capsule().fill(
+                    LunaPillButton.resolveRestingFill(
+                        isSelected: isSelected,
+                        emphasizedSelection: emphasizedSelection,
+                        prominence: prominence
+                    )
+                )
             }
         }
         .transaction { $0.animation = nil }

@@ -214,10 +214,13 @@ struct TopBarTabPillButton: View {
 
     nonisolated static let primaryTabHeight: CGFloat = 50
     nonisolated static let utilityButtonSize: CGFloat = 56
-    nonisolated static let utilityActiveRestingFill: Color = LunaTheme.sidebarSelectedRestingFill
+    nonisolated static let utilityActiveRestingFill: Color = LunaTheme.tabFocusedTop
+    nonisolated static let utilityActiveRestingIconColor: Color = LunaTheme.primaryCTARimTop
+    nonisolated static let utilityActiveRestingBorderOpacity: Double = 0.34
     nonisolated static let utilityRestingIndicatorWidth: CGFloat = 18
     nonisolated static let restingIndicatorWidth: CGFloat = 28
     nonisolated static let restingIndicatorHeight: CGFloat = 1.75
+    nonisolated static let restingIndicatorBottomPadding: CGFloat = 1
 
     nonisolated static func shouldShowRestingActiveIndicator(
         isActive: Bool,
@@ -228,6 +231,14 @@ struct TopBarTabPillButton: View {
     }
 
     nonisolated static func shouldShowUtilityActiveUnderline(
+        isActive: Bool,
+        isFocused: Bool,
+        isBarFocused: Bool = false
+    ) -> Bool {
+        false
+    }
+
+    nonisolated static func isUtilityActiveResting(
         isActive: Bool,
         isFocused: Bool,
         isBarFocused: Bool = false
@@ -251,7 +262,7 @@ struct TopBarTabPillButton: View {
     ) -> Color {
         if isIconOnly {
             if isFocused { return LunaTheme.linenPrimary }
-            if isActive && !isBarFocused { return LunaTheme.primaryRestingIconColor }
+            if isActive && !isBarFocused { return Self.utilityActiveRestingIconColor }
             return LunaTheme.sandMuted
         }
         if isFocused || (isActive && !isBarFocused) {
@@ -335,7 +346,7 @@ private struct TopBarTabButtonBody: View {
         )
         let dimmedInactivePrimary = (!isIconOnly && !effectiveFocused && !(isActive && !isBarFocused))
 
-        let showUtilityUnderline = isIconOnly && TopBarTabPillButton.shouldShowUtilityActiveUnderline(
+        let isUtilityActiveResting = isIconOnly && TopBarTabPillButton.isUtilityActiveResting(
             isActive: isActive,
             isFocused: effectiveFocused,
             isBarFocused: isBarFocused
@@ -347,13 +358,27 @@ private struct TopBarTabButtonBody: View {
         )
         let iconTintColor: Color = effectiveFocused
             ? LunaTheme.tabFocusedTop
-            : (showUtilityUnderline ? TopBarTabPillButton.utilityActiveRestingFill : LunaTheme.secondaryRestingFill)
-        let iconBorderGradient: LinearGradient = usesFocusRim
-            ? LunaTheme.specularFocusRimGradient
-            : LunaTheme.controlRestingRimGradient
+            : (isUtilityActiveResting ? TopBarTabPillButton.utilityActiveRestingFill : LunaTheme.secondaryRestingFill)
+        let iconBorderGradient: LinearGradient = {
+            if usesFocusRim {
+                return LunaTheme.specularFocusRimGradient
+            }
+            if isUtilityActiveResting {
+                return LinearGradient(
+                    stops: [
+                        .init(color: LunaTheme.specularRimTop.opacity(TopBarTabPillButton.utilityActiveRestingBorderOpacity), location: 0.0),
+                        .init(color: LunaTheme.specularRimMid.opacity(0.24), location: 0.52),
+                        .init(color: LunaTheme.specularRimBottom.opacity(0.18), location: 1.0),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+            return LunaTheme.controlRestingRimGradient
+        }()
         let iconBorderWidth: CGFloat = usesFocusRim
             ? LunaTheme.controlFocusedBorderWidth
-            : LunaTheme.topLitBorderWidth
+            : (isUtilityActiveResting ? 1.0 : LunaTheme.topLitBorderWidth)
 
         let labelView = configuration.label
             .foregroundStyle(dimmedInactivePrimary ? textColor.opacity(0.84) : textColor)
@@ -364,7 +389,7 @@ private struct TopBarTabButtonBody: View {
                 .lunaGlassSurface(
                     cornerRadius: LunaTokens.Radius.pill,
                     tintColor: iconTintColor,
-                    opaqueBaseOpacity: effectiveFocused ? 0.92 : 0.84,
+                    opaqueBaseOpacity: effectiveFocused ? 0.92 : (isUtilityActiveResting ? 0.90 : 0.84),
                     specularOpacity: 0.03,
                     borderColor: nil,
                     borderGradient: iconBorderGradient,
@@ -372,18 +397,6 @@ private struct TopBarTabButtonBody: View {
                     showsShadow: false,
                     clipsContent: false
                 )
-                .overlay(alignment: .bottom) {
-                    if showUtilityUnderline {
-                        Capsule()
-                            .fill(LunaTheme.tabActiveThread.opacity(0.84))
-                            .frame(
-                                width: TopBarTabPillButton.utilityRestingIndicatorWidth,
-                                height: TopBarTabPillButton.restingIndicatorHeight
-                            )
-                            .offset(y: 7)
-                            .allowsHitTesting(false)
-                    }
-                }
                 .contentShape(Circle())
                 .scaleEffect(pressScale)
                 .lunaTwoLayerFocusLift(isFocused: effectiveFocused, scale: LunaFocusStyle.controlScale)
@@ -414,7 +427,7 @@ private struct TopBarTabButtonBody: View {
                         .frame(height: TopBarTabPillButton.restingIndicatorHeight)
                         .shadow(color: LunaTheme.tabActiveThread.opacity(0.28), radius: 5, x: 0, y: 1)
                         .padding(.horizontal, 22)
-                        .padding(.bottom, 5)
+                        .padding(.bottom, TopBarTabPillButton.restingIndicatorBottomPadding)
                         .allowsHitTesting(false)
                 }
             }

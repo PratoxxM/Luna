@@ -112,7 +112,7 @@ struct KveldslysSubtitlePreviewView: View {
             )
             .padding(.leading, previewLeadingX)
             .padding(.trailing, LunaTheme.horizontalGutter)
-            .padding(.bottom, 310)
+            .padding(.bottom, 248)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()

@@ -2,6 +2,11 @@ import SwiftUI
 import AetherBridge
 
 struct SettingsServerDiagnosticsSectionView: View {
+    nonisolated static let maintenanceRowsAreDestructive: Bool = false
+    nonisolated static let infoSectionRowOrder: [String] = [
+        "app", "hardware", "avChain", "server", "cache", "fallbackServer"
+    ]
+
     private enum FallbackEditorFocus: Hashable {
         case row
         case textField
@@ -62,6 +67,8 @@ struct SettingsServerDiagnosticsSectionView: View {
                         value: localURL.absoluteString
                     )
                 }
+                LunaListDivider()
+                LunaInfoRow(title: "Bilde- og kataloghurtigbuffer", value: formattedCacheSize)
                 LunaListDivider()
                 LunaListRow(
                     title: "Sekundær serveradresse (fallback)",
@@ -145,8 +152,6 @@ struct SettingsServerDiagnosticsSectionView: View {
                         closeFallbackEditorReturningFocusToRow()
                     }
                 }
-                LunaListDivider()
-                LunaInfoRow(title: "Bilde- og kataloghurtigbuffer", value: formattedCacheSize)
             }
 
             SettingsSectionPanel(title: "Vedlikehold") {
@@ -155,7 +160,7 @@ struct SettingsServerDiagnosticsSectionView: View {
                     leadingSystemImage: "trash",
                     trailingText: cacheClearedNotice ? "Hurtigbuffer tømt" : nil,
                     trailingTextProminent: cacheClearedNotice,
-                    isDestructive: true
+                    isDestructive: Self.maintenanceRowsAreDestructive
                 ) {
                     Task {
                         CatalogBrowseMemoryCache.shared.clear()
@@ -183,7 +188,7 @@ struct SettingsServerDiagnosticsSectionView: View {
                     title: "Koble til på nytt…",
                     leadingSystemImage: "arrow.triangle.2.circlepath",
                     showsChevron: true,
-                    isDestructive: true
+                    isDestructive: Self.maintenanceRowsAreDestructive
                 ) {
                     showReconnectDialog = true
                 }

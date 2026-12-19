@@ -6,6 +6,8 @@ struct CustomRowBrowseView: View {
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
+    nonisolated static let headerToGridSpacing: CGFloat = 26
+
     let title: String
     let pathOrRowId: String
     var isOngoingList: Bool = false
@@ -101,7 +103,7 @@ struct CustomRowBrowseView: View {
                 .ignoresSafeArea()
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: Self.headerToGridSpacing) {
                         Text(title)
                             .font(LunaTheme.Font.titleSerif)
                             .foregroundStyle(LunaTheme.linenPrimary)
@@ -227,25 +229,23 @@ struct CustomRowBrowseView: View {
             }
 
             HStack(spacing: 12) {
-                ForEach(TvSearchKindFilter.mediaOnlyCases) { kind in
-                    let isSelected = selectedPersonKind == kind
-                    Button {
-                        if selectedPersonKind != kind {
-                            entryCardID = nil
-                            selectedPersonKind = kind
-                            scrollPosition.scrollTo(edge: .top)
-                        }
-                    } label: {
-                        Text(Self.personFilterLabel(for: kind))
-                            .font(LunaTheme.Font.compactPillLabel)
-                            .lineLimit(1)
+                LunaFilterSegmentedRail(
+                    options: TvSearchKindFilter.mediaOnlyCases.map {
+                        LunaSegmentedOption($0, title: Self.personFilterLabel(for: $0))
+                    },
+                    selection: selectedPersonKind,
+                    focused: $focusedPersonFilter,
+                    focusValue: { $0 },
+                    defaultFocusValue: selectedPersonKind,
+                    focusNamespace: personFilterNamespace
+                ) { kind in
+                    if selectedPersonKind != kind {
+                        entryCardID = nil
+                        selectedPersonKind = kind
+                        scrollPosition.scrollTo(edge: .top)
                     }
-                    .buttonStyle(LunaFilterPillButtonStyle(isSelected: isSelected))
-                    .focusEffectDisabled(true)
-                    .focused($focusedPersonFilter, equals: kind)
-                    .prefersDefaultFocus(isSelected, in: personFilterNamespace)
-                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                 }
+                .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 0)
             }

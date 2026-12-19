@@ -9,9 +9,9 @@ enum LunaCrescentGeometry {
     ) -> [CGPoint] {
         guard side > 0, stepsPerArc >= 8 else { return [] }
         let c1 = center
-        let r1 = side * 0.42
-        let c2 = CGPoint(x: center.x + side * 0.17, y: center.y - side * 0.11)
-        let r2 = side * 0.345
+        let r1 = side * 0.46
+        let c2 = CGPoint(x: center.x + side * 0.165, y: center.y - side * 0.095)
+        let r2 = side * 0.43
 
         let dx = c2.x - c1.x
         let dy = c2.y - c1.y
@@ -58,6 +58,30 @@ enum LunaCrescentGeometry {
     }
 }
 
+/// Geometric vector `Shape` constructed from two offset circle arcs with slender pointed horns.
+struct LunaCrescentShape: Shape, Sendable {
+    var stepsPerArc: Int = 96
+
+    func path(in rect: CGRect) -> Path {
+        let side = min(rect.width, rect.height)
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let points = LunaCrescentGeometry.crescentPoints(
+            side: side,
+            center: center,
+            stepsPerArc: stepsPerArc
+        )
+        guard let first = points.first else { return Path() }
+
+        var path = Path()
+        path.move(to: first)
+        for pt in points.dropFirst() {
+            path.addLine(to: pt)
+        }
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// Clean single-path vector crescent moon brand mark filled without even-odd cutter artifacts.
 struct LunaCrescentMarkView: View {
     nonisolated static let moonlightAuraColor = Color(
@@ -77,49 +101,40 @@ struct LunaCrescentMarkView: View {
     }
 
     var body: some View {
-        Canvas { context, canvasSize in
-            let side = min(canvasSize.width, canvasSize.height)
-            let center = CGPoint(x: canvasSize.width * 0.5, y: canvasSize.height * 0.5)
-            let points = LunaCrescentGeometry.crescentPoints(side: side, center: center)
-            guard let first = points.first else { return }
+        let crescent = LunaCrescentShape()
 
-            var path = Path()
-            path.move(to: first)
-            for pt in points.dropFirst() {
-                path.addLine(to: pt)
-            }
-            path.closeSubpath()
-
+        Group {
             if sculpted {
-                let gradient = Gradient(stops: [
-                    .init(color: Color(red: 239.0 / 255.0, green: 224.0 / 255.0, blue: 188.0 / 255.0), location: 0.0),
-                    .init(color: Self.moonlightAuraColor, location: 0.50),
-                    .init(color: Color(red: 150.0 / 255.0, green: 117.0 / 255.0, blue: 70.0 / 255.0), location: 1.0),
-                ])
-                context.fill(
-                    path,
-                    with: .linearGradient(
-                        gradient,
-                        startPoint: CGPoint(x: 0, y: 0),
-                        endPoint: CGPoint(x: canvasSize.width, y: canvasSize.height)
-                    ),
-                    style: FillStyle(eoFill: false)
-                )
-                context.clip(to: path)
-                context.stroke(
-                    path,
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            LunaTheme.linenPrimary.opacity(0.28),
-                            .clear,
-                        ]),
-                        startPoint: CGPoint(x: 0, y: 0),
-                        endPoint: CGPoint(x: canvasSize.width * 0.85, y: canvasSize.height * 0.85)
-                    ),
-                    lineWidth: 0.65
-                )
+                crescent
+                    .fill(
+                        LinearGradient(
+                            stops: [
+                                .init(color: Color(red: 242.0 / 255.0, green: 228.0 / 255.0, blue: 194.0 / 255.0), location: 0.0),
+                                .init(color: Self.moonlightAuraColor, location: 0.50),
+                                .init(color: Color(red: 150.0 / 255.0, green: 117.0 / 255.0, blue: 70.0 / 255.0), location: 1.0),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        style: FillStyle(eoFill: false)
+                    )
+                    .overlay {
+                        crescent
+                            .stroke(
+                                LinearGradient(
+                                    colors: [
+                                        LunaTheme.linenPrimary.opacity(0.28),
+                                        .clear,
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: UnitPoint(x: 0.85, y: 0.85)
+                                ),
+                                lineWidth: 0.75
+                            )
+                            .clipShape(crescent)
+                    }
             } else {
-                context.fill(path, with: .color(color), style: FillStyle(eoFill: false))
+                crescent.fill(color, style: FillStyle(eoFill: false))
             }
         }
         .frame(width: size, height: size)

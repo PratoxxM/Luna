@@ -9,6 +9,7 @@ struct PosterCardView: View {
     let width: CGFloat
     let showTechnicalMeta: Bool
     let showRestingTitle: Bool
+    let preferEpisodeMeta: Bool
     let isSiblingDimmed: Bool
     let focusRequestNonce: Int
     let zoomTransitionID: String?
@@ -17,11 +18,34 @@ struct PosterCardView: View {
     let onSelect: () -> Void
     let onPlayShortcut: (() -> Void)?
 
+    nonisolated static let restingTitleColor: Color = LunaTheme.restingCardTitleColor
     static let minimumCaptionHeight: CGFloat = 46
     static let shelfCaptionSpacing: CGFloat = 14
     static let shelfCaptionHeight: CGFloat = 56
     static let gridCaptionSpacing: CGFloat = 14
     static let gridCaptionHeight: CGFloat = 62
+
+    nonisolated static func resolvedLeadingMetaPrefix(
+        for card: TvMediaCard,
+        showTechnicalMeta: Bool,
+        preferEpisodeMeta: Bool
+    ) -> String? {
+        if showTechnicalMeta {
+            return card.libraryTechnicalMetaLine
+        }
+        guard preferEpisodeMeta, card.mediaType == "series" else {
+            return nil
+        }
+        let compactCode = LunaCopy.formatCompactEpisodeCode(card.episodeCode)
+            ?? LunaCopy.formatCompactEpisodeCode(season: card.nextUp?.season, episode: card.nextUp?.episode)
+        if card.hasNewEpisode == true {
+            if let compactCode {
+                return "Ny · \(compactCode)"
+            }
+            return "Ny episode"
+        }
+        return compactCode
+    }
 
     @State private var urlMemo = ArtworkURLMemoBox()
 
@@ -31,6 +55,7 @@ struct PosterCardView: View {
         width: CGFloat = LunaTokens.Layout.posterW,
         showTechnicalMeta: Bool = false,
         showRestingTitle: Bool = false,
+        preferEpisodeMeta: Bool = false,
         isSiblingDimmed: Bool = false,
         focusRequestNonce: Int = 0,
         zoomTransitionID: String? = nil,
@@ -44,6 +69,7 @@ struct PosterCardView: View {
         self.width = width
         self.showTechnicalMeta = showTechnicalMeta
         self.showRestingTitle = showRestingTitle
+        self.preferEpisodeMeta = preferEpisodeMeta
         self.isSiblingDimmed = isSiblingDimmed
         self.focusRequestNonce = focusRequestNonce
         self.zoomTransitionID = zoomTransitionID
@@ -72,6 +98,7 @@ struct PosterCardView: View {
             height: height,
             showTechnicalMeta: showTechnicalMeta,
             showRestingTitle: showRestingTitle,
+            preferEpisodeMeta: preferEpisodeMeta,
             isSiblingDimmed: isSiblingDimmed,
             focusRequestNonce: focusRequestNonce,
             zoomTransitionID: zoomTransitionID,
@@ -93,6 +120,7 @@ private struct PosterCardFocusContentView: View {
     let height: CGFloat
     let showTechnicalMeta: Bool
     let showRestingTitle: Bool
+    let preferEpisodeMeta: Bool
     let isSiblingDimmed: Bool
     let focusRequestNonce: Int
     let zoomTransitionID: String?
@@ -171,12 +199,16 @@ private struct PosterCardFocusContentView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.title)
                     .font(showRestingTitle ? LunaTheme.Font.subtitle : LunaTheme.Font.cardTitle)
-                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : (showRestingTitle ? LunaTheme.linenPrimary.opacity(0.90) : LunaTheme.linenPrimary))
+                    .foregroundStyle(isFocused ? LunaTheme.linenPrimary : PosterCardView.restingTitleColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
 
                 LunaCardMetaTextView(
-                    leadingMetaPrefix: showTechnicalMeta ? card.libraryTechnicalMetaLine : nil,
+                    leadingMetaPrefix: PosterCardView.resolvedLeadingMetaPrefix(
+                        for: card,
+                        showTechnicalMeta: showTechnicalMeta,
+                        preferEpisodeMeta: preferEpisodeMeta
+                    ),
                     year: card.year,
                     rating: card.imdbRating,
                     fallbackTypeLabel: card.mediaType == "series" ? "Serie" : "Film",

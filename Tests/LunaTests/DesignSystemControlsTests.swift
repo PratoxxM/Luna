@@ -45,7 +45,7 @@ final class DesignSystemControlsTests: XCTestCase {
 
     @MainActor
     func testSearchChromeStylerTokensKeyLabelsAndFieldCuration() throws {
-        try assertUIRGB(NativeTVSearchChromeStyler.searchFieldBaseUIColor, r: 26, g: 20, b: 15)
+        try assertUIRGB(NativeTVSearchChromeStyler.searchFieldBaseUIColor, r: 27, g: 21, b: 16)
         try assertUIRGB(NativeTVSearchChromeStyler.searchFieldFocusedFillUIColor, r: 39, g: 31, b: 23)
         try assertUIRGB(NativeTVSearchChromeStyler.specialKeyFillUIColor, r: 38, g: 30, b: 23)
 
@@ -77,7 +77,7 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertEqual(textField.layer.cornerRadius, 16, accuracy: 0.1)
         let restingRim = try XCTUnwrap(textField.layer.sublayers?.first(where: { $0.name == "luna.searchField.specularRim" }) as? CAGradientLayer)
         let restingMask = try XCTUnwrap(restingRim.mask as? CAShapeLayer)
-        XCTAssertEqual(restingMask.lineWidth, 0.9, accuracy: 0.05)
+        XCTAssertEqual(restingMask.lineWidth, 1.0, accuracy: 0.05)
         XCTAssertLessThanOrEqual(max(existingLeftView.image?.size.width ?? 0, existingLeftView.image?.size.height ?? 0), 34.0)
         XCTAssertEqual(
             existingLeftView.preferredSymbolConfiguration,
@@ -130,10 +130,10 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertFalse(stars.isEmpty)
         XCTAssertTrue(stars.allSatisfy { $0.x <= 0.60 && $0.y <= 0.14 && !$0.isFourPointGlint })
 
-        // 2. Utility top-bar buttons never wear a false focus rim at rest
+        // 2. Utility top-bar buttons never wear a false focus rim or floating underline at rest
         XCTAssertFalse(TopBarTabPillButton.usesSpecularFocusRim(isActive: true, isFocused: false, isIconOnly: true))
         XCTAssertTrue(TopBarTabPillButton.usesSpecularFocusRim(isActive: true, isFocused: true, isIconOnly: true))
-        XCTAssertTrue(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: false, isBarFocused: false))
+        XCTAssertFalse(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: false, isBarFocused: false))
         XCTAssertFalse(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: false, isBarFocused: true))
         XCTAssertFalse(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: true, isBarFocused: true))
 
@@ -152,7 +152,7 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertEqual(SettingsAdvancedSectionView.dualLayerRowAxis, .horizontal)
 
         // 5. Home rhythm, Search shelf tail clipping, Season underline tab & Overview sheet
-        XCTAssertEqual(HomeView.contentTopPadding, 138, accuracy: 0.1)
+        XCTAssertEqual(HomeView.contentTopPadding, 130, accuracy: 0.1)
         XCTAssertEqual(ShelfRowView.backdropTrailingClearTailWidth, 50, accuracy: 0.1)
         XCTAssertEqual(LunaUnderlineTabButton.restingUnderlineHeight, 2.0, accuracy: 0.01)
         XCTAssertEqual(LunaUnderlineTabButton.resolveChevronColor(isFocused: false, isActive: true), LunaTheme.primaryRestingIconColor)

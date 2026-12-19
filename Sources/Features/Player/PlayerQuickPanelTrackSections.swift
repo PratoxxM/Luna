@@ -135,6 +135,9 @@ extension PlayerQuickPanelView {
             onPlus: { track.adjustSubtitleDelay(byMs: PlaybackSyncTimingPolicy.subtitleStepMs) }
         )
 
+        LunaSelectableRowDivider()
+            .padding(.vertical, 4)
+
         VStack(alignment: .leading, spacing: 4) {
             LunaSelectableRow(
                 title: track.isSearchingSubtitles ? LunaCopy.searchingSubtitlesTitle : LunaCopy.fetchSubtitlesTitle,

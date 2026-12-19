@@ -37,6 +37,12 @@ struct CatalogFilterBarView: View {
     @FocusState private var focusedFilterId: String?
     @Namespace private var filterBarFocusNamespace
 
+    nonisolated static let showsLocalBulletDot: Bool = false
+
+    nonisolated static func hideWatchedIconName(unwatchedOnly: Bool) -> String {
+        unwatchedOnly ? "eye.slash.fill" : "eye.slash"
+    }
+
     nonisolated static func compactGenreLabel(_ rawLabel: String, slug: String) -> String {
         switch slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
         case "norsk": return "Norsk"
@@ -167,12 +173,9 @@ struct CatalogFilterBarView: View {
                 Button {
                     localOnly.toggle()
                 } label: {
-                    HStack(spacing: 8) {
-                        FilterBarAccentDot(isActive: localOnly)
-                        Text("Lokalt")
-                            .font(LunaTheme.Font.compactPillLabel)
-                            .lineLimit(1)
-                    }
+                    Text("Lokalt")
+                        .font(LunaTheme.Font.compactPillLabel)
+                        .lineLimit(1)
                 }
                 .buttonStyle(LunaFilterPillButtonStyle(isSelected: localOnly))
                 .focusEffectDisabled(true)
@@ -184,10 +187,8 @@ struct CatalogFilterBarView: View {
                     unwatchedOnly.toggle()
                 } label: {
                     HStack(spacing: 8) {
-                        if unwatchedOnly {
-                            Image(systemName: "checkmark")
-                                .font(LunaTheme.Font.pillIcon)
-                        }
+                        Image(systemName: Self.hideWatchedIconName(unwatchedOnly: unwatchedOnly))
+                            .font(LunaTheme.Font.pillIcon)
                         Text(LunaCopy.libraryHideWatchedLabel)
                             .font(LunaTheme.Font.compactPillLabel)
                             .lineLimit(1)
@@ -356,16 +357,5 @@ struct CatalogFilterBarView: View {
                 focusedFilterId = targetID
             }
         }
-    }
-}
-
-private struct FilterBarAccentDot: View {
-    @Environment(\.isFocused) private var isFocused
-    let isActive: Bool
-
-    var body: some View {
-        Circle()
-            .fill((isFocused || isActive) ? LunaTheme.champagneLight : LunaTheme.sandMuted)
-            .frame(width: 8, height: 8)
     }
 }

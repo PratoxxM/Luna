@@ -144,6 +144,9 @@ struct MediaDetailView: View {
                             },
                             onOpenMore: {
                                 viewModel.showMoreSheet = true
+                            },
+                            onOpenOverview: {
+                                viewModel.showFullOverviewSheet = true
                             }
                         )
                         .zIndex(0)

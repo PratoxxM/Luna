@@ -29,6 +29,7 @@ struct PlayerQuickPanelView: View {
     nonisolated static let scrollTopPadding: CGFloat = 14
     nonisolated static let scrollBottomPadding: CGFloat = 44
     nonisolated static let lampelysPanelWidth: CGFloat = 960
+    nonisolated static let bottomPaddingAboveProgressBar: CGFloat = 232
 
     nonisolated static func maxScrollAreaHeight(for tab: PlayerQuickPanelTab) -> CGFloat {
         tab == .picture ? maxPictureScrollAreaHeight : maxScrollAreaHeight
@@ -63,14 +64,8 @@ struct PlayerQuickPanelView: View {
         containerWidth: CGFloat = 1920,
         gutter: CGFloat = LunaTheme.horizontalGutter
     ) -> CGFloat {
-        let width = panelWidth(for: tab)
-        let rawMinX: CGFloat = {
-            if let frame = triggerFrame, frame.width > 1 {
-                return frame.minX
-            }
-            return CGFloat(tab.fallbackTriggerMinX)
-        }()
-        return min(max(gutter, rawMinX), max(gutter, containerWidth - gutter - width))
+        _ = triggerFrame
+        return min(gutter, max(0, containerWidth - gutter - panelWidth(for: tab)))
     }
 
     private var panelWidth: CGFloat {
@@ -151,7 +146,7 @@ struct PlayerQuickPanelView: View {
             clipsContent: true
         )
         .padding(.leading, leadingX)
-        .padding(.bottom, 294)
+        .padding(.bottom, Self.bottomPaddingAboveProgressBar)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: tab)
         .task(id: "\(tab.rawValue)#\(viewModel.activeSession?.sessionId ?? "")") {

@@ -468,11 +468,25 @@ struct LunaToggleSwitch: View {
 
 // MARK: - Underlined Text Tab & Smoked Badge
 
-/// Editorial serif section tab underlined by a full-width warm matte-bronze thread when active
-/// (`Sesong 28 ⌄`, inline seasons), lifting into a dark mahogany specular pill on focus.
+/// Editorial serif section tab underlined by a warm matte-bronze thread when active,
+/// or a tactile dark bronze dropdown chip (`Sesong 28 ⌄`) when `trailingSystemImage` is provided.
 struct LunaUnderlineTabButton: View {
     nonisolated static let restingUnderlineHeight: CGFloat = 2.0
     nonisolated static let restingUnderlineColor: Color = LunaTheme.tabActiveThread.opacity(0.70)
+    nonisolated static let dropdownChipRestingFill = Color(red: 34.0 / 255.0, green: 26.0 / 255.0, blue: 19.0 / 255.0)
+    nonisolated static let restingUnderlineOffsetY: CGFloat = 9.0
+
+    nonisolated static func usesDropdownChipStyle(trailingSystemImage: String?) -> Bool {
+        trailingSystemImage != nil
+    }
+
+    nonisolated static func showsRestingUnderline(
+        isActive: Bool,
+        isFocused: Bool,
+        trailingSystemImage: String?
+    ) -> Bool {
+        isActive && !isFocused && trailingSystemImage == nil
+    }
 
     nonisolated static func resolveChevronColor(isFocused: Bool, isActive: Bool) -> Color {
         if isFocused { return LunaTheme.champagneLight }
@@ -492,7 +506,12 @@ struct LunaUnderlineTabButton: View {
                 isActive: isActive
             )
         }
-        .buttonStyle(LunaUnderlineTabButtonStyle(isActive: isActive))
+        .buttonStyle(
+            LunaUnderlineTabButtonStyle(
+                isActive: isActive,
+                isDropdownChip: Self.usesDropdownChipStyle(trailingSystemImage: trailingSystemImage)
+            )
+        )
         .focusEffectDisabled(true)
         .accessibilityAddTraits(isActive ? [.isSelected] : [])
     }
@@ -521,12 +540,16 @@ private struct LunaUnderlineTabLabel: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if isActive && !isFocused {
+            if LunaUnderlineTabButton.showsRestingUnderline(
+                isActive: isActive,
+                isFocused: isFocused,
+                trailingSystemImage: trailingSystemImage
+            ) {
                 Capsule()
                     .fill(LunaUnderlineTabButton.restingUnderlineColor)
                     .frame(height: LunaUnderlineTabButton.restingUnderlineHeight)
                     .shadow(color: LunaTheme.tabActiveThread.opacity(0.28), radius: 4, x: 0, y: 1)
-                    .offset(y: 6)
+                    .offset(y: LunaUnderlineTabButton.restingUnderlineOffsetY)
                     .allowsHitTesting(false)
             }
         }
@@ -535,9 +558,10 @@ private struct LunaUnderlineTabLabel: View {
 
 private struct LunaUnderlineTabButtonStyle: ButtonStyle {
     let isActive: Bool
+    let isDropdownChip: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        LunaUnderlineTabBody(configuration: configuration, isActive: isActive)
+        LunaUnderlineTabBody(configuration: configuration, isActive: isActive, isDropdownChip: isDropdownChip)
     }
 }
 
@@ -547,31 +571,110 @@ private struct LunaUnderlineTabBody: View {
 
     let configuration: ButtonStyle.Configuration
     let isActive: Bool
+    let isDropdownChip: Bool
 
     var body: some View {
         let shape = Capsule()
         let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
 
         configuration.label
-            .padding(.horizontal, 18)
-            .padding(.top, 8)
-            .padding(.bottom, 14)
+            .padding(.horizontal, isDropdownChip ? 22 : 18)
+            .padding(.top, isDropdownChip ? 10 : 8)
+            .padding(.bottom, isDropdownChip ? 10 : 14)
             .background {
                 if isFocused {
                     shape.fill(LunaTheme.primaryCTAFocusedMahoganyGradient)
+                } else if isDropdownChip {
+                    shape.fill(LunaUnderlineTabButton.dropdownChipRestingFill)
                 }
             }
             .overlay {
                 if isFocused {
                     shape
-                        .strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: 1.5)
+                        .strokeBorder(
+                            isDropdownChip ? LunaTheme.primaryCTAFocusedRimGradient : LunaTheme.specularFocusRimGradient,
+                            lineWidth: isDropdownChip ? LunaTheme.primaryCTAFocusedBorderWidth : 1.5
+                        )
+                        .allowsHitTesting(false)
+                } else if isDropdownChip {
+                    shape
+                        .strokeBorder(LunaTheme.primaryRestingRimGradient, lineWidth: 1.0)
                         .allowsHitTesting(false)
                 }
             }
             .contentShape(shape)
             .scaleEffect(pressScale)
-            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
+            .lunaTwoLayerFocusLift(
+                isFocused: isFocused,
+                scale: LunaFocusStyle.controlScale,
+                glowColor: isDropdownChip ? LunaTheme.cardFocusHaloColor : nil,
+                glowOpacity: isDropdownChip ? LunaFocusStyle.primaryCTAGlowOpacity : LunaFocusStyle.glowOpacity,
+                glowBlur: isDropdownChip ? LunaFocusStyle.primaryCTAGlowBlur : LunaFocusStyle.glowBlur
+            )
             .focusEffectDisabled(true)
+    }
+}
+
+/// Recessed `#14100C` capsule filter rail (`48 pt` outer height) shared across Library, Person & Search
+/// without adding `.focusSection()` so horizontal navigation flows freely to adjacent pills.
+struct LunaFilterSegmentedRail<Value: Hashable & Sendable, FocusID: Hashable>: View {
+    nonisolated static let outerHeight: CGFloat = LunaTokens.Layout.compactControlH
+    nonisolated static let segmentHeight: CGFloat = 40
+
+    let options: [LunaSegmentedOption<Value>]
+    let selection: Value
+    let focused: FocusState<FocusID?>.Binding
+    let focusValue: (Value) -> FocusID
+    let defaultFocusValue: FocusID
+    let focusNamespace: Namespace.ID
+    let onSelect: (Value) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                let isSelected = option.value == selection
+                let targetFocusID = focusValue(option.value)
+                let isFocused = focused.wrappedValue == targetFocusID
+                let state = LunaSegmentedControlState.resolve(isSelected: isSelected, isFocused: isFocused)
+
+                Button { onSelect(option.value) } label: {
+                    Text(option.title)
+                        .font(LunaTheme.Font.compactPillLabel.weight(.semibold))
+                        .foregroundStyle(state.textColor(hdrSafe: false))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 20)
+                        .frame(minHeight: Self.segmentHeight, maxHeight: Self.segmentHeight)
+                        .background {
+                            if isFocused { Capsule().fill(LunaTheme.controlFocusedGradient) }
+                            else if state == .selectedUnfocused { Capsule().fill(LunaTheme.segmentSelectedFill) }
+                        }
+                        .overlay {
+                            if isFocused {
+                                Capsule().strokeBorder(LunaTheme.specularFocusRimGradient, lineWidth: LunaTheme.controlFocusedBorderWidth).allowsHitTesting(false)
+                            } else if state == .selectedUnfocused {
+                                Capsule().strokeBorder(LunaTheme.selectedRestingRimGradient, lineWidth: 0.9).allowsHitTesting(false)
+                            }
+                        }
+                        .transaction { $0.animation = nil }
+                        .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
+                }
+                .lunaChromelessButton(Capsule())
+                .focused(focused, equals: targetFocusID)
+                .prefersDefaultFocus(defaultFocusValue == targetFocusID, in: focusNamespace)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+
+                if index < options.count - 1 {
+                    let next = options[index + 1]
+                    let hideDivider = isSelected || isFocused || next.value == selection || focused.wrappedValue == focusValue(next.value)
+                    Rectangle().fill(LunaTheme.rowSeparator.opacity(hideDivider ? 0 : 0.85)).frame(width: 1, height: 20)
+                }
+            }
+        }
+        .padding(4)
+        .frame(minHeight: Self.outerHeight, maxHeight: Self.outerHeight)
+        .background(Capsule().fill(LunaTheme.segmentedWellFill))
+        .overlay(Capsule().strokeBorder(LunaTheme.segmentedWellRimGradient, lineWidth: 0.9).allowsHitTesting(false))
     }
 }
 

@@ -86,6 +86,14 @@ extension PlayerQuickPanelView {
         )
     }
 
+    nonisolated static func upscaleRowTitle(for mode: LowResUpscaleMode) -> String {
+        switch mode {
+        case .off: return "Av"
+        case .auto: return "Automatisk"
+        case .animeLineArt: return "Animasjon"
+        }
+    }
+
     // MARK: - Bilde
 
     @ViewBuilder
@@ -97,7 +105,7 @@ extension PlayerQuickPanelView {
             ForEach(LowResUpscaleMode.allCases) { mode in
                 let rowID = "pic-upscale-\(mode.rawValue)"
                 LunaSelectableRow(
-                    title: "Oppskalering: \(mode.displayTitle)",
+                    title: Self.upscaleRowTitle(for: mode),
                     subtitle: mode.shortDescription,
                     isSelected: comfort.lowResUpscaleMode == mode,
                     compact: true,

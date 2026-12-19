@@ -55,11 +55,12 @@ struct SeriesSkipPromptPillView: View {
 
 struct SeriesNextEpisodeCardView: View {
     nonisolated static let cardBorderColor: Color = LunaTheme.playerCardBorderColor
-    static let cardWidth: CGFloat = 548
-    static let thumbnailWidth: CGFloat = 152
-    static let thumbnailHeight: CGFloat = 86
-    static let thumbnailCornerRadius: CGFloat = 10
-    static let playButtonMinWidthWithCountdown: CGFloat = 244
+    static let cardWidth: CGFloat = 672
+    static let compactCardWidthWithoutThumbnail: CGFloat = 440
+    static let thumbnailWidth: CGFloat = 236
+    static let thumbnailHeight: CGFloat = 133
+    static let thumbnailCornerRadius: CGFloat = 12
+    static let playButtonMinWidthWithCountdown: CGFloat = 248
     static let shadowRadius: CGFloat = 14
     static let shadowY: CGFloat = 6
 
@@ -97,14 +98,19 @@ struct SeriesNextEpisodeCardView: View {
             autoPlayEnabled: autoPlayEnabled,
             remainingSeconds: remainingCountdownSeconds
         )
+        let fillProgress = SeriesFlowPolicy.nextEpisodeCountdownFillProgress(
+            autoPlayEnabled: autoPlayEnabled,
+            remainingSeconds: remainingCountdownSeconds
+        )
+        let hasThumb = (trimmedStillPath != nil)
 
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 16) {
-                if trimmedStillPath != nil {
+        HStack(alignment: .center, spacing: 20) {
+            if hasThumb {
+                ZStack(alignment: .bottom) {
                     CachedArtworkView(
                         url: resolvedStillURL,
                         client: client,
-                        maxPixelSize: 480,
+                        maxPixelSize: 640,
                         placeholderSymbol: "play.tv",
                         contentMode: .fill,
                         reuseAnyCachedSize: true,
@@ -112,16 +118,28 @@ struct SeriesNextEpisodeCardView: View {
                     )
                     .equatable()
                     .frame(width: Self.thumbnailWidth, height: Self.thumbnailHeight)
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: Self.thumbnailCornerRadius,
-                            style: .continuous
-                        )
-                    )
-                    .lunaTopLightEdge(cornerRadius: Self.thumbnailCornerRadius)
-                }
 
-                VStack(alignment: .leading, spacing: 6) {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.55),
+                            .init(color: LunaTheme.pureBlack.opacity(0.32), location: 1.0),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                .frame(width: Self.thumbnailWidth, height: Self.thumbnailHeight)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: Self.thumbnailCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .lunaTopLightEdge(cornerRadius: Self.thumbnailCornerRadius)
+            }
+
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(epLabel)
                         .font(LunaTheme.Font.caption.monospacedDigit())
                         .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
@@ -138,32 +156,30 @@ struct SeriesNextEpisodeCardView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-            }
 
-            HStack(spacing: 12) {
-                LunaPillButton(
-                    primaryLabel,
-                    systemImage: "play.fill",
-                    prominence: .primary,
-                    size: .compact,
-                    minWidth: autoPlayEnabled ? Self.playButtonMinWidthWithCountdown : nil,
-                    hdrSafe: true,
-                    action: onPlayNow
-                )
-                .focused(focusBinding, equals: .playNext)
+                HStack(spacing: 12) {
+                    NextEpisodeCountdownPlayButton(
+                        title: primaryLabel,
+                        fillProgress: fillProgress,
+                        minWidth: autoPlayEnabled ? Self.playButtonMinWidthWithCountdown : nil,
+                        action: onPlayNow
+                    )
+                    .focused(focusBinding, equals: .playNext)
 
-                LunaPillButton(
-                    "Skjul",
-                    prominence: .glassPill,
-                    size: .compact,
-                    hdrSafe: true,
-                    action: onDismiss
-                )
-                .focused(focusBinding, equals: .dismissNext)
+                    LunaPillButton(
+                        "Skjul",
+                        prominence: .glassPill,
+                        size: .compact,
+                        hdrSafe: true,
+                        action: onDismiss
+                    )
+                    .focused(focusBinding, equals: .dismissNext)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(20)
-        .frame(width: Self.cardWidth, alignment: .leading)
+        .padding(18)
+        .frame(width: hasThumb ? Self.cardWidth : Self.compactCardWidthWithoutThumbnail, alignment: .leading)
         .lunaGlassSurface(
             cornerRadius: LunaTokens.Radius.panel,
             tintColor: LunaTheme.surfacePanel,
@@ -176,6 +192,101 @@ struct SeriesNextEpisodeCardView: View {
             clipsContent: true
         )
         .focusSection()
+    }
+}
+
+private struct NextEpisodeCountdownPlayButton: View {
+    let title: String
+    let fillProgress: Double
+    let minWidth: CGFloat?
+    let action: () -> Void
+
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        Button(action: action) {
+            NextEpisodeCountdownPlayLabel(
+                title: title,
+                fillProgress: fillProgress,
+                minWidth: minWidth,
+                externalFocused: isFocused
+            )
+        }
+        .lunaChromelessButton(Capsule())
+        .focused($isFocused)
+        .focusEffectDisabled(true)
+    }
+}
+
+private struct NextEpisodeCountdownPlayLabel: View {
+    @Environment(\.isFocused) private var envFocused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let title: String
+    let fillProgress: Double
+    let minWidth: CGFloat?
+    let externalFocused: Bool
+
+    private var effectiveFocused: Bool {
+        envFocused || externalFocused
+    }
+
+    var body: some View {
+        let clampedProgress = max(0, min(1, fillProgress))
+        HStack(spacing: 8) {
+            Image(systemName: "play.fill")
+                .font(LunaTheme.Font.pillIcon)
+                .foregroundStyle(effectiveFocused ? LunaTheme.hdrSafeTextPrimary : LunaTheme.primaryRestingIconColor)
+            Text(title)
+                .font(LunaTheme.Font.pillLabel.weight(.semibold).monospacedDigit())
+                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 20)
+        .frame(minWidth: minWidth, minHeight: LunaTokens.Layout.compactControlH, maxHeight: LunaTokens.Layout.compactControlH)
+        .background {
+            ZStack(alignment: .leading) {
+                if effectiveFocused {
+                    Capsule().fill(LunaTheme.primaryCTAFocusedMahoganyGradient)
+                } else {
+                    Capsule().fill(LunaTheme.primaryCTARestingFill)
+                }
+
+                if clampedProgress > 0 {
+                    GeometryReader { geo in
+                        Rectangle()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        LunaTheme.toggleOnTrackFocused.opacity(0.62),
+                                        LunaTheme.ctaBronzeDeep.opacity(0.46),
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: geo.size.width * CGFloat(clampedProgress))
+                            .animation(reduceMotion ? nil : .linear(duration: 1.0), value: clampedProgress)
+                    }
+                    .clipShape(Capsule())
+                }
+            }
+        }
+        .overlay {
+            Capsule()
+                .strokeBorder(
+                    effectiveFocused ? LunaTheme.primaryCTAFocusedRimGradient : LunaTheme.primaryRestingRimGradient,
+                    lineWidth: effectiveFocused ? LunaTheme.primaryCTAFocusedBorderWidth : 1.0
+                )
+                .allowsHitTesting(false)
+        }
+        .lunaFocusSurface(
+            .control,
+            isFocused: effectiveFocused,
+            cornerRadius: LunaTokens.Radius.pill,
+            accentColor: LunaTheme.champagneLight,
+            prominentGlow: true
+        )
     }
 }
 

@@ -372,8 +372,8 @@ private struct SettingsReconnectSheetView: View {
                     LunaPillButton(
                         "Par TV på nytt (behold serveradresse)",
                         systemImage: "arrow.triangle.2.circlepath",
-                        prominence: .subtleChip,
-                        accent: .coral
+                        prominence: .glassPill,
+                        accent: .amber
                     ) {
                         onPairAgain()
                     }
@@ -382,8 +382,8 @@ private struct SettingsReconnectSheetView: View {
                     LunaPillButton(
                         "Nullstill alt og bytt server",
                         systemImage: "trash",
-                        prominence: .subtleChip,
-                        accent: .coral
+                        prominence: .glassPill,
+                        accent: .amber
                     ) {
                         onResetAll()
                     }

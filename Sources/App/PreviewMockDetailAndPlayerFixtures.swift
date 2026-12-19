@@ -82,13 +82,17 @@ extension PreviewMockFixtures {
             )
         ]
         for number in 1...28 {
+            let watchedCount: Int? = number <= 26 ? 10 : (number == 27 ? 8 : nil)
+            let isFullyWatched: Bool? = number <= 26 ? true : nil
             list.append(
                 TvSeasonSummary(
                     seasonNumber: number,
                     name: "Season \(number)",
                     episodeCount: 10,
                     posterUrl: "/preview-art/teal-poster.png",
-                    airDate: "2008-03-01"
+                    airDate: "2008-03-01",
+                    watchedCount: watchedCount,
+                    watched: isFullyWatched
                 )
             )
         }

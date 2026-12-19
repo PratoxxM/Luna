@@ -38,15 +38,16 @@ struct PairingOnboardingView: View {
                 .background {
                     RadialGradient(
                         stops: [
-                            .init(color: LunaTheme.specularRimTop.opacity(0.09), location: 0.0),
-                            .init(color: LunaTheme.champagneDeep.opacity(0.03), location: 0.48),
+                            .init(color: LunaTheme.specularRimTop.opacity(0.060), location: 0.0),
+                            .init(color: LunaTheme.champagneDeep.opacity(0.032), location: 0.34),
+                            .init(color: LunaTheme.champagneDeep.opacity(0.012), location: 0.68),
                             .init(color: .clear, location: 1.0),
                         ],
                         center: .center,
-                        startRadius: 16,
-                        endRadius: 280
+                        startRadius: 12,
+                        endRadius: 310
                     )
-                    .frame(width: 560, height: 560)
+                    .frame(width: 620, height: 620)
                     .allowsHitTesting(false)
                 }
 

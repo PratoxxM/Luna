@@ -53,11 +53,20 @@ struct PlayerBottomBarView: View {
         )
     }
 
+    nonisolated static func shouldHideHeaderForOverlay(
+        isScrubbing: Bool,
+        activeQuickPanel: PlayerQuickPanelTab?
+    ) -> Bool {
+        isScrubbing || activeQuickPanel != nil
+    }
+
     var body: some View {
         let duration = viewModel.effectiveDurationSeconds
         let titles = titleDisplay
-        let isScrubbing = viewModel.isScrubbing
-        let hideHeaderForOverlay = isScrubbing
+        let hideHeaderForOverlay = Self.shouldHideHeaderForOverlay(
+            isScrubbing: viewModel.isScrubbing,
+            activeQuickPanel: activeQuickPanel
+        )
         let formatBadges = viewModel.qosReporter.hudFormatBadges
 
         ZStack(alignment: .bottom) {

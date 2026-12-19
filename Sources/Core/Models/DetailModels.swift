@@ -6,11 +6,31 @@ public struct TvSeasonSummary: Codable, Identifiable, Equatable, Hashable, Senda
     public let episodeCount: Int
     public let posterUrl: String?
     public let airDate: String?
+    public let watchedCount: Int?
+    public let watched: Bool?
 
     public var id: Int { seasonNumber }
 
     public var localizedName: String {
         LunaCopy.localizedSeasonTitle(name, seasonNumber: seasonNumber)
+    }
+
+    public init(
+        seasonNumber: Int,
+        name: String,
+        episodeCount: Int,
+        posterUrl: String? = nil,
+        airDate: String? = nil,
+        watchedCount: Int? = nil,
+        watched: Bool? = nil
+    ) {
+        self.seasonNumber = seasonNumber
+        self.name = name
+        self.episodeCount = episodeCount
+        self.posterUrl = posterUrl
+        self.airDate = airDate
+        self.watchedCount = watchedCount
+        self.watched = watched
     }
 }
 
@@ -264,15 +284,15 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         return nil
     }
 
-    public nonisolated static func cleanSynopsisPreview(_ raw: String, maxCharacters: Int) -> String {
+    public nonisolated static func synopsisPreviewResult(_ raw: String, maxCharacters: Int) -> (text: String, isTruncated: Bool) {
         let normalized = raw
             .split(whereSeparator: { $0.isWhitespace || $0.isNewline })
             .map(String.init)
             .filter { !$0.isEmpty }
             .joined(separator: " ")
-        guard !normalized.isEmpty, maxCharacters > 0 else { return "" }
+        guard !normalized.isEmpty, maxCharacters > 0 else { return ("", false) }
         if normalized.count <= maxCharacters {
-            return normalized
+            return (normalized, false)
         }
 
         var cutIndex = normalized.index(normalized.startIndex, offsetBy: maxCharacters)
@@ -282,7 +302,7 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
             if !beforeCut.isWhitespace && !atCut.isWhitespace,
                let lastSpace = normalized[..<cutIndex].lastIndex(where: \.isWhitespace) {
                 let keptCount = normalized.distance(from: normalized.startIndex, to: lastSpace)
-                if keptCount >= (maxCharacters * 6) / 10 {
+                if keptCount >= max(1, maxCharacters / 3) {
                     cutIndex = lastSpace
                 }
             }
@@ -293,7 +313,11 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         while let last = preview.last, (last.isWhitespace || trailingPunctuation.contains(last)) {
             preview.removeLast()
         }
-        return preview.isEmpty ? normalized : "\(preview)…"
+        return preview.isEmpty ? (normalized, false) : ("\(preview)…", true)
+    }
+
+    public nonisolated static func cleanSynopsisPreview(_ raw: String, maxCharacters: Int) -> String {
+        synopsisPreviewResult(raw, maxCharacters: maxCharacters).text
     }
 
     public var compactCreditsLine: String? {

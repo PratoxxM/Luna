@@ -114,6 +114,41 @@ struct DetailSeasonsSectionView: View {
         return "\(countLabel)\u{00A0}· Ca. \(avgMins) min"
     }
 
+    nonisolated static func seasonPickerCardSubtitle(
+        for season: TvSeasonSummary,
+        selectedSeasonNumber: Int,
+        loadedEpisodes: [TvEpisodeCard],
+        seriesWatched: Bool
+    ) -> String? {
+        let total = season.episodeCount > 0
+            ? season.episodeCount
+            : (season.seasonNumber == selectedSeasonNumber ? loadedEpisodes.count : 0)
+        let watchedCount: Int? = {
+            if season.seasonNumber == selectedSeasonNumber, !loadedEpisodes.isEmpty {
+                return loadedEpisodes.filter(\.watched).count
+            }
+            if let explicit = season.watchedCount {
+                return explicit
+            }
+            if season.watched == true || (seriesWatched && season.seasonNumber > 0) {
+                return total > 0 ? total : 1
+            }
+            return nil
+        }()
+        if let watchedCount {
+            if total > 0 && watchedCount >= total {
+                return "\(LunaCopy.episodesCount(total))\u{00A0}· ✓"
+            }
+            if total == 0 && (season.watched == true || watchedCount > 0) {
+                return "Sett\u{00A0}· ✓"
+            }
+            if watchedCount > 0 && total > 0 {
+                return "\(LunaCopy.episodesCount(total))\u{00A0}· \(watchedCount) sett"
+            }
+        }
+        return total > 0 ? LunaCopy.episodesCount(total) : nil
+    }
+
     var body: some View {
         let displaySeasons = orderedSeasons
         let metaText = Self.episodesMetaText(episodes: episodes, selectedSeasonSummary: selectedSeasonSummary)
@@ -170,8 +205,7 @@ struct DetailSeasonsSectionView: View {
                             .lineLimit(1)
                     }
                 }
-                .padding(.leading, detailGutter - 18)
-                .padding(.trailing, detailGutter)
+                .padding(.horizontal, detailGutter)
                 .focusScope(seasonsFocusNamespace)
                 .focusSection()
             }
@@ -244,6 +278,8 @@ struct DetailSeasonsSectionView: View {
                 seriesTitle: detail.title,
                 seasons: displaySeasons,
                 selectedSeasonNumber: selectedSeasonNumber,
+                loadedEpisodes: episodes,
+                seriesWatched: detail.watched,
                 onPickSeason: { num in
                     showSeasonPickerSheet = false
                     guard selectedSeasonNumber != num else { return }
@@ -295,6 +331,8 @@ private struct DetailSeasonPickerSheetView: View {
     let seriesTitle: String
     let seasons: [TvSeasonSummary]
     let selectedSeasonNumber: Int
+    let loadedEpisodes: [TvEpisodeCard]
+    let seriesWatched: Bool
     let onPickSeason: (Int) -> Void
     let onClose: () -> Void
 
@@ -329,7 +367,12 @@ private struct DetailSeasonPickerSheetView: View {
                         let isSelected = (season.seasonNumber == selectedSeasonNumber)
                         LunaSelectableRow(
                             title: season.localizedName,
-                            subtitle: season.episodeCount > 0 ? LunaCopy.episodesCount(season.episodeCount) : nil,
+                            subtitle: DetailSeasonsSectionView.seasonPickerCardSubtitle(
+                                for: season,
+                                selectedSeasonNumber: selectedSeasonNumber,
+                                loadedEpisodes: loadedEpisodes,
+                                seriesWatched: seriesWatched
+                            ),
                             isSelected: isSelected,
                             externalIsFocused: focusedSeasonNumber == season.seasonNumber,
                             usesRestingCardSurface: true

@@ -12,6 +12,11 @@ struct DetailHeroHeaderView: View {
     nonisolated static let heroActionOrder: [HeroActionFocus] = [
         .play, .edition, .watchlist, .watched, .more
     ]
+    nonisolated static let heroActionHeight: CGFloat = LunaTokens.Layout.controlH
+
+    nonisolated static func synopsisMaxCharacters(isMovie: Bool) -> Int {
+        isMovie ? 192 : 128
+    }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -28,8 +33,10 @@ struct DetailHeroHeaderView: View {
     var onToggleWatched: () -> Void = {}
     var onPickSource: () -> Void = {}
     var onOpenMore: () -> Void = {}
+    var onOpenOverview: (() -> Void)? = nil
 
     @FocusState private var focusedHeroAction: HeroActionFocus?
+    @FocusState private var isOverviewFocused: Bool
 
     private var heroMinHeight: CGFloat {
         Self.heroMinHeight(for: item.mediaType)
@@ -126,13 +133,52 @@ struct DetailHeroHeaderView: View {
                 .frame(maxWidth: 960, alignment: .leading)
             }
 
-            // Word-boundary overview preview in regular editorial body styling
+            // Word-boundary overview preview in regular editorial body styling (clickable when truncated)
             if let overview = item.preferredOverview {
-                Text(TvItemDetail.cleanSynopsisPreview(overview, maxCharacters: isMovie ? 205 : 145))
+                let preview = TvItemDetail.synopsisPreviewResult(
+                    overview,
+                    maxCharacters: Self.synopsisMaxCharacters(isMovie: isMovie)
+                )
+                let synopsisText = Text(preview.text)
                     .lunaEditorialBodyStyle()
                     .lineLimit(isMovie ? 3 : 2)
                     .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 960, alignment: .leading)
+
+                if preview.isTruncated, let onOpenOverview {
+                    Button {
+                        onHeroInteracted?()
+                        onOpenOverview()
+                    } label: {
+                        synopsisText
+                            .padding(.horizontal, isOverviewFocused ? 12 : 0)
+                            .padding(.vertical, isOverviewFocused ? 6 : 0)
+                            .background {
+                                if isOverviewFocused {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .fill(LunaTheme.sidebarSelectedRestingFill.opacity(0.78))
+                                }
+                            }
+                            .overlay {
+                                if isOverviewFocused {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(
+                                            LunaTheme.specularFocusRimGradient,
+                                            lineWidth: LunaTheme.controlFocusedBorderWidth
+                                        )
+                                        .allowsHitTesting(false)
+                                }
+                            }
+                            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .lunaChromelessButton(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .focused($isOverviewFocused)
+                    .prefersDefaultFocus(false, in: focusNamespace)
+                    .accessibilityLabel("Les hele handlingen")
+                } else {
+                    synopsisText
+                }
             }
 
             if let creditsLine {
@@ -176,6 +222,7 @@ struct DetailHeroHeaderView: View {
                             systemImage: Self.watchlistIconName(inWatchlist: item.inWatchlist),
                             isSelected: item.inWatchlist,
                             externalIsFocused: focusedHeroAction == .watchlist,
+                            diameter: Self.heroActionHeight,
                             accessibilityLabel: item.inWatchlist ? "Fjern fra huskeliste" : "Legg til i huskeliste"
                         ) {
                             onHeroInteracted?()
@@ -188,6 +235,7 @@ struct DetailHeroHeaderView: View {
                             systemImage: Self.watchedIconName(watched: item.watched),
                             isSelected: item.watched,
                             externalIsFocused: focusedHeroAction == .watched,
+                            diameter: Self.heroActionHeight,
                             accessibilityLabel: watchedButtonAccessibilityLabel
                         ) {
                             onHeroInteracted?()
@@ -200,6 +248,7 @@ struct DetailHeroHeaderView: View {
                             systemImage: "ellipsis",
                             isSelected: false,
                             externalIsFocused: focusedHeroAction == .more,
+                            diameter: Self.heroActionHeight,
                             accessibilityLabel: "Flere valg"
                         ) {
                             onHeroInteracted?()
@@ -233,6 +282,7 @@ struct DetailHeroHeaderView: View {
                 }
             }
             .padding(.top, isMovie ? 12 : 8)
+            .defaultFocus($focusedHeroAction, prefersDefaultPlayFocus ? .play : nil, priority: .automatic)
             .focusSection()
             .onPlayPauseCommand {
                 onHeroInteracted?()

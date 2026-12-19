@@ -32,8 +32,8 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         XCTAssertFalse(relocatedPGS.intersects(CGRect(x: 90, y: 60, width: 740, height: 368)))
         XCTAssertGreaterThanOrEqual(relocatedPGS.minX, 856 - 0.01)
 
-        XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 412, y: 950, width: 130, height: 48), tab: .source), 412, accuracy: 0.1)
-        XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 1700, y: 950, width: 120, height: 48), tab: .source), 880, accuracy: 0.1)
+        XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 412, y: 950, width: 130, height: 48), tab: .source), 80, accuracy: 0.1)
+        XCTAssertEqual(PlayerQuickPanelView.resolvedPanelLeadingX(triggerFrame: CGRect(x: 1700, y: 950, width: 120, height: 48), tab: .picture), 80, accuracy: 0.1)
         XCTAssertEqual(PlayerQuickPanelView.panelWidth(for: .audio), 960)
         XCTAssertEqual(PlayerQuickPanelView.panelWidth(for: .picture), 960)
         XCTAssertEqual(SeriesSkipPromptPillView.resolvedLabel(for: .postCredits), LunaCopy.skipToPostCreditsTitle)

@@ -289,6 +289,7 @@ struct LunaIconButton: View {
     let systemImage: String
     let isSelected: Bool
     let externalIsFocused: Bool?
+    let diameter: CGFloat
     let accessibilityLabel: String
     let action: () -> Void
 
@@ -298,12 +299,14 @@ struct LunaIconButton: View {
         systemImage: String,
         isSelected: Bool = false,
         externalIsFocused: Bool? = nil,
+        diameter: CGFloat = LunaTokens.Layout.iconButton,
         accessibilityLabel: String,
         action: @escaping () -> Void
     ) {
         self.systemImage = systemImage
         self.isSelected = isSelected
         self.externalIsFocused = externalIsFocused
+        self.diameter = diameter
         self.accessibilityLabel = accessibilityLabel
         self.action = action
     }
@@ -339,6 +342,7 @@ struct LunaIconButton: View {
             LunaIconButtonLabel(
                 systemImage: systemImage,
                 isSelected: isSelected,
+                diameter: diameter,
                 externalFocus: externalIsFocused ?? isDirectFocused
             )
         }
@@ -354,6 +358,7 @@ private struct LunaIconButtonLabel: View {
 
     let systemImage: String
     let isSelected: Bool
+    let diameter: CGFloat
     let externalFocus: Bool
 
     private var effectiveFocused: Bool {
@@ -370,14 +375,14 @@ private struct LunaIconButtonLabel: View {
                 )
             )
             .transaction { $0.animation = nil }
-            .frame(width: LunaTokens.Layout.iconButton, height: LunaTokens.Layout.iconButton)
+            .frame(width: diameter, height: diameter)
             .background {
                 if effectiveFocused {
                     Circle().fill(LunaTheme.controlFocusedGradient)
                 } else if isSelected {
                     Circle().fill(LunaTheme.primaryCTARestingFill)
                 } else {
-                    Circle().fill(LunaTheme.secondaryRestingFill)
+                    Circle().fill(LunaTheme.surfacePanel)
                 }
             }
             .overlay {
@@ -391,7 +396,18 @@ private struct LunaIconButtonLabel: View {
                         .allowsHitTesting(false)
                 } else {
                     Circle()
-                        .strokeBorder(LunaTheme.controlRestingRimGradient, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(
+                            LinearGradient(
+                                stops: [
+                                    .init(color: LunaTheme.warmSpecular.opacity(0.16), location: 0.0),
+                                    .init(color: LunaTheme.warmSpecular.opacity(0.06), location: 0.55),
+                                    .init(color: LunaTheme.warmSpecular.opacity(0.03), location: 1.0),
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: 0.9
+                        )
                         .allowsHitTesting(false)
                 }
             }

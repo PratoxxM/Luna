@@ -3,6 +3,9 @@ import SwiftUI
 /// Compact horizontal circular-portrait pill (`64×64` avatar + stacked name & role)
 /// styled with frameless Tier 2 smoked glass for `DetailCastSectionView` and `SearchView`.
 struct PersonPillButton: View {
+    nonisolated static let focusedBorderWidth: CGFloat = 2.0
+    nonisolated static let focusedGlowOpacity: Double = LunaFocusStyle.cardGlowOpacity
+
     let member: TvCastMember
     let client: LunaCoreClient?
     var avatarSize: CGFloat = 64
@@ -34,7 +37,10 @@ struct PersonPillButton: View {
                 .clipShape(Circle())
                 .overlay(
                     Circle()
-                        .strokeBorder(LunaTheme.controlRestingBorderColor, lineWidth: LunaTheme.topLitBorderWidth)
+                        .strokeBorder(
+                            isFocused ? LunaTheme.specularRimTop.opacity(0.42) : LunaTheme.controlRestingBorderColor,
+                            lineWidth: isFocused ? 1.0 : LunaTheme.topLitBorderWidth
+                        )
                         .allowsHitTesting(false)
                 )
 
@@ -61,7 +67,7 @@ struct PersonPillButton: View {
             .frame(maxWidth: 440, alignment: .leading)
             .background {
                 if isFocused {
-                    Capsule().fill(LunaTheme.controlFocusedGradient)
+                    Capsule().fill(LunaTheme.primaryCTAFocusedMahoganyGradient)
                 } else {
                     Capsule().fill(LunaTheme.secondaryRestingFill)
                 }
@@ -69,8 +75,8 @@ struct PersonPillButton: View {
             .overlay {
                 Capsule()
                     .strokeBorder(
-                        isFocused ? LunaTheme.specularFocusRimGradient : LunaTheme.controlRestingRimGradient,
-                        lineWidth: isFocused ? LunaTheme.controlFocusedBorderWidth : LunaTheme.topLitBorderWidth
+                        isFocused ? LunaTheme.cardSpecularFocusRimGradient : LunaTheme.controlRestingRimGradient,
+                        lineWidth: isFocused ? Self.focusedBorderWidth : LunaTheme.topLitBorderWidth
                     )
                     .allowsHitTesting(false)
             }
@@ -80,7 +86,16 @@ struct PersonPillButton: View {
                 x: 0,
                 y: LunaFocusStyle.restingCardShadowY
             )
-            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.cardScale)
+            .lunaTwoLayerFocusLift(
+                isFocused: isFocused,
+                scale: LunaFocusStyle.cardScale,
+                glowColor: LunaTheme.cardFocusHaloColor,
+                glowOpacity: Self.focusedGlowOpacity,
+                glowBlur: LunaFocusStyle.cardGlowBlur,
+                dropShadowColor: LunaFocusStyle.cardDropShadowColor,
+                dropShadowRadius: LunaFocusStyle.cardDropShadowRadius,
+                dropShadowY: LunaFocusStyle.cardDropShadowY
+            )
         }
         .lunaChromelessButton(Capsule())
         .focused($isFocused)

@@ -151,6 +151,10 @@ enum LunaTheme {
     static let primaryRestingLabelColor = Color(red: 232.0 / 255.0, green: 222.0 / 255.0, blue: 206.0 / 255.0)
     /// Resting active fill for Settings sidebar & utility top-bar buttons (`#241C15`).
     static let sidebarSelectedRestingFill = Color(red: 36.0 / 255.0, green: 28.0 / 255.0, blue: 21.0 / 255.0)
+    /// Calibrated resting title ink for poster rows & grids (`#D8CEC0`).
+    static let restingCardTitleColor = Color(red: 216.0 / 255.0, green: 206.0 / 255.0, blue: 192.0 / 255.0)
+    /// Emphasized active-menu pill surface (`#36291C`) for open player drawers.
+    static let emphasizedSelectedPillFill = Color(red: 54.0 / 255.0, green: 41.0 / 255.0, blue: 28.0 / 255.0)
     /// Card focus double-edge tokens: inner espresso separator (`#0D0A07`), bolder specular bronze rim & warm halo.
     static let cardFocusInnerSeparator = Color(red: 13.0 / 255.0, green: 10.0 / 255.0, blue: 7.0 / 255.0)
     static let cardSpecularRimTop = Color(red: 222.0 / 255.0, green: 192.0 / 255.0, blue: 136.0 / 255.0)
@@ -309,6 +313,18 @@ enum LunaTheme {
                 .init(color: specularRimTop.opacity(0.36), location: 0.0),
                 .init(color: specularRimMid.opacity(0.16), location: 0.52),
                 .init(color: specularRimBottom.opacity(0.10), location: 1.0),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+
+    static var emphasizedSelectedRimGradient: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: specularRimTop.opacity(0.68), location: 0.0),
+                .init(color: specularRimMid.opacity(0.46), location: 0.52),
+                .init(color: specularRimBottom.opacity(0.32), location: 1.0),
             ],
             startPoint: .top,
             endPoint: .bottom

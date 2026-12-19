@@ -24,24 +24,19 @@ struct LibraryFilterStripsView: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 24) {
-            HStack(spacing: 12) {
-                ForEach(LibraryFilterSection.allCases) { section in
-                    let isSelected = viewModel.activeSection == section
-                    Button {
-                        viewModel.didApplyInitialSectionFallback = true
-                        guard viewModel.activeSection != section else { return }
-                        viewModel.activeSection = section
-                    } label: {
-                        Text(section.label)
-                            .font(LunaTheme.Font.compactPillLabel)
-                            .lineLimit(1)
-                    }
-                    .buttonStyle(LunaFilterPillButtonStyle(isSelected: isSelected))
-                    .focusEffectDisabled(true)
-                    .focused($focusedControl, equals: .section(section))
-                    .prefersDefaultFocus(lastFocusedControl == .section(section), in: headerFocusNamespace)
-                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
-                }
+            LunaFilterSegmentedRail(
+                options: LibraryFilterSection.allCases.map {
+                    LunaSegmentedOption($0, title: $0.label)
+                },
+                selection: viewModel.activeSection,
+                focused: $focusedControl,
+                focusValue: { .section($0) },
+                defaultFocusValue: lastFocusedControl,
+                focusNamespace: headerFocusNamespace
+            ) { section in
+                viewModel.didApplyInitialSectionFallback = true
+                guard viewModel.activeSection != section else { return }
+                viewModel.activeSection = section
             }
             .fixedSize(horizontal: true, vertical: false)
 

@@ -38,6 +38,11 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         var state = NextEpisodeCountdownState()
         state.beginIfNeeded(autoPlayEnabled: true)
         XCTAssertEqual(SeriesFlowPolicy.primaryNextButtonTitle(autoPlayEnabled: true, remainingSeconds: state.remainingSeconds), "Spill nå · 10 s")
+        XCTAssertEqual(SeriesFlowPolicy.nextEpisodeCountdownFillProgress(autoPlayEnabled: true, remainingSeconds: 10), 0.0, accuracy: 0.001)
+        XCTAssertEqual(SeriesFlowPolicy.nextEpisodeCountdownFillProgress(autoPlayEnabled: true, remainingSeconds: 7), 0.3, accuracy: 0.001)
+        XCTAssertEqual(SeriesFlowPolicy.nextEpisodeCountdownFillProgress(autoPlayEnabled: true, remainingSeconds: 0), 1.0, accuracy: 0.001)
+        XCTAssertEqual(SeriesFlowPolicy.nextEpisodeCountdownFillProgress(autoPlayEnabled: false, remainingSeconds: 5), 0.0, accuracy: 0.001)
+        XCTAssertEqual(SeriesFlowPolicy.nextEpisodeCountdownFillProgress(autoPlayEnabled: true, remainingSeconds: nil), 0.0, accuracy: 0.001)
         XCTAssertFalse(state.tickOneSecond(autoPlayEnabled: true, isPlaying: false, isQuickPanelOpen: false, isScrubbing: false, isQuickActionsModeActive: false, isSwitchingSource: false))
         for expected in stride(from: 9, through: 1, by: -1) {
             XCTAssertFalse(state.tickOneSecond(autoPlayEnabled: true, isPlaying: true, isQuickPanelOpen: false, isScrubbing: false, isQuickActionsModeActive: false, isSwitchingSource: false))

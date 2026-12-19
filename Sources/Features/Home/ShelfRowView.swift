@@ -7,10 +7,15 @@ struct ShelfRowView: View {
     static let compactBackdropWidth: CGFloat = 416
     static let compactBackdropHeight: CGFloat = 234
     static let compactBackdropSpacing: CGFloat = 32
-    nonisolated static let headerToShelfSpacing: CGFloat = 8
+    nonisolated static let posterCardWidth: CGFloat = LunaTokens.Layout.gridPosterW
+    nonisolated static let posterCardHeight: CGFloat = LunaTokens.Layout.gridPosterH
+    nonisolated static let posterCardSpacing: CGFloat = LunaTokens.Layout.cardGap
+    nonisolated static let headerToShelfSpacing: CGFloat = 17
     nonisolated static let shelfVerticalPadding: CGFloat = 3
     nonisolated static let backdropTrailingFadeWidth: CGFloat = 14
     nonisolated static let backdropTrailingClearTailWidth: CGFloat = 50
+    nonisolated static let posterTrailingFadeWidth: CGFloat = 14
+    nonisolated static let posterTrailingClearTailWidth: CGFloat = 50
 
     let row: TvShelfRow
     var tonightReasonLabel: String? = nil
@@ -93,7 +98,7 @@ struct ShelfRowView: View {
         let backdropWidth = isContinue ? Self.continueBackdropWidth : Self.compactBackdropWidth
         let seeAllHeight = isContinue
             ? Self.continueBackdropHeight
-            : (isBackdrop ? Self.compactBackdropHeight : LunaTokens.Layout.posterH)
+            : (isBackdrop ? Self.compactBackdropHeight : Self.posterCardHeight)
         let seeAllRadius = isBackdrop ? LunaTheme.cardRadius : LunaTheme.posterRadius
         let removeTitle = rowRemoveActionTitle
         let headerMetaText = Self.resolvedHeaderMetaText(
@@ -104,7 +109,7 @@ struct ShelfRowView: View {
 
         let rowSpacing: CGFloat = isContinue
             ? Self.continueCardSpacing
-            : (isBackdrop ? Self.compactBackdropSpacing : LunaTokens.Layout.cardGap)
+            : (isBackdrop ? Self.compactBackdropSpacing : Self.posterCardSpacing)
 
         VStack(alignment: .leading, spacing: Self.headerToShelfSpacing) {
             LunaSectionHeader(
@@ -199,8 +204,9 @@ struct ShelfRowView: View {
                                 PosterCardView(
                                     card: card,
                                     client: client,
-                                    width: LunaTokens.Layout.posterW,
-                                    showRestingTitle: false,
+                                    width: Self.posterCardWidth,
+                                    showRestingTitle: true,
+                                    preferEpisodeMeta: true,
                                     isSiblingDimmed: isSiblingDimmed,
                                     focusRequestNonce: directNonce,
                                     zoomTransitionID: cardKey,
@@ -239,7 +245,7 @@ struct ShelfRowView: View {
                     if row.hasMore == true {
                         let seeAllKey = "\(row.rowId)#see-all"
                         SeeAllShelfCardButton(
-                            width: LunaTokens.Layout.posterW,
+                            width: Self.posterCardWidth,
                             height: seeAllHeight,
                             cornerRadius: seeAllRadius,
                             isSiblingDimmed: focusedRowItemKey != nil && focusedRowItemKey != seeAllKey,
@@ -257,8 +263,8 @@ struct ShelfRowView: View {
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
             .lunaTrailingEdgeFade(
-                width: isBackdrop ? Self.backdropTrailingFadeWidth : 96,
-                clearTailWidth: isBackdrop ? Self.backdropTrailingClearTailWidth : 0,
+                width: isBackdrop ? Self.backdropTrailingFadeWidth : Self.posterTrailingFadeWidth,
+                clearTailWidth: isBackdrop ? Self.backdropTrailingClearTailWidth : Self.posterTrailingClearTailWidth,
                 verticalBleed: 64,
                 leadingBleed: 48
             )

@@ -11,10 +11,16 @@ import QuartzCore
 @MainActor
 enum NativeTVSearchChromeStyler {
     nonisolated static let searchFieldBaseUIColor = UIColor(
-        red: 26.0 / 255.0,
-        green: 20.0 / 255.0,
-        blue: 15.0 / 255.0,
+        red: 27.0 / 255.0,
+        green: 21.0 / 255.0,
+        blue: 16.0 / 255.0,
         alpha: 0.96
+    )
+    nonisolated static let searchFieldRestingRimUIColor = UIColor(
+        red: 61.0 / 255.0,
+        green: 46.0 / 255.0,
+        blue: 32.0 / 255.0,
+        alpha: 0.86
     )
     nonisolated static let searchFieldFocusedFillUIColor = UIColor(
         red: 39.0 / 255.0,
@@ -43,7 +49,7 @@ enum NativeTVSearchChromeStyler {
     nonisolated static let curatedMaxFieldWidth: CGFloat = 1140.0
     nonisolated static let curatedFieldCornerRadius: CGFloat = 16.0
     nonisolated static let focusedRimBorderWidth: CGFloat = 1.75
-    nonisolated static let restingRimBorderWidth: CGFloat = 0.9
+    nonisolated static let restingRimBorderWidth: CGFloat = 1.0
     nonisolated static let targetSearchIconPointSize: CGFloat = 25.0
 
     private static let specularRimLayerName = "luna.searchField.specularRim"
@@ -284,8 +290,8 @@ enum NativeTVSearchChromeStyler {
                     searchFieldFocusedRimBottomUIColor.cgColor,
                 ]
                 : [
-                    UIColor(LunaTheme.warmSpecular.opacity(0.12)).cgColor,
-                    UIColor(LunaTheme.warmSpecular.opacity(0.025)).cgColor,
+                    searchFieldRestingRimUIColor.withAlphaComponent(0.92).cgColor,
+                    searchFieldRestingRimUIColor.withAlphaComponent(0.62).cgColor,
                 ]
             rimLayer.locations = isFocused ? [0.0, 0.52, 1.0] : [0.0, 1.0]
         }

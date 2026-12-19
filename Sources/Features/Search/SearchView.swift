@@ -227,7 +227,7 @@ struct SearchView: View {
                 }
             }
         ) {
-            resultsScrollBody(trimmedQuery: trimmedQuery, topInset: 10)
+            resultsScrollBody(trimmedQuery: trimmedQuery, topInset: 4)
         }
         .padding(.top, tvSearchHostTopInset)
         #else
@@ -243,7 +243,7 @@ struct SearchView: View {
         let people = viewModel.people
 
         ScrollView(.vertical, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 16) {
                 kindFilterRow(trimmedQuery: trimmedQuery)
 
                 if trimmedQuery.count < 2 {
@@ -323,23 +323,22 @@ struct SearchView: View {
     }
 
     private func kindFilterRow(trimmedQuery: String) -> some View {
-        HStack(spacing: 12) {
-            ForEach(TvSearchKindFilter.allCases) { kind in
-                let isSelected = viewModel.selectedKind == kind
-                Button {
-                    guard viewModel.selectedKind != kind else { return }
-                    viewModel.selectedKind = kind
-                } label: {
-                    Text(kind.label)
-                        .font(LunaTheme.Font.compactPillLabel)
-                        .lineLimit(1)
-                }
-                .buttonStyle(LunaFilterPillButtonStyle(isSelected: isSelected))
-                .focusEffectDisabled(true)
-                .focused($controlFocus, equals: .kindFilter(kind))
-                .prefersDefaultFocus(isSelected, in: searchKindFocusNamespace)
-                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        HStack(spacing: 14) {
+            LunaFilterSegmentedRail(
+                options: TvSearchKindFilter.allCases.map {
+                    LunaSegmentedOption($0, title: $0.label)
+                },
+                selection: viewModel.selectedKind,
+                focused: $controlFocus,
+                focusValue: { .kindFilter($0) },
+                defaultFocusValue: .kindFilter(viewModel.selectedKind),
+                focusNamespace: searchKindFocusNamespace
+            ) { kind in
+                guard viewModel.selectedKind != kind else { return }
+                viewModel.selectedKind = kind
             }
+            .fixedSize(horizontal: true, vertical: false)
+
             if !trimmedQuery.isEmpty {
                 Button {
                     clearSearchKeepingFieldFocus()
@@ -454,7 +453,7 @@ struct SearchView: View {
     }
 
     private func peopleSection(people: [TvCastMember], client: LunaCoreClient?) -> some View {
-        VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
+        VStack(alignment: .leading, spacing: 12) {
             LunaSectionHeader(
                 title: LunaCopy.searchPeopleSectionTitle,
                 metaText: LunaCopy.plural(people.count, "person", "personer"),
@@ -477,7 +476,7 @@ struct SearchView: View {
                     }
                 }
                 .padding(.horizontal, LunaTheme.horizontalGutter)
-                .padding(.vertical, 10)
+                .padding(.vertical, 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentMargins(.zero, for: .scrollContent)
@@ -488,7 +487,7 @@ struct SearchView: View {
     }
 
     private func titlesGridSection(results: [TvMediaCard], client: LunaCoreClient?) -> some View {
-        VStack(alignment: .leading, spacing: LunaTokens.Layout.headerGap) {
+        VStack(alignment: .leading, spacing: 14) {
             LunaSectionHeader(
                 title: LunaCopy.searchTitlesSectionTitle,
                 metaText: viewModel.resultsSummaryText,

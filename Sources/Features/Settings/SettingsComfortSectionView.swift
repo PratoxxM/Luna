@@ -34,6 +34,10 @@ struct SettingsAudioVideoSectionView: View {
         return ("HDMI: \(hdmiLabel)", "Aktiv: \(activeValue)")
     }
 
+    nonisolated static func roomProfileStatusLine(badges: (hdmi: String, active: String)) -> String {
+        "\(badges.hdmi)\u{00A0}· \(badges.active)"
+    }
+
     var body: some View {
         @Bindable var comfort = comfort
         let badges = Self.roomProfileBadgeLabels(
@@ -60,16 +64,16 @@ struct SettingsAudioVideoSectionView: View {
                         comfort.roomProfileLock = mode
                     }
                 } subtitleContent: {
-                    HStack(spacing: 10) {
-                        LunaOutlineBadge(
-                            text: badges.hdmi,
-                            textColor: LunaTheme.sandMuted
-                        )
-                        LunaOutlineBadge(
-                            text: badges.active,
-                            textColor: LunaTheme.linenPrimary
-                        )
+                    HStack(spacing: 0) {
+                        Text(badges.hdmi)
+                            .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
+                        Text("\u{00A0}· ")
+                            .foregroundStyle(LunaTheme.sandMuted.opacity(0.55))
+                        Text(badges.active)
+                            .foregroundStyle(LunaTheme.linenPrimary.opacity(0.86))
                     }
+                    .font(LunaTheme.Font.subtitle.monospacedDigit())
+                    .lineLimit(1)
                     .padding(.top, 2)
                 }
 
