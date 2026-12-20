@@ -416,6 +416,57 @@ extension MediaDetailViewModel {
         }
     }
 
+    func stageOnNvme() async {
+        guard let item = detail, let client = refreshedClient() else { return }
+        let isSeries = item.mediaType == "series"
+        let nextEp = isSeries ? item.nextUp : nil
+        if isSeries && nextEp == nil { return }
+        let targetKind = isSeries ? "episode" : "movie"
+        let targetItemId: String = {
+            if let nextEp {
+                if let match = episodes.first(where: { $0.seasonNumber == nextEp.season && $0.episodeNumber == nextEp.episode }) {
+                    return match.itemId
+                }
+            }
+            return item.itemId
+        }()
+        do {
+            let res = try await client.stageOnNvme(
+                itemId: targetItemId,
+                mediaType: targetKind,
+                tmdbId: item.ids.tmdb,
+                tvdbId: item.ids.tvdb,
+                imdbId: item.ids.imdb,
+                season: nextEp?.season,
+                episode: nextEp?.episode,
+                title: item.title,
+                year: item.year
+            )
+            if res.alreadyLocal == true || res.status == "already_local" {
+                mutationErrorBanner = nil
+                statusInfoBanner = "Allerede på NVMe"
+            } else if res.alreadyQueued == true || res.status == "already_queued" {
+                mutationErrorBanner = nil
+                statusInfoBanner = "Allerede i kø for NVMe"
+            } else if res.staged == true || res.status == "queued" {
+                mutationErrorBanner = nil
+                statusInfoBanner = "Klargjøres på NVMe (7 dager)"
+            } else if let errText = res.error, !errText.isEmpty {
+                statusInfoBanner = nil
+                mutationErrorBanner = errText
+            } else {
+                mutationErrorBanner = nil
+                statusInfoBanner = "Klargjøring sendt til NVMe"
+            }
+        } catch LunaCoreError.unauthorized {
+            ItemDetailMemoryCache.shared.clear()
+            sessionContext?.unpairDevice()
+        } catch {
+            statusInfoBanner = nil
+            mutationErrorBanner = "Kunne ikke klargjøre på NVMe: \(LunaCopy.friendlyErrorMessage(error))"
+        }
+    }
+
     func handleHeroWatchedTap() async {
         guard let item = detail else { return }
         if item.mediaType == "series", !item.watched, let next = item.nextUp {

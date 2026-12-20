@@ -80,34 +80,50 @@ public enum LunaRoomProfileResolver: Sendable {
         input: LunaRoomProfileInput
     ) -> LunaRoomVideoPolicy {
         var policy = base.videoPolicy
-        let sessionProfile = input.sessionHardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sessionProfile = input.sessionHardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let overridesSessionToStua = (input.roomLock == .stua)
+            || (input.roomLock == .auto
+                && base.kind == .stua
+                && sessionProfile == LunaRoomProfile.kjellerstua.hardwareProfileID)
         let overridesSessionToKjellerstua = (input.roomLock == .kjellerstua)
             || (input.roomLock == .auto
                 && base.kind == .kjellerstua
-                && sessionProfile != LunaRoomProfile.kjellerstua.hardwareProfileID)
+                && sessionProfile == LunaRoomProfile.stua.hardwareProfileID)
         let panelBlocksDolbyVision = (base.videoPolicy.dolbyVisionHandling == .baseLayerOnly)
 
         if panelBlocksDolbyVision {
             policy.preferDualLayerDolbyVision = false
             policy.foldsDolbyVisionFEL = false
             policy.dolbyVisionHandling = .baseLayerOnly
-            policy.hdr10PlusHandling = .keep
+            if !overridesSessionToStua {
+                policy.preferHDR10PlusOverForcedDolbyVision =
+                    input.serverPreferHDR10PlusOverForcedDolbyVision ?? base.videoPolicy.preferHDR10PlusOverForcedDolbyVision
+                policy.hdr10PlusHandling = input.serverHDR10PlusHandling ?? .keep
+            } else {
+                policy.hdr10PlusHandling = .keep
+            }
             return policy
         }
 
         switch input.dualLayerPreference {
         case .auto:
-            policy.preferDualLayerDolbyVision =
-                (overridesSessionToKjellerstua || input.serverPreferDualLayerDolbyVision)
-                && input.allowsDualLayerDolbyVision
-            policy.foldsDolbyVisionFEL =
-                (overridesSessionToKjellerstua || input.serverFoldsDolbyVisionFEL)
-                && input.allowsDualLayerDolbyVision
-            policy.dolbyVisionHandling = (!overridesSessionToKjellerstua
-                && input.serverDolbyVisionHandling != .automatic)
-                ? input.serverDolbyVisionHandling
-                : .automatic
-            policy.hdr10PlusHandling = .keep
+            if overridesSessionToKjellerstua {
+                policy.preferDualLayerDolbyVision = input.allowsDualLayerDolbyVision
+                policy.foldsDolbyVisionFEL = input.allowsDualLayerDolbyVision
+                policy.dolbyVisionHandling = .automatic
+                policy.preferHDR10PlusOverForcedDolbyVision = false
+                policy.hdr10PlusHandling = .keep
+            } else {
+                let serverPreferDL = input.serverPreferDualLayerDolbyVision ?? base.videoPolicy.preferDualLayerDolbyVision
+                let serverFoldFEL = input.serverFoldsDolbyVisionFEL ?? base.videoPolicy.foldsDolbyVisionFEL
+                policy.preferDualLayerDolbyVision = serverPreferDL && input.allowsDualLayerDolbyVision
+                policy.foldsDolbyVisionFEL = serverFoldFEL && input.allowsDualLayerDolbyVision
+                policy.dolbyVisionHandling = input.serverDolbyVisionHandling ?? base.videoPolicy.dolbyVisionHandling
+                policy.preferHDR10PlusOverForcedDolbyVision =
+                    input.serverPreferHDR10PlusOverForcedDolbyVision ?? base.videoPolicy.preferHDR10PlusOverForcedDolbyVision
+                policy.hdr10PlusHandling = input.serverHDR10PlusHandling
+                    ?? (policy.preferHDR10PlusOverForcedDolbyVision ? .keep : base.videoPolicy.hdr10PlusHandling)
+            }
         case .forceOn:
             policy.preferDualLayerDolbyVision = input.allowsForcedDualLayerDolbyVision
             policy.foldsDolbyVisionFEL = input.allowsForcedDualLayerDolbyVision
@@ -225,8 +241,9 @@ public enum LunaRoomProfileResolver: Sendable {
         }
         let targetLayout = mapSpeakerLayout(effectiveLayout)
         let cfgMode = (input.serverObjectAudioMode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let hasLiveMultichannelAtmos = input.supportsAtmosAudio == true && (input.maxAudioChannels ?? 0) > 2
         switch cfgMode {
-        case "off" where input.speakerLayoutPreference == .auto && input.roomLock == .auto && effectiveLayout.isEmpty:
+        case "off" where input.speakerLayoutPreference == .auto && input.roomLock == .auto && !hasLiveMultichannelAtmos:
             return .off
         case "apac":
             return .apac(targetLayout)

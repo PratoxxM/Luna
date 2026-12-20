@@ -196,6 +196,45 @@ extension LunaCoreClient {
         )
     }
 
+    public func stageOnNvme(
+        itemId: String,
+        mediaType: String,
+        tmdbId: Int? = nil,
+        tvdbId: Int? = nil,
+        imdbId: String? = nil,
+        season: Int? = nil,
+        episode: Int? = nil,
+        title: String,
+        year: Int? = nil
+    ) async throws -> TvNvmeStageResponse {
+        struct BodyPayload: Encodable, Sendable {
+            let itemId: String
+            let mediaType: String
+            let tmdbId: Int?
+            let tvdbId: Int?
+            let imdbId: String?
+            let season: Int?
+            let episode: Int?
+            let title: String
+            let year: Int?
+        }
+        return try await sendJSON(
+            method: "POST",
+            path: "/api/tv/v2/nvme/stage",
+            body: BodyPayload(
+                itemId: itemId,
+                mediaType: mediaType,
+                tmdbId: tmdbId,
+                tvdbId: tvdbId,
+                imdbId: imdbId,
+                season: season,
+                episode: episode,
+                title: title,
+                year: year
+            )
+        )
+    }
+
     @discardableResult
     public func setWatched(
         watched: Bool,

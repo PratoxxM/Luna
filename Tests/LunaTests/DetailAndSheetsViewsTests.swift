@@ -202,6 +202,11 @@ final class DetailAndSheetsViewsTests: XCTestCase {
         XCTAssertEqual(DetailMoreSheetView.deleteTitle(mediaType: "movie"), "Slett fra bibliotek…")
         XCTAssertEqual(DetailMoreSheetView.headerSubtitle(for: inProgressMovie), "2024\u{00A0}· 2 t 46 min")
         XCTAssertEqual(DetailMoreSheetView.defaultAction(canReadOverview: true, canRestartFromBeginning: true), .restartFromBeginning)
+        let stageVM = MediaDetailViewModel(mediaType: "movie", itemId: unmonitoredVfsMovie.itemId, initialTitle: unmonitoredVfsMovie.title)
+        stageVM.detail = unmonitoredVfsMovie
+        XCTAssertTrue(stageVM.canStageOnNvme)
+        stageVM.detail = localMovie
+        XCTAssertFalse(stageVM.canStageOnNvme)
         XCTAssertEqual(DetailOverviewSheetView.editorialCreditsFooter(for: inProgressMovie), "Regi: Regissør Eksempel\u{00A0}· Sci-Fi, Eventyr\u{00A0}· 2024")
         XCTAssertEqual(DetailDeleteSheetView.buttonRowTopPadding, 14.0, accuracy: 0.1)
 

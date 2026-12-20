@@ -201,9 +201,15 @@ public struct TvAetherConfig: Codable, Equatable, Sendable {
     public let foldsDolbyVisionFEL: Bool?
     public let dolbyVisionHandling: String
     public let preferHDR10PlusOverForcedDolbyVision: Bool?
+    public let hdr10PlusHandling: String?
     public let matchContentEnabled: Bool
     public let objectAudioRendering: TvObjectAudioConfig?
     public let audioBridgeMode: String
+    public let audioEnhancement: String?
+    public let lowResUpscaleMode: String?
+    public let upscalesFullHDVideo: Bool?
+    public let autoPlayNextEpisode: Bool?
+    public let smartNordicSubtitleRule: Bool?
     public let preferredAudioLanguages: [String]?
     public let preferredSubtitleLanguages: [String]?
     public let generatesBackgroundScrubPreviews: Bool?
@@ -222,15 +228,27 @@ public struct TvAetherConfig: Codable, Equatable, Sendable {
         generatesBackgroundScrubPreviews: Bool? = nil,
         maxConcurrentSourceRequests: Int? = nil,
         declaredDurationSeconds: Double? = nil,
-        preferHDR10PlusOverForcedDolbyVision: Bool? = nil
+        preferHDR10PlusOverForcedDolbyVision: Bool? = nil,
+        hdr10PlusHandling: String? = nil,
+        audioEnhancement: String? = nil,
+        lowResUpscaleMode: String? = nil,
+        upscalesFullHDVideo: Bool? = nil,
+        autoPlayNextEpisode: Bool? = nil,
+        smartNordicSubtitleRule: Bool? = nil
     ) {
         self.preferDualLayerDolbyVision = preferDualLayerDolbyVision
         self.foldsDolbyVisionFEL = foldsDolbyVisionFEL
         self.dolbyVisionHandling = dolbyVisionHandling
         self.preferHDR10PlusOverForcedDolbyVision = preferHDR10PlusOverForcedDolbyVision
+        self.hdr10PlusHandling = hdr10PlusHandling
         self.matchContentEnabled = matchContentEnabled
         self.objectAudioRendering = objectAudioRendering
         self.audioBridgeMode = audioBridgeMode
+        self.audioEnhancement = audioEnhancement
+        self.lowResUpscaleMode = lowResUpscaleMode
+        self.upscalesFullHDVideo = upscalesFullHDVideo
+        self.autoPlayNextEpisode = autoPlayNextEpisode
+        self.smartNordicSubtitleRule = smartNordicSubtitleRule
         self.preferredAudioLanguages = preferredAudioLanguages
         self.preferredSubtitleLanguages = preferredSubtitleLanguages
         self.generatesBackgroundScrubPreviews = generatesBackgroundScrubPreviews
@@ -519,17 +537,20 @@ public struct TvPlaybackQosPayload: Encodable, Equatable, Sendable {
     public let forwardBufferSeconds: Double?
     public let droppedVideoFrames: Int?
     public let stallCount: Int?
+    public let averageBitrateMbps: Double?
 
     public init(
         videoRoute: String? = nil,
         forwardBufferSeconds: Double? = nil,
         droppedVideoFrames: Int? = nil,
-        stallCount: Int? = nil
+        stallCount: Int? = nil,
+        averageBitrateMbps: Double? = nil
     ) {
         self.videoRoute = videoRoute
         self.forwardBufferSeconds = forwardBufferSeconds
         self.droppedVideoFrames = droppedVideoFrames
         self.stallCount = stallCount
+        self.averageBitrateMbps = averageBitrateMbps
     }
 }
 

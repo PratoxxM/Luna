@@ -269,9 +269,11 @@ public struct LunaRoomProfileInput: Equatable, Sendable {
     public var sessionHardwareProfile: String
     public var serverObjectAudioMode: String?
     public var serverObjectAudioLayout: String?
-    public var serverPreferDualLayerDolbyVision: Bool
-    public var serverFoldsDolbyVisionFEL: Bool
-    public var serverDolbyVisionHandling: LunaDolbyVisionHandling
+    public var serverPreferDualLayerDolbyVision: Bool?
+    public var serverFoldsDolbyVisionFEL: Bool?
+    public var serverDolbyVisionHandling: LunaDolbyVisionHandling?
+    public var serverPreferHDR10PlusOverForcedDolbyVision: Bool?
+    public var serverHDR10PlusHandling: LunaHDR10PlusHandling?
     public var allowsDualLayerDolbyVision: Bool
     public var allowsForcedDualLayerDolbyVision: Bool
     public var baseAudioShaping: LunaAudioShaping
@@ -299,9 +301,11 @@ public struct LunaRoomProfileInput: Equatable, Sendable {
         sessionHardwareProfile: String = "",
         serverObjectAudioMode: String? = nil,
         serverObjectAudioLayout: String? = nil,
-        serverPreferDualLayerDolbyVision: Bool = false,
-        serverFoldsDolbyVisionFEL: Bool = true,
-        serverDolbyVisionHandling: LunaDolbyVisionHandling = .automatic,
+        serverPreferDualLayerDolbyVision: Bool? = nil,
+        serverFoldsDolbyVisionFEL: Bool? = nil,
+        serverDolbyVisionHandling: LunaDolbyVisionHandling? = nil,
+        serverPreferHDR10PlusOverForcedDolbyVision: Bool? = nil,
+        serverHDR10PlusHandling: LunaHDR10PlusHandling? = nil,
         allowsDualLayerDolbyVision: Bool = false,
         allowsForcedDualLayerDolbyVision: Bool = false,
         baseAudioShaping: LunaAudioShaping = .init(),
@@ -331,6 +335,8 @@ public struct LunaRoomProfileInput: Equatable, Sendable {
         self.serverPreferDualLayerDolbyVision = serverPreferDualLayerDolbyVision
         self.serverFoldsDolbyVisionFEL = serverFoldsDolbyVisionFEL
         self.serverDolbyVisionHandling = serverDolbyVisionHandling
+        self.serverPreferHDR10PlusOverForcedDolbyVision = serverPreferHDR10PlusOverForcedDolbyVision
+        self.serverHDR10PlusHandling = serverHDR10PlusHandling
         self.allowsDualLayerDolbyVision = allowsDualLayerDolbyVision
         self.allowsForcedDualLayerDolbyVision = allowsForcedDualLayerDolbyVision
         self.baseAudioShaping = baseAudioShaping

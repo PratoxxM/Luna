@@ -82,6 +82,7 @@ public enum TvScrubFrameResult: Equatable, Sendable {
 
 public struct TvDeviceOverrides: Codable, Equatable, Sendable {
     public var dualLayerOverride: String?
+    public var preferHDR10PlusOverForcedDolbyVision: String?
     public var speakerLayoutOverride: String?
     public var roomProfileLock: String?
     public var hdrSubtitlePreset: String?
@@ -99,6 +100,7 @@ public struct TvDeviceOverrides: Codable, Equatable, Sendable {
 
     public init(
         dualLayerOverride: String? = nil,
+        preferHDR10PlusOverForcedDolbyVision: String? = nil,
         speakerLayoutOverride: String? = nil,
         hdrSubtitlePreset: String? = nil,
         subtitleFontScale: Double? = nil,
@@ -115,6 +117,7 @@ public struct TvDeviceOverrides: Codable, Equatable, Sendable {
         hardwareAv1Override: String? = nil
     ) {
         self.dualLayerOverride = dualLayerOverride
+        self.preferHDR10PlusOverForcedDolbyVision = preferHDR10PlusOverForcedDolbyVision
         self.speakerLayoutOverride = speakerLayoutOverride
         self.roomProfileLock = roomProfileLock
         self.hdrSubtitlePreset = hdrSubtitlePreset
@@ -275,6 +278,7 @@ public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
     public let model: String?
     public let osVersion: String?
     public let appVersion: String?
+    public let appBuild: String?
     public let overrides: TvDeviceOverrides?
     public let capabilities: TvDeviceCapabilities?
 
@@ -293,6 +297,7 @@ public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
         model: String? = nil,
         osVersion: String? = nil,
         appVersion: String? = nil,
+        appBuild: String? = nil,
         storedRoomName: String? = nil,
         storedHardwareProfile: String? = nil
     ) {
@@ -310,6 +315,7 @@ public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
         self.model = model
         self.osVersion = osVersion
         self.appVersion = appVersion
+        self.appBuild = appBuild
         self.overrides = overrides
         self.capabilities = capabilities
     }

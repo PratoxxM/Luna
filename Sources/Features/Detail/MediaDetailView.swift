@@ -89,6 +89,7 @@ struct MediaDetailView: View {
         case jumpToCast
         case toggleWatched
         case toggleSeasonWatched(Int)
+        case stageOnNvme
         case deleteSeason(Int)
         case deleteTitle
     }
@@ -265,6 +266,7 @@ struct MediaDetailView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .ignoresSafeArea()
         }
+        .lunaBottomToast(message: $viewModel.statusInfoBanner, tone: .ok)
         .lunaBottomToast(message: $viewModel.mutationErrorBanner, tone: .danger)
         .lunaNavigationContainerBackdrop(mode: .probeOnly)
         .focusScope(detailFocusNamespace)
@@ -330,6 +332,8 @@ struct MediaDetailView: View {
                     await viewModel.handleHeroWatchedTap()
                 case .toggleSeasonWatched(let seasonNumber):
                     await viewModel.toggleSeasonWatched(season: seasonNumber)
+                case .stageOnNvme:
+                    await viewModel.stageOnNvme()
                 case .deleteSeason(let seasonNumber):
                     viewModel.requestDeleteSeason(seasonNumber)
                 case .deleteTitle:
@@ -348,6 +352,7 @@ struct MediaDetailView: View {
                     item: detail,
                     hasLocalEpisodes: hasLocalEpisodes,
                     selectedSeasonNumber: seasonNum,
+                    canStageOnNvme: viewModel.canStageOnNvme,
                     canDeleteSelectedSeason: detail.mediaType == "series" && hasLocalEpisodes,
                     canReadOverview: detail.preferredOverview != nil,
                     canRestartFromBeginning: viewModel.primaryPlayProgressFraction(detail) != nil,
@@ -373,6 +378,10 @@ struct MediaDetailView: View {
                     },
                     onToggleSeasonWatched: { num in
                         pendingMoreAction = .toggleSeasonWatched(num)
+                        viewModel.showMoreSheet = false
+                    },
+                    onStageOnNvme: {
+                        pendingMoreAction = .stageOnNvme
                         viewModel.showMoreSheet = false
                     },
                     onToggleMonitor: {

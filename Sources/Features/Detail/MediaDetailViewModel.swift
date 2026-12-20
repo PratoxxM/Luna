@@ -79,6 +79,7 @@ final class MediaDetailViewModel {
     var isLoadingEpisodes: Bool = false
     var errorMessage: String?
     var mutationErrorBanner: String?
+    var statusInfoBanner: String?
     var pendingSeriesWatchedItem: TvItemDetail?
     var pendingDeleteTarget: TvDeleteRequestTarget?
     var sourcePickerContext: SourcePickerContext?
@@ -134,6 +135,21 @@ final class MediaDetailViewModel {
 
     var hasLocalEpisodes: Bool {
         episodes.contains { $0.availability?.isPhysicalLocal == true }
+    }
+
+    var canStageOnNvme: Bool {
+        guard let detail,
+              (detail.ids.tmdb ?? 0) > 0 || (detail.ids.tvdb ?? 0) > 0 || !(detail.ids.imdb ?? "").isEmpty else {
+            return false
+        }
+        if detail.mediaType == "movie" {
+            return detail.availability?.isPhysicalLocal != true
+        }
+        guard let next = detail.nextUp else { return false }
+        if let match = episodes.first(where: { $0.seasonNumber == next.season && $0.episodeNumber == next.episode }) {
+            return match.availability?.isPhysicalLocal != true
+        }
+        return true
     }
 
     var currentScopeKey: String {

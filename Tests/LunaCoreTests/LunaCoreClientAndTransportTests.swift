@@ -621,4 +621,41 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
         XCTAssertFalse(OriginMatcher.isSameOrigin(altHost, https8920))
         XCTAssertFalse(OriginMatcher.isSameOrigin(altPort, https8920))
     }
+
+    func testBuildTelemetryHeaderAndStageOnNvmeRoute() async throws {
+        let host = "stage-\(UUID().uuidString.lowercased()).local"
+        defer { LunaCoreMockURLProtocol.unregister(host: host) }
+        LunaCoreMockURLProtocol.register(host: host) { req in
+            let url = try XCTUnwrap(req.url)
+            let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (resp, Data(#"{"ok":true,"status":"queued","staged":true,"expiresAt":"2026-12-27T10:00:00.000Z","releaseTitle":"Eksempel.2160p"}"#.utf8))
+        }
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [LunaCoreMockURLProtocol.self]
+        let baseURL = try XCTUnwrap(URL(string: "https://\(host):8920"))
+        let client = LunaCoreClient(
+            baseURL: baseURL,
+            deviceID: "dev-1",
+            deviceToken: "tok-1",
+            allowSelfSignedLanTLS: false,
+            appVersion: "4.6.0",
+            appBuild: "42",
+            session: URLSession(configuration: sessionConfig)
+        )
+        let out = try await client.stageOnNvme(
+            itemId: "movie:tmdb:550",
+            mediaType: "movie",
+            tmdbId: 550,
+            title: "Eksempel",
+            year: 2024
+        )
+        XCTAssertEqual(out.ok, true)
+        XCTAssertEqual(out.status, "queued")
+        XCTAssertEqual(out.staged, true)
+        let req = try XCTUnwrap(LunaCoreMockURLProtocol.requests(for: host).last)
+        XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertEqual(req.url?.path, "/api/tv/v2/nvme/stage")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "X-Luna-Build"), "42")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "X-Luna-Version"), "4.6.0")
+    }
 }

@@ -557,6 +557,57 @@ final class DeviceSyncAndHandoffTests: XCTestCase {
             id: "b2", serviceName: "Bad", rawHost: "nas.local", port: 65536, txt: [:]
         ))
     }
+
+    func testTrackFourServerConfigAndNvmeStageContracts() throws {
+        let decoder = JSONDecoder()
+        let cfg = try decoder.decode(
+            TvAetherConfig.self,
+            from: Data(#"{"preferDualLayerDolbyVision":false,"dolbyVisionHandling":"baseLayerOnly","preferHDR10PlusOverForcedDolbyVision":true,"hdr10PlusHandling":"keep","audioEnhancement":"voiceBoost","lowResUpscaleMode":"metalFX","upscalesFullHDVideo":false,"autoPlayNextEpisode":true,"smartNordicSubtitleRule":false,"matchContentEnabled":true,"audioBridgeMode":"lossless"}"#.utf8)
+        )
+        XCTAssertEqual(cfg.hdr10PlusHandling, "keep")
+        XCTAssertEqual(cfg.audioEnhancement, "voiceBoost")
+        XCTAssertEqual(cfg.lowResUpscaleMode, "metalFX")
+        XCTAssertEqual(cfg.upscalesFullHDVideo, false)
+        XCTAssertEqual(cfg.autoPlayNextEpisode, true)
+        XCTAssertEqual(cfg.smartNordicSubtitleRule, false)
+
+        let ov = try decoder.decode(TvDeviceOverrides.self, from: Data(#"{"preferHDR10PlusOverForcedDolbyVision":"force_on"}"#.utf8))
+        XCTAssertEqual(ov.preferHDR10PlusOverForcedDolbyVision, "force_on")
+
+        let paired = try decoder.decode(
+            TvPairedDeviceInfo.self,
+            from: Data(#"{"deviceId":"d1","deviceName":"Stua","roomName":"Stua","hardwareProfile":"hdr10-512","status":"active","appVersion":"4.6.0","appBuild":"42"}"#.utf8)
+        )
+        XCTAssertEqual(paired.appBuild, "42")
+
+        let staged = try decoder.decode(
+            TvNvmeStageResponse.self,
+            from: Data(#"{"ok":true,"status":"queued","staged":true,"expiresAt":"2026-12-27T10:00:00.000Z","releaseTitle":"Film.2160p"}"#.utf8)
+        )
+        XCTAssertEqual(staged.ok, true)
+        XCTAssertEqual(staged.status, "queued")
+        XCTAssertEqual(staged.staged, true)
+        XCTAssertEqual(staged.expiresAt, "2026-12-27T10:00:00.000Z")
+
+        let alreadyLocal = try decoder.decode(
+            TvNvmeStageResponse.self,
+            from: Data(#"{"ok":true,"status":"already_local","alreadyLocal":true,"staged":false,"stageExpiresAt":"2026-12-27T10:00:00.000Z"}"#.utf8)
+        )
+        XCTAssertEqual(alreadyLocal.alreadyLocal, true)
+        XCTAssertEqual(alreadyLocal.stageExpiresAt, "2026-12-27T10:00:00.000Z")
+
+        let qosData = try JSONEncoder().encode(
+            TvPlaybackQosPayload(
+                videoRoute: "direct",
+                forwardBufferSeconds: 40,
+                droppedVideoFrames: 0,
+                stallCount: 0,
+                averageBitrateMbps: 24.5
+            )
+        )
+        let qosText = String(decoding: qosData, as: UTF8.self)
+        XCTAssertTrue(qosText.contains("24.5"))
+    }
 }
 
 private final class ConfigurableTestPlatformAdapter: SessionPlatformAdapting {

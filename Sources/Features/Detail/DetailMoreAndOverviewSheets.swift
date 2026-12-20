@@ -7,6 +7,7 @@ struct DetailMoreSheetView: View {
         case jumpToCast
         case toggleWatched
         case toggleSeasonWatched
+        case stageOnNvme
         case monitor
         case deleteSeason
         case deleteTitle
@@ -15,6 +16,7 @@ struct DetailMoreSheetView: View {
     let item: TvItemDetail
     let hasLocalEpisodes: Bool
     var selectedSeasonNumber: Int? = nil
+    var canStageOnNvme: Bool = false
     var canDeleteSelectedSeason: Bool = false
     var canReadOverview: Bool = false
     var canRestartFromBeginning: Bool = false
@@ -27,6 +29,7 @@ struct DetailMoreSheetView: View {
     var onJumpToCast: (() -> Void)? = nil
     let onToggleWatched: () -> Void
     var onToggleSeasonWatched: ((Int) -> Void)? = nil
+    var onStageOnNvme: (() -> Void)? = nil
     let onToggleMonitor: () -> Void
     var onDeleteSeason: ((Int) -> Void)? = nil
     let onDeleteTitle: () -> Void
@@ -191,6 +194,19 @@ struct DetailMoreSheetView: View {
                         onToggleSeasonWatched(seasonNum)
                     }
                     .focused($focusedAction, equals: .toggleSeasonWatched)
+                }
+
+                if canStageOnNvme, let onStageOnNvme {
+                    LunaSelectableRowDivider()
+
+                    LunaSelectableRow(
+                        title: "Klargjør på NVMe",
+                        leadingSystemImage: "arrow.down.to.line",
+                        externalIsFocused: focusedAction == .stageOnNvme
+                    ) {
+                        onStageOnNvme()
+                    }
+                    .focused($focusedAction, equals: .stageOnNvme)
                 }
 
                 if shouldShowMonitorButton {

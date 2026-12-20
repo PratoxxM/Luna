@@ -312,7 +312,8 @@ final class PlayerQoSReporter {
                     videoRoute: videoRoute.rawValue,
                     forwardBufferSeconds: snapshot.forwardBufferSeconds,
                     droppedVideoFrames: snapshot.droppedFrameCount,
-                    stallCount: stallCount
+                    stallCount: stallCount,
+                    averageBitrateMbps: snapshot.averageBitrateMbps
                 )
             }
             if stallCount > 0 {

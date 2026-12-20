@@ -91,6 +91,14 @@ enum PlayerEngineConfigurator {
         }
     }
 
+    private nonisolated static func parseServerHDR10PlusHandling(_ raw: String?) -> LunaHDR10PlusHandling? {
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "keep": return .keep
+        case "strip": return .strip
+        default: return nil
+        }
+    }
+
     static func buildLoadOptions(
         session: TvPlaybackSession,
         client: LunaCoreClient,
@@ -110,6 +118,9 @@ enum PlayerEngineConfigurator {
         let resolvedStreamURL = client.buildAbsoluteURL(session.stream.url)
         let isFastLocal = isFastLocalTier(for: session)
         let isSameOrigin = resolvedStreamURL.map { client.isSameOrigin($0) } ?? true
+        let effectiveAudioEnhancement: AudioEnhancementMode = (audioEnhancement == .reference)
+            ? (AudioEnhancementMode.fromServerValue(cfg.audioEnhancement) ?? audioEnhancement)
+            : audioEnhancement
 
         let layoutInput = makeRoomProfileInput(
             roomProfileLock: comfort.roomProfileLock,
@@ -119,7 +130,7 @@ enum PlayerEngineConfigurator {
             deviceCapabilities: deviceCapabilities,
             session: session,
             baseAudioShaping: comfort.buildAudioShaping(
-                enhancement: audioEnhancement,
+                enhancement: effectiveAudioEnhancement,
                 binaural: binauralAudioActive,
                 effectiveSpeakerLayoutOverride: "7.1.4"
             ),
@@ -154,7 +165,8 @@ enum PlayerEngineConfigurator {
 
         // When smart Nordic rule is enabled or an in-place source switch carries explicit track intent,
         // evaluate/select subtitles deterministically right after load so no unwanted initial subtitle flashes.
-        options.preferredSubtitleLanguages = (comfort.smartNordicSubtitleRule || suppressInitialSubtitleSelection)
+        let effectiveSmartNordic = cfg.smartNordicSubtitleRule ?? comfort.smartNordicSubtitleRule
+        options.preferredSubtitleLanguages = (effectiveSmartNordic || suppressInitialSubtitleSelection)
             ? []
             : (cfg.preferredSubtitleLanguages ?? ["nob", "nor", "no", "eng"])
         options.skipsContainerAttachments = shouldSkipContainerAttachments(
@@ -181,8 +193,10 @@ enum PlayerEngineConfigurator {
             serverConfigured: cfg.generatesBackgroundScrubPreviews
         )
 
+        let effectiveLowResMode = LowResUpscaleMode.fromServerValue(cfg.lowResUpscaleMode) ?? comfort.lowResUpscaleMode
         applyUpscaleSettings(
-            lowResMode: comfort.lowResUpscaleMode,
+            lowResMode: effectiveLowResMode,
+            serverUpscalesFullHDVideo: cfg.upscalesFullHDVideo,
             to: &options
         )
         options.externalSubtitles = externalSubtitleTracks(for: session, client: client)
@@ -220,11 +234,11 @@ enum PlayerEngineConfigurator {
             sessionHardwareProfile: session?.hardwareProfile ?? "",
             serverObjectAudioMode: cfg?.objectAudioRendering?.mode,
             serverObjectAudioLayout: cfg?.objectAudioRendering?.layout,
-            serverPreferDualLayerDolbyVision: cfg?.preferDualLayerDolbyVision ?? false,
-            serverFoldsDolbyVisionFEL: cfg?.foldsDolbyVisionFEL ?? true,
-            serverDolbyVisionHandling: DualLayerOverrideMode.fromServerDolbyVisionHandling(
-                cfg?.dolbyVisionHandling ?? "automatic"
-            ),
+            serverPreferDualLayerDolbyVision: cfg?.preferDualLayerDolbyVision,
+            serverFoldsDolbyVisionFEL: cfg?.foldsDolbyVisionFEL,
+            serverDolbyVisionHandling: cfg.map { DualLayerOverrideMode.fromServerDolbyVisionHandling($0.dolbyVisionHandling) },
+            serverPreferHDR10PlusOverForcedDolbyVision: cfg?.preferHDR10PlusOverForcedDolbyVision,
+            serverHDR10PlusHandling: parseServerHDR10PlusHandling(cfg?.hdr10PlusHandling),
             allowsDualLayerDolbyVision: session?.selectedCandidate.canCarryDualLayerDolbyVision ?? false,
             allowsForcedDualLayerDolbyVision: session?.selectedCandidate.allowsDualLayerDolbyVisionWhenForced ?? false,
             baseAudioShaping: baseAudioShaping,
@@ -317,18 +331,22 @@ enum PlayerEngineConfigurator {
             input.serverObjectAudioMode = cfg.objectAudioRendering?.mode
             input.serverObjectAudioLayout = cfg.objectAudioRendering?.layout
             input.serverPreferDualLayerDolbyVision = cfg.preferDualLayerDolbyVision
-            input.serverFoldsDolbyVisionFEL = cfg.foldsDolbyVisionFEL ?? true
+            input.serverFoldsDolbyVisionFEL = cfg.foldsDolbyVisionFEL
             input.serverDolbyVisionHandling = DualLayerOverrideMode.fromServerDolbyVisionHandling(
                 cfg.dolbyVisionHandling
             )
+            input.serverPreferHDR10PlusOverForcedDolbyVision = cfg.preferHDR10PlusOverForcedDolbyVision
+            input.serverHDR10PlusHandling = parseServerHDR10PlusHandling(cfg.hdr10PlusHandling)
             input.allowsDualLayerDolbyVision = session.selectedCandidate.canCarryDualLayerDolbyVision
             input.allowsForcedDualLayerDolbyVision = session.selectedCandidate.allowsDualLayerDolbyVisionWhenForced
         }
         let profile = LunaRoomProfileResolver.resolve(input)
         profile.applyReloadPolicies(to: &options)
 
+        let effectiveLowRes = LowResUpscaleMode.fromServerValue(session?.aetherConfig.lowResUpscaleMode) ?? snapshot.lowResUpscaleMode
         applyUpscaleSettings(
-            lowResMode: snapshot.lowResUpscaleMode,
+            lowResMode: effectiveLowRes,
+            serverUpscalesFullHDVideo: session?.aetherConfig.upscalesFullHDVideo,
             to: &options
         )
         options.skipsContainerAttachments = shouldSkipContainerAttachments(
@@ -342,13 +360,15 @@ enum PlayerEngineConfigurator {
 
     private nonisolated static func applyUpscaleSettings(
         lowResMode: LowResUpscaleMode,
+        serverUpscalesFullHDVideo: Bool? = nil,
         to options: inout LunaLoadConfiguration
     ) {
         let policy = UpscaleLoadPolicy.resolve(lowResMode: lowResMode)
         options.upscalesLowResolutionVideo = policy.upscalesLowResolutionVideo
         options.upscaleScaler = policy.scaler
-        options.upscalesFullHDVideo = policy.upscalesFullHDVideo
-        let usesRadialLanczos = policy.upscalesFullHDVideo
+        let effectiveFullHD = (lowResMode != .off ? serverUpscalesFullHDVideo : nil) ?? policy.upscalesFullHDVideo
+        options.upscalesFullHDVideo = effectiveFullHD
+        let usesRadialLanczos = effectiveFullHD
             || (policy.upscalesLowResolutionVideo && policy.scaler != .lineArt)
         options.ewaLanczos = usesRadialLanczos
             ? LunaEWALanczosSettings(filter: .ewaLanczosSharp, antiringing: 0.5, sigmoid: true)

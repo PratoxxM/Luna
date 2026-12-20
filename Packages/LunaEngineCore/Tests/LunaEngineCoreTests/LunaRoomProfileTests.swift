@@ -312,4 +312,57 @@ final class LunaRoomProfileTests: XCTestCase {
         XCTAssertEqual(midConfig.sessionCacheByteBudget, Int(1 * giB))
         XCTAssertEqual(midConfig.sessionCacheHardLimitBytes, Int(1 * giB + 256 * miB))
     }
+
+    func testExplicitServerVideoAndHdr10PlusOverridesAndAudioOffFallback() {
+        let serverHdr10PlusOnDvPanel = LunaRoomProfileResolver.resolve(
+            LunaRoomProfileInput(
+                roomLock: .auto,
+                dualLayerPreference: .auto,
+                displayCapabilities: dvCaps,
+                sessionRoomName: "Kjellerstua",
+                sessionHardwareProfile: "dv-fel-714",
+                serverPreferDualLayerDolbyVision: false,
+                serverFoldsDolbyVisionFEL: false,
+                serverDolbyVisionHandling: .baseLayerOnly,
+                serverPreferHDR10PlusOverForcedDolbyVision: true,
+                serverHDR10PlusHandling: .strip,
+                allowsDualLayerDolbyVision: true
+            )
+        )
+        XCTAssertFalse(serverHdr10PlusOnDvPanel.videoPolicy.preferDualLayerDolbyVision)
+        XCTAssertFalse(serverHdr10PlusOnDvPanel.videoPolicy.foldsDolbyVisionFEL)
+        XCTAssertEqual(serverHdr10PlusOnDvPanel.videoPolicy.dolbyVisionHandling, .baseLayerOnly)
+        XCTAssertTrue(serverHdr10PlusOnDvPanel.videoPolicy.preferHDR10PlusOverForcedDolbyVision)
+        XCTAssertEqual(serverHdr10PlusOnDvPanel.videoPolicy.hdr10PlusHandling, .strip)
+
+        let serverHdr10PlusOnHdr10Panel = LunaRoomProfileResolver.resolve(
+            LunaRoomProfileInput(
+                roomLock: .auto,
+                dualLayerPreference: .auto,
+                displayCapabilities: hdr10Caps,
+                sessionRoomName: "Custom",
+                sessionHardwareProfile: "custom",
+                serverPreferDualLayerDolbyVision: true,
+                serverPreferHDR10PlusOverForcedDolbyVision: false,
+                serverHDR10PlusHandling: .strip
+            )
+        )
+        // Non-DV panel guard remains authoritative while honoring explicit HDR10+ preference
+        XCTAssertFalse(serverHdr10PlusOnHdr10Panel.videoPolicy.preferDualLayerDolbyVision)
+        XCTAssertEqual(serverHdr10PlusOnHdr10Panel.videoPolicy.dolbyVisionHandling, .baseLayerOnly)
+        XCTAssertFalse(serverHdr10PlusOnHdr10Panel.videoPolicy.preferHDR10PlusOverForcedDolbyVision)
+        XCTAssertEqual(serverHdr10PlusOnHdr10Panel.videoPolicy.hdr10PlusHandling, .strip)
+
+        let serverAudioOff = LunaRoomProfileResolver.resolve(
+            LunaRoomProfileInput(
+                roomLock: .auto,
+                displayCapabilities: dvCaps,
+                supportsAtmosAudio: false,
+                maxAudioChannels: 2,
+                sessionHardwareProfile: "dv-fel-714",
+                serverObjectAudioMode: "off"
+            )
+        )
+        XCTAssertEqual(serverAudioOff.audioPolicy.objectAudioRendering, .off)
+    }
 }

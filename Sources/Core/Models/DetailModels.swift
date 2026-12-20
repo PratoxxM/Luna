@@ -590,3 +590,43 @@ public struct TvMonitorResponse: Codable, Equatable, Sendable {
         self.profileId = profileId
     }
 }
+
+public struct TvNvmeStageResponse: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let status: String?
+    public let staged: Bool?
+    public let alreadyLocal: Bool?
+    public let alreadyQueued: Bool?
+    public let expiresAt: String?
+    public let stageExpiresAt: String?
+    public let releaseTitle: String?
+    public let jobId: String?
+    public let reason: String?
+    public let error: String?
+
+    public init(
+        ok: Bool,
+        status: String? = nil,
+        staged: Bool? = nil,
+        alreadyLocal: Bool? = nil,
+        alreadyQueued: Bool? = nil,
+        expiresAt: String? = nil,
+        stageExpiresAt: String? = nil,
+        releaseTitle: String? = nil,
+        jobId: String? = nil,
+        reason: String? = nil,
+        error: String? = nil
+    ) {
+        self.ok = ok
+        self.status = status
+        self.staged = staged
+        self.alreadyLocal = alreadyLocal
+        self.alreadyQueued = alreadyQueued
+        self.expiresAt = expiresAt
+        self.stageExpiresAt = stageExpiresAt
+        self.releaseTitle = releaseTitle
+        self.jobId = jobId
+        self.reason = reason
+        self.error = error
+    }
+}

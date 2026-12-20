@@ -59,6 +59,7 @@ public struct LunaCoreClient: Equatable, Sendable {
     public let deviceToken: String?
     public let allowSelfSignedLanTLS: Bool
     public let appVersion: String
+    public let appBuild: String?
     public let osVersion: String
     public let profileScope: String
 
@@ -75,6 +76,7 @@ public struct LunaCoreClient: Equatable, Sendable {
             lhs.deviceToken == rhs.deviceToken &&
             lhs.allowSelfSignedLanTLS == rhs.allowSelfSignedLanTLS &&
             lhs.appVersion == rhs.appVersion &&
+            lhs.appBuild == rhs.appBuild &&
             lhs.osVersion == rhs.osVersion &&
             lhs.profileScope == rhs.profileScope &&
             lhs.hasInjectedSession == rhs.hasInjectedSession &&
@@ -89,6 +91,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         deviceToken: String?,
         allowSelfSignedLanTLS: Bool,
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
+        appBuild: String? = SideloadSafeStorage.currentBuildNumberString(),
         osVersion: String = "",
         profileScope: String = ""
     ) {
@@ -97,6 +100,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         self.deviceToken = deviceToken
         self.allowSelfSignedLanTLS = allowSelfSignedLanTLS
         self.appVersion = appVersion
+        self.appBuild = appBuild
         self.osVersion = osVersion
         self.profileScope = profileScope
         self.hasInjectedSession = false
@@ -116,6 +120,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         deviceToken: String?,
         allowSelfSignedLanTLS: Bool,
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
+        appBuild: String? = SideloadSafeStorage.currentBuildNumberString(),
         osVersion: String = "",
         profileScope: String = "",
         session: URLSession,
@@ -127,6 +132,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         self.deviceToken = deviceToken
         self.allowSelfSignedLanTLS = allowSelfSignedLanTLS
         self.appVersion = appVersion
+        self.appBuild = appBuild
         self.osVersion = osVersion
         self.profileScope = profileScope
         self.hasInjectedSession = true
@@ -186,6 +192,9 @@ public struct LunaCoreClient: Equatable, Sendable {
             "X-Supports-HW-AV1": DeviceHardwareCapabilities.supportsHardwareAV1 ? "1" : "0",
             "X-Physical-Memory-GB": String(DeviceHardwareCapabilities.physicalMemoryGB),
         ]
+        if let appBuild, !appBuild.isEmpty {
+            headers["X-Luna-Build"] = appBuild
+        }
         if !osVersion.isEmpty {
             headers["X-tvOS-Version"] = osVersion
         }
