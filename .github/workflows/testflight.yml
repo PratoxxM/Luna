@@ -17,9 +17,9 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "GitHub-hosted macOS runner label (default: macos-latest)"
+        description: "GitHub-hosted macOS runner label (default: xcode-27)"
         required: false
-        default: "macos-latest"
+        default: "xcode-27"
         type: string
       build_number:
         description: "Optional CFBundleVersion override (defaults to <commit-count>.<run-number>)"
@@ -37,7 +37,7 @@ concurrency:
 jobs:
   testflight:
     name: Archive, Sign & Upload tvOS IPA to TestFlight
-    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 35
 
     steps:
