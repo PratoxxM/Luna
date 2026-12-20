@@ -200,6 +200,7 @@ public struct TvAetherConfig: Codable, Equatable, Sendable {
     public let preferDualLayerDolbyVision: Bool
     public let foldsDolbyVisionFEL: Bool?
     public let dolbyVisionHandling: String
+    public let preferHDR10PlusOverForcedDolbyVision: Bool?
     public let matchContentEnabled: Bool
     public let objectAudioRendering: TvObjectAudioConfig?
     public let audioBridgeMode: String
@@ -220,11 +221,13 @@ public struct TvAetherConfig: Codable, Equatable, Sendable {
         preferredSubtitleLanguages: [String]? = nil,
         generatesBackgroundScrubPreviews: Bool? = nil,
         maxConcurrentSourceRequests: Int? = nil,
-        declaredDurationSeconds: Double? = nil
+        declaredDurationSeconds: Double? = nil,
+        preferHDR10PlusOverForcedDolbyVision: Bool? = nil
     ) {
         self.preferDualLayerDolbyVision = preferDualLayerDolbyVision
         self.foldsDolbyVisionFEL = foldsDolbyVisionFEL
         self.dolbyVisionHandling = dolbyVisionHandling
+        self.preferHDR10PlusOverForcedDolbyVision = preferHDR10PlusOverForcedDolbyVision
         self.matchContentEnabled = matchContentEnabled
         self.objectAudioRendering = objectAudioRendering
         self.audioBridgeMode = audioBridgeMode

@@ -515,9 +515,9 @@ for fam_name, fam_files in ext_families:
 disk_suites = {
     os.path.splitext(os.path.basename(r))[0]
     for r in all_swift_texts
-    if r.startswith("Tests/") and r.endswith("Tests.swift")
+    if (r.startswith("Tests/") or r.startswith("Packages/LunaEngineCore/Tests/")) and r.endswith("Tests.swift")
 }
-map_suites = set(re.findall(r"\b([A-Za-z0-9_]+Tests)\b", map_text)) - {"LunaCoreTests", "LunaTests"}
+map_suites = set(re.findall(r"\b([A-Za-z0-9_]+Tests)\b", map_text)) - {"LunaCoreTests", "LunaTests", "LunaEngineCoreTests"}
 for suite in sorted(disk_suites - map_suites):
     errors.append(f"MODULE_MAP_SUITES test suite '{suite}' on disk is missing from docs/architecture/CODEBASE_MODULE_MAP.md")
 for suite in sorted(map_suites - disk_suites):

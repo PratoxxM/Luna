@@ -626,6 +626,14 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertTrue(decodedCfg.preferDualLayerDolbyVision)
         XCTAssertTrue(decodedCfg.matchContentEnabled)
         XCTAssertEqual(decodedCfg.audioBridgeMode, "lossless")
+        XCTAssertNil(decodedCfg.preferHDR10PlusOverForcedDolbyVision)
+
+        let parityCfg = try decode(TvAetherConfig.self, #"{"preferDualLayerDolbyVision":false,"dolbyVisionHandling":"baseLayerOnly","preferHDR10PlusOverForcedDolbyVision":true,"matchContentEnabled":true,"audioBridgeMode":"lossless"}"#)
+        XCTAssertEqual(parityCfg.preferHDR10PlusOverForcedDolbyVision, true)
+        let ovWithAv1 = try decode(TvDeviceOverrides.self, #"{"hardwareAv1Override":"force_off"}"#)
+        let ovEmpty = try decode(TvDeviceOverrides.self, #"{}"#)
+        XCTAssertEqual(ovWithAv1.hardwareAv1Override, "force_off")
+        XCTAssertNil(ovEmpty.hardwareAv1Override)
 
         let bootstrapJSON = #"{"ok":true,"device":{"deviceId":"d1","deviceName":"TV","roomName":"Kjellerstua","hardwareProfile":"dv-fel-714"},"server":{"name":"LunaCore","version":"8.0.0","deviceWebsocketPath":"/api/tv/v2/ws/device","capabilities":{"deviceRealtimeWs":true}}}"#
         let bootstrap = try decode(TvBootstrapResponse.self, bootstrapJSON)

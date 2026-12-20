@@ -7,6 +7,12 @@ on:
     paths-ignore:
       - "**.md"
       - "docs/**"
+      - "preview/**"
+      - "scripts/**"
+      - "ops/**"
+      - "Tests/**"
+      - ".github/workflows/build-tvos.yml"
+      - ".github/workflows/tvos-vision.yml"
   workflow_dispatch:
     inputs:
       runner:
@@ -53,6 +59,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Linux SwiftPM build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build
+            Packages/LunaEngineCore/.build
+          key: linux-spm-${{ hashFiles('Package.swift', 'Packages/LunaEngineCore/Package.swift') }}
+          restore-keys: |
+            linux-spm-
 
       - name: Run LunaCoreTests on Linux
         run: |
@@ -110,6 +126,7 @@ jobs:
           path: |
             ~/Library/Caches/org.swift.swiftpm
             build/SourcePackages
+            build-testflight/CompilationCache.noindex
             ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
           key: tvos-testflight-cache-${{ runner.os }}-${{ hashFiles('Packages/LunaEngine/Package.swift', 'Packages/LunaEngineCore/Package.swift', 'project.yml') }}
           restore-keys: |

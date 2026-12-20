@@ -47,7 +47,7 @@ done
 # Note: Official Docker Hub `swift:6.2-slim` ships runtime shared libraries only (no `swift` compiler);
 # `swift:6.2` is the official Swift 6.2 toolchain image required to run `swift test`.
 REQUESTED_IMAGE="${LUNA_SWIFT_DOCKER_IMAGE:-swift:6.2}"
-if docker image inspect "$REQUESTED_IMAGE" >/dev/null 2>&1; then
+if [[ "$REQUESTED_IMAGE" != "swift:6.2" ]] && docker image inspect "$REQUESTED_IMAGE" >/dev/null 2>&1; then
   if ! docker run --rm "$REQUESTED_IMAGE" sh -c 'command -v swift >/dev/null 2>&1'; then
     echo "  [WARN] ${REQUESTED_IMAGE} is a runtime-only image without 'swift'; falling back to swift:6.2 toolchain." >&2
     REQUESTED_IMAGE="swift:6.2"

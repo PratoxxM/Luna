@@ -95,6 +95,7 @@ public struct TvDeviceOverrides: Codable, Equatable, Sendable {
     public var audioEnhancement: String?
     public var showNerdHUD: Bool?
     public var recognizesBitmapSubtitleText: Bool?
+    public var hardwareAv1Override: String?
 
     public init(
         dualLayerOverride: String? = nil,
@@ -110,7 +111,8 @@ public struct TvDeviceOverrides: Codable, Equatable, Sendable {
         audioEnhancement: String? = nil,
         showNerdHUD: Bool? = nil,
         recognizesBitmapSubtitleText: Bool? = nil,
-        roomProfileLock: String? = nil
+        roomProfileLock: String? = nil,
+        hardwareAv1Override: String? = nil
     ) {
         self.dualLayerOverride = dualLayerOverride
         self.speakerLayoutOverride = speakerLayoutOverride
@@ -126,6 +128,7 @@ public struct TvDeviceOverrides: Codable, Equatable, Sendable {
         self.audioEnhancement = audioEnhancement
         self.showNerdHUD = showNerdHUD
         self.recognizesBitmapSubtitleText = recognizesBitmapSubtitleText
+        self.hardwareAv1Override = hardwareAv1Override
     }
 }
 
