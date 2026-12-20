@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PratoxxM/Luna/actions/workflows/build-tvos.yml"><img src="https://github.com/PratoxxM/Luna/actions/workflows/build-tvos.yml/badge.svg" alt="Build"></a>
-  <a href="https://github.com/PratoxxM/Luna/releases/latest"><img src="https://img.shields.io/badge/IPA-latest-d4a056" alt="Latest IPA"></a>
+  <a href="https://github.com/PratoxxM/Luna/actions/workflows/testflight.yml"><img src="https://github.com/PratoxxM/Luna/actions/workflows/testflight.yml/badge.svg" alt="TestFlight"></a>
+  <img src="https://img.shields.io/badge/Distribution-TestFlight-d4a056" alt="TestFlight">
   <img src="https://img.shields.io/badge/tvOS-26%2B-1c1917?logo=appletv&logoColor=white" alt="tvOS 26+">
   <img src="https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white" alt="Swift 6.2">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-44403c" alt="MIT License"></a>
@@ -27,13 +27,13 @@
 
 ## Install on Apple TV
 
-1. Download **`Luna-unsigned.ipa`** from the [Latest Release](https://github.com/PratoxxM/Luna/releases/latest), or add `PratoxxM/Luna` in **ATVLoadly** for wireless installation and automatic 7-day signing renewal.
+1. Install **Luna** via **TestFlight** (automated signed builds from `.github/workflows/testflight.yml`).
 2. Open **Luna** on Apple TV — your **LunaCore** server is discovered automatically on the local network.
 3. Approve the 6-digit code in LunaCore Web.
 
 ## Development
 
-`Luna.xcodeproj` is generated from [`project.yml`](project.yml) with [XcodeGen](https://github.com/yonaskolb/XcodeGen), and `AetherEngine` (`7.83.0`) traits are configured in [`Packages/LunaEngine`](Packages/LunaEngine/Package.swift). See [`CODEBASE_MODULE_MAP.md`](docs/architecture/CODEBASE_MODULE_MAP.md) for the module and `/api/tv/v2` endpoint overview, and [`LAN_TLS_AND_ATS.md`](docs/security/LAN_TLS_AND_ATS.md) for the local-network TLS and App Transport Security threat model.
+`Luna.xcodeproj` is generated from [`project.yml`](project.yml) with [XcodeGen](https://github.com/yonaskolb/XcodeGen), and `AetherEngine` (`7.84.0`) traits are configured in [`Packages/LunaEngine`](Packages/LunaEngine/Package.swift). See [`CODEBASE_MODULE_MAP.md`](docs/architecture/CODEBASE_MODULE_MAP.md) for the module and `/api/tv/v2` endpoint overview, and [`LAN_TLS_AND_ATS.md`](docs/security/LAN_TLS_AND_ATS.md) for the local-network TLS and App Transport Security threat model.
 
 ## License
 

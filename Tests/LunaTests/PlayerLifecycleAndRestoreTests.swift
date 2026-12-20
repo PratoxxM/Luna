@@ -76,7 +76,7 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         XCTAssertEqual(optsHigh.sessionCacheByteBudget, 1_024 * 1_048_576)
         XCTAssertEqual(optsHigh.sessionCacheHardLimitBytes, (1_024 + 256) * 1_048_576)
         XCTAssertEqual(optsHigh.sessionCacheFreeReserveBytes, 2 * 1_073_741_824)
-        XCTAssertEqual(optsHigh.sourceTailPrefetchBytes, 1_048_576)
+        XCTAssertEqual(optsHigh.sourceTailPrefetchBytes, 4_194_304)
         XCTAssertTrue(optsHigh.boundsResumedHeadFetch)
         XCTAssertEqual(optsHigh.maxConcurrentSourceRequests, 8)
         XCTAssertEqual(optsHigh.forwardBufferSegments, 96)
@@ -93,6 +93,35 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let archiveSession = PlayerTestFixtures.makeMovieSession(source: "archive", tier: "archive", preferDualLayerDolbyVision: false, foldsDolbyVisionFEL: true)
         let optsArchive = buildOpts(session: archiveSession, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 4 * 1024)
         XCTAssertEqual(optsArchive.sourceOpenPolicy, LunaSourceOpenPolicy(firstByteTimeout: 28, sizeProbeTimeout: 45))
+
+        let vfsColdSession = PlayerTestFixtures.makeMovieSession(source: "infinidysk", tier: "vfs", preferDualLayerDolbyVision: false, foldsDolbyVisionFEL: true)
+        let optsVfsCold = buildOpts(session: vfsColdSession, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 4 * 1024)
+        XCTAssertTrue(optsVfsCold.skipsContainerAttachments)
+        XCTAssertEqual(optsVfsCold.maxConcurrentSourceRequests, 2)
+        XCTAssertEqual(optsVfsCold.sourceTailPrefetchBytes, 4_194_304)
+        let vfsAssSession = TvPlaybackSession(
+            sessionId: vfsColdSession.sessionId,
+            streamToken: vfsColdSession.streamToken,
+            roomName: vfsColdSession.roomName,
+            hardwareProfile: vfsColdSession.hardwareProfile,
+            item: vfsColdSession.item,
+            selectedCandidate: vfsColdSession.selectedCandidate,
+            stream: vfsColdSession.stream,
+            tracks: TvSessionTracks(embeddedSubtitles: [TvSessionEmbeddedSubtitleTrack(streamIndex: 3, codec: "ass", language: "eng")]),
+            aetherConfig: vfsColdSession.aetherConfig
+        )
+        XCTAssertFalse(buildOpts(session: vfsAssSession, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 4 * 1024).skipsContainerAttachments)
+        let vfsJaItem = TvPlaybackItemContext(
+            itemId: vfsColdSession.item.itemId, mediaType: vfsColdSession.item.mediaType, ids: vfsColdSession.item.ids,
+            title: vfsColdSession.item.title, originalLanguage: "ja"
+        )
+        let vfsJaSession = TvPlaybackSession(
+            sessionId: vfsColdSession.sessionId, streamToken: vfsColdSession.streamToken,
+            roomName: vfsColdSession.roomName, hardwareProfile: vfsColdSession.hardwareProfile,
+            item: vfsJaItem, selectedCandidate: vfsColdSession.selectedCandidate,
+            stream: vfsColdSession.stream, aetherConfig: vfsColdSession.aetherConfig
+        )
+        XCTAssertFalse(buildOpts(session: vfsJaSession, client: client, comfort: comfort, displayCaps: hdr10OnlyCaps, memoryProfile: a19Profile, availableMB: 4 * 1024).skipsContainerAttachments)
 
         func assertDVOpts(
             _ opts: LunaLoadConfiguration, dualLayer: Bool, handling: LunaDolbyVisionHandling,

@@ -1,7 +1,7 @@
 import Foundation
 import LunaEngine
 
-/// Thin adapter delegating room, Dolby Vision, audio, and 7.83.0 buffer policy resolution
+/// Thin adapter delegating room, Dolby Vision, audio, and 7.84.0 buffer policy resolution
 /// to `LunaRoomProfileResolver` in `LunaEngineCore`.
 @MainActor
 enum PlayerEngineConfigurator {
@@ -31,11 +31,45 @@ enum PlayerEngineConfigurator {
         let sourceLower = session.selectedCandidate.source
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-        let isEasynews = sourceLower.contains("easynews")
         let tierLower = (session.selectedCandidate.tier ?? session.selectedCandidate.source)
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-        return !isEasynews && (tierLower == "ssd" || tierLower == "nvme" || tierLower == "local")
+        let forbidden = ["infinidysk", "vfs", "easynews", "archive", "remote"]
+        if forbidden.contains(where: { sourceLower.contains($0) || tierLower.contains($0) }) {
+            return false
+        }
+        return sourceLower == "local" && (tierLower == "ssd" || tierLower == "nvme" || tierLower == "local")
+    }
+
+    nonisolated static func shouldSkipContainerAttachments(
+        session: TvPlaybackSession?,
+        isFastLocalTier: Bool
+    ) -> Bool {
+        if isFastLocalTier { return false }
+        guard let session else { return true }
+        if let embedded = session.tracks?.embeddedSubtitles,
+           embedded.contains(where: {
+               let codec = ($0.codec ?? "").lowercased()
+               return codec.contains("ass") || codec.contains("ssa")
+           }) {
+            return false
+        }
+        let origLang = (session.item.originalLanguage ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        if origLang == "ja" || origLang == "jpn" {
+            return false
+        }
+        let combined = [
+            session.item.title,
+            session.item.seriesTitle ?? "",
+            session.selectedCandidate.displayHeadline,
+            session.selectedCandidate.releaseTitle
+        ].joined(separator: " ").lowercased()
+        if combined.contains("anime") || combined.contains("subsplease") || combined.contains("erai-raws") {
+            return false
+        }
+        return true
     }
 
     nonisolated static func externalSubtitleTracks(
@@ -123,7 +157,10 @@ enum PlayerEngineConfigurator {
         options.preferredSubtitleLanguages = (comfort.smartNordicSubtitleRule || suppressInitialSubtitleSelection)
             ? []
             : (cfg.preferredSubtitleLanguages ?? ["nob", "nor", "no", "eng"])
-        options.skipsContainerAttachments = false
+        options.skipsContainerAttachments = shouldSkipContainerAttachments(
+            session: session,
+            isFastLocalTier: isFastLocal
+        )
         options.readsContainerAttachmentsAtOpen = false
         options.recognizesBitmapSubtitleText = comfort.recognizesBitmapSubtitleText
         options.serveIFramePlaylist = false
@@ -294,7 +331,10 @@ enum PlayerEngineConfigurator {
             lowResMode: snapshot.lowResUpscaleMode,
             to: &options
         )
-        options.skipsContainerAttachments = false
+        options.skipsContainerAttachments = shouldSkipContainerAttachments(
+            session: session,
+            isFastLocalTier: input.isFastLocalTier
+        )
         options.readsContainerAttachmentsAtOpen = false
         options.recognizesBitmapSubtitleText = snapshot.recognizesBitmapSubtitleText
         options.audioDelaySeconds = snapshot.audioDelaySeconds

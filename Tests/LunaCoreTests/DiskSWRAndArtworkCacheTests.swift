@@ -350,7 +350,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
         XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib).forwardBufferSegments, 96)
         XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 900 * mib).forwardBufferSegments, 48)
         XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib, isFastLocalTier: true, isSameOrigin: true, serverMaxConcurrent: 2).maxConcurrentSourceRequests, 8)
-        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib, isFastLocalTier: false, isSameOrigin: true, serverMaxConcurrent: 2).maxConcurrentSourceRequests, 4)
+        XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib, isFastLocalTier: false, isSameOrigin: true, serverMaxConcurrent: 2).maxConcurrentSourceRequests, 2)
         XCTAssertEqual(resolvedBuffer(availableMemoryBytes: 2_000 * mib, isFastLocalTier: true, isSameOrigin: true, serverMaxConcurrent: 1).maxConcurrentSourceRequests, 1)
         XCTAssertEqual(SideloadSafeStorage.currentAppVersionString(), "4.6.0")
 

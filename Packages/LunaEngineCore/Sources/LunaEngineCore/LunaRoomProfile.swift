@@ -73,8 +73,8 @@ public struct LunaRoomAudioPolicy: Equatable, Hashable, Sendable {
 }
 
 public struct LunaRoomBufferPolicy: Equatable, Hashable, Sendable {
-    /// 1 MiB tail-prefetch covers full MKV `Cues` tables in one round-trip even on long 4K remuxes.
-    public static let defaultSourceTailPrefetchBytes: Int = 1_048_576
+    /// 4 MiB tail-prefetch covers large MKV `Cues` tables (e.g. 4K remuxes) in one round-trip.
+    public static let defaultSourceTailPrefetchBytes: Int = 4_194_304
     public static let defaultBoundsResumedHeadFetch: Bool = true
     public static let defaultHardLimitSlackBytes: Int = 256 * 1_048_576
     public static let forwardBufferPressureThresholdBytes: UInt64 = 1_024 * 1_048_576
@@ -610,12 +610,9 @@ public enum LunaRoomProfileResolver: Sendable {
             if let configured = input.serverMaxConcurrentSourceRequests, configured <= 1 {
                 return max(1, configured)
             }
-            let base = input.serverMaxConcurrentSourceRequests ?? 2
+            let base = max(1, input.serverMaxConcurrentSourceRequests ?? 2)
             if input.isFastLocalTier {
                 return max(base, 8)
-            }
-            if input.isSameOrigin {
-                return max(base, 4)
             }
             return base
         }()

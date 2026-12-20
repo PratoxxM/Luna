@@ -4,16 +4,9 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "Sources/**"
-      - "Resources/**"
-      - "Config/**"
-      - "Packages/**"
-      - "design/tokens.json"
-      - "project.yml"
-      - "VERSION"
-      - "ci/**"
-      - ".github/workflows/testflight.yml"
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
     inputs:
       runner:
@@ -35,8 +28,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  static-guardrails:
+    name: Static Guardrails (Permissions, LOC & Public Hygiene)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Run Luna static guardrails (luna-check --remote)
+        run: |
+          set -euo pipefail
+          bash ops/bin/luna-check --remote
+
+  linux-core-tests:
+    name: LunaCoreTests (Linux Swift 6.2)
+    runs-on: ubuntu-latest
+    container: public.ecr.aws/docker/library/swift:6.2
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run LunaCoreTests on Linux
+        run: |
+          swift test --package-path Packages/LunaEngineCore
+          swift test
+
   testflight:
     name: Archive, Sign & Upload tvOS IPA to TestFlight
+    needs: [static-guardrails, linux-core-tests]
     runs-on: ${{ inputs.runner || 'xcode-27' }}
     timeout-minutes: 35
 

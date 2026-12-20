@@ -106,11 +106,13 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
         XCTAssertNil(PlaybackTrickplayPolicy.quantizedBucketSeconds(for: 1e30, durationSeconds: 0))
 
         XCTAssertFalse(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "archive", tier: "archive")))
-        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "infinidysk", tier: "vfs")))
-        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "easynews", tier: "remote")))
+        XCTAssertFalse(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "infinidysk", tier: "vfs")))
+        XCTAssertFalse(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "easynews", tier: "remote")))
         XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "nvme", tier: "nvme")))
+        XCTAssertTrue(PlaybackTrickplayPolicy.shouldAttemptServerTrickplay(session: CoreTestFixtures.makeSession(source: "local", tier: "ssd")))
 
         XCTAssertTrue(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 404, errorCode: "archive_spindown_protected"))
+        XCTAssertTrue(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 404, errorCode: "vfs_scrub_disabled"))
         XCTAssertTrue(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 410, errorCode: "session_ended"))
         XCTAssertFalse(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 404, errorCode: "scrub_frame_unavailable"))
         XCTAssertFalse(PlaybackTrickplayPolicy.shouldDisableTrickplayForSession(statusCode: 503, errorCode: "trickplay_busy"))

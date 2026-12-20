@@ -39,7 +39,7 @@ final class LunaRoomProfileTests: XCTestCase {
         XCTAssertFalse(LunaRoomProfile.kjellerstua.videoPolicy.preferHDR10PlusOverForcedDolbyVision)
         XCTAssertEqual(LunaRoomProfile.kjellerstua.videoPolicy.hdr10PlusHandling, .keep)
         XCTAssertEqual(LunaRoomProfile.kjellerstua.audioPolicy.objectAudioRendering, .render(.l714))
-        XCTAssertEqual(LunaRoomProfile.kjellerstua.bufferPolicy.sourceTailPrefetchBytes, 1_048_576)
+        XCTAssertEqual(LunaRoomProfile.kjellerstua.bufferPolicy.sourceTailPrefetchBytes, 4_194_304)
         XCTAssertTrue(LunaRoomProfile.kjellerstua.bufferPolicy.boundsResumedHeadFetch)
     }
 
@@ -239,7 +239,7 @@ final class LunaRoomProfileTests: XCTestCase {
         XCTAssertEqual(p7.bufferPolicy.maxConcurrentSourceRequests, 8)
         XCTAssertEqual(p7.bufferPolicy.firstByteTimeoutSeconds, 15)
         XCTAssertEqual(p7.bufferPolicy.sizeProbeTimeoutSeconds, 25)
-        XCTAssertEqual(p7.bufferPolicy.sourceTailPrefetchBytes, 1_048_576)
+        XCTAssertEqual(p7.bufferPolicy.sourceTailPrefetchBytes, 4_194_304)
         XCTAssertTrue(p7.bufferPolicy.boundsResumedHeadFetch)
 
         let p4 = LunaRoomProfileResolver.resolve(
@@ -247,7 +247,7 @@ final class LunaRoomProfileTests: XCTestCase {
         )
         XCTAssertEqual(p4.bufferPolicy.sessionCacheByteBudget, Int(3 * giB))
         XCTAssertEqual(p4.bufferPolicy.sessionCacheHardLimitBytes, Int(3 * giB + 256 * miB))
-        XCTAssertEqual(p4.bufferPolicy.maxConcurrentSourceRequests, 4)
+        XCTAssertEqual(p4.bufferPolicy.maxConcurrentSourceRequests, 2)
         XCTAssertEqual(p4.bufferPolicy.firstByteTimeoutSeconds, 28)
         XCTAssertEqual(p4.bufferPolicy.sizeProbeTimeoutSeconds, 45)
 
@@ -276,7 +276,7 @@ final class LunaRoomProfileTests: XCTestCase {
         config.httpHeaders = ["Authorization": "Bearer test-token"]
         p7.apply(to: &config)
         XCTAssertEqual(config.httpHeaders["Authorization"], "Bearer test-token")
-        XCTAssertEqual(config.sourceTailPrefetchBytes, 1_048_576)
+        XCTAssertEqual(config.sourceTailPrefetchBytes, 4_194_304)
         XCTAssertTrue(config.boundsResumedHeadFetch)
         XCTAssertEqual(config.sessionCacheByteBudget, Int(4 * giB))
         XCTAssertEqual(config.sessionCacheHardLimitBytes, Int(4 * giB))
@@ -296,7 +296,7 @@ final class LunaRoomProfileTests: XCTestCase {
         XCTAssertEqual(config.forwardBufferSegments, 48)
         XCTAssertEqual(config.dolbyVisionHandling, .baseLayerOnlyForProfile7)
         XCTAssertEqual(config.hdr10PlusHandling, .strip)
-        XCTAssertEqual(config.sourceTailPrefetchBytes, 1_048_576)
+        XCTAssertEqual(config.sourceTailPrefetchBytes, 4_194_304)
         XCTAssertTrue(config.boundsResumedHeadFetch)
 
         p7.applyReloadPolicies(to: &config)

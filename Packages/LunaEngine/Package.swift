@@ -17,7 +17,7 @@ let package = Package(
         .package(path: "../LunaEngineCore"),
         .package(
             url: "https://github.com/superuser404notfound/AetherEngine.git",
-            exact: "7.83.0",
+            exact: "7.84.0",
             traits: [
                 "TrueHDObjectAudio",
                 "DTSXObjectAudio",

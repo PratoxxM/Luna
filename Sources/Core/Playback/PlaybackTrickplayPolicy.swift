@@ -47,13 +47,12 @@ public enum PlaybackTrickplayPolicy: Sendable {
         let source = session.selectedCandidate.source
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
-        if source == "infinidysk" || source == "easynews" || tier == "vfs" {
-            return true
-        }
-        if tier == "archive" || source == "archive" {
+        let forbiddenTokens = ["infinidysk", "easynews", "vfs", "remote", "archive", "usenet", "nzb"]
+        if forbiddenTokens.contains(where: { source.contains($0) || tier.contains($0) }) {
             return false
         }
-        return true
+        let effective = tier.isEmpty ? source : tier
+        return effective == "ssd" || effective == "nvme"
     }
 
     public static func shouldDisableTrickplayForSession(statusCode: Int, errorCode: String?) -> Bool {
@@ -66,6 +65,7 @@ public enum PlaybackTrickplayPolicy: Sendable {
                 .lowercased()
             return [
                 "archive_spindown_protected",
+                "vfs_scrub_disabled",
                 "restricted_symlink_target",
                 "scrub_source_unavailable",
                 "session_not_found",
