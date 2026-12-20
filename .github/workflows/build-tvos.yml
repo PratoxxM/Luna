@@ -19,8 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: xcode-27-sim-ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: luna-tvos-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   static-guardrails:

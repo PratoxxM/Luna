@@ -162,7 +162,7 @@ struct SettingsSubtitlesSectionView: View {
                 return .confirmed(.dolbyVision)
             case .stua:
                 return .confirmed(.hdr10Plus)
-            case .standard:
+            case .standard, .mobileHeadphone, .mobileSpeaker:
                 if caps.supportsDolbyVision { return .confirmed(.dolbyVision) }
                 if caps.supportsHDR10 || caps.supportsHDR { return .confirmed(.hdr10) }
                 if caps.supportsHLG { return .confirmed(.hlg) }
