@@ -351,12 +351,11 @@ internal extension NowPlayingRemoteCommand {
         case .play: return .play
         case .pause: return .pause
         case .togglePlayPause: return .togglePlayPause
-        case .skipForward(let seconds): return .skipForward(seconds: seconds)
-        case .skipBackward(let seconds): return .skipBackward(seconds: seconds)
-        case .seek(let seconds): return .seek(toSeconds: seconds)
+        case .skip(let seconds):
+            return seconds >= 0 ? .skipForward(seconds: seconds) : .skipBackward(seconds: abs(seconds))
+        case .changePosition(let target): return .seek(toSeconds: target)
         case .nextTrack: return .nextTrack
         case .previousTrack: return .previousTrack
-        case .stop: return .stop
         @unknown default: return .other
         }
     }
