@@ -7,14 +7,39 @@ xcuserdata/
 build/
 build-tests/
 build-vision/
+build-testflight/
+dist/
+export/
 DerivedData/
 .build/
 .build-linux/
 .swiftpm/
 .ci-screenshots/
 *.ipa
+*.xcarchive
+*.app
+*.pkg
 *.dSYM.zip
 *.dSYM
+xcodebuild*.log
+project.testflight.yml
+
+# Apple signing certificates, keys, profiles & secrets
+*.p12
+*.p8
+*.key
+*.pem
+*.csr
+*.cer
+*.crt
+*.der
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+private_keys/
+ci/*.local.plist
+ci/ExportOptions.resolved.plist
 
 # OS & editor clutter
 .DS_Store

@@ -1,0 +1,316 @@
+name: Upload Luna tvOS to TestFlight
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "Sources/**"
+      - "Resources/**"
+      - "Config/**"
+      - "Packages/**"
+      - "design/tokens.json"
+      - "project.yml"
+      - "VERSION"
+      - "ci/**"
+      - ".github/workflows/testflight.yml"
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "GitHub-hosted macOS runner label (default: macos-latest)"
+        required: false
+        default: "macos-latest"
+        type: string
+      build_number:
+        description: "Optional CFBundleVersion override (defaults to <commit-count>.<run-number>)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-tvos-upload
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    name: Archive, Sign & Upload tvOS IPA to TestFlight
+    runs-on: ${{ inputs.runner || 'macos-latest' }}
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Validate required GitHub Secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_CERT_P12_BASE64 }}
+          APPLE_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          RESOLVED_BUNDLE_ID: ${{ secrets.TESTFLIGHT_BUNDLE_ID || vars.TESTFLIGHT_BUNDLE_ID || 'local.lunacore.luna' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          for NAME in \
+            APPLE_TEAM_ID \
+            APPLE_DISTRIBUTION_CERT_P12_BASE64 \
+            APPLE_DISTRIBUTION_CERT_PASSWORD \
+            ASC_API_KEY_ID \
+            ASC_API_ISSUER_ID \
+            ASC_API_KEY_P8; do
+            if [ -z "${!NAME}" ]; then
+              MISSING+=("$NAME")
+            fi
+          done
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Missing required TestFlight secret(s): ${MISSING[*]}"
+            exit 1
+          fi
+          echo "BUNDLE_ID=${RESOLVED_BUNDLE_ID}" >> "$GITHUB_ENV"
+          echo "Resolved TestFlight bundle ID: ${RESOLVED_BUNDLE_ID}"
+
+      - name: Setup tvOS Xcode & XcodeGen
+        uses: ./.github/actions/setup-tvos-xcode
+
+      - name: Cache SwiftPM & Compilation Cache (TestFlight)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+            ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+          key: tvos-testflight-cache-${{ runner.os }}-${{ hashFiles('Packages/LunaEngine/Package.swift', 'Packages/LunaEngineCore/Package.swift', 'project.yml') }}
+          restore-keys: |
+            tvos-testflight-cache-${{ runner.os }}-
+
+      - name: Import Apple Distribution certificate & stage ASC API key
+        env:
+          APPLE_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_CERT_P12_BASE64 }}
+          APPLE_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/luna-signing.keychain-db"
+          P12_PATH="$RUNNER_TEMP/distribution.p12"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+
+          printf '%s' "$APPLE_DISTRIBUTION_CERT_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$P12_PATH"
+          chmod 600 "$P12_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$APPLE_DISTRIBUTION_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+
+          VALID_IDENTITIES="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -c 'valid identities found' || true)"
+          if security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q '0 valid identities found'; then
+            echo "No valid identity yet; importing AppleWWDRCAG3 intermediate certificate..."
+            curl -fsSL "https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer" -o "$RUNNER_TEMP/AppleWWDRCAG3.cer"
+            security import "$RUNNER_TEMP/AppleWWDRCAG3.cer" -k "$KEYCHAIN_PATH" -A
+            rm -f "$RUNNER_TEMP/AppleWWDRCAG3.cer"
+          fi
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+          if security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q '0 valid identities found'; then
+            echo "::error::Imported .p12 produced 0 valid codesigning identities."
+            exit 1
+          fi
+
+          PRIVATE_KEYS_DIR="$HOME/.appstoreconnect/private_keys"
+          P8_PATH="${PRIVATE_KEYS_DIR}/AuthKey_${ASC_API_KEY_ID}.p8"
+          mkdir -p "$PRIVATE_KEYS_DIR"
+          chmod 700 "$PRIVATE_KEYS_DIR"
+          if printf '%s' "$ASC_API_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
+            printf '%s\n' "$ASC_API_KEY_P8" > "$P8_PATH"
+          else
+            printf '%s' "$ASC_API_KEY_P8" | tr -d '[:space:]' | base64 --decode > "$P8_PATH"
+          fi
+          chmod 600 "$P8_PATH"
+
+          echo "KEYCHAIN_PATH=${KEYCHAIN_PATH}" >> "$GITHUB_ENV"
+          echo "P12_PATH=${P12_PATH}" >> "$GITHUB_ENV"
+          echo "P8_PATH=${P8_PATH}" >> "$GITHUB_ENV"
+          echo "Imported signing identity (valid check lines: ${VALID_IDENTITIES}) and staged AuthKey_${ASC_API_KEY_ID}.p8"
+
+      - name: Sync tvOS App Store provisioning profile & resolve Apple App ID
+        id: asc
+        env:
+          APPLE_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          python3 ci/asc_sync_profile.py sync-profile \
+            --bundle-id "$BUNDLE_ID" \
+            --p12-path "$P12_PATH" \
+            --p12-password-env APPLE_DISTRIBUTION_CERT_PASSWORD \
+            --key-id "$ASC_API_KEY_ID" \
+            --issuer-id "$ASC_API_ISSUER_ID" \
+            --p8-path "$P8_PATH" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Generate signed Xcode project & archive tvOS app
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_UUID: ${{ steps.asc.outputs.profile_uuid }}
+          BUILD_NUMBER_OVERRIDE: ${{ inputs.build_number || '' }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BUILD_NUMBER_OVERRIDE" ]; then
+            BUILD_NUM="$BUILD_NUMBER_OVERRIDE"
+          else
+            BUILD_NUM="$(git rev-list --count HEAD).${GITHUB_RUN_NUMBER}"
+          fi
+          echo "Resolved TestFlight CURRENT_PROJECT_VERSION=${BUILD_NUM}"
+
+          python3 ci/asc_sync_profile.py patch-project-spec \
+            --input project.yml \
+            --output project.testflight.yml \
+            --bundle-id "$BUNDLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --profile-uuid "$PROFILE_UUID"
+
+          xcodegen generate --spec project.testflight.yml
+
+          set +e
+          xcodebuild archive \
+            -project Luna.xcodeproj \
+            -scheme Luna \
+            -configuration Release \
+            -destination 'generic/platform=tvOS' \
+            -archivePath "$RUNNER_TEMP/Luna.xcarchive" \
+            -derivedDataPath build-testflight \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            CURRENT_PROJECT_VERSION="$BUILD_NUM" \
+            DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES 2>&1 | tee xcodebuild-testflight-archive.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            awk '/error:|fatal error:/ { print "::error::" $0; count++; if (count >= 25) exit }' xcodebuild-testflight-archive.log
+            exit "$RC"
+          fi
+
+      - name: Export signed IPA & verify bundle metadata
+        id: export
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_UUID: ${{ steps.asc.outputs.profile_uuid }}
+        run: |
+          set -euo pipefail
+          EXPORT_PLIST="$RUNNER_TEMP/ExportOptions.plist"
+          EXPORT_DIR="$RUNNER_TEMP/export"
+          cp ci/ExportOptions.plist "$EXPORT_PLIST"
+          /usr/libexec/PlistBuddy -c "Set :teamID ${APPLE_TEAM_ID}" "$EXPORT_PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :provisioningProfiles" "$EXPORT_PLIST" >/dev/null 2>&1 || true
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" "$EXPORT_PLIST"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:${BUNDLE_ID} string ${PROFILE_UUID}" "$EXPORT_PLIST"
+
+          rm -rf "$EXPORT_DIR"
+          set +e
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Luna.xcarchive" \
+            -exportPath "$EXPORT_DIR" \
+            -exportOptionsPlist "$EXPORT_PLIST" 2>&1 | tee xcodebuild-testflight-export.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            awk '/error:|fatal error:/ { print "::error::" $0; count++; if (count >= 25) exit }' xcodebuild-testflight-export.log
+            exit "$RC"
+          fi
+
+          IPA_PATH="$EXPORT_DIR/Luna.ipa"
+          if [ ! -s "$IPA_PATH" ]; then
+            IPA_PATH="$(find "$EXPORT_DIR" -maxdepth 1 -name '*.ipa' | head -n 1 || true)"
+          fi
+          if [ -z "$IPA_PATH" ] || [ ! -s "$IPA_PATH" ]; then
+            echo "::error::Expected signed .ipa was not produced under $EXPORT_DIR"
+            exit 1
+          fi
+
+          VERIFY_DIR="$RUNNER_TEMP/ipa-verify"
+          rm -rf "$VERIFY_DIR"
+          mkdir -p "$VERIFY_DIR"
+          ditto -x -k "$IPA_PATH" "$VERIFY_DIR"
+          APP_PATH="$VERIFY_DIR/Payload/Luna.app"
+          if [ ! -f "$APP_PATH/embedded.mobileprovision" ]; then
+            echo "::error::Exported Luna.app is missing embedded.mobileprovision!"
+            exit 1
+          fi
+
+          ACTUAL_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
+          MARKETING_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          BUNDLE_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
+          EXEMPT_ENC=$(/usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" "$APP_PATH/Info.plist")
+          ATS_ALLOW=$(/usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity:NSAllowsArbitraryLoads" "$APP_PATH/Info.plist")
+          BONJOUR_SVC=$(/usr/libexec/PlistBuddy -c "Print :NSBonjourServices:0" "$APP_PATH/Info.plist")
+          PRIMARY_ICON=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundlePrimaryIcon" "$APP_PATH/Info.plist")
+          TOP_SHELF_STD=$(/usr/libexec/PlistBuddy -c "Print :TVTopShelfImage:TVTopShelfPrimaryImage" "$APP_PATH/Info.plist")
+          TOP_SHELF_WIDE=$(/usr/libexec/PlistBuddy -c "Print :TVTopShelfImage:TVTopShelfPrimaryImageWide" "$APP_PATH/Info.plist")
+
+          echo "Verified IPA: ${ACTUAL_BUNDLE_ID} v${MARKETING_VERSION} (${BUNDLE_VERSION}), ITSAppUsesNonExemptEncryption=${EXEMPT_ENC}, ATS=${ATS_ALLOW}, Bonjour=${BONJOUR_SVC}, Icon=${PRIMARY_ICON}, TopShelf=${TOP_SHELF_STD} / ${TOP_SHELF_WIDE}"
+          if [ "$ACTUAL_BUNDLE_ID" != "$BUNDLE_ID" ]; then
+            echo "::error::Bundle ID mismatch: expected ${BUNDLE_ID}, got ${ACTUAL_BUNDLE_ID}"
+            exit 1
+          fi
+          if [ "$EXEMPT_ENC" != "false" ] || [ "$ATS_ALLOW" != "true" ] || [ "$BONJOUR_SVC" != "_lunacore._tcp" ]; then
+            echo "::error::Compiled Info.plist is missing export compliance, ATS LAN HTTP, or _lunacore._tcp Bonjour keys!"
+            exit 1
+          fi
+          if [ "$PRIMARY_ICON" != "App Icon" ] || [ "$TOP_SHELF_STD" != "Top Shelf Image" ] || [ "$TOP_SHELF_WIDE" != "Top Shelf Image Wide" ]; then
+            echo "::error::Compiled Info.plist is missing App Icon or Top Shelf BrandAsset entries!"
+            exit 1
+          fi
+          rm -rf "$VERIFY_DIR"
+
+          echo "ipa_path=${IPA_PATH}" >> "$GITHUB_OUTPUT"
+          echo "marketing_version=${MARKETING_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "bundle_version=${BUNDLE_VERSION}" >> "$GITHUB_OUTPUT"
+          ls -lh "$IPA_PATH"
+
+      - name: Upload signed IPA to TestFlight
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          APPLE_APP_ID: ${{ steps.asc.outputs.apple_app_id }}
+          IPA_PATH: ${{ steps.export.outputs.ipa_path }}
+          MARKETING_VERSION: ${{ steps.export.outputs.marketing_version }}
+          BUNDLE_VERSION: ${{ steps.export.outputs.bundle_version }}
+        run: |
+          set -euo pipefail
+          xcrun altool --upload-package "$IPA_PATH" \
+            --type appletvos \
+            --apple-id "$APPLE_APP_ID" \
+            --bundle-id "$BUNDLE_ID" \
+            --bundle-short-version-string "$MARKETING_VERSION" \
+            --bundle-version "$BUNDLE_VERSION" \
+            --apiKey "$ASC_API_KEY_ID" \
+            --apiIssuer "$ASC_API_ISSUER_ID"
+
+      - name: Clean up signing material
+        if: always()
+        env:
+          PROFILE_UUID: ${{ steps.asc.outputs.profile_uuid || '' }}
+        run: |
+          set +e
+          if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+          fi
+          rm -f "${P12_PATH:-}" "$RUNNER_TEMP/ExportOptions.plist" "$RUNNER_TEMP/AppleWWDRCAG3.cer"
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_"*.p8
+          if [ -n "$PROFILE_UUID" ]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          fi
+          rm -f project.testflight.yml
+          rm -rf "$RUNNER_TEMP/ipa-verify"
