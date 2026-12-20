@@ -10,10 +10,12 @@ extension LunaCoreClient {
         model: String,
         osVersion: String,
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
-        capabilities: TvDeviceCapabilities = DeviceHardwareCapabilities.asTvCapabilities
+        capabilities: TvDeviceCapabilities = DeviceHardwareCapabilities.asTvCapabilities,
+        deviceKind: String = DeviceHardwareCapabilities.clientDeviceKind
     ) async throws -> TvPairingRequestResponse {
         struct Payload: Encodable, Sendable {
             let deviceId: String
+            let deviceKind: String
             let model: String
             let osVersion: String
             let appVersion: String
@@ -24,6 +26,7 @@ extension LunaCoreClient {
             path: "/api/tv/v2/pair/request",
             body: Payload(
                 deviceId: deviceID,
+                deviceKind: deviceKind,
                 model: model,
                 osVersion: osVersion,
                 appVersion: appVersion,

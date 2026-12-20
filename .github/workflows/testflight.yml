@@ -11,7 +11,12 @@ on:
       - "scripts/**"
       - "ops/**"
       - "Tests/**"
+      - "Sources/Mobile/**"
+      - "Resources/Assets-iOS.xcassets/**"
+      - "Config/Info-iOS.plist"
       - ".github/workflows/build-tvos.yml"
+      - ".github/workflows/build-ios.yml"
+      - ".github/workflows/testflight-ios.yml"
       - ".github/workflows/tvos-vision.yml"
   workflow_dispatch:
     inputs:
@@ -30,7 +35,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: testflight-tvos-upload
+  group: xcode-27-testflight-upload
   cancel-in-progress: false
 
 jobs:

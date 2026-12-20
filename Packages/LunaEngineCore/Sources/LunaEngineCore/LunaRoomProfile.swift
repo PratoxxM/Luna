@@ -4,6 +4,8 @@ public enum LunaRoomKind: String, CaseIterable, Equatable, Hashable, Sendable {
     case stua
     case kjellerstua
     case standard
+    case mobileHeadphone
+    case mobileSpeaker
 }
 
 public enum LunaRoomLockSelection: String, CaseIterable, Equatable, Hashable, Sendable {
@@ -204,6 +206,48 @@ public struct LunaRoomProfile: Equatable, Hashable, Sendable {
             objectAudioRendering: .render(.l714),
             audioShaping: .init(),
             confirmAtmos: true
+        ),
+        bufferPolicy: LunaRoomBufferPolicy(),
+        subtitleCurve: .standard
+    )
+
+    public static let mobileHeadphone = LunaRoomProfile(
+        kind: .mobileHeadphone,
+        displayName: "OLED · Binaural",
+        hardwareProfileID: "mobile-oled-binaural",
+        videoPolicy: LunaRoomVideoPolicy(
+            dolbyVisionHandling: .baseLayerOnlyForProfile7,
+            preferDualLayerDolbyVision: false,
+            foldsDolbyVisionFEL: false,
+            preferHDR10PlusOverForcedDolbyVision: false,
+            hdr10PlusHandling: .strip
+        ),
+        audioPolicy: LunaRoomAudioPolicy(
+            effectiveSpeakerLayout: "7.1.4",
+            objectAudioRendering: .render(.l714),
+            audioShaping: LunaAudioShaping(binaural: true),
+            confirmAtmos: false
+        ),
+        bufferPolicy: LunaRoomBufferPolicy(),
+        subtitleCurve: .standard
+    )
+
+    public static let mobileSpeaker = LunaRoomProfile(
+        kind: .mobileSpeaker,
+        displayName: "OLED · Høyttaler",
+        hardwareProfileID: "mobile-oled-binaural",
+        videoPolicy: LunaRoomVideoPolicy(
+            dolbyVisionHandling: .baseLayerOnlyForProfile7,
+            preferDualLayerDolbyVision: false,
+            foldsDolbyVisionFEL: false,
+            preferHDR10PlusOverForcedDolbyVision: false,
+            hdr10PlusHandling: .strip
+        ),
+        audioPolicy: LunaRoomAudioPolicy(
+            effectiveSpeakerLayout: "2.0",
+            objectAudioRendering: .off,
+            audioShaping: LunaAudioShaping(maxChannels: 2, lfeMixDB: -6.0, binaural: false),
+            confirmAtmos: false
         ),
         bufferPolicy: LunaRoomBufferPolicy(),
         subtitleCurve: .standard

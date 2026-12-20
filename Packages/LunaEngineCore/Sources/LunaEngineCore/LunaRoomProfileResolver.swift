@@ -2,12 +2,18 @@ import Foundation
 
 public enum LunaRoomProfileResolver: Sendable {
     public static func resolve(_ input: LunaRoomProfileInput) -> LunaRoomProfile {
-        let baseProfile = resolveDisplayProfile(
-            roomLock: input.roomLock,
-            displayCapabilities: input.displayCapabilities,
-            sessionRoomName: input.sessionRoomName,
-            sessionHardwareProfile: input.sessionHardwareProfile
-        )
+        let baseProfile: LunaRoomProfile
+        let sessionProfileNorm = input.sessionHardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if sessionProfileNorm == LunaRoomProfile.mobileHeadphone.hardwareProfileID {
+            baseProfile = input.isBinauralRouteActive ? .mobileHeadphone : .mobileSpeaker
+        } else {
+            baseProfile = resolveDisplayProfile(
+                roomLock: input.roomLock,
+                displayCapabilities: input.displayCapabilities,
+                sessionRoomName: input.sessionRoomName,
+                sessionHardwareProfile: input.sessionHardwareProfile
+            )
+        }
         let videoPolicy = resolveVideoPolicy(base: baseProfile, input: input)
         let audioPolicy = resolveAudioPolicy(base: baseProfile, input: input)
         let bufferPolicy = resolveBufferPolicy(input: input)
@@ -79,6 +85,9 @@ public enum LunaRoomProfileResolver: Sendable {
         base: LunaRoomProfile,
         input: LunaRoomProfileInput
     ) -> LunaRoomVideoPolicy {
+        if base.kind == .mobileHeadphone || base.kind == .mobileSpeaker {
+            return base.videoPolicy
+        }
         var policy = base.videoPolicy
         let sessionProfile = input.sessionHardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let overridesSessionToStua = (input.roomLock == .stua)
@@ -143,6 +152,35 @@ public enum LunaRoomProfileResolver: Sendable {
         base: LunaRoomProfile,
         input: LunaRoomProfileInput
     ) -> LunaRoomAudioPolicy {
+        // When binaural headphone rendering is active (Sonos Ace BT/USB-C or headphones),
+        // never let a 2-channel output route clamp objectAudioRendering to .off — keep the
+        // 7.1.4 bed rendered so AUSpatialMixer receives TrueHD Atmos / DTS:X height channels.
+        if input.isBinauralRouteActive {
+            var shaping = input.baseAudioShaping
+            shaping.maxChannels = nil
+            shaping.binaural = true
+            let layout = (base.kind == .stua || input.speakerLayoutPreference == .atmos512) ? "5.1.2" : "7.1.4"
+            return LunaRoomAudioPolicy(
+                effectiveSpeakerLayout: layout,
+                objectAudioRendering: .render(mapSpeakerLayout(layout)),
+                audioShaping: shaping,
+                confirmAtmos: false
+            )
+        }
+        if base.kind == .mobileSpeaker {
+            var shaping = input.baseAudioShaping
+            shaping.maxChannels = 2
+            shaping.binaural = false
+            if shaping.lfeMixDB == nil {
+                shaping.lfeMixDB = -6.0
+            }
+            return LunaRoomAudioPolicy(
+                effectiveSpeakerLayout: "2.0",
+                objectAudioRendering: .off,
+                audioShaping: shaping,
+                confirmAtmos: false
+            )
+        }
         let effectiveLayout = resolveEffectiveSpeakerLayout(base: base, input: input)
         let rendering = resolveObjectAudioRendering(
             effectiveLayout: effectiveLayout,
@@ -158,7 +196,7 @@ public enum LunaRoomProfileResolver: Sendable {
             }
         } else {
             shaping.maxChannels = nil
-            shaping.binaural = input.isBinauralRouteActive
+            shaping.binaural = false
         }
 
         return LunaRoomAudioPolicy(

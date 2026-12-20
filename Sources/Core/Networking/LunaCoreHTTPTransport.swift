@@ -61,6 +61,7 @@ public struct LunaCoreClient: Equatable, Sendable {
     public let appVersion: String
     public let appBuild: String?
     public let osVersion: String
+    public let clientPlatform: String
     public let profileScope: String
 
     private let session: URLSession
@@ -78,6 +79,7 @@ public struct LunaCoreClient: Equatable, Sendable {
             lhs.appVersion == rhs.appVersion &&
             lhs.appBuild == rhs.appBuild &&
             lhs.osVersion == rhs.osVersion &&
+            lhs.clientPlatform == rhs.clientPlatform &&
             lhs.profileScope == rhs.profileScope &&
             lhs.hasInjectedSession == rhs.hasInjectedSession &&
             lhs.session === rhs.session
@@ -93,6 +95,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
         appBuild: String? = SideloadSafeStorage.currentBuildNumberString(),
         osVersion: String = "",
+        clientPlatform: String = DeviceHardwareCapabilities.clientPlatform,
         profileScope: String = ""
     ) {
         self.baseURL = baseURL
@@ -102,6 +105,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         self.appVersion = appVersion
         self.appBuild = appBuild
         self.osVersion = osVersion
+        self.clientPlatform = clientPlatform
         self.profileScope = profileScope
         self.hasInjectedSession = false
         self.injectedMutationEpoch = nil
@@ -122,6 +126,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         appVersion: String = SideloadSafeStorage.currentAppVersionString(),
         appBuild: String? = SideloadSafeStorage.currentBuildNumberString(),
         osVersion: String = "",
+        clientPlatform: String = DeviceHardwareCapabilities.clientPlatform,
         profileScope: String = "",
         session: URLSession,
         imageSession: URLSession? = nil,
@@ -134,6 +139,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         self.appVersion = appVersion
         self.appBuild = appBuild
         self.osVersion = osVersion
+        self.clientPlatform = clientPlatform
         self.profileScope = profileScope
         self.hasInjectedSession = true
         self.injectedMutationEpoch = ClientMutationEpochBox()
@@ -189,6 +195,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         var headers: [String: String] = [
             "X-Device-Id": deviceID,
             "X-Luna-Version": appVersion,
+            "X-Luna-Platform": clientPlatform,
             "X-Supports-HW-AV1": DeviceHardwareCapabilities.supportsHardwareAV1 ? "1" : "0",
             "X-Physical-Memory-GB": String(DeviceHardwareCapabilities.physicalMemoryGB),
         ]
@@ -196,7 +203,10 @@ public struct LunaCoreClient: Equatable, Sendable {
             headers["X-Luna-Build"] = appBuild
         }
         if !osVersion.isEmpty {
-            headers["X-tvOS-Version"] = osVersion
+            headers["X-OS-Version"] = osVersion
+            if clientPlatform == "tvos" {
+                headers["X-tvOS-Version"] = osVersion
+            }
         }
         if includeAuth, let deviceToken, !deviceToken.isEmpty {
             headers["Authorization"] = "Bearer \(deviceToken)"

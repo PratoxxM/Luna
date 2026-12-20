@@ -231,15 +231,21 @@ def _find_certificate_resource(client: ASCClient, target_serial: str) -> dict:
     )
 
 
-def _find_or_create_tvos_profile(
-    client: ASCClient, bundle_res: dict, cert_res: dict, serial: str
+def _find_or_create_profile(
+    client: ASCClient,
+    bundle_res: dict,
+    cert_res: dict,
+    serial: str,
+    platform: str = "tvos",
 ) -> dict:
     bundle_res_id = bundle_res["id"]
     cert_res_id = cert_res["id"]
+    profile_type = "IOS_APP_STORE" if platform == "ios" else "TVOS_APP_STORE"
+    label = "iOS" if platform == "ios" else "tvOS"
     profiles = client.list_all(
         "/profiles",
         {
-            "filter[profileType]": "TVOS_APP_STORE",
+            "filter[profileType]": profile_type,
             "include": "bundleId,certificates",
             "limit": "200",
         },
@@ -254,7 +260,7 @@ def _find_or_create_tvos_profile(
         if p_bundle == bundle_res_id and cert_res_id in p_certs:
             return prof
 
-    profile_name = f"Luna tvOS App Store CI {serial[-6:]}"
+    profile_name = f"Luna {label} App Store CI {serial[-6:]}"
     for prof in profiles:
         if (prof.get("attributes") or {}).get("name") == profile_name:
             client.request("DELETE", f"/profiles/{prof['id']}")
@@ -264,7 +270,7 @@ def _find_or_create_tvos_profile(
             "type": "profiles",
             "attributes": {
                 "name": profile_name,
-                "profileType": "TVOS_APP_STORE",
+                "profileType": profile_type,
             },
             "relationships": {
                 "bundleId": {"data": {"type": "bundleIds", "id": bundle_res_id}},
@@ -305,8 +311,9 @@ def cmd_sync_profile(args: argparse.Namespace) -> int:
 
     bundle_res = _find_bundle_id_resource(client, args.bundle_id)
     cert_res = _find_certificate_resource(client, serial)
-    prof = _find_or_create_tvos_profile(client, bundle_res, cert_res, serial)
+    prof = _find_or_create_profile(client, bundle_res, cert_res, serial, platform=args.platform)
     apple_app_id = _find_apple_app_id(client, args.bundle_id)
+    profile_type = "IOS_APP_STORE" if args.platform == "ios" else "TVOS_APP_STORE"
 
     attrs = prof.get("attributes") or {}
     profile_uuid = str(attrs.get("uuid") or "").strip()
@@ -330,22 +337,27 @@ def cmd_sync_profile(args: argparse.Namespace) -> int:
         },
     )
     print(
-        f"Synced TVOS_APP_STORE profile '{profile_name}' ({profile_uuid}) "
+        f"Synced {profile_type} profile '{profile_name}' ({profile_uuid}) "
         f"for bundle '{args.bundle_id}' (Apple ID {apple_app_id})"
     )
     return 0
 
 
 def patch_project_spec_text(
-    src_text: str, bundle_id: str, team_id: str, profile_uuid: str
+    src_text: str,
+    bundle_id: str,
+    team_id: str,
+    profile_uuid: str,
+    target_name: str = "Luna",
 ) -> str:
-    """Patch only targets.Luna.settings.base signing fields for TestFlight CI."""
+    """Patch only targets.<target_name>.settings.base signing fields for TestFlight CI."""
     lines = src_text.splitlines(keepends=True)
     in_targets = False
-    in_luna = False
+    in_target = False
     in_settings = False
     in_base = False
     base_found = False
+    target_re = re.compile(rf"^  {re.escape(target_name)}:\s*$")
 
     replacements = {
         "PRODUCT_BUNDLE_IDENTIFIER": f'        PRODUCT_BUNDLE_IDENTIFIER: {bundle_id}\n',
@@ -375,7 +387,7 @@ def patch_project_spec_text(
                 in_base = False
                 in_settings = False
                 if indent <= 2:
-                    in_luna = False
+                    in_target = False
                 if indent == 0:
                     in_targets = False
             else:
@@ -396,14 +408,14 @@ def patch_project_spec_text(
         if not in_targets:
             if re.match(r"^targets:\s*$", line):
                 in_targets = True
-        elif not in_luna:
+        elif not in_target:
             if stripped and indent == 0:
                 in_targets = False
-            elif re.match(r"^  Luna:\s*$", line):
-                in_luna = True
+            elif target_re.match(line):
+                in_target = True
         elif not in_settings:
             if stripped and indent <= 2:
-                in_luna = False
+                in_target = False
                 if indent == 0:
                     in_targets = False
             elif re.match(r"^    settings:\s*$", line):
@@ -412,7 +424,7 @@ def patch_project_spec_text(
             if stripped and indent <= 4:
                 in_settings = False
                 if indent <= 2:
-                    in_luna = False
+                    in_target = False
                 if indent == 0:
                     in_targets = False
             elif re.match(r"^      base:\s*$", line):
@@ -428,7 +440,7 @@ def patch_project_spec_text(
                 optional_seen[opt_key] = True
 
     if not base_found:
-        raise RuntimeError("Could not locate targets.Luna.settings.base block in project spec")
+        raise RuntimeError(f"Could not locate targets.{target_name}.settings.base block in project spec")
     bad = {k: v for k, v in replaced_counts.items() if v != 1}
     if bad:
         raise RuntimeError(f"Expected exactly 1 replacement per signing key, got: {bad}")
@@ -442,11 +454,12 @@ def cmd_patch_project_spec(args: argparse.Namespace) -> int:
         bundle_id=args.bundle_id,
         team_id=args.team_id,
         profile_uuid=args.profile_uuid,
+        target_name=args.target,
     )
     out_path = pathlib.Path(args.output)
     out_path.write_text(patched, encoding="utf-8")
     os.chmod(out_path, 0o644)
-    print(f"Wrote TestFlight XcodeGen spec to {out_path} (Luna target only)")
+    print(f"Wrote TestFlight XcodeGen spec to {out_path} ({args.target} target only)")
     return 0
 
 
@@ -454,7 +467,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_sync = sub.add_parser("sync-profile", help="Sync TVOS_APP_STORE profile and resolve Apple App ID")
+    p_sync = sub.add_parser("sync-profile", help="Sync App Store profile and resolve Apple App ID")
+    p_sync.add_argument("--platform", choices=("tvos", "ios"), default="tvos")
     p_sync.add_argument("--bundle-id", required=True)
     p_sync.add_argument("--p12-path", required=True)
     p_sync.add_argument("--p12-password-env", required=True)
@@ -471,6 +485,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_patch = sub.add_parser("patch-project-spec", help="Generate temporary signed XcodeGen spec")
     p_patch.add_argument("--input", required=True)
     p_patch.add_argument("--output", required=True)
+    p_patch.add_argument("--target", default="Luna")
     p_patch.add_argument("--bundle-id", required=True)
     p_patch.add_argument("--team-id", required=True)
     p_patch.add_argument("--profile-uuid", required=True)

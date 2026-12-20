@@ -334,3 +334,30 @@ internal extension LunaAudioShaping {
         )
     }
 }
+
+internal extension AudioShapingState {
+    func toLuna() -> LunaAudioShapingState {
+        switch self {
+        case .off: return .off
+        case .applied: return .applied
+        case .unavailable: return .unavailable
+        }
+    }
+}
+
+internal extension NowPlayingRemoteCommand {
+    func toLuna() -> LunaNowPlayingRemoteCommand {
+        switch self {
+        case .play: return .play
+        case .pause: return .pause
+        case .togglePlayPause: return .togglePlayPause
+        case .skipForward(let seconds): return .skipForward(seconds: seconds)
+        case .skipBackward(let seconds): return .skipBackward(seconds: seconds)
+        case .seek(let seconds): return .seek(toSeconds: seconds)
+        case .nextTrack: return .nextTrack
+        case .previousTrack: return .previousTrack
+        case .stop: return .stop
+        @unknown default: return .other
+        }
+    }
+}

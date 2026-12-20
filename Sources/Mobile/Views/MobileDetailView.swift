@@ -1,0 +1,246 @@
+import SwiftUI
+
+struct MobileDetailView: View {
+    let mediaType: String
+    let itemId: String
+    let initialTitle: String
+    let session: AppSessionStore
+
+    @State private var viewModel: MediaDetailViewModel
+
+    init(mediaType: String, itemId: String, initialTitle: String, session: AppSessionStore) {
+        self.mediaType = mediaType
+        self.itemId = itemId
+        self.initialTitle = initialTitle
+        self.session = session
+        _viewModel = State(initialValue: MediaDetailViewModel(
+            mediaType: mediaType,
+            itemId: itemId,
+            initialTitle: initialTitle
+        ))
+    }
+
+    private var scopeKey: String {
+        "\(mediaType):\(itemId):\(session.roomName)#\(session.hardwareProfile)"
+    }
+
+    var body: some View {
+        ScrollView {
+            if viewModel.isLoading && viewModel.detail == nil {
+                MobileLoadingView(message: "Henter detaljer…")
+                    .frame(minHeight: 360)
+            } else if let err = viewModel.errorMessage, viewModel.detail == nil {
+                MobileStateView(
+                    title: initialTitle,
+                    message: err,
+                    systemImage: "exclamationmark.triangle",
+                    retryTitle: "Prøv igjen"
+                ) {
+                    Task { await viewModel.reloadFromError() }
+                }
+                .frame(minHeight: 360)
+            } else if let detail = viewModel.detail {
+                detailContent(detail)
+            }
+        }
+        .background(MobileAmbientBackground())
+        .navigationTitle(viewModel.detail?.title ?? initialTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $viewModel.sourcePickerContext) { ctx in
+            MobileSourcePickerSheet(
+                context: ctx,
+                client: session.makeClient(),
+                onUnauthorized: { session.unpairDevice() },
+                onPick: { picked, reusedToken in
+                    viewModel.launchSelectedSource(
+                        picked,
+                        reusedToken: reusedToken,
+                        context: ctx
+                    )
+                    viewModel.sourcePickerContext = nil
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationBackground(LunaTheme.surfacePanel)
+        }
+        .task {
+            await viewModel.handleTaskAppearance(scopeKey: scopeKey, sessionContext: session)
+        }
+        .onChange(of: session.detailRefreshNonce) { _, next in
+            viewModel.handleDetailRefreshNonceChange(next)
+        }
+        .onChange(of: session.activePlaybackTarget) { old, next in
+            viewModel.handlePlaybackTargetChange(oldTarget: old, newTarget: next)
+        }
+        .onDisappear {
+            viewModel.handleDisappear(sessionContext: session)
+        }
+    }
+
+    private func detailContent(_ detail: TvItemDetail) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ZStack(alignment: .bottomLeading) {
+                CachedArtworkView(
+                    url: session.makeClient()?.resolveArtworkURL(
+                        detail.backdropUrl ?? detail.cardBackdropUrl ?? detail.posterUrl,
+                        target: .landscape2x
+                    ),
+                    client: session.makeClient(),
+                    maxPixelSize: 1280,
+                    blurHash: detail.blurHash,
+                    dominantColor: detail.dominantColor,
+                    placeholderSymbol: "film"
+                )
+                .frame(height: 240)
+                .clipped()
+                .overlay(
+                    LinearGradient(
+                        colors: [.clear, LunaTokens.Surface.canvas.opacity(0.95)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(detail.title)
+                        .font(LunaTheme.Font.titleSerif)
+                        .foregroundStyle(LunaTheme.linenPrimary)
+                    metadataStrip(detail)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
+            }
+
+            VStack(alignment: .leading, spacing: 14) {
+                MobilePrimaryButton(
+                    title: viewModel.primaryPlayLabel(detail),
+                    systemImage: "play.fill"
+                ) {
+                    viewModel.launchPrimaryPlayback()
+                }
+
+                HStack(spacing: 10) {
+                    MobileSecondaryButton(
+                        title: detail.inWatchlist ? "I huskelisten" : "Huskeliste",
+                        systemImage: detail.inWatchlist ? "bookmark.fill" : "bookmark"
+                    ) {
+                        Task { await viewModel.toggleWatchlist() }
+                    }
+                    MobileSecondaryButton(
+                        title: "Kilde",
+                        systemImage: "slider.horizontal.3"
+                    ) {
+                        viewModel.openPrimarySourcePicker()
+                    }
+                }
+
+                if let overview = detail.overviewNo ?? detail.overview ?? detail.overviewEn,
+                   !overview.isEmpty {
+                    Text(overview)
+                        .lunaEditorialBodyStyle()
+                }
+
+                if let seasons = detail.seasons, !seasons.isEmpty {
+                    seasonsSection(detail, seasons: seasons)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 32)
+        }
+    }
+
+    private func metadataStrip(_ detail: TvItemDetail) -> some View {
+        HStack(spacing: 8) {
+            if let year = detail.year {
+                Text(String(year))
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.sandMuted)
+            }
+            if let runtime = detail.runtimeSeconds, runtime > 0 {
+                Text("\(Int((runtime / 60.0).rounded())) min")
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.sandMuted)
+            }
+            if let rating = detail.imdbRating ?? detail.voteAverage, rating > 0 {
+                Text(String(format: "★ %.1f", rating))
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.champagneLight)
+            }
+            if detail.availability?.isPhysicalLocal == true {
+                MobileChipBadge(text: "Klar nå", highlighted: true)
+            }
+        }
+    }
+
+    private func seasonsSection(_ detail: TvItemDetail, seasons: [TvSeasonSummary]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(seasons, id: \.seasonNumber) { season in
+                        MobileFilterPill(
+                            title: season.seasonNumber == 0 ? "Spesialer" : "Sesong \(season.seasonNumber)",
+                            isSelected: viewModel.selectedSeasonNumber == season.seasonNumber
+                        ) {
+                            Task { await viewModel.selectSeason(season.seasonNumber) }
+                        }
+                    }
+                }
+            }
+
+            if viewModel.isLoadingEpisodes {
+                ProgressView()
+                    .tint(LunaTheme.champagneLight)
+                    .padding(.vertical, 12)
+            } else {
+                LazyVStack(spacing: 10) {
+                    ForEach(viewModel.episodes) { ep in
+                        episodeRow(ep)
+                    }
+                }
+            }
+        }
+    }
+
+    private func episodeRow(_ ep: TvEpisodeCard) -> some View {
+        Button {
+            viewModel.playEpisode(ep)
+        } label: {
+            HStack(spacing: 12) {
+                CachedArtworkView(
+                    url: session.makeClient()?.resolveArtworkURL(ep.stillUrl, target: .landscape2x),
+                    client: session.makeClient(),
+                    maxPixelSize: 320,
+                    placeholderSymbol: "tv"
+                )
+                .frame(width: 112, height: 63)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(ep.codeLabel) · \(ep.nonGenericTitle ?? ep.title)")
+                        .font(LunaTheme.Font.subtitle)
+                        .foregroundStyle(ep.isUpcoming == true ? LunaTheme.sandMuted : LunaTheme.linenPrimary)
+                        .lineLimit(1)
+                    if let overview = ep.overview, !overview.isEmpty {
+                        Text(overview)
+                            .font(LunaTheme.Font.caption)
+                            .foregroundStyle(LunaTheme.sandMuted)
+                            .lineLimit(2)
+                    }
+                }
+                Spacer(minLength: 4)
+                if ep.watched {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(LunaTheme.Font.caption)
+                        .foregroundStyle(LunaTheme.champagneLight)
+                }
+            }
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(LunaTheme.surfacePanel)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(ep.isUpcoming == true)
+    }
+}

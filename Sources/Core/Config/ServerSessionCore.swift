@@ -156,6 +156,9 @@ public final class ServerSessionCore {
     }
 
     public var effectiveAtmosphereRawValue: String? {
+        if hardwareProfile == HardwareProfilePreset.mobileOledBinaural.rawValue {
+            return "cinema"
+        }
         if isRoomUnassigned {
             return "neutral"
         }
@@ -245,9 +248,22 @@ public final class ServerSessionCore {
             platform.registerSecret(loadedToken)
         }
 
-        self.deviceName = defaults.string(forKey: SideloadSafeStorage.deviceNameKey) ?? "Apple TV"
-        let storedRoom = defaults.string(forKey: SideloadSafeStorage.roomNameKey) ?? "Kjellerstua"
-        let storedProfile = defaults.string(forKey: SideloadSafeStorage.hardwareProfileKey) ?? HardwareProfilePreset.dvFel714.rawValue
+        self.deviceName = defaults.string(forKey: SideloadSafeStorage.deviceNameKey) ?? {
+            #if os(iOS)
+            return "iPhone / iPad"
+            #else
+            return "Apple TV"
+            #endif
+        }()
+        #if os(iOS)
+        let defaultRoom = ""
+        let defaultProfile = HardwareProfilePreset.mobileOledBinaural.rawValue
+        #else
+        let defaultRoom = "Kjellerstua"
+        let defaultProfile = HardwareProfilePreset.dvFel714.rawValue
+        #endif
+        let storedRoom = defaults.string(forKey: SideloadSafeStorage.roomNameKey) ?? defaultRoom
+        let storedProfile = defaults.string(forKey: SideloadSafeStorage.hardwareProfileKey) ?? defaultProfile
         self.pairedRoomName = storedRoom
         self.pairedHardwareProfile = storedProfile
         let initialResolved = self.comfort.roomProfileLock.resolveEffectiveRoomProfile(
@@ -487,7 +503,7 @@ public final class ServerSessionCore {
         self.pairedAtmosphere = pairedMatchesDevice ? pairedDevice.atmosphere : matchedPairedRoom?.atmosphere
         self.pairedEquipmentLabel = pairedMatchesDevice ? pairedDevice.equipmentLabel : matchedPairedRoom?.equipmentLabel
         self.pairedSpeakerLayout = pairedMatchesDevice ? pairedDevice.speakerLayout : matchedPairedRoom?.speakerLayout
-        self.isRoomUnassigned = pairedDevice.roomUnassigned ?? false
+        self.isRoomUnassigned = pairedDevice.isMobileDevice ? false : (pairedDevice.roomUnassigned ?? false)
         self.comfort.adoptServerOverrides(pairedDevice.overrides)
         let localCaps = platform.currentDeviceCapabilities()
         self.detectedDeviceCapabilities = localCaps

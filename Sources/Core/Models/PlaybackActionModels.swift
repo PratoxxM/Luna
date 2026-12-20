@@ -266,6 +266,8 @@ extension DeviceHardwareCapabilities {
 public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
     public let deviceId: String
     public let deviceName: String
+    public let deviceKind: String?
+    public let platform: String?
     public let roomName: String
     public let roomUnassigned: Bool?
     public let hardwareProfile: String
@@ -281,6 +283,10 @@ public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
     public let appBuild: String?
     public let overrides: TvDeviceOverrides?
     public let capabilities: TvDeviceCapabilities?
+
+    public var isMobileDevice: Bool {
+        deviceKind?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "mobile"
+    }
 
     public init(
         deviceId: String,
@@ -299,10 +305,14 @@ public struct TvPairedDeviceInfo: Codable, Equatable, Sendable {
         appVersion: String? = nil,
         appBuild: String? = nil,
         storedRoomName: String? = nil,
-        storedHardwareProfile: String? = nil
+        storedHardwareProfile: String? = nil,
+        deviceKind: String? = nil,
+        platform: String? = nil
     ) {
         self.deviceId = deviceId
         self.deviceName = deviceName
+        self.deviceKind = deviceKind
+        self.platform = platform
         self.roomName = roomName
         self.roomUnassigned = roomUnassigned
         self.hardwareProfile = hardwareProfile

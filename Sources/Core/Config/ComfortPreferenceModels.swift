@@ -274,6 +274,14 @@ public enum RoomProfileLockMode: String, CaseIterable, Identifiable, Sendable {
         fallbackRoomName: String,
         fallbackHardwareProfile: String
     ) -> ResolvedRoomProfile {
+        let cleanFallbackProfile = fallbackHardwareProfile.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if cleanFallbackProfile == HardwareProfilePreset.mobileOledBinaural.rawValue {
+            return ResolvedRoomProfile(
+                roomName: "",
+                hardwareProfile: HardwareProfilePreset.mobileOledBinaural.rawValue,
+                speakerLayout: HardwareProfilePreset.mobileOledBinaural.defaultSpeakerLayout
+            )
+        }
         switch self {
         case .stua:
             return ResolvedRoomProfile(

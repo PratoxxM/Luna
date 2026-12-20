@@ -6,6 +6,7 @@ import FoundationNetworking
 public enum HardwareProfilePreset: String, CaseIterable, Identifiable, Sendable {
     case dvFel714 = "dv-fel-714"
     case hdr10512 = "hdr10-512"
+    case mobileOledBinaural = "mobile-oled-binaural"
 
     public var id: String { rawValue }
 
@@ -13,6 +14,7 @@ public enum HardwareProfilePreset: String, CaseIterable, Identifiable, Sendable 
         switch self {
         case .dvFel714: return "Kjellerstua"
         case .hdr10512: return "Stua"
+        case .mobileOledBinaural: return ""
         }
     }
 
@@ -22,6 +24,8 @@ public enum HardwareProfilePreset: String, CaseIterable, Identifiable, Sendable 
             return "Kjellerstua — Dolby Vision FEL + 7.1.4"
         case .hdr10512:
             return "Stua — HDR10+ / HDR10 + 5.1.2"
+        case .mobileOledBinaural:
+            return "iPhone / iPad — OLED · Dolby Vision · Binaural"
         }
     }
 
@@ -29,11 +33,12 @@ public enum HardwareProfilePreset: String, CaseIterable, Identifiable, Sendable 
         switch self {
         case .dvFel714: return "7.1.4"
         case .hdr10512: return "5.1.2"
+        case .mobileOledBinaural: return "2.0"
         }
     }
 
     public static var fallbackRooms: [TvRoomDefinition] {
-        allCases.map { preset in
+        allCases.filter { $0 != .mobileOledBinaural }.map { preset in
             TvRoomDefinition(
                 roomId: preset.rawValue,
                 roomName: preset.defaultRoomName,

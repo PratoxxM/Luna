@@ -35,6 +35,29 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
         physicalMemoryBytes: UInt64 = DeviceHardwareCapabilities.physicalMemoryBytes,
         activeProcessorCount: Int = ProcessInfo.processInfo.activeProcessorCount
     ) {
+        #if os(iOS)
+        let cores = max(2, activeProcessorCount)
+        self.artworkMemoryBytes = 160 * 1024 * 1024
+        self.artworkMemoryCountLimit = 640
+        self.artworkDiskMaxBytes = 512 * 1024 * 1024
+        self.artworkDiskTrimWriteInterval = 64
+        self.maxConcurrentDecodes = min(4, max(2, cores))
+        self.apiConnectionsPerHost = 8
+        self.artworkConnectionsPerHost = 8
+        self.externalArtworkConnectionsPerHost = 8
+        self.catalogPageSize = 36
+        self.libraryPageSize = 48
+        self.catalogCacheMaxEntries = 64
+        self.libraryCacheMaxEntries = 48
+        self.itemDetailCacheMaxEntries = 32
+        self.scrollPrefetchCardWindow = 12
+        self.enableBackgroundCatalogMetadataWarmup = false
+        self.playbackMemoryShedFloorBytes = 256 * 1024 * 1024
+        self.sessionCacheByteBudget = 768 * 1024 * 1024
+        self.sessionCacheFreeReserveBytes = 1_073_741_824
+        self.sessionCacheMemoryReserveBytes = 512 * 1024 * 1024
+        self.retainsSessionCacheAfterStop = false
+        #else
         let cores = max(2, activeProcessorCount)
         let gib: UInt64 = 1_073_741_824
         let effectiveMem = physicalMemoryBytes > 0 ? physicalMemoryBytes : 8 * gib
@@ -66,6 +89,7 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
         self.sessionCacheFreeReserveBytes = 2 * 1_073_741_824
         self.sessionCacheMemoryReserveBytes = 1_024 * 1_048_576
         self.retainsSessionCacheAfterStop = false
+        #endif
     }
 
     public func prewarmByteBudget(
@@ -88,8 +112,24 @@ public struct DeviceMemoryProfile: Sendable, Equatable {
 }
 
 /// Runtime hardware capability detection (RAM budget profile & hardware AV1 decoding).
-/// Shared across Darwin tvOS runtime and Linux unit tests without UIKit/SwiftUI coupling.
+/// Shared across Darwin tvOS/iOS runtime and Linux unit tests without UIKit/SwiftUI coupling.
 public enum DeviceHardwareCapabilities: Sendable {
+    public static var clientPlatform: String {
+        #if os(iOS)
+        return "ios"
+        #else
+        return "tvos"
+        #endif
+    }
+
+    public static var clientDeviceKind: String {
+        #if os(iOS)
+        return "mobile"
+        #else
+        return "tv"
+        #endif
+    }
+
     public static var physicalMemoryBytes: UInt64 {
         ProcessInfo.processInfo.physicalMemory
     }

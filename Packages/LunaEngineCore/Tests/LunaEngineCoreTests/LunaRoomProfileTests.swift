@@ -205,7 +205,7 @@ final class LunaRoomProfileTests: XCTestCase {
                 sessionHardwareProfile: "dv-fel-714",
                 serverObjectAudioMode: "render",
                 serverObjectAudioLayout: "7.1.4",
-                isBinauralRouteActive: true
+                isBinauralRouteActive: false
             )
         )
         XCTAssertEqual(stereoFallback.audioPolicy.effectiveSpeakerLayout, "2.0")
@@ -213,6 +213,44 @@ final class LunaRoomProfileTests: XCTestCase {
         XCTAssertEqual(stereoFallback.audioPolicy.audioShaping.maxChannels, 2)
         XCTAssertFalse(stereoFallback.audioPolicy.audioShaping.binaural)
         XCTAssertEqual(stereoFallback.audioPolicy.audioShaping.lfeMixDB, -6.0)
+
+        let binauralAtmosPreserved = LunaRoomProfileResolver.resolve(
+            LunaRoomProfileInput(
+                roomLock: .auto,
+                displayCapabilities: dvCaps,
+                supportsAtmosAudio: false,
+                maxAudioChannels: 2,
+                sessionRoomName: "",
+                sessionHardwareProfile: "mobile-oled-binaural",
+                serverObjectAudioMode: "render",
+                serverObjectAudioLayout: "7.1.4",
+                isBinauralRouteActive: true
+            )
+        )
+        XCTAssertEqual(binauralAtmosPreserved.kind, .mobileHeadphone)
+        XCTAssertEqual(binauralAtmosPreserved.audioPolicy.effectiveSpeakerLayout, "7.1.4")
+        XCTAssertEqual(binauralAtmosPreserved.audioPolicy.objectAudioRendering, .render(.l714))
+        XCTAssertNil(binauralAtmosPreserved.audioPolicy.audioShaping.maxChannels)
+        XCTAssertTrue(binauralAtmosPreserved.audioPolicy.audioShaping.binaural)
+        XCTAssertFalse(binauralAtmosPreserved.audioPolicy.confirmAtmos)
+
+        let mobileSpeaker = LunaRoomProfileResolver.resolve(
+            LunaRoomProfileInput(
+                roomLock: .auto,
+                displayCapabilities: dvCaps,
+                supportsAtmosAudio: false,
+                maxAudioChannels: 2,
+                sessionRoomName: "",
+                sessionHardwareProfile: "mobile-oled-binaural",
+                isBinauralRouteActive: false
+            )
+        )
+        XCTAssertEqual(mobileSpeaker.kind, .mobileSpeaker)
+        XCTAssertEqual(mobileSpeaker.audioPolicy.effectiveSpeakerLayout, "2.0")
+        XCTAssertEqual(mobileSpeaker.audioPolicy.objectAudioRendering, .off)
+        XCTAssertEqual(mobileSpeaker.audioPolicy.audioShaping.maxChannels, 2)
+        XCTAssertFalse(mobileSpeaker.audioPolicy.audioShaping.binaural)
+        XCTAssertEqual(mobileSpeaker.videoPolicy.dolbyVisionHandling, .baseLayerOnlyForProfile7)
 
         let max6Ch = LunaRoomProfileResolver.resolve(
             LunaRoomProfileInput(

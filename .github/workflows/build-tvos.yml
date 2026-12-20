@@ -1,6 +1,9 @@
 name: Luna tvOS CI
 
 on:
+  push:
+    branches:
+      - "feat/**"
   pull_request:
     branches:
       - main
@@ -16,8 +19,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: luna-tvos-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: xcode-27-sim-ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   static-guardrails:
@@ -53,6 +56,8 @@ jobs:
           DIFF_RANGE=""
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "${PR_BASE_SHA:-}" ] && git rev-parse --verify "${PR_BASE_SHA}^{commit}" >/dev/null 2>&1; then
             DIFF_RANGE="${PR_BASE_SHA}...HEAD"
+          elif [ "$EVENT_NAME" = "push" ] && git rev-parse --verify "origin/main^{commit}" >/dev/null 2>&1; then
+            DIFF_RANGE="origin/main...HEAD"
           elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
             DIFF_RANGE="HEAD~1..HEAD"
           else
@@ -69,10 +74,13 @@ jobs:
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
-              Sources/*|\
+              Sources/Core/*|\
+              Sources/Shared/*|\
+              Sources/TV/*|\
               Packages/*|\
-              Resources/*|\
-              Config/*|\
+              Resources/Assets.xcassets/*|\
+              Resources/Localizable.xcstrings|\
+              Config/Info.plist|\
               design/tokens.json|\
               project.yml|\
               Tests/LunaTests/*|\

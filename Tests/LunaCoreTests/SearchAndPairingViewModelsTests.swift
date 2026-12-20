@@ -152,7 +152,8 @@ private final class MockPairingClient: PairingClientProviding, @unchecked Sendab
         model: String,
         osVersion: String,
         appVersion: String,
-        capabilities: TvDeviceCapabilities
+        capabilities: TvDeviceCapabilities,
+        deviceKind: String
     ) async throws -> TvPairingRequestResponse {
         let (delay, interval) = lock.withLock { s -> (UInt64, Int?) in
             (s.requestDelayNanoseconds, s.pollIntervalSeconds)

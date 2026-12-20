@@ -264,3 +264,22 @@ public struct LunaSessionCacheSnapshot: Equatable, Sendable {
         self.currentForwardBytes = currentForwardBytes
     }
 }
+
+public enum LunaAudioShapingState: String, CaseIterable, Equatable, Sendable {
+    case off
+    case applied
+    case unavailable
+}
+
+public enum LunaNowPlayingRemoteCommand: Equatable, Sendable {
+    case play
+    case pause
+    case togglePlayPause
+    case skipForward(seconds: Double)
+    case skipBackward(seconds: Double)
+    case seek(toSeconds: Double)
+    case nextTrack
+    case previousTrack
+    case stop
+    case other
+}

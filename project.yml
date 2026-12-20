@@ -4,6 +4,7 @@ options:
   developmentLanguage: nb
   deploymentTarget:
     tvOS: "26.0"
+    iOS: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true
 
@@ -18,8 +19,8 @@ settings:
     SWIFT_VERSION: "6.2"
     MARKETING_VERSION: "4.6.0"
     CURRENT_PROJECT_VERSION: "80"
-    TARGETED_DEVICE_FAMILY: "3"
     TVOS_DEPLOYMENT_TARGET: "26.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     ENABLE_DEBUG_DYLIB: "NO"
 
@@ -29,12 +30,16 @@ targets:
     platform: tvOS
     deploymentTarget: "26.0"
     sources:
-      - path: Sources
-      - path: Resources
+      - path: Sources/Core
+      - path: Sources/Shared
+      - path: Sources/TV
+      - path: Resources/Assets.xcassets
+      - path: Resources/Localizable.xcstrings
     settings:
       base:
         PRODUCT_NAME: Luna
         PRODUCT_BUNDLE_IDENTIFIER: local.lunacore.luna
+        TARGETED_DEVICE_FAMILY: "3"
         INFOPLIST_FILE: Config/Info.plist
         GENERATE_INFOPLIST_FILE: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -59,6 +64,7 @@ targets:
       base:
         PRODUCT_NAME: LunaTests
         PRODUCT_BUNDLE_IDENTIFIER: local.lunacore.luna.tests
+        TARGETED_DEVICE_FAMILY: "3"
         GENERATE_INFOPLIST_FILE: "YES"
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Luna.app/Luna"
         BUNDLE_LOADER: "$(TEST_HOST)"
@@ -75,6 +81,62 @@ targets:
     dependencies:
       - target: Luna
 
+  LunaMobile:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Sources/Core
+      - path: Sources/Shared
+      - path: Sources/Mobile
+      - path: Resources/Assets-iOS.xcassets
+      - path: Resources/Localizable.xcstrings
+    settings:
+      base:
+        PRODUCT_NAME: LunaMobile
+        PRODUCT_BUNDLE_IDENTIFIER: local.lunacore.luna
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_FILE: Config/Info-iOS.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGN_IDENTITY: ""
+    dependencies:
+      - package: LunaEngineCore
+        product: LunaEngineCore
+      - package: LunaEngine
+        product: LunaEngine
+
+  LunaMobileTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Tests/LunaMobileTests
+    settings:
+      base:
+        PRODUCT_NAME: LunaMobileTests
+        PRODUCT_BUNDLE_IDENTIFIER: local.lunacore.luna.mobile.tests
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/LunaMobile.app/LunaMobile"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(BUILT_PRODUCTS_DIR)/PackageFrameworks"
+        SWIFT_INCLUDE_PATHS:
+          - "$(inherited)"
+          - "$(BUILT_PRODUCTS_DIR)"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGN_IDENTITY: ""
+    dependencies:
+      - target: LunaMobile
+
 schemes:
   Luna:
     build:
@@ -84,5 +146,16 @@ schemes:
     test:
       targets:
         - LunaTests
+    archive:
+      config: Release
+
+  LunaMobile:
+    build:
+      targets:
+        LunaMobile: all
+        LunaMobileTests: [test]
+    test:
+      targets:
+        - LunaMobileTests
     archive:
       config: Release

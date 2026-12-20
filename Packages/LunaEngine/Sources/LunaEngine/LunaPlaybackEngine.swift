@@ -84,6 +84,11 @@ public final class LunaPlaybackEngine: ObservableObject {
     public var ownsVideoNowPlayingCommands: Bool { aetherEngine.ownsVideoNowPlayingCommands }
     public var nativeAudioSessionActivationEnabled: Bool { aetherEngine.nativeAudioSessionActivationEnabled }
     public var deactivatesAudioSessionOnStop: Bool { aetherEngine.deactivatesAudioSessionOnStop }
+    public var audioShapingState: LunaAudioShapingState { aetherEngine.audioShapingState.toLuna() }
+    public var remoteSkipInterval: Double {
+        get { aetherEngine.remoteSkipInterval }
+        set { aetherEngine.remoteSkipInterval = newValue }
+    }
 
     internal static func applyHostDefaults(to engine: AetherEngine) {
         // AE#1015 / AE#1031: Keep forward subtitle prefetch disabled so 4K MKVs never open
@@ -97,10 +102,17 @@ public final class LunaPlaybackEngine: ObservableObject {
         // so AetherEngine must activate `AVAudioSession` after the play gate and strictly before
         // `play()` / `AtmosOutputActivator` across loads, reloads, track switches, and interruptions.
         engine.nativeAudioSessionActivationEnabled = true
+        #if os(iOS)
+        // On iOS, release audio session on final stop so headphones/background apps resume cleanly.
+        engine.deactivatesAudioSessionOnStop = true
+        engine.backgroundPlaybackEnabled = true
+        engine.backgroundTeardownGraceSeconds = 20
+        #else
         // Luna delivers bridged/rendered PCM & object audio rather than raw E-AC-3 bitstream
         // passthrough; deactivating AVAudioSession on final stop triggers an immediate HDMI/AVR
         // link renegotiation blink when exiting an episode.
         engine.deactivatesAudioSessionOnStop = false
+        #endif
     }
 
     private static func enforceSubtitleWindow(on engine: AetherEngine) {
@@ -289,6 +301,18 @@ public final class LunaPlaybackEngine: ObservableObject {
         previous: (@MainActor () -> Void)?
     ) {
         aetherEngine.setNowPlayingTrackCommands(next: next, previous: previous)
+    }
+
+    public func setNowPlayingCommandObserver(
+        _ observer: (@MainActor (LunaNowPlayingRemoteCommand) -> Bool)?
+    ) {
+        if let observer {
+            aetherEngine.nowPlayingCommandInterceptor = { command in
+                observer(command.toLuna())
+            }
+        } else {
+            aetherEngine.nowPlayingCommandInterceptor = nil
+        }
     }
 
     public func scrubThumbnail(atSeconds seconds: Double, maxWidth: Int = 320) async -> CGImage? {

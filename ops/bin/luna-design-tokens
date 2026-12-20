@@ -92,9 +92,16 @@ def render_swift(tokens: dict, sha256: str) -> str:
         "",
     ])
 
-    # Typography
+    # Typography (tvOS >= 22 pt floor)
     lines.append("    public enum Typography {")
     for k, v in tv.get("typography", {}).items():
+        lines.append(f"        public static let {camel(k)}: CGFloat = {float(v):.1f}")
+    lines.extend(["    }", ""])
+
+    # Mobile Typography (derived from web typography in shared design/tokens.json, >= 11 pt floor)
+    web_typo = tokens.get("platform", {}).get("web", {}).get("typography", {})
+    lines.append("    public enum MobileTypography {")
+    for k, v in web_typo.items():
         lines.append(f"        public static let {camel(k)}: CGFloat = {float(v):.1f}")
     lines.extend(["    }", ""])
 
@@ -229,7 +236,7 @@ def main() -> int:
 
     root = pathlib.Path(args.root).resolve() if args.root else pathlib.Path(__file__).resolve().parents[2]
     tokens_path = root / "design" / "tokens.json"
-    out_path = root / "Sources" / "DesignSystem" / "Tokens" / "LunaTokens.swift"
+    out_path = root / "Sources" / "Shared" / "DesignSystem" / "Tokens" / "LunaTokens.swift"
     preview_css_path = root / "preview" / "tokens.css"
 
     if not tokens_path.is_file():
@@ -253,7 +260,7 @@ def main() -> int:
         current_swift = out_path.read_text(encoding="utf-8") if out_path.is_file() else ""
         if current_swift != expected_swift:
             print(
-                f"[luna-design-tokens] Sources/DesignSystem/Tokens/LunaTokens.swift is out of sync with design/tokens.json ({sha256[:12]})",
+                f"[luna-design-tokens] Sources/Shared/DesignSystem/Tokens/LunaTokens.swift is out of sync with design/tokens.json ({sha256[:12]})",
                 file=sys.stderr,
             )
             return 1
@@ -292,7 +299,7 @@ def main() -> int:
     os.chmod(preview_css_path, 0o644)
 
     print(
-        f"[luna-design-tokens] Synced Sources/DesignSystem/Tokens/LunaTokens.swift and preview/tokens.css (sha256={sha256[:12]})"
+        f"[luna-design-tokens] Synced Sources/Shared/DesignSystem/Tokens/LunaTokens.swift and preview/tokens.css (sha256={sha256[:12]})"
     )
     return 0
 

@@ -49,7 +49,7 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
 
     func systemVersionString() -> String {
         MainActor.assumeIsolated {
-            "tvOS \(UIDevice.current.systemVersion)"
+            AppSessionStore.currentSystemVersionString()
         }
     }
 
@@ -64,6 +64,18 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
         let display = LunaPlaybackEngine.displayCapabilities
         let audio = AVAudioSession.sharedInstance()
         let maxChannels = max(audio.maximumOutputNumberOfChannels, audio.outputNumberOfChannels)
+        #if os(iOS)
+        return DeviceHardwareCapabilities.makeDetectedTvCapabilities(
+            supportsHdr: display.supportsHDR,
+            supportsDolbyVision: display.supportsDolbyVision,
+            supportsHdr10: display.supportsHDR10,
+            supportsHdr10Plus: nil,
+            supportsHlg: display.supportsHLG,
+            hasHDMI: false,
+            maxAudioChannels: maxChannels,
+            isAudioSessionMultichannelReady: false
+        )
+        #else
         let hasPureHDMI = PlayerAudioSessionCoordinator.isPureHDMIOutput(
             portTypes: audio.currentRoute.outputs.map(\.portType)
         )
@@ -78,6 +90,7 @@ private struct DarwinSessionPlatformAdapter: SessionPlatformAdapting {
             maxAudioChannels: maxChannels,
             isAudioSessionMultichannelReady: isMultichannelReady
         )
+        #endif
     }
 
     func logNonFatalWarning(_ message: String) {
@@ -158,6 +171,9 @@ final class AppSessionStore {
     }
 
     var effectiveRoomAtmosphere: LunaRoomAtmosphere {
+        if core.hardwareProfile == HardwareProfilePreset.mobileOledBinaural.rawValue {
+            return .cinema
+        }
         if core.isRoomUnassigned {
             return .neutral
         }
@@ -300,7 +316,12 @@ final class AppSessionStore {
     func resetAllConnectionSettings() { core.resetAllConnectionSettings() }
 
     static func currentSystemVersionString() -> String {
-        "tvOS \(UIDevice.current.systemVersion)"
+        #if os(iOS)
+        let prefix = UIDevice.current.userInterfaceIdiom == .pad ? "iPadOS" : "iOS"
+        return "\(prefix) \(UIDevice.current.systemVersion)"
+        #else
+        return "tvOS \(UIDevice.current.systemVersion)"
+        #endif
     }
 
     static func currentHardwareModelString() -> String {
@@ -334,7 +355,8 @@ extension AppSessionStore: TabSessionContext, SearchSessionContext, PairingSessi
         PairingDeviceMetadata(
             model: Self.currentHardwareModelString(),
             osVersion: Self.currentSystemVersionString(),
-            appVersion: Self.currentAppVersionString()
+            appVersion: Self.currentAppVersionString(),
+            deviceKind: DeviceHardwareCapabilities.clientDeviceKind
         )
     }
 

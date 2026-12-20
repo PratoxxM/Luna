@@ -137,7 +137,7 @@ extension ServerSessionCore {
             self.deviceName = device.deviceName
             defaults.set(device.deviceName, forKey: SideloadSafeStorage.deviceNameKey)
         }
-        let nextUnassigned = device.roomUnassigned ?? false
+        let nextUnassigned = device.isMobileDevice ? false : (device.roomUnassigned ?? false)
         if nextUnassigned != isRoomUnassigned {
             self.isRoomUnassigned = nextUnassigned
         }
@@ -424,7 +424,8 @@ extension ServerSessionCore: TabSessionContext, SearchSessionContext, PairingSes
         PairingDeviceMetadata(
             model: platform.hardwareModelString(),
             osVersion: platform.systemVersionString(),
-            appVersion: platform.appVersionString()
+            appVersion: platform.appVersionString(),
+            deviceKind: DeviceHardwareCapabilities.clientDeviceKind
         )
     }
 

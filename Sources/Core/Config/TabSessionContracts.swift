@@ -92,7 +92,8 @@ public protocol PairingClientProviding: Sendable {
         model: String,
         osVersion: String,
         appVersion: String,
-        capabilities: TvDeviceCapabilities
+        capabilities: TvDeviceCapabilities,
+        deviceKind: String
     ) async throws -> TvPairingRequestResponse
     func pollPairingCode(_ code: String) async throws -> (httpStatus: Int, response: TvPairingPollResponse)
 }
@@ -143,11 +144,18 @@ public struct PairingDeviceMetadata: Sendable, Equatable {
     public let model: String
     public let osVersion: String
     public let appVersion: String
+    public let deviceKind: String
 
-    public init(model: String, osVersion: String, appVersion: String) {
+    public init(
+        model: String,
+        osVersion: String,
+        appVersion: String,
+        deviceKind: String = DeviceHardwareCapabilities.clientDeviceKind
+    ) {
         self.model = model
         self.osVersion = osVersion
         self.appVersion = appVersion
+        self.deviceKind = deviceKind
     }
 }
 

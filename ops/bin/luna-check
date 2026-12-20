@@ -65,7 +65,8 @@ PRIVATE_IP_RE = re.compile(
 NAS_PATH_RE = re.compile(r"/volume[12](?=[^0-9A-Za-z_-]|$)")
 SECRET_LITERAL_RE = re.compile(r"luna_tv_|skogsrudveien|\.ts\.net", re.IGNORECASE)
 RETIRED_BRAND_RE = re.compile(r"mediaos|media[-_]core", re.IGNORECASE)
-IOS_API_RE = re.compile(r"\.navigationBarTitleDisplayMode\b|\bUIScreen\.main\b|\bSlider\s*\(")
+IOS_API_RE = re.compile(r"\.navigationBarTitleDisplayMode\b|\bSlider\s*\(")
+UISCREEN_MAIN_RE = re.compile(r"\bUIScreen\.main\b")
 STRICT_COLD_MATERIAL_RE = re.compile(r"\.(?:thinMaterial|regularMaterial|thickMaterial|ultraThickMaterial)\b")
 ULTRA_THIN_MATERIAL_RE = re.compile(r"\.ultraThinMaterial\b")
 DIRECT_SYS_FONT_RE = re.compile(r"Font\.system\s*\(|\.font\(\s*\.system\s*\(")
@@ -157,14 +158,17 @@ for dirpath, dirnames, filenames in os.walk(root):
                 errors.append(f"SIDELOAD {rel}: forbidden Bundle.main.bundleIdentifier reference")
             if RETIRED_IDENT_RE.search(content):
                 errors.append(f"RETIRED {rel}: forbidden legacy/test-closure identifier")
-            if ("navigationBarTitleDisplayMode" in content or "UIScreen" in content or "Slider" in content) and IOS_API_RE.search(content):
-                errors.append(f"TVOS_GUARDRAIL {rel}: forbidden iOS-only SwiftUI/UIKit API (.navigationBarTitleDisplayMode / UIScreen.main / Slider)")
+            is_mobile_file = rel.startswith(("Sources/Mobile/", "Tests/LunaMobileTests/"))
+            if "UIScreen" in content and UISCREEN_MAIN_RE.search(content):
+                errors.append(f"IOS_TVOS_GUARDRAIL {rel}: forbidden UIScreen.main reference")
+            if not is_mobile_file and ("navigationBarTitleDisplayMode" in content or "Slider" in content) and IOS_API_RE.search(content):
+                errors.append(f"TVOS_GUARDRAIL {rel}: forbidden iOS-only SwiftUI/UIKit API (.navigationBarTitleDisplayMode / Slider)")
             swift_code = stripped_swift[rel]
             if "Material" in swift_code:
                 if STRICT_COLD_MATERIAL_RE.search(swift_code):
                     errors.append(f"TVOS_GUARDRAIL {rel}: forbidden cold system Material blur (.thinMaterial/.regularMaterial/...); use LunaGlassSurface")
-                elif rel != "Sources/DesignSystem/LunaGlassSurface.swift" and ULTRA_THIN_MATERIAL_RE.search(swift_code):
-                    errors.append(f"TVOS_GUARDRAIL {rel}: .ultraThinMaterial is restricted strictly to Sources/DesignSystem/LunaGlassSurface.swift")
+                elif rel != "Sources/Shared/DesignSystem/LunaGlassSurface.swift" and ULTRA_THIN_MATERIAL_RE.search(swift_code):
+                    errors.append(f"TVOS_GUARDRAIL {rel}: .ultraThinMaterial is restricted strictly to Sources/Shared/DesignSystem/LunaGlassSurface.swift")
             if top_dir == "Sources":
                 sources_swift_texts.append((rel, content))
 
@@ -254,7 +258,7 @@ else:
         m_stor = re.search(r'appMarketingVersion\s*=\s*"([^"]+)"', storage_swift)
         if not m_stor or m_stor.group(1) != app_ver:
             errors.append(f"VERSION_GATE SideloadSafeStorage.appMarketingVersion={m_stor.group(1) if m_stor else 'missing'} != VERSION ({app_ver})")
-        fixtures_swift = (root / "Sources/App/PreviewMockFixtures.swift").read_text(encoding="utf-8")
+        fixtures_swift = (root / "Sources/Shared/App/PreviewMockFixtures.swift").read_text(encoding="utf-8")
         m_fix = re.search(r'appVersion:\s*"([^"]+)"', fixtures_swift)
         if not m_fix or m_fix.group(1) != app_ver:
             errors.append(f"VERSION_GATE PreviewMockFixtures.swift appVersion={m_fix.group(1) if m_fix else 'missing'} != VERSION ({app_ver})")
@@ -274,13 +278,14 @@ if preview_html.is_file():
 PLURAL_BUG_RE = re.compile(r"\\\([^)]+\)\s*(?:lokale\s+|aktive\s+)?(?:filmer|serier|episoder|sesonger|tjenester|titler|kilder|dager|mediefiler|festet|kapitler|treff)\b")
 RAW_FONT_STYLE_RE = re.compile(r"\.font\(\.(?:caption2?|footnote|subheadline|callout|body|headline|title[23]?|largeTitle)\b")
 typo_sizes_checked = 0
+mobile_typo_sizes_checked = 0
 all_sources_concat = []
 
 for rel, text in sources_swift_texts:
     all_sources_concat.append(text)
     if RAW_FONT_STYLE_RE.search(text):
         errors.append(f"TYPO_FLOOR {rel}: raw SwiftUI text style (.font(.caption/.title/...)) forbidden; use LunaTheme.Font.*")
-    if rel == "Sources/DesignSystem/LunaThemeTypography.swift":
+    if rel == "Sources/TV/DesignSystem/LunaThemeTypography.swift":
         for m in re.finditer(r"size:\s*(\d+(?:\.\d+)?)", text):
             pt = float(m.group(1))
             typo_sizes_checked += 1
@@ -288,6 +293,14 @@ for rel, text in sources_swift_texts:
                 errors.append(f"TYPO_FLOOR {rel}: font size {pt} pt is below 22.0 pt tvOS floor")
         for _ in re.finditer(r"size:\s*LunaTokens\.Typography\.[A-Za-z0-9_]+", text):
             typo_sizes_checked += 1
+    elif rel == "Sources/Mobile/DesignSystem/LunaThemeTypography.swift":
+        for m in re.finditer(r"size:\s*(\d+(?:\.\d+)?)", text):
+            pt = float(m.group(1))
+            mobile_typo_sizes_checked += 1
+            if pt < 11.0:
+                errors.append(f"TYPO_FLOOR {rel}: font size {pt} pt is below 11.0 pt mobile floor")
+        for _ in re.finditer(r"size:\s*LunaTokens\.MobileTypography\.[A-Za-z0-9_]+", text):
+            mobile_typo_sizes_checked += 1
     else:
         if DIRECT_SYS_FONT_RE.search(text):
             errors.append(f"TYPO_FLOOR {rel}: direct .system(...) font outside LunaThemeTypography.swift")
@@ -299,7 +312,9 @@ for rel, text in sources_swift_texts:
                 errors.append(f"COPY_GATE {rel}:{i}: inline ternary plural hack")
 
 if typo_sizes_checked < 15:
-    errors.append(f"TYPO_FLOOR expected >= 15 typography definitions in LunaThemeTypography.swift, found {typo_sizes_checked}")
+    errors.append(f"TYPO_FLOOR expected >= 15 typography definitions in Sources/TV/DesignSystem/LunaThemeTypography.swift, found {typo_sizes_checked}")
+if (root / "Sources/Mobile/DesignSystem/LunaThemeTypography.swift").is_file() and mobile_typo_sizes_checked < 10:
+    errors.append(f"TYPO_FLOOR expected >= 10 typography definitions in Sources/Mobile/DesignSystem/LunaThemeTypography.swift, found {mobile_typo_sizes_checked}")
 
 joined_sources = "\n".join(all_sources_concat)
 for key in sorted(xc_keys):
@@ -307,7 +322,7 @@ for key in sorted(xc_keys):
     if prefix not in joined_sources:
         errors.append(f"COPY_GATE Resources/Localizable.xcstrings key '{key}' is unused in Sources/")
 
-copy_rels = [rel for rel, _ in sources_swift_texts if rel.startswith("Sources/DesignSystem/LunaCopy") and rel.endswith(".swift")]
+copy_rels = [rel for rel, _ in sources_swift_texts if rel.startswith("Sources/Shared/DesignSystem/LunaCopy") and rel.endswith(".swift")]
 copy_concat = "\n".join(text for rel, text in sources_swift_texts if rel in copy_rels)
 other_swift_concat = "\n".join(
     text for rel, text in all_swift_texts.items()
@@ -517,13 +532,14 @@ disk_suites = {
     for r in all_swift_texts
     if (r.startswith("Tests/") or r.startswith("Packages/LunaEngineCore/Tests/")) and r.endswith("Tests.swift")
 }
-map_suites = set(re.findall(r"\b([A-Za-z0-9_]+Tests)\b", map_text)) - {"LunaCoreTests", "LunaTests", "LunaEngineCoreTests"}
+map_suites = set(re.findall(r"\b([A-Za-z0-9_]+Tests)\b", map_text)) - {"LunaCoreTests", "LunaTests", "LunaMobileTests", "LunaEngineCoreTests"}
 for suite in sorted(disk_suites - map_suites):
     errors.append(f"MODULE_MAP_SUITES test suite '{suite}' on disk is missing from docs/architecture/CODEBASE_MODULE_MAP.md")
 for suite in sorted(map_suites - disk_suites):
     errors.append(f"MODULE_MAP_SUITES docs/architecture/CODEBASE_MODULE_MAP.md references missing suite '{suite}'")
 
-LUNA_TESTABLE_RE = re.compile(r"@testable\s+import\s+Luna\b(?!Core)")
+LUNA_TESTABLE_RE = re.compile(r"@testable\s+import\s+Luna\b(?!Core|Mobile)")
+LUNA_MOBILE_TESTABLE_RE = re.compile(r"@testable\s+import\s+LunaMobile\b")
 LUNACORE_TESTABLE_RE = re.compile(r"@testable\s+import\s+LunaCore\b")
 DARWIN_UI_IMPORT_RE = re.compile(
     r"^\s*(?:(?:@_exported|public|internal|package|private|fileprivate)\s+)*import\s+(SwiftUI|UIKit|AVFoundation|AVKit|TVUIKit|AetherBridge|AetherEngine|LunaEngine(?!Core)|CoreGraphics|ImageIO)\b",
@@ -536,9 +552,14 @@ for rel in sorted(all_swift_texts):
             errors.append(f"MODULE_MAP_SUITES {rel}: missing '@testable import Luna'")
         if LUNACORE_TESTABLE_RE.search(stxt):
             errors.append(f"MODULE_MAP_SUITES {rel}: must import Luna, not '@testable import LunaCore'")
+    elif rel.startswith("Tests/LunaMobileTests/"):
+        if not LUNA_MOBILE_TESTABLE_RE.search(stxt):
+            errors.append(f"MODULE_MAP_SUITES {rel}: missing '@testable import LunaMobile'")
+        if LUNACORE_TESTABLE_RE.search(stxt):
+            errors.append(f"MODULE_MAP_SUITES {rel}: must import LunaMobile, not '@testable import LunaCore'")
     elif rel.startswith("Tests/LunaCoreTests/"):
-        if LUNA_TESTABLE_RE.search(stxt):
-            errors.append(f"MODULE_MAP_SUITES {rel}: Linux LunaCoreTests must not '@testable import Luna'")
+        if LUNA_TESTABLE_RE.search(stxt) or LUNA_MOBILE_TESTABLE_RE.search(stxt):
+            errors.append(f"MODULE_MAP_SUITES {rel}: Linux LunaCoreTests must not '@testable import Luna' or 'LunaMobile'")
         m_dui = DARWIN_UI_IMPORT_RE.search(stxt)
         if m_dui:
             errors.append(f"MODULE_MAP_SUITES {rel}: Darwin/UI import '{m_dui.group(1)}' forbidden in LunaCoreTests")
@@ -556,6 +577,8 @@ PLAYER_MENU_RE = re.compile(r"\bMenu\s*(?:\(|\{)")
 CLOCK_ALLOWED = {
     "PlayerBottomBarView.swift",
     "PlayerTimelineScrubberView.swift",
+    "MobilePlayerScrubberView.swift",
+    "MobilePlayerControlsOverlay.swift",
     "SubtitleOverlayView.swift",
     "SeriesFlowOverlays.swift",
     "PlayerEnginePublishers.swift",
@@ -573,17 +596,18 @@ for rel in sorted(stripped_swift):
     stxt = stripped_swift[rel]
     base = os.path.basename(rel)
     is_source = rel.startswith("Sources/")
-    is_player = rel.startswith("Sources/Features/Player/")
+    is_mobile_file = rel.startswith(("Sources/Mobile/", "Tests/LunaMobileTests/"))
+    is_tv_player = rel.startswith("Sources/TV/Features/Player/")
     if "refreshRate" in stxt or "videoDynamicRange" in stxt:
         for m in DISPLAY_CRIT_READ_RE.finditer(stxt):
             errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: forbidden AVDisplayCriteria getter read (.refreshRate / .videoDynamicRange)")
-    if "UI" in stxt:
+    if not is_mobile_file and "UI" in stxt:
         for m in IOS_ONLY_API_RE.finditer(stxt):
             errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: forbidden iOS-only UIKit/feedback/pasteboard/orientation API")
-    if "statusBarHidden" in stxt or "navigationBarItems" in stxt or "pickerStyle" in stxt:
+    if not is_mobile_file and ("statusBarHidden" in stxt or "navigationBarItems" in stxt or "pickerStyle" in stxt):
         for m in TVOS_BAD_MODIFIER_RE.finditer(stxt):
             errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: forbidden iOS-only SwiftUI modifier (.statusBarHidden / .navigationBarItems / .pickerStyle(.wheel|.segmented))")
-    if is_player and "Menu" in stxt:
+    if is_tv_player and "Menu" in stxt:
         for m in PLAYER_MENU_RE.finditer(stxt):
             errors.append(f"TVOS_SDK_TRAPS {rel}:{_line_no(stxt, m.start())}: SwiftUI Menu forbidden in tvOS 26 Player overlays")
     if is_source and base not in CLOCK_ALLOWED and ("PlaybackClock" in stxt or "$" in stxt or "Publisher" in stxt):

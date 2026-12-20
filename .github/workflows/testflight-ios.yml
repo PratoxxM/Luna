@@ -1,0 +1,358 @@
+name: Upload Luna iOS to TestFlight
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "preview/**"
+      - "scripts/**"
+      - "ops/**"
+      - "Tests/**"
+      - "Sources/TV/**"
+      - "Resources/Assets.xcassets/**"
+      - "Config/Info.plist"
+      - ".github/workflows/build-tvos.yml"
+      - ".github/workflows/build-ios.yml"
+      - ".github/workflows/testflight.yml"
+      - ".github/workflows/tvos-vision.yml"
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "GitHub-hosted macOS runner label (default: xcode-27)"
+        required: false
+        default: "xcode-27"
+        type: string
+      build_number:
+        description: "Optional CFBundleVersion override (defaults to <commit-count>.<run-number>)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xcode-27-testflight-upload
+  cancel-in-progress: false
+
+jobs:
+  static-guardrails:
+    name: Static Guardrails (luna-check --remote)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Run Luna static guardrails (luna-check --remote)
+        run: |
+          set -euo pipefail
+          bash ops/bin/luna-check --remote
+
+  linux-core-tests:
+    name: LunaCoreTests (Linux Swift 6.2)
+    runs-on: ubuntu-latest
+    container: public.ecr.aws/docker/library/swift:6.2
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Linux SwiftPM build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build
+            Packages/LunaEngineCore/.build
+          key: linux-spm-${{ hashFiles('Package.swift', 'Packages/LunaEngineCore/Package.swift') }}
+          restore-keys: |
+            linux-spm-
+
+      - name: Run LunaCoreTests on Linux
+        run: |
+          swift test --package-path Packages/LunaEngineCore
+          swift test
+
+  testflight-ios:
+    name: Archive, Sign & Upload iOS IPA to TestFlight
+    needs: [static-guardrails, linux-core-tests]
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Validate required GitHub Secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_CERT_P12_BASE64 }}
+          APPLE_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          RESOLVED_BUNDLE_ID: ${{ secrets.TESTFLIGHT_BUNDLE_ID || vars.TESTFLIGHT_BUNDLE_ID || 'local.lunacore.luna' }}
+        run: |
+          set -euo pipefail
+          MISSING=()
+          for NAME in \
+            APPLE_TEAM_ID \
+            APPLE_DISTRIBUTION_CERT_P12_BASE64 \
+            APPLE_DISTRIBUTION_CERT_PASSWORD \
+            ASC_API_KEY_ID \
+            ASC_API_ISSUER_ID \
+            ASC_API_KEY_P8; do
+            if [ -z "${!NAME}" ]; then
+              MISSING+=("$NAME")
+            fi
+          done
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            echo "::error::Missing required TestFlight secret(s): ${MISSING[*]}"
+            exit 1
+          fi
+          echo "BUNDLE_ID=${RESOLVED_BUNDLE_ID}" >> "$GITHUB_ENV"
+          echo "Resolved TestFlight bundle ID: ${RESOLVED_BUNDLE_ID}"
+
+      - name: Setup iOS Xcode & XcodeGen
+        uses: ./.github/actions/setup-tvos-xcode
+        with:
+          sdk: iphoneos
+
+      - name: Cache SwiftPM & Compilation Cache (iOS TestFlight)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+            build-testflight-ios/CompilationCache.noindex
+            ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+          key: ios-testflight-cache-${{ runner.os }}-${{ hashFiles('Packages/LunaEngine/Package.swift', 'Packages/LunaEngineCore/Package.swift', 'project.yml') }}
+          restore-keys: |
+            ios-testflight-cache-${{ runner.os }}-
+
+      - name: Import Apple Distribution certificate & stage ASC API key
+        env:
+          APPLE_DISTRIBUTION_CERT_P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_CERT_P12_BASE64 }}
+          APPLE_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/luna-ios-signing.keychain-db"
+          P12_PATH="$RUNNER_TEMP/distribution-ios.p12"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+
+          printf '%s' "$APPLE_DISTRIBUTION_CERT_P12_BASE64" | tr -d '[:space:]' | base64 --decode > "$P12_PATH"
+          chmod 600 "$P12_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$P12_PATH" -P "$APPLE_DISTRIBUTION_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security default-keychain -d user -s "$KEYCHAIN_PATH"
+
+          if security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q '0 valid identities found'; then
+            curl -fsSL "https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer" -o "$RUNNER_TEMP/AppleWWDRCAG3.cer"
+            security import "$RUNNER_TEMP/AppleWWDRCAG3.cer" -k "$KEYCHAIN_PATH" -A
+            rm -f "$RUNNER_TEMP/AppleWWDRCAG3.cer"
+          fi
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+          if security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -q '0 valid identities found'; then
+            echo "::error::Imported .p12 produced 0 valid codesigning identities."
+            exit 1
+          fi
+
+          PRIVATE_KEYS_DIR="$HOME/.appstoreconnect/private_keys"
+          P8_PATH="${PRIVATE_KEYS_DIR}/AuthKey_${ASC_API_KEY_ID}.p8"
+          mkdir -p "$PRIVATE_KEYS_DIR"
+          chmod 700 "$PRIVATE_KEYS_DIR"
+          if printf '%s' "$ASC_API_KEY_P8" | grep -q 'BEGIN PRIVATE KEY'; then
+            printf '%s\n' "$ASC_API_KEY_P8" > "$P8_PATH"
+          else
+            printf '%s' "$ASC_API_KEY_P8" | tr -d '[:space:]' | base64 --decode > "$P8_PATH"
+          fi
+          chmod 600 "$P8_PATH"
+
+          echo "KEYCHAIN_PATH=${KEYCHAIN_PATH}" >> "$GITHUB_ENV"
+          echo "P12_PATH=${P12_PATH}" >> "$GITHUB_ENV"
+          echo "P8_PATH=${P8_PATH}" >> "$GITHUB_ENV"
+
+      - name: Sync iOS App Store provisioning profile & resolve Apple App ID
+        id: asc
+        env:
+          APPLE_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.APPLE_DISTRIBUTION_CERT_PASSWORD }}
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          python3 ci/asc_sync_profile.py sync-profile \
+            --platform ios \
+            --bundle-id "$BUNDLE_ID" \
+            --p12-path "$P12_PATH" \
+            --p12-password-env APPLE_DISTRIBUTION_CERT_PASSWORD \
+            --key-id "$ASC_API_KEY_ID" \
+            --issuer-id "$ASC_API_ISSUER_ID" \
+            --p8-path "$P8_PATH" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Generate signed Xcode project & archive iOS app
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_UUID: ${{ steps.asc.outputs.profile_uuid }}
+          BUILD_NUMBER_OVERRIDE: ${{ inputs.build_number || '' }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BUILD_NUMBER_OVERRIDE" ]; then
+            BUILD_NUM="$BUILD_NUMBER_OVERRIDE"
+          else
+            BUILD_NUM="$(git rev-list --count HEAD).${GITHUB_RUN_NUMBER}"
+          fi
+          echo "Resolved iOS TestFlight CURRENT_PROJECT_VERSION=${BUILD_NUM}"
+
+          python3 ci/asc_sync_profile.py patch-project-spec \
+            --input project.yml \
+            --output project.testflight-ios.yml \
+            --target LunaMobile \
+            --bundle-id "$BUNDLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --profile-uuid "$PROFILE_UUID"
+
+          xcodegen generate --spec project.testflight-ios.yml
+
+          set +e
+          xcodebuild archive \
+            -project Luna.xcodeproj \
+            -scheme LunaMobile \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LunaMobile.xcarchive" \
+            -derivedDataPath build-testflight-ios \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            CURRENT_PROJECT_VERSION="$BUILD_NUM" \
+            DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            COMPILATION_CACHE_ENABLE_CACHING=YES 2>&1 | tee xcodebuild-testflight-ios-archive.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            awk '/error:|fatal error:/ { print "::error::" $0; count++; if (count >= 25) exit }' xcodebuild-testflight-ios-archive.log
+            exit "$RC"
+          fi
+
+      - name: Export signed iOS IPA & verify bundle metadata
+        id: export
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_UUID: ${{ steps.asc.outputs.profile_uuid }}
+        run: |
+          set -euo pipefail
+          EXPORT_PLIST="$RUNNER_TEMP/ExportOptions-iOS.plist"
+          EXPORT_DIR="$RUNNER_TEMP/export-ios"
+          cp ci/ExportOptions.plist "$EXPORT_PLIST"
+          /usr/libexec/PlistBuddy -c "Set :teamID ${APPLE_TEAM_ID}" "$EXPORT_PLIST"
+          /usr/libexec/PlistBuddy -c "Delete :provisioningProfiles" "$EXPORT_PLIST" >/dev/null 2>&1 || true
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" "$EXPORT_PLIST"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:${BUNDLE_ID} string ${PROFILE_UUID}" "$EXPORT_PLIST"
+
+          rm -rf "$EXPORT_DIR"
+          set +e
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/LunaMobile.xcarchive" \
+            -exportPath "$EXPORT_DIR" \
+            -exportOptionsPlist "$EXPORT_PLIST" 2>&1 | tee xcodebuild-testflight-ios-export.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            awk '/error:|fatal error:/ { print "::error::" $0; count++; if (count >= 25) exit }' xcodebuild-testflight-ios-export.log
+            exit "$RC"
+          fi
+
+          IPA_PATH="$EXPORT_DIR/LunaMobile.ipa"
+          if [ ! -s "$IPA_PATH" ]; then
+            IPA_PATH="$(find "$EXPORT_DIR" -maxdepth 1 -name '*.ipa' | head -n 1 || true)"
+          fi
+          if [ -z "$IPA_PATH" ] || [ ! -s "$IPA_PATH" ]; then
+            echo "::error::Expected signed .ipa was not produced under $EXPORT_DIR"
+            exit 1
+          fi
+
+          VERIFY_DIR="$RUNNER_TEMP/ipa-ios-verify"
+          rm -rf "$VERIFY_DIR"
+          mkdir -p "$VERIFY_DIR"
+          ditto -x -k "$IPA_PATH" "$VERIFY_DIR"
+          APP_PATH="$VERIFY_DIR/Payload/LunaMobile.app"
+          if [ ! -f "$APP_PATH/embedded.mobileprovision" ]; then
+            echo "::error::Exported LunaMobile.app is missing embedded.mobileprovision!"
+            exit 1
+          fi
+
+          ACTUAL_BUNDLE_ID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist")
+          MARKETING_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          BUNDLE_VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP_PATH/Info.plist")
+          EXEMPT_ENC=$(/usr/libexec/PlistBuddy -c "Print :ITSAppUsesNonExemptEncryption" "$APP_PATH/Info.plist")
+          ATS_ALLOW=$(/usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity:NSAllowsArbitraryLoads" "$APP_PATH/Info.plist")
+          BONJOUR_SVC=$(/usr/libexec/PlistBuddy -c "Print :NSBonjourServices:0" "$APP_PATH/Info.plist")
+          BG_AUDIO=$(/usr/libexec/PlistBuddy -c "Print :UIBackgroundModes:0" "$APP_PATH/Info.plist")
+
+          echo "Verified iOS IPA: ${ACTUAL_BUNDLE_ID} v${MARKETING_VERSION} (${BUNDLE_VERSION}), ExemptEnc=${EXEMPT_ENC}, ATS=${ATS_ALLOW}, Bonjour=${BONJOUR_SVC}, BgAudio=${BG_AUDIO}"
+          if [ "$ACTUAL_BUNDLE_ID" != "$BUNDLE_ID" ]; then
+            echo "::error::Bundle ID mismatch: expected ${BUNDLE_ID}, got ${ACTUAL_BUNDLE_ID}"
+            exit 1
+          fi
+          if [ "$EXEMPT_ENC" != "false" ] || [ "$ATS_ALLOW" != "true" ] || [ "$BONJOUR_SVC" != "_lunacore._tcp" ] || [ "$BG_AUDIO" != "audio" ]; then
+            echo "::error::Compiled Info.plist is missing export compliance, ATS LAN HTTP, _lunacore._tcp Bonjour, or audio background mode!"
+            exit 1
+          fi
+          rm -rf "$VERIFY_DIR"
+
+          echo "ipa_path=${IPA_PATH}" >> "$GITHUB_OUTPUT"
+          echo "marketing_version=${MARKETING_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "bundle_version=${BUNDLE_VERSION}" >> "$GITHUB_OUTPUT"
+          ls -lh "$IPA_PATH"
+
+      - name: Upload signed iOS IPA to TestFlight
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          APPLE_APP_ID: ${{ steps.asc.outputs.apple_app_id }}
+          IPA_PATH: ${{ steps.export.outputs.ipa_path }}
+          MARKETING_VERSION: ${{ steps.export.outputs.marketing_version }}
+          BUNDLE_VERSION: ${{ steps.export.outputs.bundle_version }}
+        run: |
+          set -euo pipefail
+          xcrun altool --upload-package "$IPA_PATH" \
+            --type ios \
+            --apple-id "$APPLE_APP_ID" \
+            --bundle-id "$BUNDLE_ID" \
+            --bundle-short-version-string "$MARKETING_VERSION" \
+            --bundle-version "$BUNDLE_VERSION" \
+            --apiKey "$ASC_API_KEY_ID" \
+            --apiIssuer "$ASC_API_ISSUER_ID"
+
+      - name: Clean up signing material
+        if: always()
+        env:
+          PROFILE_UUID: ${{ steps.asc.outputs.profile_uuid || '' }}
+        run: |
+          set +e
+          if [ -n "${KEYCHAIN_PATH:-}" ] && [ -f "$KEYCHAIN_PATH" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" >/dev/null 2>&1 || true
+          fi
+          rm -f "${P12_PATH:-}" "$RUNNER_TEMP/ExportOptions-iOS.plist" "$RUNNER_TEMP/AppleWWDRCAG3.cer"
+          rm -f "$HOME/.appstoreconnect/private_keys/AuthKey_"*.p8
+          if [ -n "$PROFILE_UUID" ]; then
+            rm -f "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          fi
+          rm -f project.testflight-ios.yml
+          rm -rf "$RUNNER_TEMP/ipa-ios-verify"

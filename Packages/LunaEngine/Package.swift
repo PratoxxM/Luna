@@ -5,6 +5,7 @@ import PackageDescription
 let package = Package(
     name: "LunaEngine",
     platforms: [
+        .iOS(.v26),
         .tvOS(.v26),
     ],
     products: [

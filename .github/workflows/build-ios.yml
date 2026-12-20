@@ -1,0 +1,201 @@
+name: Luna iOS CI
+
+on:
+  push:
+    branches:
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "GitHub-hosted macOS runner label (default: xcode-27)"
+        required: false
+        default: "xcode-27"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xcode-27-sim-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  static-guardrails:
+    name: Static Guardrails (luna-check --remote)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needs_ios_tests: ${{ steps.scope.outputs.needs_ios_tests }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Run Luna static guardrails (luna-check --remote)
+        run: |
+          set -euo pipefail
+          bash ops/bin/luna-check --remote
+
+      - name: Determine whether iOS Simulator XCTest suite is required
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "needs_ios_tests=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          DIFF_RANGE=""
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "${PR_BASE_SHA:-}" ] && git rev-parse --verify "${PR_BASE_SHA}^{commit}" >/dev/null 2>&1; then
+            DIFF_RANGE="${PR_BASE_SHA}...HEAD"
+          elif [ "$EVENT_NAME" = "push" ] && git rev-parse --verify "origin/main^{commit}" >/dev/null 2>&1; then
+            DIFF_RANGE="origin/main...HEAD"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            DIFF_RANGE="HEAD~1..HEAD"
+          else
+            echo "needs_ios_tests=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED="$(git diff --name-only "$DIFF_RANGE")"
+          echo "Changed files in ${DIFF_RANGE}:"
+          printf '%s\n' "$CHANGED"
+
+          NEEDS_IOS="false"
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              Sources/Core/*|\
+              Sources/Shared/*|\
+              Sources/Mobile/*|\
+              Packages/*|\
+              Resources/Assets-iOS.xcassets/*|\
+              Resources/Localizable.xcstrings|\
+              Config/Info-iOS.plist|\
+              design/tokens.json|\
+              project.yml|\
+              Tests/LunaMobileTests/*|\
+              .github/workflows/build-ios.yml|\
+              .github/actions/*)
+                NEEDS_IOS="true"
+                break
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          echo "Resolved needs_ios_tests=${NEEDS_IOS}"
+          echo "needs_ios_tests=${NEEDS_IOS}" >> "$GITHUB_OUTPUT"
+
+  linux-core-tests:
+    name: LunaCoreTests (Linux Swift 6.2)
+    runs-on: ubuntu-latest
+    container: public.ecr.aws/docker/library/swift:6.2
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Linux SwiftPM build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build
+            Packages/LunaEngineCore/.build
+          key: linux-spm-${{ hashFiles('Package.swift', 'Packages/LunaEngineCore/Package.swift') }}
+          restore-keys: |
+            linux-spm-
+
+      - name: Run LunaCoreTests on Linux
+        run: |
+          swift test --package-path Packages/LunaEngineCore
+          swift test
+
+  test-ios:
+    name: LunaMobileTests (iOS Simulator)
+    needs: [static-guardrails, linux-core-tests]
+    if: needs.static-guardrails.outputs.needs_ios_tests == 'true'
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup iOS Xcode & XcodeGen
+        uses: ./.github/actions/setup-tvos-xcode
+        with:
+          sdk: iphoneos
+
+      - name: Cache SwiftPM & Compilation Cache (iOS Simulator)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+            build-ios-tests/CompilationCache.noindex
+            ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+          key: ios-sim-cache-${{ runner.os }}-${{ hashFiles('Packages/LunaEngine/Package.swift', 'Packages/LunaEngineCore/Package.swift', 'project.yml') }}
+          restore-keys: |
+            ios-sim-cache-${{ runner.os }}-
+
+      - name: Generate Luna.xcodeproj from project.yml
+        run: xcodegen generate
+
+      - name: Build & Run LunaMobileTests
+        run: |
+          set -euo pipefail
+          IOS_SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          data = json.load(sys.stdin)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              nums = tuple(int(x) for x in re.findall(r"\d+", runtime))
+              for dev in devices:
+                  if not dev.get("isAvailable"):
+                      continue
+                  name = dev.get("name", "")
+                  is_iphone = 1 if "iPhone" in name else 0
+                  booted = 1 if dev.get("state") == "Booted" else 0
+                  candidates.append((booted, nums, is_iphone, name, dev["udid"]))
+          candidates.sort(reverse=True)
+          if candidates:
+              print(candidates[0][4])
+          ' || true)
+
+          if [ -z "$IOS_SIM_UDID" ]; then
+            echo "::error::No available iOS Simulator found on runner; refusing to skip LunaMobileTests."
+            exit 1
+          fi
+
+          echo "Pre-booting & running LunaMobileTests on iOS Simulator ($IOS_SIM_UDID)..."
+          xcrun simctl boot "$IOS_SIM_UDID" >/dev/null 2>&1 || true
+          xcrun simctl bootstatus "$IOS_SIM_UDID" -b
+          set +e
+          xcodebuild test \
+            -project Luna.xcodeproj \
+            -scheme LunaMobile \
+            -destination "platform=iOS Simulator,id=$IOS_SIM_UDID" \
+            -derivedDataPath build-ios-tests \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee xcodebuild-ios.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            awk '/error:|fatal error:/ { print "::error::" $0; count++; if (count >= 25) exit }' xcodebuild-ios.log
+            exit "$RC"
+          fi
