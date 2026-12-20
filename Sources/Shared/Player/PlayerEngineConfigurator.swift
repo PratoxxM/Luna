@@ -38,7 +38,8 @@ enum PlayerEngineConfigurator {
         if forbidden.contains(where: { sourceLower.contains($0) || tierLower.contains($0) }) {
             return false
         }
-        return sourceLower == "local" && (tierLower == "ssd" || tierLower == "nvme" || tierLower == "local")
+        return (sourceLower == "local" || sourceLower == "nvme" || sourceLower == "ssd")
+            && (tierLower == "ssd" || tierLower == "nvme" || tierLower == "local")
     }
 
     nonisolated static func shouldSkipContainerAttachments(

@@ -154,8 +154,13 @@ public enum LunaRoomProfileResolver: Sendable {
     ) -> LunaRoomAudioPolicy {
         // When binaural headphone rendering is active (Sonos Ace BT/USB-C or headphones),
         // never let a 2-channel output route clamp objectAudioRendering to .off — keep the
-        // 7.1.4 bed rendered so AUSpatialMixer receives TrueHD Atmos / DTS:X height channels.
-        if input.isBinauralRouteActive {
+        // 7.1.4/5.1.2 bed rendered for AUSpatialMixer unless stereo 2.0 is explicitly selected
+        // on a TV room profile.
+        let serverRequestsStereo = (input.serverObjectAudioLayout ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == "2.0"
+            || (input.serverObjectAudioMode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "off"
+        if input.isBinauralRouteActive
+            && input.speakerLayoutPreference != .stereo
+            && (base.kind == .mobileHeadphone || !serverRequestsStereo) {
             var shaping = input.baseAudioShaping
             shaping.maxChannels = nil
             shaping.binaural = true
