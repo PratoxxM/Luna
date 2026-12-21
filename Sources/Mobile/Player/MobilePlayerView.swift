@@ -11,8 +11,8 @@ struct MobilePlayerView: View {
     let downloadManager: OfflineDownloadManager
     let progressQueue: OfflineProgressQueue
     let syncCoordinator: OfflineSyncCoordinator
-    let onDismiss: () -> Void
-    let onRestoreFromPiP: (MobilePlayerLaunchTarget) -> Void
+    let onDismiss: @MainActor () -> Void
+    let onRestoreFromPiP: @MainActor (MobilePlayerLaunchTarget) -> Void
 
     private let launchTarget: MobilePlayerLaunchTarget
     private let didRestoreFromPiP: Bool
@@ -41,8 +41,8 @@ struct MobilePlayerView: View {
         downloadManager: OfflineDownloadManager = .shared,
         progressQueue: OfflineProgressQueue,
         syncCoordinator: OfflineSyncCoordinator,
-        onDismiss: @escaping () -> Void,
-        onRestoreFromPiP: @escaping (MobilePlayerLaunchTarget) -> Void = { _ in }
+        onDismiss: @escaping @MainActor () -> Void,
+        onRestoreFromPiP: @escaping @MainActor (MobilePlayerLaunchTarget) -> Void = { _ in }
     ) {
         self.request = request
         self.offlineManifest = offlineManifest
