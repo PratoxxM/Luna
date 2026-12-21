@@ -165,6 +165,21 @@ final class TVDisplayCriteriaDriver: DisplayCriteriaDriving {
         )
     }
 
+    func applyMenu60HzCriteriaForMode(
+        _ mode: MenuDisplayMode,
+        outgoingVideoFormat: LunaVideoFormat,
+        supportsDolbyVision: Bool
+    ) {
+        switch mode.effectiveMode(supportsDolbyVision: supportsDolbyVision) {
+        case .dolbyVision60Hz:
+            applyMenu60HzHDRCriteriaIfNeeded(videoFormat: .dolbyVision)
+        case .preserveHDR60HzQMS:
+            applyMenu60HzHDRCriteriaIfNeeded(videoFormat: outgoingVideoFormat)
+        case .sdr60Hz, .preserveExactMatch:
+            break
+        }
+    }
+
     func applyMenu60HzHDRCriteriaIfNeeded(
         videoFormat: LunaVideoFormat,
         isDisplayCriteriaMatchingEnabled: Bool,
@@ -328,7 +343,7 @@ extension PlayerAudioSessionCoordinator {
             doviConfig[0] = 0x01
             doviConfig[1] = 0x00
             doviConfig[2] = 0x10
-            doviConfig[3] = 0x35
+            doviConfig[3] = 0x4D // Profile 8.1 Level 9 (4K@60p)
             doviConfig[4] = 0x10
             extDict[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = [
                 "dvcC": Data(doviConfig),

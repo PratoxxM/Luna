@@ -456,6 +456,9 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         a19Comfort.lowResUpscaleMode = .off
         a19Comfort.upscalesFullHDVideo = false
         XCTAssertTrue(a19Comfort.upscalesFullHDVideo)
+        a19Comfort.menuDisplayMode = .dolbyVision60Hz
+        XCTAssertEqual(a19Comfort.menuDisplayMode.rawValue, "dv_60hz")
+        XCTAssertEqual(a19Comfort.menuDisplayMode.effectiveMode(supportsDolbyVision: false), .preserveHDR60HzQMS)
         a19Comfort.menuDisplayMode = .preserveExactMatch
         a19Comfort.audioEnhancement = .reference
         a19Comfort.showNerdHUD = false
@@ -464,7 +467,7 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         a19Comfort.subtitlePlacement = .cinemaLow
         a19Comfort.hideEpisodeSpoilers = true
         XCTAssertFalse(a19Comfort.recognizesBitmapSubtitleText)
-        XCTAssertEqual(syncCalls.count, 5)
+        XCTAssertEqual(syncCalls.count, 6)
         let reloadedComfort = ComfortPreferences(defaults: defaults)
         XCTAssertEqual(reloadedComfort.skipStep, .thirty)
         XCTAssertEqual(reloadedComfort.subtitlePlacement, .cinemaLow)
@@ -476,7 +479,7 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(a19Comfort.audioDelayMs, 2_000)
         a19Comfort.resetAudioDelay()
         XCTAssertEqual(a19Comfort.audioDelayMs, 0)
-        XCTAssertEqual(syncCalls.count, 5)
+        XCTAssertEqual(syncCalls.count, 6)
 
         // Stereo 2.0 auto speaker layout downmix vs 7.1.4 object layout
         let autoStereo = SpeakerLayoutOverrideMode.resolveAutoSpeakerLayout(speakerLayout: "2.0", equipmentLabel: "TV Stereo", hardwareProfile: "hdr10-512", roomName: "Soverom")

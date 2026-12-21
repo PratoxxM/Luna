@@ -64,7 +64,10 @@ struct SearchResultsContentView: View {
     @FocusState private var controlFocus: SearchControlFocus?
     @Namespace private var searchKindFocusNamespace
 
-    private let columns = LunaTheme.posterGridColumns
+    private let columns = Array(
+        repeating: GridItem(.fixed(412), spacing: 30, alignment: .top),
+        count: 4
+    )
 
     var body: some View {
         let trimmedQuery = viewModel.trimmedQuery
@@ -135,11 +138,17 @@ struct SearchResultsContentView: View {
                         .padding(.horizontal, LunaTheme.horizontalGutter)
                         .focusSection()
                     }
-                    if !people.isEmpty {
-                        peopleSection(people: people, client: client)
-                    }
-                    if !results.isEmpty {
-                        titlesGridSection(results: results, client: client)
+                    if viewModel.selectedKind == .person {
+                        if !people.isEmpty {
+                            peopleSection(people: people, client: client)
+                        }
+                    } else {
+                        if !results.isEmpty {
+                            titlesGridSection(results: results, client: client)
+                        }
+                        if !people.isEmpty {
+                            peopleSection(people: people, client: client)
+                        }
                     }
                 }
             }
@@ -374,20 +383,20 @@ struct SearchResultsContentView: View {
             )
             .padding(.horizontal, LunaTheme.horizontalGutter)
 
-            LazyVGrid(columns: columns, alignment: .leading, spacing: LunaTokens.Layout.gridRowGap) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: 32) {
                 ForEach(results) { card in
-                    PosterCardView(
+                    BackdropCardView(
                         card: card,
                         client: client,
-                        width: LunaTokens.Layout.gridPosterW,
-                        showRestingTitle: true,
+                        variant: .standard,
+                        width: 412,
                         focusRequestNonce: focusHandoff.nonce(for: card.id),
                         onFocusChanged: { focused in
                             if focused, let target = focusHandoff.targetID, target != card.id {
                                 focusHandoff.clear()
                             }
                         },
-                        onSelect: {
+                        onPrimaryAction: {
                             let snapshot = results.map(\.id)
                             viewModel.commitRecentSearch(term: card.title, session: sessionStore)
                             onSelectCard(card, snapshot)

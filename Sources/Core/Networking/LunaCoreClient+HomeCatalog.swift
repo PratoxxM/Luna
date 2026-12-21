@@ -103,6 +103,7 @@ extension LunaCoreClient {
         kind: String,
         genre: String? = nil,
         sort: String = "popular",
+        norskOnly: Bool = false,
         localOnly: Bool = false,
         unwatchedOnly: Bool = false,
         page: Int = 1,
@@ -113,6 +114,7 @@ extension LunaCoreClient {
             kind: kind,
             genre: genre,
             sort: sort,
+            norskOnly: norskOnly,
             localOnly: localOnly,
             unwatchedOnly: unwatchedOnly,
             page: page,
@@ -125,6 +127,7 @@ extension LunaCoreClient {
         kind: String,
         genre: String?,
         sort: String,
+        norskOnly: Bool,
         localOnly: Bool,
         unwatchedOnly: Bool,
         page: Int,
@@ -138,6 +141,9 @@ extension LunaCoreClient {
         ]
         if let genre, !genre.isEmpty {
             items.append(URLQueryItem(name: "genre", value: genre))
+        }
+        if norskOnly {
+            items.append(URLQueryItem(name: "norsk", value: "1"))
         }
         if localOnly {
             items.append(URLQueryItem(name: "localOnly", value: "1"))

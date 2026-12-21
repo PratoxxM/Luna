@@ -9,6 +9,11 @@ protocol DisplayCriteriaDriving: AnyObject {
     func sampleMenuRefreshRateIfIdle(hasActivePlayback: Bool, force: Bool)
     func cancelDeferredDisplayCriteriaReset()
     func applyMenu60HzHDRCriteriaIfNeeded(videoFormat: LunaVideoFormat)
+    func applyMenu60HzCriteriaForMode(
+        _ mode: MenuDisplayMode,
+        outgoingVideoFormat: LunaVideoFormat,
+        supportsDolbyVision: Bool
+    )
     func holdDisplayCriteriaUntilBackground(engine: LunaPlaybackEngine)
     func flushDeferredDisplayCriteriaResetIfIdle()
     func flushDeferredDisplayCriteriaResetIfIdle(engine: LunaPlaybackEngine)
@@ -48,15 +53,22 @@ final class PlayerAudioSessionCoordinator {
     nonisolated static func shouldResetDisplayCriteriaOnPlayerExit(
         menuDisplayMode: MenuDisplayMode,
         videoFormat: LunaVideoFormat,
-        isForegroundActive: Bool = true
+        isForegroundActive: Bool = true,
+        hadMountedVideoRoute: Bool = true,
+        supportsDolbyVision: Bool = true
     ) -> Bool {
         #if os(tvOS)
         guard isForegroundActive else { return true }
-        switch menuDisplayMode {
+        if !hadMountedVideoRoute && menuDisplayMode != .sdr60Hz {
+            return false
+        }
+        switch menuDisplayMode.effectiveMode(supportsDolbyVision: supportsDolbyVision) {
         case .sdr60Hz:
             return true
         case .preserveHDR60HzQMS:
             return videoFormat == .sdr
+        case .dolbyVision60Hz:
+            return false
         case .preserveExactMatch:
             return false
         }
@@ -210,6 +222,18 @@ final class PlayerAudioSessionCoordinator {
 
     func applyMenu60HzHDRCriteriaIfNeeded(videoFormat: LunaVideoFormat) {
         displayCriteriaDriver?.applyMenu60HzHDRCriteriaIfNeeded(videoFormat: videoFormat)
+    }
+
+    func applyMenu60HzCriteriaForMode(
+        _ mode: MenuDisplayMode,
+        outgoingVideoFormat: LunaVideoFormat,
+        supportsDolbyVision: Bool = true
+    ) {
+        displayCriteriaDriver?.applyMenu60HzCriteriaForMode(
+            mode,
+            outgoingVideoFormat: outgoingVideoFormat,
+            supportsDolbyVision: supportsDolbyVision
+        )
     }
 
     func holdDisplayCriteriaUntilBackground(engine: LunaPlaybackEngine) {

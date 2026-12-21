@@ -207,19 +207,33 @@ extension CatalogBrowseViewModel {
         let currentNorskOnly = norskOnly
         let chips = availableGenres.filter { !Self.isNorwegianGenreChip($0) }
 
-        let norskIDs: Set<String>
         if currentNorskOnly {
-            norskIDs = await resolveNorskItemIDs(client: client, forceRefresh: forceRefresh)
-            guard !Task.isCancelled, genreCountsScope() == scope else { return }
-            allGenresTitleCount = CatalogGenreCount(count: norskIDs.count, hasMore: false)
+            if let norskResult = try? await client.fetchCatalogConditional(
+                kind: currentMediaType,
+                genre: "norsk",
+                sort: currentSort,
+                norskOnly: true,
+                localOnly: currentLocalOnly,
+                unwatchedOnly: currentUnwatchedOnly,
+                page: 1,
+                limit: Self.maxCatalogPageLimit,
+                ifNoneMatch: nil
+            ), case .updated(let norskRes, _, let norskRawData) = norskResult {
+                guard !Task.isCancelled, genreCountsScope() == scope else { return }
+                if let explicitTotal = Self.extractExplicitTotalCount(from: norskRawData) {
+                    allGenresTitleCount = CatalogGenreCount(count: explicitTotal, hasMore: false)
+                } else {
+                    allGenresTitleCount = CatalogGenreCount(count: norskRes.items.count, hasMore: norskRes.hasMore)
+                }
+            }
         } else {
-            norskIDs = []
             if selectedGenreSlug == nil && !items.isEmpty && !hasMore {
                 allGenresTitleCount = CatalogGenreCount(count: items.count, hasMore: false)
             } else if let allResult = try? await client.fetchCatalogConditional(
                 kind: currentMediaType,
                 genre: nil,
                 sort: currentSort,
+                norskOnly: false,
                 localOnly: currentLocalOnly,
                 unwatchedOnly: currentUnwatchedOnly,
                 page: 1,
@@ -252,6 +266,7 @@ extension CatalogBrowseViewModel {
                             kind: currentMediaType,
                             genre: chip.slug,
                             sort: currentSort,
+                            norskOnly: currentNorskOnly,
                             localOnly: currentLocalOnly,
                             unwatchedOnly: currentUnwatchedOnly,
                             page: 1,
@@ -260,12 +275,6 @@ extension CatalogBrowseViewModel {
                         )
                         guard case .updated(let res, _, let rawData) = result else {
                             return (slug, nil)
-                        }
-                        if currentNorskOnly {
-                            let matchedCount = res.items.filter {
-                                Self.matchesNorwegianFilter($0, norskItemIDs: norskIDs)
-                            }.count
-                            return (slug, CatalogGenreCount(count: matchedCount, hasMore: res.hasMore))
                         }
                         if let explicitTotal = Self.extractExplicitTotalCount(from: rawData) {
                             return (slug, CatalogGenreCount(count: explicitTotal, hasMore: false))

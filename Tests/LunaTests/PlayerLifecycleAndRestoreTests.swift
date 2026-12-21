@@ -317,6 +317,28 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         let optOutVM = PlayerViewModel(engine: engine, comfort: comfort, transport: optOutTransport)
         optOutVM.teardownAndStop()
         XCTAssertEqual(optOutTransport.events, ["stop(false,true)", "discardSessionCaches(false)"])
+        // Early exit before video route mounts preserves non-SDR menu mode without flashing to SDR
+        XCTAssertFalse(
+            PlayerAudioSessionCoordinator.shouldResetDisplayCriteriaOnPlayerExit(
+                menuDisplayMode: .preserveHDR60HzQMS,
+                videoFormat: .sdr,
+                isForegroundActive: true,
+                hadMountedVideoRoute: false,
+                supportsDolbyVision: true
+            )
+        )
+        // dv_60hz keeps display criteria active on DV panels and falls back safely on non-DV panels
+        XCTAssertFalse(
+            PlayerAudioSessionCoordinator.shouldResetDisplayCriteriaOnPlayerExit(
+                menuDisplayMode: .dolbyVision60Hz,
+                videoFormat: .hdr10,
+                isForegroundActive: true,
+                hadMountedVideoRoute: true,
+                supportsDolbyVision: true
+            )
+        )
+        XCTAssertEqual(MenuDisplayMode.dolbyVision60Hz.effectiveMode(supportsDolbyVision: false), .preserveHDR60HzQMS)
+        XCTAssertFalse(MenuDisplayMode.availableModes(supportsDolbyVision: false).contains(.dolbyVision60Hz))
         comfort.menuDisplayMode = .sdr60Hz
 
         // 12-cycle weak deallocation check across PlayerViewModel and all 5 @MainActor controllers

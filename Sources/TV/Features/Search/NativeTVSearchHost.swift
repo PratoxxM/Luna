@@ -4,6 +4,23 @@ import SwiftUI
 import UIKit
 
 @MainActor
+final class SearchResultsHostingController: UIHostingController<AnyView> {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        setContentScrollView(nil, for: .all)
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        setContentScrollView(nil, for: .all)
+    }
+
+    override func contentScrollView(for edge: NSDirectionalRectEdge) -> UIScrollView? {
+        nil
+    }
+}
+
+@MainActor
 struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
     @Binding var query: String
     let placeholder: String
@@ -23,23 +40,20 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> ObsidianSearchContainerViewController {
         let localizedResults = resultsContent()
             .environment(\.locale, Locale(identifier: "nb_NO"))
-        let resultsHost = UIHostingController(rootView: AnyView(localizedResults))
+        let resultsHost = SearchResultsHostingController(rootView: AnyView(localizedResults))
         resultsHost.overrideUserInterfaceStyle = .dark
         resultsHost.view.backgroundColor = .clear
         resultsHost.safeAreaRegions = [.container, .keyboard]
         resultsHost.viewRespectsSystemMinimumLayoutMargins = false
         resultsHost.view.insetsLayoutMarginsFromSafeArea = false
-        resultsHost.additionalSafeAreaInsets = UIEdgeInsets(
-            top: ObsidianSearchContainerViewController.resultsTopInsetAdjustment,
-            left: 0,
-            bottom: 0,
-            right: 0
-        )
+        resultsHost.additionalSafeAreaInsets = .zero
 
         let searchController = UISearchController(searchResultsController: resultsHost)
         searchController.overrideUserInterfaceStyle = .dark
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.hidesNavigationBarDuringPresentation = false
+        searchController.automaticallyShowsSearchResultsController = false
+        searchController.showsSearchResultsController = true
         searchController.searchResultsUpdater = context.coordinator
 
         let bar = searchController.searchBar
@@ -68,15 +82,17 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
         uiViewController.updatePlaceholder(placeholder)
 
         let bar = uiViewController.searchController.searchBar
+        let nextIsEmpty = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if (bar.text ?? "") != query {
             coordinator.isApplyingProgrammaticQuery = true
             bar.text = query
             coordinator.isApplyingProgrammaticQuery = false
         }
+        if nextIsEmpty != coordinator.lastObservedQueryIsEmpty {
+            coordinator.lastObservedQueryIsEmpty = nextIsEmpty
+            uiViewController.scheduleDeferredChromeStrip()
+        }
 
-        let localizedResults = resultsContent()
-            .environment(\.locale, Locale(identifier: "nb_NO"))
-        uiViewController.resultsHostingController.rootView = AnyView(localizedResults)
         uiViewController.resultsHostingController.safeAreaRegions = [.container, .keyboard]
         uiViewController.resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
         uiViewController.resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
@@ -101,23 +117,31 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
         var isApplyingProgrammaticQuery: Bool = false
         var lastHandledFocusRequestNonce: Int
         var didApplyPreviewFocus: Bool = false
+        var lastObservedQueryIsEmpty: Bool
 
         init(parent: NativeTVSearchHost) {
             self.parent = parent
             self.lastHandledFocusRequestNonce = parent.focusRequestNonce
+            self.lastObservedQueryIsEmpty = parent.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
 
         func updateSearchResults(for searchController: UISearchController) {
             guard !isApplyingProgrammaticQuery else { return }
             let nextText = searchController.searchBar.text ?? ""
             guard nextText != parent.query else { return }
-            Task { @MainActor [weak self] in
+            let nextIsEmpty = nextText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let crossedEmptyBoundary = (nextIsEmpty != lastObservedQueryIsEmpty)
+            lastObservedQueryIsEmpty = nextIsEmpty
+            let hostContainer = searchController.parent as? ObsidianSearchContainerViewController
+            Task { @MainActor [weak self, weak hostContainer] in
                 guard let self, !self.isApplyingProgrammaticQuery else { return }
                 let latestText = searchController.searchBar.text ?? ""
                 if self.parent.query != latestText {
                     self.parent.query = latestText
                 }
-                return
+                if crossedEmptyBoundary {
+                    hostContainer?.scheduleDeferredChromeStrip()
+                }
             }
         }
 
@@ -156,7 +180,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private let topEscapeGuide = UIFocusGuide()
     private var deferredStripTask: Task<Void, Never>?
 
-    nonisolated static let resultsTopInsetAdjustment: CGFloat = -46.0
+    nonisolated static let resultsTopInsetAdjustment: CGFloat = 0.0
 
     nonisolated static func isSpecialKeyboardKeyLabel(_ raw: String?) -> Bool {
         NativeTVSearchChromeStyler.isSpecialKeyboardKeyLabel(raw)
@@ -219,6 +243,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        guardSearchHeaderBoundsAndVisibility()
         view.bringSubviewToFront(topEscapeSentinel)
         stripSystemChromeAndDividers()
     }
@@ -403,6 +428,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if resultsHostingController.view.backgroundColor != .clear {
             resultsHostingController.view.backgroundColor = .clear
         }
+        guardSearchHeaderBoundsAndVisibility()
         NativeTVSearchChromeStyler.applySearchBarMarginsIfNeeded(to: searchController.searchBar)
         let containerWidth = max(view.bounds.width, 1200)
         let roots = collectStylingRoots()
@@ -474,7 +500,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         }
     }
 
-    private func scheduleDeferredChromeStrip() {
+    func scheduleDeferredChromeStrip() {
         deferredStripTask?.cancel()
         deferredStripTask = Task { @MainActor [weak self] in
             await Task.yield()
@@ -485,7 +511,21 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
                 guard !Task.isCancelled else { return }
                 self?.stripSystemChromeAndDividers(force: true)
             }
-            return
+        }
+    }
+
+    private func guardSearchHeaderBoundsAndVisibility() {
+        let bar = searchController.searchBar
+        if bar.isHidden { bar.isHidden = false }
+        if bar.alpha < 0.99 { bar.alpha = 1.0 }
+        let resultsView = resultsHostingController.viewIfLoaded
+        for subview in view.subviews where subview !== resultsView && subview !== topEscapeSentinel {
+            if subview.transform.ty < -0.5 {
+                subview.transform.ty = 0
+            }
+            if subview.frame.origin.y < -0.5 {
+                subview.frame.origin.y = 0
+            }
         }
     }
 

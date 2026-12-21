@@ -276,7 +276,7 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         let dvDesc = try XCTUnwrap(PlayerAudioSessionCoordinator.hdrMenuFormatDescription(for: .dolbyVision))
         let dvExts = try XCTUnwrap(CMFormatDescriptionGetExtensions(dvDesc) as? [CFString: Any])
         let dvAtoms = try XCTUnwrap(dvExts[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] as? [String: Data])
-        XCTAssertEqual(Array(try XCTUnwrap(dvAtoms["dvcC"]).prefix(5)), [0x01, 0x00, 0x10, 0x35, 0x10])
+        XCTAssertEqual(Array(try XCTUnwrap(dvAtoms["dvcC"]).prefix(5)), [0x01, 0x00, 0x10, 0x4D, 0x10])
         XCTAssertNotNil(PlayerAudioSessionCoordinator.hdrMenuFormatDescription(for: .hlg))
         XCTAssertNil(MenuHDRDynamicRange(videoFormat: .sdr))
         XCTAssertEqual(MenuHDRDynamicRange(videoFormat: .hdr10), .pqHDR)
@@ -463,6 +463,26 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertFalse(SettingsServerDiagnosticsSectionView.maintenanceRowsAreDestructive)
         XCTAssertEqual(SettingsServerDiagnosticsSectionView.clearCacheRowTitle(formattedCacheSize: "5,7 MB", cacheBytes: 5_976_883), "Tøm hurtigbuffer\u{00A0}· 5,7 MB")
         XCTAssertEqual(SettingsServerDiagnosticsSectionView.clearCacheRowTitle(formattedCacheSize: "0 MB", cacheBytes: 0), "Tøm hurtigbuffer")
+        // Master-Detail focus routing & cycling helpers
+        XCTAssertEqual(SettingsFocusModel.firstDetailRow(for: .audioAndVideo), .roomProfile)
+        XCTAssertEqual(SettingsFocusModel.firstDetailRow(for: .advanced), .menuDisplayMode)
+        XCTAssertEqual(
+            SettingsFocusModel.targetOnMoveRightFromSidebar(focused: .sidebar(.subtitles), selectedCategory: .subtitles),
+            .detail(.hdrSubtitlePreset)
+        )
+        XCTAssertEqual(
+            SettingsFocusModel.targetOnMoveLeftFromDetail(focused: .detail(.audioSync), selectedCategory: .advanced),
+            .sidebar(.advanced)
+        )
+        XCTAssertNil(
+            SettingsFocusModel.targetOnMoveLeftFromDetail(
+                focused: .detail(.fallbackServerURL),
+                selectedCategory: .system,
+                isEditingInlineField: true
+            )
+        )
+        XCTAssertEqual(SettingsFocusModel.nextCycleValue(current: "a", in: ["a", "b", "c"]), "b")
+        XCTAssertEqual(SettingsFocusModel.nextCycleValue(current: "c", in: ["a", "b", "c"]), "a")
 
         let previewScope = try IsolatedDefaultsScope(prefix: "luna.test.nav.subpreview")
         defer { previewScope.cleanup() }

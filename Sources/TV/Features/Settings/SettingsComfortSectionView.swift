@@ -6,9 +6,11 @@ struct SettingsAudioVideoSectionView: View {
     @Environment(ComfortPreferences.self) private var comfort
 
     let caps: LunaDisplayCapabilities
+    var focus: FocusState<SettingsFocusTarget?>.Binding? = nil
 
-    init(caps: LunaDisplayCapabilities) {
+    init(caps: LunaDisplayCapabilities, focus: FocusState<SettingsFocusTarget?>.Binding? = nil) {
         self.caps = caps
+        self.focus = focus
     }
 
     nonisolated static func roomProfileNaturalSubtitle(
@@ -61,80 +63,96 @@ struct SettingsAudioVideoSectionView: View {
 
         VStack(alignment: .leading, spacing: LunaTokens.Layout.sectionGap) {
             SettingsSectionPanel(title: "Rom og lyd") {
-                LunaControlRow(
-                    title: "Romprofil",
-                    axis: .horizontal
-                ) {
-                    LunaSegmentedControl(
-                        options: RoomProfileLockMode.allCases.map {
-                            LunaSegmentedOption($0, title: $0.displayTitle)
+                bindFocus(
+                    SettingsCycleRow(
+                        title: "Romprofil",
+                        options: RoomProfileLockMode.allCases,
+                        selection: comfort.roomProfileLock,
+                        labelForValue: { $0.displayTitle },
+                        isFocused: isRowFocused(.roomProfile),
+                        subtitleContent: {
+                            HStack(spacing: 0) {
+                                Text(naturalStatus.prefix)
+                                    .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
+                                Text(naturalStatus.detail)
+                                    .foregroundStyle(LunaTheme.linenPrimary.opacity(0.86))
+                            }
+                            .font(LunaTheme.Font.subtitle.monospacedDigit())
+                            .lineLimit(1)
+                            .padding(.top, 2)
                         },
-                        selection: comfort.roomProfileLock
-                    ) { mode in
-                        comfort.roomProfileLock = mode
-                    }
-                } subtitleContent: {
-                    HStack(spacing: 0) {
-                        Text(naturalStatus.prefix)
-                            .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
-                        Text(naturalStatus.detail)
-                            .foregroundStyle(LunaTheme.linenPrimary.opacity(0.86))
-                    }
-                    .font(LunaTheme.Font.subtitle.monospacedDigit())
-                    .lineLimit(1)
-                    .padding(.top, 2)
-                }
+                        onSelect: { comfort.roomProfileLock = $0 }
+                    ),
+                    row: .roomProfile
+                )
 
                 LunaListDivider()
 
-                LunaControlRow(
-                    title: "Lydmodus",
-                    subtitle: comfort.audioEnhancement.subtitle,
-                    axis: .horizontal
-                ) {
-                    LunaSegmentedControl(
-                        options: AudioEnhancementMode.allCases.map {
-                            LunaSegmentedOption($0, title: $0.displayTitle)
-                        },
-                        selection: comfort.audioEnhancement
-                    ) { mode in
-                        comfort.audioEnhancement = mode
-                    }
-                }
+                bindFocus(
+                    SettingsCycleRow(
+                        title: "Lydmodus",
+                        subtitle: comfort.audioEnhancement.subtitle,
+                        options: AudioEnhancementMode.allCases,
+                        selection: comfort.audioEnhancement,
+                        labelForValue: { $0.displayTitle },
+                        isFocused: isRowFocused(.audioMode),
+                        onSelect: { comfort.audioEnhancement = $0 }
+                    ),
+                    row: .audioMode
+                )
             }
 
             SettingsSectionPanel(title: "Avspilling") {
-                SettingsToggleRowButton(
-                    title: "Auto-spill neste episode",
-                    subtitle: LunaCopy.autoPlayNextEpisodeSubtitle,
-                    isOn: $comfort.autoPlayNextEpisode
+                bindFocus(
+                    SettingsToggleRowButton(
+                        title: "Auto-spill neste episode",
+                        subtitle: LunaCopy.autoPlayNextEpisodeSubtitle,
+                        isOn: $comfort.autoPlayNextEpisode,
+                        externalIsFocused: focus == nil ? nil : isRowFocused(.autoPlayNext)
+                    ),
+                    row: .autoPlayNext
                 )
 
                 LunaListDivider()
 
-                LunaControlRow(
-                    title: LunaCopy.skipStepSettingTitle,
-                    subtitle: LunaCopy.skipStepSettingSubtitle,
-                    axis: .horizontal
-                ) {
-                    LunaSegmentedControl(
-                        options: SkipStepPreset.allCases.map {
-                            LunaSegmentedOption($0, title: $0.displayTitle)
-                        },
-                        selection: comfort.skipStep
-                    ) { preset in
-                        comfort.skipStep = preset
-                    }
-                }
+                bindFocus(
+                    SettingsCycleRow(
+                        title: LunaCopy.skipStepSettingTitle,
+                        subtitle: LunaCopy.skipStepSettingSubtitle,
+                        options: SkipStepPreset.allCases,
+                        selection: comfort.skipStep,
+                        labelForValue: { $0.displayTitle },
+                        isFocused: isRowFocused(.skipStep),
+                        onSelect: { comfort.skipStep = $0 }
+                    ),
+                    row: .skipStep
+                )
 
                 LunaListDivider()
 
-                SettingsToggleRowButton(
-                    title: LunaCopy.hideEpisodeSpoilersTitle,
-                    subtitle: LunaCopy.hideEpisodeSpoilersSubtitle,
-                    isOn: $comfort.hideEpisodeSpoilers
+                bindFocus(
+                    SettingsToggleRowButton(
+                        title: LunaCopy.hideEpisodeSpoilersTitle,
+                        subtitle: LunaCopy.hideEpisodeSpoilersSubtitle,
+                        isOn: $comfort.hideEpisodeSpoilers,
+                        externalIsFocused: focus == nil ? nil : isRowFocused(.hideSpoilers)
+                    ),
+                    row: .hideSpoilers
                 )
             }
+        }
+    }
+
+    private func isRowFocused(_ row: SettingsDetailRowID) -> Bool {
+        focus?.wrappedValue == .detail(row)
+    }
+
+    @ViewBuilder
+    private func bindFocus<V: View>(_ view: V, row: SettingsDetailRowID) -> some View {
+        if let focus {
+            view.focused(focus, equals: .detail(row))
+        } else {
+            view
         }
     }
 }
@@ -147,6 +165,7 @@ struct SettingsSubtitlesSectionView: View {
     var caps: LunaDisplayCapabilities = LunaPlaybackEngine.displayCapabilities
     var activeRoomName: String = ""
     var activeHardwareProfile: String = ""
+    var focus: FocusState<SettingsFocusTarget?>.Binding? = nil
 
     var body: some View {
         @Bindable var comfort = comfort
@@ -180,82 +199,99 @@ struct SettingsSubtitlesSectionView: View {
 
                 LunaListDivider()
 
-                LunaControlRow(
-                    title: "Kveldslys",
-                    subtitle: comfort.hdrSubtitlePreset.settingsDescription,
-                    axis: Self.kveldslysRowAxis,
-                    subtitleLineLimit: 2
-                ) {
-                    LunaSegmentedControl(
-                        options: HDRSubtitlePreset.allCases.map {
-                            LunaSegmentedOption($0, title: $0.compactPillLabel)
-                        },
+                bindFocus(
+                    SettingsCycleRow(
+                        title: "Kveldslys",
+                        subtitle: comfort.hdrSubtitlePreset.settingsDescription,
+                        options: HDRSubtitlePreset.allCases,
                         selection: comfort.hdrSubtitlePreset,
-                        compact: true
-                    ) { preset in
-                        comfort.hdrSubtitlePreset = preset
-                    }
-                }
+                        labelForValue: { $0.compactPillLabel },
+                        isFocused: isRowFocused(.hdrSubtitlePreset),
+                        onSelect: { comfort.hdrSubtitlePreset = $0 }
+                    ),
+                    row: .hdrSubtitlePreset
+                )
 
                 LunaListDivider()
 
-                LunaControlRow(title: "Tekststørrelse", axis: .horizontal) {
-                    LunaSegmentedControl(
-                        options: SubtitleFontSizePreset.allCases.map {
-                            LunaSegmentedOption($0, title: $0.displayTitle)
-                        },
-                        selection: comfort.subtitleFontSize
-                    ) { sz in
-                        comfort.subtitleFontSize = sz
-                    }
-                }
+                bindFocus(
+                    SettingsCycleRow(
+                        title: "Tekststørrelse",
+                        options: SubtitleFontSizePreset.allCases,
+                        selection: comfort.subtitleFontSize,
+                        labelForValue: { $0.displayTitle },
+                        isFocused: isRowFocused(.subtitleFontSize),
+                        onSelect: { comfort.subtitleFontSize = $0 }
+                    ),
+                    row: .subtitleFontSize
+                )
 
                 LunaListDivider()
 
-                LunaControlRow(title: "Tekstbakgrunn", axis: .horizontal) {
-                    LunaSegmentedControl(
-                        options: SubtitleBoxOpacityPreset.allCases.map {
-                            LunaSegmentedOption($0, title: $0.displayTitle)
-                        },
-                        selection: comfort.subtitleBoxOpacity
-                    ) { box in
-                        comfort.subtitleBoxOpacity = box
-                    }
-                }
+                bindFocus(
+                    SettingsCycleRow(
+                        title: "Tekstbakgrunn",
+                        options: SubtitleBoxOpacityPreset.allCases,
+                        selection: comfort.subtitleBoxOpacity,
+                        labelForValue: { $0.displayTitle },
+                        isFocused: isRowFocused(.subtitleBoxOpacity),
+                        onSelect: { comfort.subtitleBoxOpacity = $0 }
+                    ),
+                    row: .subtitleBoxOpacity
+                )
 
                 LunaListDivider()
 
-                LunaControlRow(
-                    title: LunaCopy.subtitlePlacementTitle,
-                    subtitle: LunaCopy.subtitlePlacementSubtitle,
-                    axis: .horizontal
-                ) {
-                    LunaSegmentedControl(
-                        options: SubtitlePlacementMode.allCases.map {
-                            LunaSegmentedOption($0, title: $0.displayTitle)
-                        },
-                        selection: comfort.subtitlePlacement
-                    ) { mode in
-                        comfort.subtitlePlacement = mode
-                    }
-                }
+                bindFocus(
+                    SettingsCycleRow(
+                        title: LunaCopy.subtitlePlacementTitle,
+                        subtitle: LunaCopy.subtitlePlacementSubtitle,
+                        options: SubtitlePlacementMode.allCases,
+                        selection: comfort.subtitlePlacement,
+                        labelForValue: { $0.displayTitle },
+                        isFocused: isRowFocused(.subtitlePlacement),
+                        onSelect: { comfort.subtitlePlacement = $0 }
+                    ),
+                    row: .subtitlePlacement
+                )
             }
 
             SettingsSectionPanel(title: "Språk og OCR") {
-                SettingsToggleRowButton(
-                    title: "Smarte språkregler",
-                    subtitle: "Norsk tale uten tekst · utenlandsk tale med norsk/engelsk tekst",
-                    isOn: $comfort.smartNordicSubtitleRule
+                bindFocus(
+                    SettingsToggleRowButton(
+                        title: "Smarte språkregler",
+                        subtitle: "Norsk tale uten tekst · utenlandsk tale med norsk/engelsk tekst",
+                        isOn: $comfort.smartNordicSubtitleRule,
+                        externalIsFocused: focus == nil ? nil : isRowFocused(.smartNordicRule)
+                    ),
+                    row: .smartNordicRule
                 )
 
                 LunaListDivider()
 
-                SettingsToggleRowButton(
-                    title: "Konverter bildetekst med Vision OCR",
-                    subtitle: "Apple TV 4K (A19) · Gjør PGS/VobSub-dialog om til skarp tekst med Kveldslys",
-                    isOn: $comfort.recognizesBitmapSubtitleText
+                bindFocus(
+                    SettingsToggleRowButton(
+                        title: "Konverter bildetekst med Vision OCR",
+                        subtitle: "Apple TV 4K (A19) · Gjør PGS/VobSub-dialog om til skarp tekst med Kveldslys",
+                        isOn: $comfort.recognizesBitmapSubtitleText,
+                        externalIsFocused: focus == nil ? nil : isRowFocused(.visionOCR)
+                    ),
+                    row: .visionOCR
                 )
             }
+        }
+    }
+
+    private func isRowFocused(_ row: SettingsDetailRowID) -> Bool {
+        focus?.wrappedValue == .detail(row)
+    }
+
+    @ViewBuilder
+    private func bindFocus<V: View>(_ view: V, row: SettingsDetailRowID) -> some View {
+        if let focus {
+            view.focused(focus, equals: .detail(row))
+        } else {
+            view
         }
     }
 }

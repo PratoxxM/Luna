@@ -22,6 +22,8 @@ struct SettingsServerDiagnosticsSectionView: View {
     let cacheBytes: Int64
     @Binding var cacheClearedNotice: Bool
     @Binding var showReconnectDialog: Bool
+    var focus: FocusState<SettingsFocusTarget?>.Binding? = nil
+    var onEditingFallbackChanged: (Bool) -> Void = { _ in }
     let onRefreshCacheMetrics: () async -> Void
     @State private var isEditingFallbackURL: Bool = false
     @State private var fallbackURLDraft: String = ""
@@ -78,34 +80,37 @@ struct SettingsServerDiagnosticsSectionView: View {
                 LunaListDivider()
                 LunaInfoRow(title: "Bilde- og kataloghurtigbuffer", value: formattedCacheSize, compact: true)
                 LunaListDivider()
-                LunaListRow(
-                    title: "Sekundær serveradresse (fallback)",
-                    subtitle: sessionStore.fallbackServerURL?.absoluteString ?? "Brukes kun dersom primærserver ikke svarer",
-                    leadingSystemImage: "network",
-                    trailingText: sessionStore.fallbackServerURL == nil ? "Ikke satt" : nil,
-                    showsChevron: true,
-                    externalIsFocused: fallbackFocus == .row,
-                    compactVertical: true
-                ) {
-                    if isEditingFallbackURL {
-                        closeFallbackEditorReturningFocusToRow()
-                    } else {
-                        fallbackURLDraft = sessionStore.fallbackServerURL?.absoluteString ?? ""
-                        fallbackURLError = nil
-                        isEditingFallbackURL = true
-                        fallbackFocusTask?.cancel()
-                        fallbackFocusTask = Task { @MainActor in
-                            await Task.yield()
-                            guard !Task.isCancelled else { return }
-                            fallbackFocus = .textField
-                            try? await Task.sleep(nanoseconds: 16_000_000)
-                            if !Task.isCancelled, isEditingFallbackURL, fallbackFocus == nil {
+                bindFocus(
+                    LunaListRow(
+                        title: "Sekundær serveradresse (fallback)",
+                        subtitle: sessionStore.fallbackServerURL?.absoluteString ?? "Brukes kun dersom primærserver ikke svarer",
+                        leadingSystemImage: "network",
+                        trailingText: sessionStore.fallbackServerURL == nil ? "Ikke satt" : nil,
+                        showsChevron: true,
+                        externalIsFocused: focus == nil ? (fallbackFocus == .row) : (focus?.wrappedValue == .detail(.fallbackServerURL)),
+                        compactVertical: true
+                    ) {
+                        if isEditingFallbackURL {
+                            closeFallbackEditorReturningFocusToRow()
+                        } else {
+                            fallbackURLDraft = sessionStore.fallbackServerURL?.absoluteString ?? ""
+                            fallbackURLError = nil
+                            isEditingFallbackURL = true
+                            onEditingFallbackChanged(true)
+                            fallbackFocusTask?.cancel()
+                            fallbackFocusTask = Task { @MainActor in
+                                await Task.yield()
+                                guard !Task.isCancelled else { return }
                                 fallbackFocus = .textField
+                                try? await Task.sleep(nanoseconds: 16_000_000)
+                                if !Task.isCancelled, isEditingFallbackURL, fallbackFocus == nil {
+                                    fallbackFocus = .textField
+                                }
                             }
                         }
-                    }
-                }
-                .focused($fallbackFocus, equals: .row)
+                    },
+                    row: .fallbackServerURL
+                )
 
                 if isEditingFallbackURL {
                     VStack(alignment: .leading, spacing: 12) {
@@ -166,45 +171,53 @@ struct SettingsServerDiagnosticsSectionView: View {
             }
 
             SettingsSectionPanel(title: "Vedlikehold", headerSpacing: 10) {
-                LunaListRow(
-                    title: Self.clearCacheRowTitle(formattedCacheSize: formattedCacheSize, cacheBytes: cacheBytes),
-                    leadingSystemImage: "trash",
-                    trailingText: cacheClearedNotice ? "Hurtigbuffer tømt" : nil,
-                    trailingTextProminent: cacheClearedNotice,
-                    isDestructive: Self.maintenanceRowsAreDestructive,
-                    compactVertical: true
-                ) {
-                    Task {
-                        CatalogBrowseMemoryCache.shared.clear()
-                        LibraryBrowseMemoryCache.shared.clear()
-                        ItemDetailMemoryCache.shared.clear()
-                        await DiskSWRStore.clearAllAsync()
-                        await ArtworkPipeline.shared.clearAll()
-                        LunaPrewarmService.discardPrewarmedSources()
-                        LunaPrewarmService.discardRetainedSessionCache()
-                        sessionStore.notifyContentMutated()
-                        await onRefreshCacheMetrics()
-                        cacheNoticeTask?.cancel()
-                        cacheClearedNotice = true
-                        cacheNoticeTask = Task { @MainActor in
-                            try? await Task.sleep(for: .seconds(4))
-                            guard !Task.isCancelled else { return }
-                            cacheClearedNotice = false
+                bindFocus(
+                    LunaListRow(
+                        title: Self.clearCacheRowTitle(formattedCacheSize: formattedCacheSize, cacheBytes: cacheBytes),
+                        leadingSystemImage: "trash",
+                        trailingText: cacheClearedNotice ? "Hurtigbuffer tømt" : nil,
+                        trailingTextProminent: cacheClearedNotice,
+                        isDestructive: Self.maintenanceRowsAreDestructive,
+                        externalIsFocused: focus == nil ? nil : (focus?.wrappedValue == .detail(.clearCache)),
+                        compactVertical: true
+                    ) {
+                        Task {
+                            CatalogBrowseMemoryCache.shared.clear()
+                            LibraryBrowseMemoryCache.shared.clear()
+                            ItemDetailMemoryCache.shared.clear()
+                            await DiskSWRStore.clearAllAsync()
+                            await ArtworkPipeline.shared.clearAll()
+                            LunaPrewarmService.discardPrewarmedSources()
+                            LunaPrewarmService.discardRetainedSessionCache()
+                            sessionStore.notifyContentMutated()
+                            await onRefreshCacheMetrics()
+                            cacheNoticeTask?.cancel()
+                            cacheClearedNotice = true
+                            cacheNoticeTask = Task { @MainActor in
+                                try? await Task.sleep(for: .seconds(4))
+                                guard !Task.isCancelled else { return }
+                                cacheClearedNotice = false
+                            }
                         }
-                    }
-                }
+                    },
+                    row: .clearCache
+                )
 
                 LunaListDivider()
 
-                LunaListRow(
-                    title: "Koble til på nytt…",
-                    leadingSystemImage: "arrow.triangle.2.circlepath",
-                    showsChevron: true,
-                    isDestructive: Self.maintenanceRowsAreDestructive,
-                    compactVertical: true
-                ) {
-                    showReconnectDialog = true
-                }
+                bindFocus(
+                    LunaListRow(
+                        title: "Koble til på nytt…",
+                        leadingSystemImage: "arrow.triangle.2.circlepath",
+                        showsChevron: true,
+                        isDestructive: Self.maintenanceRowsAreDestructive,
+                        externalIsFocused: focus == nil ? nil : (focus?.wrappedValue == .detail(.reconnect)),
+                        compactVertical: true
+                    ) {
+                        showReconnectDialog = true
+                    },
+                    row: .reconnect
+                )
             }
         }
         .onDisappear {
@@ -230,6 +243,8 @@ struct SettingsServerDiagnosticsSectionView: View {
         fallbackURLError = nil
         fallbackFocus = .row
         isEditingFallbackURL = false
+        onEditingFallbackChanged(false)
+        focus?.wrappedValue = .detail(.fallbackServerURL)
         fallbackFocusTask?.cancel()
         fallbackFocusTask = Task { @MainActor in
             await Task.yield()
@@ -237,10 +252,23 @@ struct SettingsServerDiagnosticsSectionView: View {
             if fallbackFocus != .row {
                 fallbackFocus = .row
             }
+            if focus?.wrappedValue != .detail(.fallbackServerURL) {
+                focus?.wrappedValue = .detail(.fallbackServerURL)
+            }
             try? await Task.sleep(nanoseconds: 16_000_000)
             if !Task.isCancelled, !isEditingFallbackURL, fallbackFocus == nil {
                 fallbackFocus = .row
+                focus?.wrappedValue = .detail(.fallbackServerURL)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func bindFocus<V: View>(_ view: V, row: SettingsDetailRowID) -> some View {
+        if let focus {
+            view.focused(focus, equals: .detail(row))
+        } else {
+            view
         }
     }
 

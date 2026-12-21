@@ -161,9 +161,17 @@ extension LunaCopy {
         "kids & family": "Barn og familie",
         "barn & familie": "Barn og familie",
         "barn og familie": "Barn og familie",
-        "home & garden": "Oppussing og hjem",
-        "home and garden": "Oppussing og hjem",
-        "oppussing og hjem": "Oppussing og hjem",
+        "home & garden": "Oppussing og interiør",
+        "home and garden": "Oppussing og interiør",
+        "oppussing og hjem": "Oppussing og interiør",
+        "oppussing & interiør": "Oppussing og interiør",
+        "oppussing og interiør": "Oppussing og interiør",
+        "reality & konkurranse": "Reality og konkurranse",
+        "reality og konkurranse": "Reality og konkurranse",
+        "livsstil, mat & reise": "Livsstil, mat og reise",
+        "livsstil, mat og reise": "Livsstil, mat og reise",
+        "true crime": "True Crime",
+        "anime": "Anime",
     ]
 
     public nonisolated static func localizedGenreLabel(_ raw: String) -> String {

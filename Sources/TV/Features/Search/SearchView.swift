@@ -7,7 +7,7 @@ struct SearchView: View {
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
-    nonisolated static let rootHostTopOffsetAdjustment: CGFloat = 74.0
+    nonisolated static let rootHostTopOffsetAdjustment: CGFloat = 30.0
     nonisolated static let activeSearchSectionSpacing: CGFloat = 10.0
     nonisolated static let idleSearchSectionSpacing: CGFloat = 16.0
     nonisolated static let clearRecentHistoryIconName: String = "xmark.circle"

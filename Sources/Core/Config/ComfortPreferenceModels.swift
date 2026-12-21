@@ -353,6 +353,7 @@ public enum RoomProfileLockMode: String, CaseIterable, Identifiable, Sendable {
 public enum MenuDisplayMode: String, CaseIterable, Identifiable, Sendable {
     case sdr60Hz = "sdr_60hz"
     case preserveHDR60HzQMS = "hdr_60hz_qms"
+    case dolbyVision60Hz = "dv_60hz"
     case preserveExactMatch = "exact_match"
 
     public var id: String { rawValue }
@@ -361,6 +362,7 @@ public enum MenuDisplayMode: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .sdr60Hz: return "SDR 60 Hz"
         case .preserveHDR60HzQMS: return "HDR 60 Hz (QMS)"
+        case .dolbyVision60Hz: return "Dolby Vision 60 Hz (QMS)"
         case .preserveExactMatch: return "Filmens modus"
         }
     }
@@ -371,9 +373,27 @@ public enum MenuDisplayMode: String, CaseIterable, Identifiable, Sendable {
             return "Tilbake til SDR 60 Hz i menyen (anbefalt uten QMS)"
         case .preserveHDR60HzQMS:
             return "Beholder HDR/DV og skifter 24p → 60 Hz uten HDMI-blink"
+        case .dolbyVision60Hz:
+            return "Låser menyen til Dolby Vision 60 Hz med QMS"
         case .preserveExactMatch:
             return "Beholder filmens 24p/HDR-modus til appen legges bort"
         }
+    }
+
+    public static func availableModes(supportsDolbyVision: Bool) -> [MenuDisplayMode] {
+        supportsDolbyVision ? allCases : allCases.filter { $0 != .dolbyVision60Hz }
+    }
+
+    public func effectiveMode(supportsDolbyVision: Bool) -> MenuDisplayMode {
+        if self == .dolbyVision60Hz && !supportsDolbyVision {
+            return .preserveHDR60HzQMS
+        }
+        return self
+    }
+
+    public static func fromServerValue(_ raw: String?) -> MenuDisplayMode? {
+        let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return MenuDisplayMode(rawValue: clean)
     }
 }
 

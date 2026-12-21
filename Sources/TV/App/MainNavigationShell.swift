@@ -514,8 +514,20 @@ struct MainNavigationShell: View {
             sessionStore.refreshDetectedDeviceCapabilities()
         }
         .onChange(of: sessionStore.comfort.menuDisplayMode) { _, mode in
-            if mode == .sdr60Hz && sessionStore.activePlaybackTarget == nil {
+            guard sessionStore.activePlaybackTarget == nil else { return }
+            let supportsDV = LunaPlaybackEngine.displayCapabilities.supportsDolbyVision
+            switch mode.effectiveMode(supportsDolbyVision: supportsDV) {
+            case .sdr60Hz:
                 PlayerAudioSessionCoordinator.shared.flushDeferredDisplayCriteriaResetIfIdle(engine: playbackEngine)
+            case .dolbyVision60Hz:
+                PlayerAudioSessionCoordinator.shared.applyMenu60HzCriteriaForMode(
+                    mode,
+                    outgoingVideoFormat: .dolbyVision,
+                    supportsDolbyVision: supportsDV
+                )
+                PlayerAudioSessionCoordinator.shared.holdDisplayCriteriaUntilBackground(engine: playbackEngine)
+            case .preserveHDR60HzQMS, .preserveExactMatch:
+                break
             }
         }
     }

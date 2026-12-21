@@ -57,12 +57,38 @@ public protocol CatalogClientProviding: CardMutatingClient {
         kind: String,
         genre: String?,
         sort: String,
+        norskOnly: Bool,
         localOnly: Bool,
         unwatchedOnly: Bool,
         page: Int,
         limit: Int,
         ifNoneMatch: String?
     ) async throws -> ConditionalHTTPResult<TvCatalogResponse>
+}
+
+public extension CatalogClientProviding {
+    func fetchCatalogConditional(
+        kind: String,
+        genre: String?,
+        sort: String,
+        localOnly: Bool,
+        unwatchedOnly: Bool,
+        page: Int,
+        limit: Int,
+        ifNoneMatch: String?
+    ) async throws -> ConditionalHTTPResult<TvCatalogResponse> {
+        try await fetchCatalogConditional(
+            kind: kind,
+            genre: genre,
+            sort: sort,
+            norskOnly: false,
+            localOnly: localOnly,
+            unwatchedOnly: unwatchedOnly,
+            page: page,
+            limit: limit,
+            ifNoneMatch: ifNoneMatch
+        )
+    }
 }
 
 public protocol LibraryClientProviding: CardMutatingClient {

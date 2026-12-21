@@ -436,19 +436,25 @@ extension PlayerSessionController {
             UIApplication.shared.isIdleTimerDisabled = false
             ArtworkPipeline.shared.exitPlaybackMemoryMode()
             PlayerNowPlayingCoordinator.clear(engine: engine)
+            let supportsDV = LunaPlaybackEngine.displayCapabilities.supportsDolbyVision
+            let hadMountedVideoRoute = hasFirstFrameReadyForDisplay || (snapshot.sessionId != nil && !isResolving)
             let resetOnExit = forceResetDisplayCriteria || PlayerAudioSessionCoordinator.shouldResetDisplayCriteriaOnPlayerExit(
                 menuDisplayMode: comfort.menuDisplayMode,
                 videoFormat: host.qosReporter.effectiveOutputVideoFormat,
-                isForegroundActive: host.restoreController.isForegroundActive
+                isForegroundActive: host.restoreController.isForegroundActive,
+                hadMountedVideoRoute: hadMountedVideoRoute,
+                supportsDolbyVision: supportsDV
             )
             transport.stop(resetDisplayCriteria: resetOnExit, finalTeardown: true)
             transport.discardSessionCaches(preservePrewarmedSources: false)
             if resetOnExit {
                 PlayerAudioSessionCoordinator.shared.cancelDeferredDisplayCriteriaReset()
             } else {
-                if comfort.menuDisplayMode == .preserveHDR60HzQMS {
-                    PlayerAudioSessionCoordinator.shared.applyMenu60HzHDRCriteriaIfNeeded(videoFormat: host.qosReporter.effectiveOutputVideoFormat)
-                }
+                PlayerAudioSessionCoordinator.shared.applyMenu60HzCriteriaForMode(
+                    comfort.menuDisplayMode,
+                    outgoingVideoFormat: host.qosReporter.effectiveOutputVideoFormat,
+                    supportsDolbyVision: supportsDV
+                )
                 PlayerAudioSessionCoordinator.shared.holdDisplayCriteriaUntilBackground(engine: engine)
             }
         }

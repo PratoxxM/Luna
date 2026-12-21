@@ -497,7 +497,8 @@ final class HomeEdgeMockClient: HomeClientProviding, CatalogClientProviding, Lib
         return .notModified
     }
 
-    func fetchCatalogConditional(kind: String, genre: String?, sort: String, localOnly: Bool, unwatchedOnly: Bool, page: Int, limit: Int, ifNoneMatch: String?) async throws -> ConditionalHTTPResult<TvCatalogResponse> {
+    func fetchCatalogConditional(kind: String, genre: String?, sort: String, norskOnly: Bool, localOnly: Bool, unwatchedOnly: Bool, page: Int, limit: Int, ifNoneMatch: String?) async throws -> ConditionalHTTPResult<TvCatalogResponse> {
+        _ = norskOnly
         let handler = lock.withLock { s -> (@Sendable (String, String?, Int, String?) async throws -> ConditionalHTTPResult<TvCatalogResponse>)? in
             s.catalogRequests.append((kind, genre, page, ifNoneMatch))
             return s.catalogHandlers.isEmpty ? nil : s.catalogHandlers.removeFirst()

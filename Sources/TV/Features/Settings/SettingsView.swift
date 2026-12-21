@@ -42,9 +42,16 @@ struct SettingsView: View {
     @State private var cacheBytes: Int64 = 0
     @State private var cacheClearedNotice: Bool = false
     @State private var showReconnectDialog: Bool = false
+    @State private var showAudioSyncSheet: Bool = false
+    @State private var isEditingFallbackURL: Bool = false
     @State private var modalToken = UUID()
-    @FocusState private var focusedCategory: SettingsCategory?
+    @FocusState private var focus: SettingsFocusTarget?
     @Namespace private var settingsSidebarNamespace
+
+    private var focusedCategory: SettingsCategory? {
+        if case .sidebar(let cat) = focus { return cat }
+        return nil
+    }
 
     init(initialCategory: SettingsCategory = .audioAndVideo, isActiveTab: Bool = true) {
         self.isActiveTab = isActiveTab
@@ -116,7 +123,7 @@ struct SettingsView: View {
                     SettingsCategoryRowButton(
                         category: category,
                         isSelected: selectedCategory == category,
-                        focusedCategory: $focusedCategory
+                        focus: $focus
                     ) {
                         selectedCategory = category
                     }
@@ -127,13 +134,22 @@ struct SettingsView: View {
             .padding(.top, 12)
             .focusScope(settingsSidebarNamespace)
             .focusSection()
+            .onChange(of: focus) { _, newFocus in
+                // Master-Detail: moving Up/Down in sidebar immediately previews that category on the right
+                if case .sidebar(let cat) = newFocus, cat != selectedCategory {
+                    selectedCategory = cat
+                }
+            }
             .onMoveCommand { direction in
-                if let nextCategory = Self.categoryToCommitOnRightMove(
-                    directionIsRight: direction == .right,
-                    focusedCategory: focusedCategory,
-                    selectedCategory: selectedCategory
-                ) {
-                    selectedCategory = nextCategory
+                if direction == .right,
+                   let target = SettingsFocusModel.targetOnMoveRightFromSidebar(
+                       focused: focus,
+                       selectedCategory: selectedCategory
+                   ) {
+                    if case .sidebar(let cat) = focus, cat != selectedCategory {
+                        selectedCategory = cat
+                    }
+                    focus = target
                     return
                 }
                 guard Self.shouldRevealTopBarOnUpMove(
@@ -158,7 +174,18 @@ struct SettingsView: View {
             .lunaRootScrollTopBarTracking(tab: .settings)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .focusSection()
+            .onMoveCommand { direction in
+                if direction == .left,
+                   let target = SettingsFocusModel.targetOnMoveLeftFromDetail(
+                       focused: focus,
+                       selectedCategory: selectedCategory,
+                       isEditingInlineField: isEditingFallbackURL
+                   ) {
+                    focus = target
+                }
+            }
             .onChange(of: selectedCategory) { _, _ in
+                isEditingFallbackURL = false
                 scrollPosition.scrollTo(edge: .top)
             }
             .onChange(of: scrollToTopNonce) { _, _ in
@@ -189,6 +216,15 @@ struct SettingsView: View {
             .preferredColorScheme(.dark)
             .presentationBackground(.clear)
         }
+        .fullScreenCover(isPresented: $showAudioSyncSheet) {
+            SettingsAudioSyncSheetView {
+                showAudioSyncSheet = false
+                focus = .detail(.audioSync)
+            }
+            .environment(sessionStore.comfort)
+            .preferredColorScheme(.dark)
+            .presentationBackground(.clear)
+        }
         .task(id: isActiveTab) {
             guard isActiveTab else { return }
             await refreshCacheMetricsAsync()
@@ -196,9 +232,10 @@ struct SettingsView: View {
         }
         .onChange(of: handoffDismissNonce) { _, _ in
             showReconnectDialog = false
+            showAudioSyncSheet = false
         }
-        .onChange(of: showReconnectDialog) { _, isShowingDialog in
-            if isShowingDialog {
+        .onChange(of: showReconnectDialog || showAudioSyncSheet) { _, isShowingModal in
+            if isShowingModal {
                 subpageVisibility.enterModal(modalToken)
             } else {
                 subpageVisibility.leaveModal(modalToken)
@@ -207,11 +244,11 @@ struct SettingsView: View {
         .lunaEntryFocusTarget(
             nonce: contentEntryFocusNonce,
             isActive: isActiveTab,
-            focus: $focusedCategory,
-            target: { selectedCategory }
+            focus: $focus,
+            target: { .sidebar(selectedCategory) }
         )
         .onDisappear {
-            if !showReconnectDialog {
+            if !showReconnectDialog && !showAudioSyncSheet {
                 subpageVisibility.leaveModal(modalToken)
             }
         }
@@ -221,20 +258,27 @@ struct SettingsView: View {
     private func selectedCategoryPanel(caps: LunaDisplayCapabilities) -> some View {
         switch selectedCategory {
         case .audioAndVideo:
-            SettingsAudioVideoSectionView(caps: caps)
+            SettingsAudioVideoSectionView(caps: caps, focus: $focus)
         case .subtitles:
             SettingsSubtitlesSectionView(
                 caps: caps,
                 activeRoomName: sessionStore.roomName,
-                activeHardwareProfile: sessionStore.hardwareProfile
+                activeHardwareProfile: sessionStore.hardwareProfile,
+                focus: $focus
             )
         case .advanced:
-            SettingsAdvancedSectionView()
+            SettingsAdvancedSectionView(
+                caps: caps,
+                focus: $focus,
+                onOpenAudioSyncSheet: { showAudioSyncSheet = true }
+            )
         case .system:
             SettingsServerDiagnosticsSectionView(
                 cacheBytes: cacheBytes,
                 cacheClearedNotice: $cacheClearedNotice,
                 showReconnectDialog: $showReconnectDialog,
+                focus: $focus,
+                onEditingFallbackChanged: { isEditingFallbackURL = $0 },
                 onRefreshCacheMetrics: refreshCacheMetricsAsync
             )
         }
@@ -252,11 +296,11 @@ private struct SettingsCategoryRowButton: View {
 
     let category: SettingsCategory
     let isSelected: Bool
-    var focusedCategory: FocusState<SettingsCategory?>.Binding
+    var focus: FocusState<SettingsFocusTarget?>.Binding
     let action: () -> Void
 
     private var isFocused: Bool {
-        focusedCategory.wrappedValue == category
+        focus.wrappedValue == .sidebar(category)
     }
 
     var body: some View {
@@ -323,13 +367,7 @@ private struct SettingsCategoryRowButton: View {
             .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
         }
         .lunaChromelessButton(shape)
-        .focused(focusedCategory, equals: category)
-        .task(id: isFocused) {
-            guard isFocused, !isSelected else { return }
-            try? await Task.sleep(nanoseconds: LunaTokens.Motion.focusSelectDebounceNanoseconds)
-            guard !Task.isCancelled, isFocused, !isSelected else { return }
-            action()
-        }
+        .focused(focus, equals: .sidebar(category))
     }
 }
 
@@ -425,12 +463,14 @@ struct SettingsToggleRowButton: View {
     let title: String
     var subtitle: String? = nil
     @Binding var isOn: Bool
+    var externalIsFocused: Bool? = nil
 
     var body: some View {
         LunaListRow(
             title: title,
             subtitle: subtitle,
-            trailingToggleState: isOn
+            trailingToggleState: isOn,
+            externalIsFocused: externalIsFocused
         ) {
             isOn.toggle()
         }

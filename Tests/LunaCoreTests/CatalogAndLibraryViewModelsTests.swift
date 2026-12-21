@@ -625,20 +625,17 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         defer { LunaCoreMockURLProtocol.unregister(host: host); CatalogBrowseMemoryCache.shared.clear() }
         CatalogBrowseMemoryCache.shared.clear()
 
+        let requestedQueryFlags = Mutex<[String]>([])
         LunaCoreMockURLProtocol.register(host: host) { req in
             let url = try XCTUnwrap(req.url)
             let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let genre = q.first(where: { $0.name == "genre" })?.value
+            let norskFlag = q.first(where: { $0.name == "norsk" })?.value
             let page = Int(q.first(where: { $0.name == "page" })?.value ?? "1") ?? 1
+            requestedQueryFlags.withLock { $0.append("\(genre ?? "nil"):norsk=\(norskFlag ?? "0"):p\(page)") }
             let resp = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
-            let (items, hasMore): ([TvMediaCard], Bool) = switch (genre, page) {
-            case ("norsk", 1): ([norsk1], true)
-            case ("norsk", 2): ([norsk2], false)
-            case ("drama", 1): ([foreign], true)
-            case ("drama", 2): ([norsk1, norsk2], false)
-            default: ([norsk1, foreign], false)
-            }
-            let payload = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: page, limit: 60, hasMore: hasMore, items: items)
+            let items: [TvMediaCard] = (genre == "drama" && norskFlag == "1") ? [norsk1, norsk2] : [norsk1, foreign]
+            let payload = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: page, limit: 60, hasMore: false, items: items)
             return (resp, try JSONEncoder().encode(payload))
         }
 
@@ -650,6 +647,7 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         XCTAssertTrue(vm.hasActiveFilters)
         XCTAssertEqual(vm.headerTitle, "Norsk · Drama · Filmer")
         await vm.loadFirstPage(forceNetwork: true, session: session)
+        XCTAssertEqual(requestedQueryFlags.withLock { $0 }, ["drama:norsk=1:p1"])
         XCTAssertEqual(vm.items.map(\.id), ["movie:tmdb:10", "movie:tmdb:11"])
         XCTAssertFalse(vm.hasMore)
         vm.resetFilters()
