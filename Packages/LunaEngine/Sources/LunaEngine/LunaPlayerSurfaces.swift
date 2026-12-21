@@ -34,8 +34,17 @@ public struct LunaPiPAnchorSurface: View {
 private struct LunaPiPAnchorRepresentable: UIViewRepresentable {
     let engine: LunaPlaybackEngine
 
+    final class Coordinator {
+        weak var aetherEngine: AetherEngine?
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
+
     func makeUIView(context: Context) -> AetherPlayerView {
         let view = AetherPlayerView()
+        context.coordinator.aetherEngine = engine.aetherEngine
         engine.aetherEngine.bind(view: view)
         return view
     }
@@ -44,9 +53,10 @@ private struct LunaPiPAnchorRepresentable: UIViewRepresentable {
         // Deliberately no-op so parent SwiftUI re-renders never steal the layer from fullscreen playback.
     }
 
-    static func dismantleUIView(_ uiView: AetherPlayerView, coordinator: ()) {
+    static func dismantleUIView(_ uiView: AetherPlayerView, coordinator: Coordinator) {
         MainActor.assumeIsolated {
-            uiView.bindingEngine?.unbind(view: uiView)
+            coordinator.aetherEngine?.unbind(view: uiView)
+            coordinator.aetherEngine = nil
         }
     }
 }

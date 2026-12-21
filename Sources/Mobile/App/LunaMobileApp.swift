@@ -21,9 +21,7 @@ final class LunaMobileAppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
-        MainActor.assumeIsolated {
-            Self.orientationMaskOverride ?? .allButUpsideDown
-        }
+        Self.orientationMaskOverride ?? (UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown)
     }
 }
 

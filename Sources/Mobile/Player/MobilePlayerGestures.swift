@@ -216,13 +216,17 @@ struct MobileSkipFeedbackOverlay: View {
 final class MobileOrientationLockController {
     private(set) var isLandscapeLocked: Bool = false
 
+    private var defaultMask: UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+    }
+
     func toggleLandscapeLock() {
         setLandscapeLocked(!isLandscapeLocked)
     }
 
     func setLandscapeLocked(_ locked: Bool) {
         isLandscapeLocked = locked
-        let targetMask: UIInterfaceOrientationMask = locked ? .landscape : .allButUpsideDown
+        let targetMask: UIInterfaceOrientationMask = locked ? .landscape : defaultMask
         LunaMobileAppDelegate.orientationMaskOverride = locked ? .landscape : nil
         applyMask(targetMask)
     }
@@ -233,7 +237,7 @@ final class MobileOrientationLockController {
         }
         isLandscapeLocked = false
         LunaMobileAppDelegate.orientationMaskOverride = nil
-        applyMask(.allButUpsideDown)
+        applyMask(defaultMask)
     }
 
     private func applyMask(_ mask: UIInterfaceOrientationMask) {

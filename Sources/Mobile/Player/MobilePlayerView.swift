@@ -279,25 +279,27 @@ struct MobilePlayerView: View {
                 }
                 viewModel.start(request: request, client: session.makeClient())
             }
+            let vm = viewModel
+            let capturedOffline = activeOffline
             pipCoordinator.attachActivePlayback(
                 target: launchTarget,
-                viewModel: viewModel,
-                offlineController: activeOffline,
+                viewModel: vm,
+                offlineController: capturedOffline,
                 sleepTimerController: sleepTimerController,
                 onDismissFullscreen: onDismiss,
                 onRestoreFullscreen: onRestoreFromPiP,
-                onBackgroundCloseFlush: { [weak viewModel, weak activeOffline] in
-                    guard let viewModel else { return }
-                    if let activeOffline {
-                        activeOffline.flushProgress(viewModel: viewModel, engine: engine, completed: viewModel.playbackPhase == .ended)
+                onBackgroundCloseFlush: { [weak vm, weak capturedOffline] in
+                    guard let vm else { return }
+                    if let capturedOffline {
+                        capturedOffline.flushProgress(viewModel: vm, engine: engine, completed: vm.playbackPhase == .ended)
                     } else {
                         Task { @MainActor in
-                            await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "paused")
+                            _ = await vm.qosReporter.sendHeartbeatOnce(overrideState: "paused")
                         }
                     }
                 },
                 onFinalTeardown: {
-                    performFinalTeardown(offline: activeOffline)
+                    performFinalTeardown(offline: capturedOffline)
                 }
             )
             syncIdleTimer()
@@ -375,7 +377,7 @@ struct MobilePlayerView: View {
                     session.recordPlaybackStopReceipt(receipt)
                 }
                 Task { @MainActor in
-                    await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "paused")
+                    _ = await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "paused")
                 }
             }
             viewModel.qosReporter.showTransientBanner("Sovetimer ferdig · Pauset")
@@ -401,7 +403,7 @@ struct MobilePlayerView: View {
                     session.recordPlaybackStopReceipt(receipt)
                 }
                 Task { @MainActor in
-                    await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "stopped", completed: true)
+                    _ = await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "stopped", completed: true)
                 }
             }
             closePlayer()
