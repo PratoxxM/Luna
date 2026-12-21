@@ -456,7 +456,7 @@ public enum AudioEnhancementMode: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// In `AetherEngine 7.82.0+` (`7.84.0`), `AudioShaping` preserves Atmos height channels when
+    /// In `AetherEngine 7.82.0+` (`7.85.0`), `AudioShaping` preserves Atmos height channels when
     /// `maxChannels == nil` and `binaural == false` (TrueHD Atmos, DTS:X, and E-AC-3 JOC are rendered
     /// into the `objectAudioRendering` bed and shaped there behind the `-1 dBFS` lookahead limiter).
     /// Keep `.reference` at `dialogueGainDB: 0`, `maxChannels: nil`, `usesNightCompressor: false`,

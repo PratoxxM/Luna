@@ -38,6 +38,7 @@ struct SettingsView: View {
 
     let isActiveTab: Bool
     @State private var selectedCategory: SettingsCategory
+    @State private var activePane: SettingsActivePane = .sidebar
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var cacheBytes: Int64 = 0
     @State private var cacheClearedNotice: Bool = false
@@ -120,24 +121,48 @@ struct SettingsView: View {
         HStack(alignment: .top, spacing: 48) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(SettingsCategory.allCases) { category in
+                    let isFocusable = SettingsFocusModel.isSidebarRowFocusable(
+                        category: category,
+                        selectedCategory: selectedCategory,
+                        activePane: activePane
+                    )
                     SettingsCategoryRowButton(
                         category: category,
                         isSelected: selectedCategory == category,
+                        isFocusable: isFocusable,
                         focus: $focus
                     ) {
+                        activePane = .sidebar
                         selectedCategory = category
                     }
                     .prefersDefaultFocus(selectedCategory == category, in: settingsSidebarNamespace)
                 }
+                Spacer(minLength: 0)
             }
-            .frame(width: 324, alignment: .topLeading)
+            .frame(width: 324, maxHeight: .infinity, alignment: .topLeading)
             .padding(.top, 12)
             .focusScope(settingsSidebarNamespace)
             .focusSection()
             .onChange(of: focus) { _, newFocus in
-                // Master-Detail: moving Up/Down in sidebar immediately previews that category on the right
-                if case .sidebar(let cat) = newFocus, cat != selectedCategory {
-                    selectedCategory = cat
+                switch newFocus {
+                case .detail:
+                    if activePane != .detail {
+                        activePane = .detail
+                    }
+                case .sidebar:
+                    let nextCat = SettingsFocusModel.nextSelectedCategory(
+                        current: selectedCategory,
+                        focused: newFocus,
+                        activePane: activePane
+                    )
+                    if nextCat != selectedCategory {
+                        selectedCategory = nextCat
+                    }
+                    if activePane != .sidebar {
+                        activePane = .sidebar
+                    }
+                case nil:
+                    break
                 }
             }
             .onMoveCommand { direction in
@@ -149,6 +174,7 @@ struct SettingsView: View {
                     if case .sidebar(let cat) = focus, cat != selectedCategory {
                         selectedCategory = cat
                     }
+                    activePane = .detail
                     focus = target
                     return
                 }
@@ -181,9 +207,14 @@ struct SettingsView: View {
                        selectedCategory: selectedCategory,
                        isEditingInlineField: isEditingFallbackURL
                    ) {
+                    activePane = .sidebar
                     focus = target
                 }
             }
+            .onExitCommand(perform: (activePane == .detail && !isEditingFallbackURL) ? {
+                activePane = .sidebar
+                focus = SettingsFocusModel.targetOnExitFromDetail(selectedCategory: selectedCategory)
+            } : nil)
             .onChange(of: selectedCategory) { _, _ in
                 isEditingFallbackURL = false
                 scrollPosition.scrollTo(edge: .top)
@@ -245,7 +276,8 @@ struct SettingsView: View {
             nonce: contentEntryFocusNonce,
             isActive: isActiveTab,
             focus: $focus,
-            target: { .sidebar(selectedCategory) }
+            target: { .sidebar(selectedCategory) },
+            onTrigger: { activePane = .sidebar }
         )
         .onDisappear {
             if !showReconnectDialog && !showAudioSyncSheet {
@@ -296,6 +328,7 @@ private struct SettingsCategoryRowButton: View {
 
     let category: SettingsCategory
     let isSelected: Bool
+    let isFocusable: Bool
     var focus: FocusState<SettingsFocusTarget?>.Binding
     let action: () -> Void
 
@@ -305,69 +338,73 @@ private struct SettingsCategoryRowButton: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: SettingsView.sidebarRowCornerRadius, style: .continuous)
-        let iconColor = SettingsView.sidebarRowIconColor(isFocused: isFocused, isSelected: isSelected)
-        let textColor = SettingsView.sidebarRowTextColor(isFocused: isFocused, isSelected: isSelected)
+        let rowContent = HStack(spacing: 14) {
+            Image(systemName: category.systemImage)
+                .font(LunaTheme.Font.pillIcon)
+                .foregroundStyle(SettingsView.sidebarRowIconColor(isFocused: isFocused, isSelected: isSelected))
+                .frame(width: 28, alignment: .center)
 
-        Button(action: action) {
-            HStack(spacing: 14) {
-                Image(systemName: category.systemImage)
-                    .font(LunaTheme.Font.pillIcon)
-                    .foregroundStyle(iconColor)
-                    .frame(width: 28, alignment: .center)
+            Text(category.title)
+                .font(LunaTheme.Font.cardTitle.weight(isSelected || isFocused ? .semibold : .medium))
+                .foregroundStyle(SettingsView.sidebarRowTextColor(isFocused: isFocused, isSelected: isSelected))
+                .lineLimit(1)
 
-                Text(category.title)
-                    .font(LunaTheme.Font.cardTitle.weight(isSelected || isFocused ? .semibold : .medium))
-                    .foregroundStyle(textColor)
-                    .lineLimit(1)
-
-                Spacer(minLength: 8)
-            }
-            .padding(.horizontal, LunaTokens.Layout.listRowPadX)
-            .padding(.vertical, 16)
-            .background {
-                if isFocused {
-                    shape.fill(LunaTheme.primaryCTAFocusedMahoganyGradient)
-                } else if isSelected {
-                    shape.fill(LunaTheme.sidebarSelectedRestingFill)
-                } else {
-                    shape.fill(Color.clear)
-                }
-            }
-            .overlay {
-                if isFocused {
-                    shape
-                        .strokeBorder(
-                            LunaTheme.primaryCTAFocusedRimGradient,
-                            lineWidth: 1.5
-                        )
-                        .allowsHitTesting(false)
-                } else if isSelected {
-                    shape
-                        .strokeBorder(
-                            SettingsView.sidebarSelectedRestingBorderColor,
-                            lineWidth: SettingsView.sidebarSelectedRestingBorderWidth
-                        )
-                        .allowsHitTesting(false)
-                }
-            }
-            .contentShape(shape)
-            .shadow(
-                color: isFocused ? Color.black.opacity(0.62) : .clear,
-                radius: isFocused ? 20 : 0,
-                x: 0,
-                y: isFocused ? 10 : 0
-            )
-            .shadow(
-                color: isFocused ? LunaTheme.cardFocusHaloColor.opacity(0.20) : .clear,
-                radius: 22,
-                x: 0,
-                y: 8
-            )
-            .scaleEffect(reduceMotion ? 1.0 : (isFocused ? LunaSelectableRow.focusedScale : 1.0))
-            .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
+            Spacer(minLength: 8)
         }
-        .lunaChromelessButton(shape)
-        .focused(focus, equals: .sidebar(category))
+        .padding(.horizontal, LunaTokens.Layout.listRowPadX)
+        .padding(.vertical, 16)
+        .background {
+            if isFocused {
+                shape.fill(LunaTheme.primaryCTAFocusedMahoganyGradient)
+            } else if isSelected {
+                shape.fill(LunaTheme.sidebarSelectedRestingFill)
+            } else {
+                shape.fill(Color.clear)
+            }
+        }
+        .overlay {
+            if isFocused {
+                shape
+                    .strokeBorder(
+                        LunaTheme.primaryCTAFocusedRimGradient,
+                        lineWidth: 1.5
+                    )
+                    .allowsHitTesting(false)
+            } else if isSelected {
+                shape
+                    .strokeBorder(
+                        SettingsView.sidebarSelectedRestingBorderColor,
+                        lineWidth: SettingsView.sidebarSelectedRestingBorderWidth
+                    )
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(shape)
+        .shadow(
+            color: isFocused ? Color.black.opacity(0.62) : .clear,
+            radius: isFocused ? 20 : 0,
+            x: 0,
+            y: isFocused ? 10 : 0
+        )
+        .shadow(
+            color: isFocused ? LunaTheme.cardFocusHaloColor.opacity(0.20) : .clear,
+            radius: 22,
+            x: 0,
+            y: 8
+        )
+        .scaleEffect(reduceMotion ? 1.0 : (isFocused ? LunaSelectableRow.focusedScale : 1.0))
+        .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: isFocused)
+
+        if isFocusable {
+            Button(action: action) {
+                rowContent
+            }
+            .lunaChromelessButton(shape)
+            .focused(focus, equals: .sidebar(category))
+        } else {
+            rowContent
+                .accessibilityLabel(category.title)
+        }
     }
 }
 

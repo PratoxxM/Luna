@@ -239,17 +239,73 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         let searchContainers = TestViewTree.collectViewControllers(includingRoot: true, of: searchHost)
             .compactMap { $0 as? ObsidianSearchContainerViewController }
         XCTAssertEqual(searchContainers.count, 1)
-        XCTAssertEqual(searchContainers.first?.overrideUserInterfaceStyle, .dark)
-        XCTAssertEqual(searchContainers.first?.searchController.overrideUserInterfaceStyle, .dark)
-        XCTAssertEqual(searchContainers.first?.searchController.obscuresBackgroundDuringPresentation, false)
-        XCTAssertEqual(searchContainers.first?.searchController.searchBar.keyboardAppearance, .dark)
-        XCTAssertEqual(searchContainers.first?.resultsHostingController.safeAreaRegions, [.container, .keyboard])
-        XCTAssertNil(searchContainers.first?.resultsHostingController.contentScrollView(for: .top))
+        let searchContainer = try XCTUnwrap(searchContainers.first)
+        XCTAssertNil(searchContainer.searchController.searchResultsController)
+        XCTAssertEqual(searchContainer.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(searchContainer.searchController.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(searchContainer.searchController.obscuresBackgroundDuringPresentation, false)
+        XCTAssertEqual(searchContainer.searchController.searchBar.keyboardAppearance, .dark)
+        XCTAssertGreaterThanOrEqual(searchContainer.view.bounds.height, ObsidianSearchHeaderMetrics.minimumHeaderHeight)
+        XCTAssertLessThanOrEqual(searchContainer.view.bounds.height, ObsidianSearchHeaderMetrics.maximumHeaderHeight)
+        XCTAssertEqual(ObsidianSearchHeaderMetrics.clampedHeaderHeight(measuredContentHeight: 120), ObsidianSearchHeaderMetrics.minimumHeaderHeight)
+        XCTAssertEqual(ObsidianSearchHeaderMetrics.clampedHeaderHeight(measuredContentHeight: 380), ObsidianSearchHeaderMetrics.maximumHeaderHeight)
         XCTAssertTrue(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("123"))
         XCTAssertTrue(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("SPACE"))
         XCTAssertFalse(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("a"))
-        searchVM.query = "Severance"
-        XCTAssertEqual(searchVM.trimmedQuery, "Severance")
+        searchVM.query = "Scrubs"
+        XCTAssertEqual(searchVM.trimmedQuery, "Scrubs")
+
+        // Decoupled search header geometry test on 1920x1080 window with active query "Scrubs"
+        let scrubsVM = SearchViewModel(initialQuery: "Scrubs", isRootTab: true)
+        let scrubsHost = UIHostingController(rootView: SearchView(viewModel: scrubsVM, initialQuery: "Scrubs", isRootTab: true, isActiveTab: true).environment(store).environment(store.comfort))
+        window.rootViewController = scrubsHost
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 140_000_000)
+        let scrubsContainer = try XCTUnwrap(
+            TestViewTree.collectViewControllers(includingRoot: true, of: scrubsHost)
+                .compactMap { $0 as? ObsidianSearchContainerViewController }
+                .first
+        )
+        scrubsContainer.focusSearchBar()
+        window.layoutIfNeeded()
+        try? await Task.sleep(nanoseconds: 120_000_000)
+        let headerFrameInWindow = scrubsContainer.view.convert(scrubsContainer.view.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(headerFrameInWindow.height, ObsidianSearchHeaderMetrics.minimumHeaderHeight)
+        XCTAssertLessThanOrEqual(headerFrameInWindow.height, ObsidianSearchHeaderMetrics.maximumHeaderHeight)
+        let barFrameInWindow = scrubsContainer.searchController.searchBar.convert(scrubsContainer.searchController.searchBar.bounds, to: window)
+        XCTAssertGreaterThanOrEqual(barFrameInWindow.minY, headerFrameInWindow.minY - 1.0)
+        XCTAssertLessThanOrEqual(barFrameInWindow.maxY, headerFrameInWindow.maxY + 1.0)
+        let keyboardViews = collectKeyboardSubviews(in: scrubsContainer.view)
+        for kbView in keyboardViews where !kbView.isHidden && kbView.alpha > 0.01 && kbView.bounds.height >= 24 {
+            let kbRect = kbView.convert(kbView.bounds, to: window)
+            XCTAssertGreaterThanOrEqual(kbRect.minY, headerFrameInWindow.minY - 2.0)
+            XCTAssertLessThanOrEqual(kbRect.maxY, headerFrameInWindow.maxY + 4.0)
+        }
+        let resultsScrollViewsBefore = collectScrollViews(in: scrubsHost.view).filter { !$0.isDescendant(of: scrubsContainer.view) }
+        let resultsMinYBefore = resultsScrollViewsBefore.map { $0.convert($0.bounds, to: window).minY }.min()
+        if let minYBefore = resultsMinYBefore {
+            XCTAssertGreaterThanOrEqual(minYBefore, headerFrameInWindow.maxY - 1.0)
+            XCTAssertGreaterThanOrEqual(minYBefore, LunaTopBarView.contentTopPadding)
+        }
+        var didMoveDown = false
+        var didRevealTop = false
+        scrubsContainer.onMoveDownToResults = { didMoveDown = true }
+        scrubsContainer.onRevealTopBar = { didRevealTop = true }
+        scrubsContainer.onMoveDownToResults()
+        scrubsContainer.onRevealTopBar()
+        XCTAssertTrue(didMoveDown)
+        XCTAssertTrue(didRevealTop)
+        if let scrollView = resultsScrollViewsBefore.first {
+            scrollView.setContentOffset(CGPoint(x: 0, y: min(240, max(0, scrollView.contentSize.height - scrollView.bounds.height))), animated: false)
+            window.layoutIfNeeded()
+            try? await Task.sleep(nanoseconds: 40_000_000)
+            let resultsMinYAfter = scrollView.convert(scrollView.bounds, to: window).minY
+            if let minYBefore = resultsMinYBefore {
+                XCTAssertEqual(resultsMinYAfter, minYBefore, accuracy: 0.5)
+            }
+            XCTAssertEqual(scrubsContainer.view.convert(scrubsContainer.view.bounds, to: window).minY, headerFrameInWindow.minY, accuracy: 0.5)
+        }
 
         let duneSearchHost = UIHostingController(rootView: SearchView(viewModel: SearchViewModel(initialQuery: "Dune", isRootTab: false), initialQuery: "Dune", isRootTab: false, isActiveTab: true).environment(store).environment(store.comfort))
         window.rootViewController = duneSearchHost
@@ -277,6 +333,25 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         var result: [UITextField] = []
         if let tf = view as? UITextField { result.append(tf) }
         for subview in view.subviews { result.append(contentsOf: collectTextFields(in: subview)) }
+        return result
+    }
+
+    @MainActor
+    private func collectScrollViews(in view: UIView) -> [UIScrollView] {
+        var result: [UIScrollView] = []
+        if let sv = view as? UIScrollView { result.append(sv) }
+        for subview in view.subviews { result.append(contentsOf: collectScrollViews(in: subview)) }
+        return result
+    }
+
+    @MainActor
+    private func collectKeyboardSubviews(in view: UIView) -> [UIView] {
+        var result: [UIView] = []
+        let name = String(describing: type(of: view))
+        if name.contains("Keyplane") || name.contains("SystemInput") || name.contains("Keyboard") {
+            result.append(view)
+        }
+        for subview in view.subviews { result.append(contentsOf: collectKeyboardSubviews(in: subview)) }
         return result
     }
 }

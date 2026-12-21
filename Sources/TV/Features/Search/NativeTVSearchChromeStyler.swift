@@ -349,18 +349,19 @@ enum NativeTVSearchChromeStyler {
     static func stripChromeRecursively(
         in target: UIView,
         containerView: UIView,
-        excluding resultsView: UIView,
+        excluding resultsView: UIView? = nil,
         sentinel: UIView,
         containerWidth: CGFloat,
         visited: inout Set<ObjectIdentifier>
     ) {
         guard visited.insert(ObjectIdentifier(target)).inserted else { return }
-        if target === resultsView || target === sentinel { return }
+        if let resultsView, target === resultsView { return }
+        if target === sentinel { return }
         if target is UITextField || target is UICollectionViewCell { return }
 
         stripThinDividerSublayers(
             in: target.layer,
-            excludingLayer: resultsView.layer,
+            excludingLayer: resultsView?.layer,
             containerWidth: containerWidth,
             depth: 0
         )
@@ -439,13 +440,14 @@ enum NativeTVSearchChromeStyler {
 
     private static func stripThinDividerSublayers(
         in layer: CALayer,
-        excludingLayer: CALayer,
+        excludingLayer: CALayer? = nil,
         containerWidth: CGFloat,
         depth: Int
     ) {
         guard depth < 4, let sublayers = layer.sublayers else { return }
         for sublayer in sublayers {
-            if sublayer === excludingLayer || sublayer.delegate is UIView { continue }
+            if let excludingLayer, sublayer === excludingLayer { continue }
+            if sublayer.delegate is UIView { continue }
             let width = max(sublayer.bounds.width, sublayer.frame.width)
             let boundsHeight = sublayer.bounds.height
             let frameHeight = sublayer.frame.height

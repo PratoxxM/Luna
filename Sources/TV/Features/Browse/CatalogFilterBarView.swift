@@ -98,8 +98,9 @@ struct CatalogFilterBarView: View {
             unwatchedOnly: unwatchedOnly
         )
 
-        HStack(spacing: 12) {
-            HStack(spacing: 10) {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                HStack(spacing: 10) {
                 if !realGenres.isEmpty {
                     Button {
                         showGenreSheet = true
@@ -214,8 +215,24 @@ struct CatalogFilterBarView: View {
         .padding(.horizontal, LunaTheme.horizontalGutter)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .defaultFocus($focusedFilterId, lastFocusedFilterId ?? defaultEntryFocusID, priority: .automatic)
         .focusScope(filterBarFocusNamespace)
         .focusSection()
+
+        #if os(tvOS)
+        LunaDirectionalFocusBridge(
+            isEnabled: focusedFilterId == nil,
+            cooldownSeconds: 0.12
+        ) {
+            let target = lastFocusedFilterId ?? defaultEntryFocusID
+            suppressDownMoveUntil = Date().addingTimeInterval(0.18)
+            focusedFilterId = target
+            onScrollToTop()
+        }
+        .frame(maxWidth: .infinity, minHeight: 6, maxHeight: 6)
+        .focusEffectDisabled(true)
+        #endif
+        }
         .onChange(of: focusedFilterId) { oldValue, newValue in
             if let newValue {
                 lastFocusedFilterId = newValue

@@ -2,7 +2,7 @@
 
 ## 1. Purpose & Public-Repository Security Rules
 
-`Luna` (`v4.6.0`, pure `tvOS 26.0` / Swift `6.2`) is a public, standalone tvOS client powered by `AetherEngine` (`7.84.0`) and backed by LunaCore TV API (`/api/tv/v2` on `:8090` / `:8920`).
+`Luna` (`v4.6.0`, pure `tvOS 26.0` / Swift `6.2`) is a public, standalone tvOS client powered by `AetherEngine` (`7.85.0`) and backed by LunaCore TV API (`/api/tv/v2` on `:8090` / `:8920`).
 
 - **Zero private infrastructure details**: Never commit private IP addresses (`10.x`, `100.64-127.x`, `172.16-31.x`, `192.168.x`), internal hostnames/domains, API keys, Bearer tokens, Apple IDs, UDIDs, or local NAS filesystem paths.
 - Runtime discovery uses Bonjour/mDNS (`_lunacore._tcp`) or manual URL input with a 6-digit Device Flow pairing code.
@@ -33,7 +33,7 @@
 
 - **Module & test map**: [`docs/architecture/CODEBASE_MODULE_MAP.md`](docs/architecture/CODEBASE_MODULE_MAP.md)
 - **Nordic Cinema Lounge UI spec**: [`docs/LUNA_TVOS_LAMPELYS_REVIEW.md`](docs/LUNA_TVOS_LAMPELYS_REVIEW.md) + `design/tokens.json` (`preview/index.html` + `preview/tokens.css`)
-- **`AetherEngine` (`7.84.0`) API (never guess signatures)**: [`docs/aether-engine-api.md`](docs/aether-engine-api.md)
+- **`AetherEngine` (`7.85.0`) API (never guess signatures)**: [`docs/aether-engine-api.md`](docs/aether-engine-api.md)
 - **Key areas**: `Sources/App/` (single `@MainActor LunaPlaybackEngine`, `MainNavigationShell`, `--preview-screen`), `Sources/Core/` (`Config/`, `Discovery/`, `Cache/`, `Models/`, `Networking/`, `Playback/`), `Sources/DesignSystem/`, `Sources/Features/` (`Home`, `Browse`, `Library`, `Search`, `Detail`, `Onboarding`, `Settings`, `Player`), `Packages/LunaEngineCore/`, `Packages/LunaEngine/`.
 
 ## 6. Linux / Docker Development & SPM Encapsulation
@@ -41,13 +41,13 @@
 1. Ignore local Linux LSP/compiler complaints about missing Apple SDKs (`SwiftUI`, `UIKit`, `AVFoundation`, `Network`, `tvOS`, `AetherEngine`).
 2. Keep non-UI logic Linux-native in `LunaCore` (`#if canImport(FoundationNetworking)` where needed); verify with `./scripts/test-core.sh --agent` and `./ops/bin/luna-check --agent`.
 3. `project.yml` is the single source of truth for tvOS (never commit `Luna.xcodeproj` or `*.xcworkspace`).
-4. Pin `AetherEngine` (`exact: "7.84.0"`) and its 5 traits strictly inside `Packages/LunaEngine/Package.swift` with `internal import AetherEngine` (Gate 7 `NO_AETHER_LEAK`).
+4. Pin `AetherEngine` (`exact: "7.85.0"`) and its 5 traits strictly inside `Packages/LunaEngine/Package.swift` with `internal import AetherEngine` (Gate 7 `NO_AETHER_LEAK`).
 
 ## 7. Strict tvOS UI & `AetherEngine` Rules
 
 - **Nordic Cinema Lounge & HDR**: Use `LunaTheme` semantic tokens (`espressoBase` `#17130F`, `surfacePanel`, `champagneLight`/`champagneDeep`, `linenPrimary`, `sandMuted`, `terracottaAlert`) and `LunaTheme.hdrSafeTextPrimary` in `Sources/Features/Player/` (no raw `#FFFFFF` or `Color.white`). See [`docs/LUNA_TVOS_LAMPELYS_REVIEW.md`](docs/LUNA_TVOS_LAMPELYS_REVIEW.md) for full surface/rim/control specs.
 - **Two-tier glass & typography**: Restrict `.ultraThinMaterial` strictly to `Sources/DesignSystem/LunaGlassSurface.swift`; use zero-blur `LunaSmokedBadge` in scrolling surfaces. Enforce `>= 22 pt` `LunaTheme.Font.*` (no raw `.font(.caption/.body/...)`, `.navigationBarTitleDisplayMode`, `UIScreen.main`, `Slider`, iOS `Picker` styles, or bare `.onTapGesture`).
-- **Focus & search safe-area**: Disable native halo with `.focusEffectDisabled(true)` + inner `@Environment(\.isFocused)` + `LunaFocusStyle`, `80 pt` gutter + `.scrollClipDisabled()`. Preserve `resultsHostingController.safeAreaRegions = [.container, .keyboard]` in `NativeTVSearchHost.swift`, `.ignoresSafeArea(.container, edges: [.horizontal, .bottom])` in `SearchView.swift`, and `CALayer` hairline stripping under the keyboard.
+- **Focus & search safe-area**: Disable native halo with `.focusEffectDisabled(true)` + inner `@Environment(\.isFocused)` + `LunaFocusStyle`, `80 pt` gutter + `.scrollClipDisabled()`. Keep `NativeTVSearchHost.swift` decoupled (`searchResultsController: nil`) inside a fixed `.clipped()` top frame (`[220, 276] pt`) above sibling `SearchResultsContentView` (`.clipped()`), with `CALayer` hairline stripping under the keyboard.
 - **Single `LunaPlaybackEngine` lifecycle**: Enforce `maximumSubtitleAdvanceSeconds = 0` and `maximumSubtitleDelaySeconds = 10` before load/reload. Call `prepareForItemReplacement()` for prewarmed episodes, `stop(resetDisplayCriteria: false, finalTeardown: false)` before switches/failover, and `stop(resetDisplayCriteria: true)` on dismiss. Observe `$dynamicRangeState` + `$dolbyVisionFoldState`, hold `ResolvingCurtainView` until `hasFirstFrameReadyForDisplay && !isAwaitingDisplaySwitch`, and manage `UIApplication.shared.isIdleTimerDisabled` while active.
 - **Clock & overlay isolation**: Observe `engine.clock` only in `PlayerBottomBarView`, `PlayerTimelineScrubberView`, `SubtitleOverlayView`, and `SeriesFlowOverlays`; `engine.diagnostics` only in `NerdHUDView`. Never use SwiftUI `Menu` in player overlays.
 

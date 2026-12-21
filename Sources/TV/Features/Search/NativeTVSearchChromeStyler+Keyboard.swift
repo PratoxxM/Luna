@@ -4,13 +4,14 @@ import UIKit
 extension NativeTVSearchChromeStyler {
     static func styleSearchKeyboardSpecialKeys(
         in target: UIView,
-        excluding resultsView: UIView,
+        excluding resultsView: UIView? = nil,
         sentinel: UIView,
         visited: inout Set<ObjectIdentifier>,
         styledKeyCount: inout Int
     ) {
         guard visited.insert(ObjectIdentifier(target)).inserted else { return }
-        if target === resultsView || target === sentinel || target is UITextField { return }
+        if let resultsView, target === resultsView { return }
+        if target === sentinel || target is UITextField { return }
 
         let isCandidateKey = (target is UIButton) || (target is UICollectionViewCell)
         let width = max(target.bounds.width, target.frame.width)
@@ -57,14 +58,15 @@ extension NativeTVSearchChromeStyler {
 
     static func applyKeyplaneFallbackIfNeeded(
         in target: UIView,
-        excluding resultsView: UIView,
+        excluding resultsView: UIView? = nil,
         sentinel: UIView,
         styledKeyCount: Int,
         visited: inout Set<ObjectIdentifier>
     ) {
         guard styledKeyCount == 0 else { return }
         guard visited.insert(ObjectIdentifier(target)).inserted else { return }
-        if target === resultsView || target === sentinel || target is UITextField { return }
+        if let resultsView, target === resultsView { return }
+        if target === sentinel || target is UITextField { return }
 
         let className = String(describing: type(of: target))
         let width = max(target.bounds.width, target.frame.width)

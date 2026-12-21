@@ -27,12 +27,42 @@ enum SettingsDetailRowID: Hashable, Sendable {
     case reconnect
 }
 
+enum SettingsActivePane: Equatable, Sendable {
+    case sidebar
+    case detail
+}
+
 enum SettingsFocusTarget: Hashable, Sendable {
     case sidebar(SettingsCategory)
     case detail(SettingsDetailRowID)
 }
 
 enum SettingsFocusModel {
+    nonisolated static func isSidebarRowFocusable(
+        category: SettingsCategory,
+        selectedCategory: SettingsCategory,
+        activePane: SettingsActivePane
+    ) -> Bool {
+        activePane == .sidebar || category == selectedCategory
+    }
+
+    nonisolated static func nextSelectedCategory(
+        current: SettingsCategory,
+        focused: SettingsFocusTarget?,
+        activePane: SettingsActivePane
+    ) -> SettingsCategory {
+        guard activePane == .sidebar, case .sidebar(let cat) = focused else {
+            return current
+        }
+        return cat
+    }
+
+    nonisolated static func targetOnExitFromDetail(
+        selectedCategory: SettingsCategory
+    ) -> SettingsFocusTarget {
+        .sidebar(selectedCategory)
+    }
+
     nonisolated static func firstDetailRow(for category: SettingsCategory) -> SettingsDetailRowID {
         switch category {
         case .audioAndVideo:

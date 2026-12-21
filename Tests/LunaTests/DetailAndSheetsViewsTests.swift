@@ -160,6 +160,9 @@ final class DetailAndSheetsViewsTests: XCTestCase {
 
         XCTAssertFalse(DetailSeasonsSectionView.usesSeasonPickerSheet(seasonCount: 6))
         XCTAssertTrue(DetailSeasonsSectionView.usesSeasonPickerSheet(seasonCount: 7))
+        XCTAssertTrue(DetailSeasonsSectionView.isSeasonTabFocusable(seasonNumber: 2, selectedSeasonNumber: 2, isSeasonBarFocused: false))
+        XCTAssertFalse(DetailSeasonsSectionView.isSeasonTabFocusable(seasonNumber: 1, selectedSeasonNumber: 2, isSeasonBarFocused: false))
+        XCTAssertTrue(DetailSeasonsSectionView.isSeasonTabFocusable(seasonNumber: 1, selectedSeasonNumber: 2, isSeasonBarFocused: true))
         let specialsFirst = [
             TvSeasonSummary(seasonNumber: 0, name: "Specials", episodeCount: 2, posterUrl: nil, airDate: nil),
             TvSeasonSummary(seasonNumber: 1, name: "Season 1", episodeCount: 9, posterUrl: nil, airDate: nil),

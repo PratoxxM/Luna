@@ -60,6 +60,7 @@ struct DetailHeroHeaderView: View {
     var horizontalGutter: CGFloat = LunaTheme.horizontalGutter
     let focusNamespace: Namespace.ID
     var prefersDefaultPlayFocus: Bool = true
+    var focusPlayNonce: Int = 0
     var onHeroInteracted: (() -> Void)? = nil
 
     let onPlay: () -> Void
@@ -234,6 +235,7 @@ struct DetailHeroHeaderView: View {
                 availableSourceCount: availableSourceCount,
                 focusNamespace: focusNamespace,
                 prefersDefaultPlayFocus: prefersDefaultPlayFocus,
+                focusPlayNonce: focusPlayNonce,
                 onClearOverviewFocus: {
                     overviewFocusResetBox.clearIfFocused?()
                 },

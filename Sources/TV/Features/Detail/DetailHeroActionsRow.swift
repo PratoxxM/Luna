@@ -11,6 +11,7 @@ struct DetailHeroActionsRow: View {
     let availableSourceCount: Int?
     let focusNamespace: Namespace.ID
     let prefersDefaultPlayFocus: Bool
+    var focusPlayNonce: Int = 0
     let onClearOverviewFocus: @MainActor () -> Void
     let onHeroInteracted: (() -> Void)?
     let onPlay: () -> Void
@@ -22,6 +23,7 @@ struct DetailHeroActionsRow: View {
 
     @FocusState private var focusedHeroAction: DetailHeroHeaderView.HeroActionFocus?
     @State private var didApplyInitialPlayFocus: Bool = false
+    @Namespace private var heroActionsNamespace
 
     private var watchedButtonAccessibilityLabel: String {
         if item.watched {
@@ -54,6 +56,7 @@ struct DetailHeroActionsRow: View {
             }
             .focusEffectDisabled(true)
             .focused($focusedHeroAction, equals: .play)
+            .prefersDefaultFocus(true, in: heroActionsNamespace)
             .prefersDefaultFocus(prefersDefaultPlayFocus, in: focusNamespace)
 
             LunaPillButton(
@@ -149,7 +152,13 @@ struct DetailHeroActionsRow: View {
             }
         }
         .defaultFocus($focusedHeroAction, prefersDefaultPlayFocus ? .play : nil, priority: .userInitiated)
+        .focusScope(heroActionsNamespace)
         .focusSection()
+        .onChange(of: focusPlayNonce) { _, newNonce in
+            guard newNonce > 0 else { return }
+            onClearOverviewFocus()
+            focusedHeroAction = .play
+        }
         .onPlayPauseCommand {
             onHeroInteracted?()
             onPlay()

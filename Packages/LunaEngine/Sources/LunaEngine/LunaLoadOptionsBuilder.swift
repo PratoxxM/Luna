@@ -30,8 +30,9 @@ internal enum LunaLoadOptionsBuilder {
         options.audioBridgeMode = config.audioBridgeMode == .lossless ? .lossless : .surroundCompat
         // Keep experimental tvOS HDMI bitstream passthrough OFF so Sonos Arc Ultra preserves
         // lossless TrueHD Atmos / DTS:X height-channel reconstruction and AudioShaping.
-        options.audioBitstreamPassthrough = false
-        options.audioBitstreamPassthroughLossless = false
+        options.audioBitstreamPassthroughCodecs = []
+        options.audioBitstreamDTSHDHighBitRate = false
+        options.sharesSourceBytes = false
         options.audioDelaySeconds = config.audioDelaySeconds
         options.audioShaping = config.audioShaping.toAether()
         switch config.objectAudioRendering {

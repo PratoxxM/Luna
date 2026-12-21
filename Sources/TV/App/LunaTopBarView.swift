@@ -17,6 +17,15 @@ struct LunaTopBarView: View {
     nonisolated static let topBarEmblemSize: CGFloat = 36
     nonisolated static let emblemToTabsSpacing: CGFloat = 28
     nonisolated static let primaryTabSpacing: CGFloat = 16
+    nonisolated static let focusBridgeHeight: CGFloat = 6
+
+    nonisolated static func isTabFocusable(
+        tab: MainNavigationTab,
+        selectedTab: MainNavigationTab,
+        isBarFocused: Bool
+    ) -> Bool {
+        isBarFocused || tab == selectedTab
+    }
 
     @Binding var selectedTab: MainNavigationTab
     var focusRequestNonce: Int = 0
@@ -87,21 +96,21 @@ struct LunaTopBarView: View {
             //   and routes focus deterministically to the left-aligned x=90 entry target on the page.
             // - Upward bridge fires when content presses Up: returns focus straight to selectedTab.
             ZStack {
-                TopBarFocusBridge(
+                LunaDirectionalFocusBridge(
                     isEnabled: focusedTab != nil,
                     cooldownSeconds: 0.14
                 ) {
                     routeDownwardToContent()
                 }
 
-                TopBarFocusBridge(
+                LunaDirectionalFocusBridge(
                     isEnabled: isUpwardBridgeEnabled && focusedTab == nil,
                     cooldownSeconds: 0.12
                 ) {
                     redirectFocusToSelectedTab()
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 2, maxHeight: 2)
+            .frame(maxWidth: .infinity, minHeight: Self.focusBridgeHeight, maxHeight: Self.focusBridgeHeight)
             .focusEffectDisabled(true)
         }
         .ignoresSafeArea(edges: [.top, .horizontal])
@@ -111,7 +120,12 @@ struct LunaTopBarView: View {
         .onChange(of: focusedTab) { _, newFocus in
             onFocusPresenceChanged(newFocus != nil)
             if let newTab = newFocus {
+                let wasFocused = stateBox.wasBarFocused
                 stateBox.wasBarFocused = true
+                if !wasFocused {
+                    stateBox.lastHighlightedTab = newTab
+                    return
+                }
                 stateBox.lastHighlightedTab = newTab
             } else {
                 stateBox.wasBarFocused = false
@@ -179,25 +193,44 @@ struct LunaTopBarView: View {
 
     @ViewBuilder
     private func tabButton(for tab: MainNavigationTab, isIconOnly: Bool) -> some View {
-        TopBarTabPillButton(
+        let isBarFocused = focusedTab != nil
+        let isActive = selectedTab == tab
+        let canFocus = Self.isTabFocusable(
             tab: tab,
-            isActive: selectedTab == tab,
-            isFocused: focusedTab == tab,
-            isBarFocused: focusedTab != nil,
-            isIconOnly: isIconOnly
-        ) {
-            if selectedTab != tab {
-                selectedTab = tab
+            selectedTab: selectedTab,
+            isBarFocused: isBarFocused
+        )
+        if canFocus {
+            TopBarTabPillButton(
+                tab: tab,
+                isActive: isActive,
+                isFocused: focusedTab == tab,
+                isBarFocused: isBarFocused,
+                isIconOnly: isIconOnly
+            ) {
+                if selectedTab != tab {
+                    selectedTab = tab
+                }
+                stateBox.lastHighlightedTab = tab
+                if tab == .search {
+                    routeDownwardToContent()
+                } else {
+                    focusedTab = tab
+                }
             }
-            stateBox.lastHighlightedTab = tab
-            if tab == .search {
-                routeDownwardToContent()
-            } else {
-                focusedTab = tab
-            }
+            .focused($focusedTab, equals: tab)
+            .prefersDefaultFocus(!suppressesInitialDefaultFocus && isActive, in: topBarFocusNamespace)
+        } else {
+            TopBarTabPillVisual(
+                tab: tab,
+                isActive: isActive,
+                isFocused: false,
+                isBarFocused: isBarFocused,
+                isIconOnly: isIconOnly,
+                isPressed: false
+            )
+            .accessibilityLabel(tab.title)
         }
-        .focused($focusedTab, equals: tab)
-        .prefersDefaultFocus(!suppressesInitialDefaultFocus && selectedTab == tab, in: topBarFocusNamespace)
     }
 
     private var emblemView: some View {
@@ -298,6 +331,7 @@ struct TopBarTabPillButton: View {
         }
         .buttonStyle(
             TopBarTabButtonStyle(
+                tab: tab,
                 isActive: isActive,
                 externalFocused: isFocused,
                 isBarFocused: isBarFocused,
@@ -309,63 +343,41 @@ struct TopBarTabPillButton: View {
     }
 }
 
-private struct TopBarTabButtonStyle: ButtonStyle {
-    let isActive: Bool
-    let externalFocused: Bool
-    let isBarFocused: Bool
-    let isIconOnly: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        TopBarTabButtonBody(
-            configuration: configuration,
-            isActive: isActive,
-            externalFocused: externalFocused,
-            isBarFocused: isBarFocused,
-            isIconOnly: isIconOnly
-        )
-    }
-}
-
-private struct TopBarTabButtonBody: View {
-    @Environment(\.isFocused) private var envFocused
+private struct TopBarTabPillVisual: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let configuration: ButtonStyle.Configuration
+    let tab: MainNavigationTab
     let isActive: Bool
-    let externalFocused: Bool
+    let isFocused: Bool
     let isBarFocused: Bool
     let isIconOnly: Bool
-
-    private var effectiveFocused: Bool {
-        envFocused || externalFocused
-    }
+    let isPressed: Bool
 
     var body: some View {
-        let pressScale: CGFloat = (configuration.isPressed && !reduceMotion) ? 0.96 : 1.0
+        let pressScale: CGFloat = (isPressed && !reduceMotion) ? 0.96 : 1.0
         let showRestingUnderline = !isIconOnly && TopBarTabPillButton.shouldShowRestingActiveIndicator(
             isActive: isActive,
-            isFocused: effectiveFocused,
+            isFocused: isFocused,
             isBarFocused: isBarFocused
         )
         let textColor = TopBarTabPillButton.resolveTextColor(
             isActive: isActive,
-            isFocused: effectiveFocused,
+            isFocused: isFocused,
             isBarFocused: isBarFocused,
             isIconOnly: isIconOnly
         )
-        let dimmedInactivePrimary = (!isIconOnly && !effectiveFocused && !(isActive && !isBarFocused))
-
+        let dimmedInactivePrimary = (!isIconOnly && !isFocused && !(isActive && !isBarFocused))
         let isUtilityActiveResting = isIconOnly && TopBarTabPillButton.isUtilityActiveResting(
             isActive: isActive,
-            isFocused: effectiveFocused,
+            isFocused: isFocused,
             isBarFocused: isBarFocused
         )
         let usesFocusRim = TopBarTabPillButton.usesSpecularFocusRim(
             isActive: isActive,
-            isFocused: effectiveFocused,
+            isFocused: isFocused,
             isIconOnly: isIconOnly
         )
-        let iconTintColor: Color = effectiveFocused
+        let iconTintColor: Color = isFocused
             ? LunaTheme.tabFocusedTop
             : (isUtilityActiveResting ? TopBarTabPillButton.utilityActiveRestingFill : LunaTheme.secondaryRestingFill)
         let iconBorderGradient: LinearGradient = {
@@ -389,16 +401,29 @@ private struct TopBarTabButtonBody: View {
             ? LunaTheme.controlFocusedBorderWidth
             : (isUtilityActiveResting ? 1.0 : LunaTheme.topLitBorderWidth)
 
-        let labelView = configuration.label
-            .foregroundStyle(dimmedInactivePrimary ? textColor.opacity(0.84) : textColor)
-            .transaction { $0.animation = nil }
+        let labelView = Group {
+            if isIconOnly {
+                Image(systemName: tab.systemImage)
+                    .font(LunaTheme.Font.tabIcon.weight(tab == .search ? .semibold : .medium))
+                    .frame(width: TopBarTabPillButton.utilityButtonSize, height: TopBarTabPillButton.utilityButtonSize)
+            } else {
+                Text(tab.title)
+                    .font(LunaTheme.Font.tabTitle)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, TopBarTabPillButton.primaryTabHorizontalPadding)
+                    .frame(height: TopBarTabPillButton.primaryTabHeight)
+            }
+        }
+        .foregroundStyle(dimmedInactivePrimary ? textColor.opacity(0.84) : textColor)
+        .transaction { $0.animation = nil }
 
         if isIconOnly {
             labelView
                 .lunaGlassSurface(
                     cornerRadius: LunaTokens.Radius.pill,
                     tintColor: iconTintColor,
-                    opaqueBaseOpacity: effectiveFocused ? 0.92 : (isUtilityActiveResting ? 0.90 : 0.84),
+                    opaqueBaseOpacity: isFocused ? 0.92 : (isUtilityActiveResting ? 0.90 : 0.84),
                     specularOpacity: 0.03,
                     borderColor: nil,
                     borderGradient: iconBorderGradient,
@@ -408,11 +433,11 @@ private struct TopBarTabButtonBody: View {
                 )
                 .contentShape(Circle())
                 .scaleEffect(pressScale)
-                .lunaTwoLayerFocusLift(isFocused: effectiveFocused, scale: LunaFocusStyle.controlScale)
+                .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
                 .focusEffectDisabled(true)
         } else {
             Group {
-                if effectiveFocused {
+                if isFocused {
                     labelView
                         .lunaGlassSurface(
                             cornerRadius: LunaTokens.Radius.pill,
@@ -446,89 +471,49 @@ private struct TopBarTabButtonBody: View {
             }
             .contentShape(Capsule())
             .scaleEffect(pressScale)
-            .lunaTwoLayerFocusLift(isFocused: effectiveFocused, scale: LunaFocusStyle.controlScale)
+            .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
             .focusEffectDisabled(true)
         }
     }
 }
 
-@MainActor
-private struct TopBarFocusBridge: UIViewRepresentable {
-    let isEnabled: Bool
-    let cooldownSeconds: TimeInterval
-    let onRedirect: () -> Void
+private struct TopBarTabButtonStyle: ButtonStyle {
+    let tab: MainNavigationTab
+    let isActive: Bool
+    let externalFocused: Bool
+    let isBarFocused: Bool
+    let isIconOnly: Bool
 
-    func makeUIView(context: Context) -> TopBarFocusBridgeUIView {
-        let view = TopBarFocusBridgeUIView()
-        view.isBridgeEnabled = isEnabled
-        view.cooldownSeconds = cooldownSeconds
-        view.onRedirect = onRedirect
-        return view
-    }
-
-    func updateUIView(_ uiView: TopBarFocusBridgeUIView, context: Context) {
-        uiView.isBridgeEnabled = isEnabled
-        uiView.cooldownSeconds = cooldownSeconds
-        uiView.onRedirect = onRedirect
+    func makeBody(configuration: Configuration) -> some View {
+        TopBarTabButtonBody(
+            tab: tab,
+            isActive: isActive,
+            externalFocused: externalFocused,
+            isBarFocused: isBarFocused,
+            isIconOnly: isIconOnly,
+            isPressed: configuration.isPressed
+        )
     }
 }
 
-@MainActor
-private final class TopBarFocusBridgeUIView: UIView {
-    var isBridgeEnabled: Bool = false
-    var cooldownSeconds: TimeInterval = 0.12
-    var onRedirect: (() -> Void)?
-    private var isBouncing: Bool = false
-    private var redirectTask: Task<Void, Never>?
-    private var cooldownTask: Task<Void, Never>?
+private struct TopBarTabButtonBody: View {
+    @Environment(\.isFocused) private var envFocused
 
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        backgroundColor = .clear
-        isOpaque = false
-    }
+    let tab: MainNavigationTab
+    let isActive: Bool
+    let externalFocused: Bool
+    let isBarFocused: Bool
+    let isIconOnly: Bool
+    let isPressed: Bool
 
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        backgroundColor = .clear
-        isOpaque = false
-    }
-
-    override func willMove(toWindow newWindow: UIWindow?) {
-        super.willMove(toWindow: newWindow)
-        if newWindow == nil {
-            redirectTask?.cancel()
-            redirectTask = nil
-            cooldownTask?.cancel()
-            cooldownTask = nil
-            isBouncing = false
-        }
-    }
-
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        false
-    }
-
-    override var canBecomeFocused: Bool {
-        isBridgeEnabled && !isBouncing
-    }
-
-    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
-        super.didUpdateFocus(in: context, with: coordinator)
-        guard context.nextFocusedView === self else { return }
-        isBouncing = true
-        redirectTask?.cancel()
-        cooldownTask?.cancel()
-        redirectTask = Task { @MainActor [weak self] in
-            await Task.yield()
-            guard !Task.isCancelled else { return }
-            self?.onRedirect?()
-        }
-        let cooldownNs = UInt64(max(0, cooldownSeconds) * 1_000_000_000)
-        cooldownTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: cooldownNs)
-            guard !Task.isCancelled else { return }
-            self?.isBouncing = false
-        }
+    var body: some View {
+        TopBarTabPillVisual(
+            tab: tab,
+            isActive: isActive,
+            isFocused: envFocused || externalFocused,
+            isBarFocused: isBarFocused,
+            isIconOnly: isIconOnly,
+            isPressed: isPressed
+        )
     }
 }

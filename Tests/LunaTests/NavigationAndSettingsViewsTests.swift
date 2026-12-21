@@ -483,6 +483,16 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         )
         XCTAssertEqual(SettingsFocusModel.nextCycleValue(current: "a", in: ["a", "b", "c"]), "b")
         XCTAssertEqual(SettingsFocusModel.nextCycleValue(current: "c", in: ["a", "b", "c"]), "a")
+        XCTAssertTrue(SettingsFocusModel.isSidebarRowFocusable(category: .audioAndVideo, selectedCategory: .audioAndVideo, activePane: .detail))
+        XCTAssertFalse(SettingsFocusModel.isSidebarRowFocusable(category: .system, selectedCategory: .audioAndVideo, activePane: .detail))
+        XCTAssertTrue(SettingsFocusModel.isSidebarRowFocusable(category: .system, selectedCategory: .audioAndVideo, activePane: .sidebar))
+        XCTAssertEqual(SettingsFocusModel.nextSelectedCategory(current: .audioAndVideo, focused: .sidebar(.system), activePane: .detail), .audioAndVideo)
+        XCTAssertEqual(SettingsFocusModel.nextSelectedCategory(current: .audioAndVideo, focused: .sidebar(.system), activePane: .sidebar), .system)
+        XCTAssertEqual(SettingsFocusModel.targetOnExitFromDetail(selectedCategory: .audioAndVideo), .sidebar(.audioAndVideo))
+        XCTAssertTrue(LunaTopBarView.isTabFocusable(tab: .series, selectedTab: .series, isBarFocused: false))
+        XCTAssertFalse(LunaTopBarView.isTabFocusable(tab: .search, selectedTab: .series, isBarFocused: false))
+        XCTAssertFalse(LunaTopBarView.isTabFocusable(tab: .settings, selectedTab: .series, isBarFocused: false))
+        XCTAssertTrue(LunaTopBarView.isTabFocusable(tab: .search, selectedTab: .series, isBarFocused: true))
 
         let previewScope = try IsolatedDefaultsScope(prefix: "luna.test.nav.subpreview")
         defer { previewScope.cleanup() }

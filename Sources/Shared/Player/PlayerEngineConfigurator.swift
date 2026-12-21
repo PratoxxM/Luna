@@ -1,7 +1,7 @@
 import Foundation
 import LunaEngine
 
-/// Thin adapter delegating room, Dolby Vision, audio, and 7.84.0 buffer policy resolution
+/// Thin adapter delegating room, Dolby Vision, audio, and 7.85.0 buffer policy resolution
 /// to `LunaRoomProfileResolver` in `LunaEngineCore`.
 @MainActor
 enum PlayerEngineConfigurator {

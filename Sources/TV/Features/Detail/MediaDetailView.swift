@@ -79,6 +79,7 @@ struct MediaDetailView: View {
     @State private var selectedCastMember: TvCastMember?
     @State private var detailScrollPosition = ScrollPosition(idType: String.self)
     @State private var castFocusNonce: Int = 0
+    @State private var heroPlayFocusNonce: Int = 0
     @State private var referenceDate: Date = PreviewLaunchConfiguration.current != nil
         ? PreviewMockFixtures.deterministicReferenceClockDate
         : Date()
@@ -144,6 +145,7 @@ struct MediaDetailView: View {
                             horizontalGutter: detailGutter,
                             focusNamespace: detailFocusNamespace,
                             prefersDefaultPlayFocus: !preserveEpisodeFocusAfterAction && !viewModel.isShowingModal && previewAutoOpenSheet == nil,
+                            focusPlayNonce: heroPlayFocusNonce,
                             onHeroInteracted: {
                                 if preserveEpisodeFocusAfterAction {
                                     preserveEpisodeFocusAfterAction = false
@@ -194,6 +196,11 @@ struct MediaDetailView: View {
                                     restoreFocusEpisodeID = nil
                                     viewModel.scheduleSelectSeason(seasonNumber)
                                 },
+                                onMoveUpToHeroPlay: {
+                                    preserveEpisodeFocusAfterAction = false
+                                    detailScrollPosition.scrollTo(edge: .top)
+                                    heroPlayFocusNonce &+= 1
+                                },
                                 onEpisodeFocused: { ep in
                                     episodeFocusBox.lastFocusedEpisodeID = ep.id
                                     if !preserveEpisodeFocusAfterAction {
@@ -239,7 +246,12 @@ struct MediaDetailView: View {
                                 castMembers: castMembers,
                                 client: viewModel.client,
                                 detailGutter: detailGutter,
-                                focusRequestNonce: castFocusNonce
+                                focusRequestNonce: castFocusNonce,
+                                onMoveUp: (detail.mediaType == "movie" || (detail.seasons?.isEmpty ?? true)) ? {
+                                    preserveEpisodeFocusAfterAction = false
+                                    detailScrollPosition.scrollTo(edge: .top)
+                                    heroPlayFocusNonce &+= 1
+                                } : nil
                             ) { member in
                                 selectedCastMember = member
                             }

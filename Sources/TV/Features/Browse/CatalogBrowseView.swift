@@ -28,6 +28,7 @@ struct CatalogBrowseView: View {
     @State private var mountedTracker = MountedEntryCardTracker()
     @State private var focusHandoff = CardFocusHandoffState()
     @State private var filterBarFocusBox = FilterBarFocusBox()
+    @State private var isFilterBarFocused: Bool = false
     @State private var didInitialSubpageFocus: Bool = false
     @State private var filterRestoreFocusNonce: Int = 0
     @State private var lastOpenedCardID: String?
@@ -105,6 +106,9 @@ struct CatalogBrowseView: View {
                     },
                     onFocusPresenceChanged: { isFocused in
                         filterBarFocusBox.isFocused = isFocused
+                        if isFilterBarFocused != isFocused {
+                            isFilterBarFocused = isFocused
+                        }
                         if isFocused {
                             focusHandoff.clear()
                         }
@@ -248,6 +252,11 @@ struct CatalogBrowseView: View {
             .overlay(alignment: .bottom) {
                 LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
             }
+            .onExitCommand(perform: (isRootTab && !isFilterBarFocused) ? {
+                focusHandoff.clear()
+                fallbackFocus = nil
+                filterRestoreFocusNonce &+= 1
+            } : nil)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()

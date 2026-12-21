@@ -30,6 +30,8 @@ struct LibraryHubView: View {
     @State private var focusHandoff = CardFocusHandoffState()
     @State private var ambientGlowBox = FocusedArtworkGlowBox()
     @State private var sortRestoreFocusNonce: Int = 0
+    @State private var filterRestoreFocusNonce: Int = 0
+    @State private var isFilterBarFocused: Bool = false
     @State private var showSortSheet: Bool = false
     @State private var sortModalToken = UUID()
     @State private var lastOpenedCardID: String?
@@ -64,8 +66,12 @@ struct LibraryHubView: View {
                     : nil,
                 entryFocusNonce: contentEntryFocusNonce,
                 sortRestoreFocusNonce: sortRestoreFocusNonce,
+                filterRestoreFocusNonce: filterRestoreFocusNonce,
                 isEntryActive: isActiveTab,
                 onFocusPresenceChanged: { isFocused in
+                    if isFilterBarFocused != isFocused {
+                        isFilterBarFocused = isFocused
+                    }
                     if isFocused {
                         focusHandoff.clear()
                     }
@@ -111,6 +117,11 @@ struct LibraryHubView: View {
             .overlay(alignment: .bottom) {
                 LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
             }
+            .onExitCommand(perform: !isFilterBarFocused ? {
+                focusHandoff.clear()
+                fallbackFocus = nil
+                filterRestoreFocusNonce &+= 1
+            } : nil)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {

@@ -279,6 +279,39 @@ struct LunaUnderlineTabButton: View {
     }
 }
 
+struct LunaUnderlineTabRestingView: View {
+    let title: String
+    var trailingSystemImage: String? = nil
+    let isActive: Bool
+
+    var body: some View {
+        let isDropdownChip = LunaUnderlineTabButton.usesDropdownChipStyle(trailingSystemImage: trailingSystemImage)
+        let shape = Capsule()
+        LunaUnderlineTabLabel(
+            title: title,
+            trailingSystemImage: trailingSystemImage,
+            isActive: isActive
+        )
+        .padding(.horizontal, isDropdownChip ? 22 : 18)
+        .padding(.top, isDropdownChip ? 10 : 8)
+        .padding(.bottom, isDropdownChip ? 10 : 14)
+        .background {
+            if isDropdownChip {
+                shape.fill(LunaUnderlineTabButton.dropdownChipRestingFill)
+            }
+        }
+        .overlay {
+            if isDropdownChip {
+                shape
+                    .strokeBorder(LunaTheme.primaryRestingRimGradient, lineWidth: 1.0)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
+    }
+}
+
 private struct LunaUnderlineTabLabel: View {
     @Environment(\.isFocused) private var isFocused
 

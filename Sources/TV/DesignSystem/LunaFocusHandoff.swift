@@ -1,5 +1,8 @@
 import Observation
 import SwiftUI
+#if os(tvOS)
+import UIKit
+#endif
 
 /// Lightweight focus-driven artwork URL box read exclusively inside `LunaFocusAmbientGlowView`
 /// so moving D-pad focus across cards never invalidates `HomeView` or `LibraryHubView`.
@@ -248,3 +251,89 @@ private struct LunaEntryFocusTargetModifier<Value: Hashable>: ViewModifier {
         }
     }
 }
+
+#if os(tvOS)
+/// Invisible full-width focus-guide bridge (`canBecomeFocused == true`) that intercepts
+/// directional focus crossings across empty `Spacer()` gaps or bar edges and bounces focus
+/// deterministically to a caller-chosen target (e.g. active tab, last filter pill, or active season).
+@MainActor
+struct LunaDirectionalFocusBridge: UIViewRepresentable {
+    let isEnabled: Bool
+    var cooldownSeconds: TimeInterval = 0.12
+    let onAcquireFocus: @MainActor () -> Void
+
+    func makeUIView(context: Context) -> LunaDirectionalFocusBridgeUIView {
+        let view = LunaDirectionalFocusBridgeUIView()
+        view.isBridgeEnabled = isEnabled
+        view.cooldownSeconds = cooldownSeconds
+        view.onAcquireFocus = onAcquireFocus
+        return view
+    }
+
+    func updateUIView(_ uiView: LunaDirectionalFocusBridgeUIView, context: Context) {
+        uiView.isBridgeEnabled = isEnabled
+        uiView.cooldownSeconds = cooldownSeconds
+        uiView.onAcquireFocus = onAcquireFocus
+    }
+}
+
+@MainActor
+final class LunaDirectionalFocusBridgeUIView: UIView {
+    var isBridgeEnabled: Bool = false
+    var cooldownSeconds: TimeInterval = 0.12
+    var onAcquireFocus: (@MainActor () -> Void)?
+    private var isBouncing: Bool = false
+    private var redirectTask: Task<Void, Never>?
+    private var cooldownTask: Task<Void, Never>?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        backgroundColor = .clear
+        isOpaque = false
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            redirectTask?.cancel()
+            redirectTask = nil
+            cooldownTask?.cancel()
+            cooldownTask = nil
+            isBouncing = false
+        }
+    }
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        false
+    }
+
+    override var canBecomeFocused: Bool {
+        isBridgeEnabled && !isBouncing
+    }
+
+    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        super.didUpdateFocus(in: context, with: coordinator)
+        guard context.nextFocusedView === self else { return }
+        isBouncing = true
+        redirectTask?.cancel()
+        cooldownTask?.cancel()
+        redirectTask = Task { @MainActor [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            self?.onAcquireFocus?()
+        }
+        let cooldownNs = UInt64(max(0, cooldownSeconds) * 1_000_000_000)
+        cooldownTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: cooldownNs)
+            guard !Task.isCancelled else { return }
+            self?.isBouncing = false
+        }
+    }
+}
+#endif

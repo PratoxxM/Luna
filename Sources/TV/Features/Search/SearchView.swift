@@ -37,6 +37,7 @@ struct SearchView: View {
     @State private var selectedPerson: TvCastMember?
 
     @State private var searchBarFocusRequestNonce: Int = 0
+    @State private var searchHeaderHeight: CGFloat = ObsidianSearchHeaderMetrics.defaultHeaderHeight
     @State private var didApplyPreviewFieldFocus: Bool = false
     @State private var didApplyPreviewResultFocus: Bool = false
     @State private var lastOpenedCardID: String?
@@ -174,32 +175,43 @@ struct SearchView: View {
     ) -> some View {
         @Bindable var viewModel = viewModel
         #if os(tvOS)
-        NativeTVSearchHost(
-            query: $viewModel.query,
-            placeholder: LunaCopy.searchPlaceholder,
-            isRootTab: isRootTab,
-            isActiveTab: isActiveTab,
-            focusRequestNonce: searchBarFocusRequestNonce,
-            previewFocusSearchField: previewFocusSearchField,
-            previewFocusResults: PreviewLaunchConfiguration.current?.screen == .search
-                && !previewFocusSearchField
-                && !trimmedQuery.isEmpty,
-            onSubmit: {
-                viewModel.commitRecentSearch(session: sessionStore)
-                viewModel.triggerRetry()
-            },
-            onRevealTopBar: {
-                if Self.shouldRevealTopBarOnUpMove(
-                    isRootTab: isRootTab,
-                    isActiveTab: isActiveTab,
-                    directionIsUp: true,
-                    isOnTopSearchField: true
-                ) {
-                    focusSignal.requestClearControlFocus()
-                    subpageVisibility.revealTopBar()
+        VStack(spacing: 0) {
+            NativeTVSearchHost(
+                query: $viewModel.query,
+                placeholder: LunaCopy.searchPlaceholder,
+                isRootTab: isRootTab,
+                isActiveTab: isActiveTab,
+                focusRequestNonce: searchBarFocusRequestNonce,
+                previewFocusSearchField: previewFocusSearchField,
+                onSubmit: {
+                    viewModel.commitRecentSearch(session: sessionStore)
+                    viewModel.triggerRetry()
+                },
+                onRevealTopBar: {
+                    if Self.shouldRevealTopBarOnUpMove(
+                        isRootTab: isRootTab,
+                        isActiveTab: isActiveTab,
+                        directionIsUp: true,
+                        isOnTopSearchField: true
+                    ) {
+                        focusSignal.requestClearControlFocus()
+                        subpageVisibility.revealTopBar()
+                    }
+                },
+                onMoveDownToResults: {
+                    focusSignal.requestEntryFocus(hasActiveQuery: !trimmedQuery.isEmpty)
+                },
+                onMeasuredHeaderHeight: { measured in
+                    if abs(searchHeaderHeight - measured) >= 2.0 {
+                        searchHeaderHeight = measured
+                    }
                 }
-            }
-        ) {
+            )
+            .frame(maxWidth: .infinity)
+            .frame(height: searchHeaderHeight)
+            .clipped()
+            .focusSection()
+
             SearchResultsContentView(
                 viewModel: viewModel,
                 sessionStore: sessionStore,
@@ -213,6 +225,9 @@ struct SearchView: View {
                 onFocusSearchBarAfterClearRecent: {
                     searchBarFocusRequestNonce &+= 1
                 },
+                onFocusSearchBar: {
+                    searchBarFocusRequestNonce &+= 1
+                },
                 onSelectCard: { card, snapshot in
                     lastOpenedCardID = card.id
                     lastOpenedSnapshotIDs = snapshot
@@ -222,6 +237,8 @@ struct SearchView: View {
                     selectedPerson = person
                 }
             )
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
             .environment(sessionStore)
             .environment(sessionStore.comfort)
         }

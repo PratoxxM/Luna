@@ -116,7 +116,6 @@ public final class CatalogBrowseViewModel {
     @ObservationIgnored public var lastSeenRefreshNonce: Int = -1
     @ObservationIgnored public internal(set) var isUnloadedForMemoryWarning: Bool = false
     @ObservationIgnored internal var genreCountsScopeKey: String?
-    @ObservationIgnored internal var norskItemIDsByScope: [String: Set<String>] = [:]
 
     @ObservationIgnored internal var reloadTask: Task<Void, Never>?
     @ObservationIgnored internal var loadMoreTask: Task<Void, Never>?
@@ -431,9 +430,6 @@ public final class CatalogBrowseViewModel {
                 if selectedGenreSlug != nil, let serverGenre = res.genre, selectedGenreLabel != serverGenre.label {
                     selectedGenreLabel = serverGenre.label
                 }
-                if norskOnly && selectedGenreSlug == nil && !res.hasMore {
-                    norskItemIDsByScope[norskScopeKey()] = Set(res.items.map(\.id))
-                }
                 persistSnapshot(
                     for: triggerKey,
                     fetchedAt: Date(),
@@ -560,7 +556,6 @@ public final class CatalogBrowseViewModel {
         genreCounts = [:]
         allGenresTitleCount = nil
         genreCountsScopeKey = nil
-        norskItemIDsByScope = [:]
         currentPage = 1
         hasMore = false
         cachedEtag = nil

@@ -17,6 +17,7 @@ struct DetailSeasonsSectionView: View {
     @Binding var showSeasonPickerSheet: Bool
 
     let onSelectSeason: (Int) -> Void
+    var onMoveUpToHeroPlay: @MainActor () -> Void = {}
     var onEpisodeFocused: ((TvEpisodeCard) -> Void)? = nil
     let onPlayEpisode: (TvEpisodeCard) -> Void
     let onPickEpisodeSource: (TvEpisodeCard) -> Void
@@ -26,9 +27,18 @@ struct DetailSeasonsSectionView: View {
     @State private var didAutoOpenPreviewSeasonPicker: Bool = false
     @State private var episodeScrollPosition = ScrollPosition(idType: String.self)
     @State private var focusedEpisodeBox = FocusedEpisodeBox()
+    @FocusState private var focusedSeasonNumber: Int?
     @FocusState private var isSeasonPickerTriggerFocused: Bool
     @Namespace private var seasonsFocusNamespace
     @Namespace private var episodesFocusNamespace
+
+    nonisolated static func isSeasonTabFocusable(
+        seasonNumber: Int,
+        selectedSeasonNumber: Int,
+        isSeasonBarFocused: Bool
+    ) -> Bool {
+        isSeasonBarFocused || seasonNumber == selectedSeasonNumber
+    }
 
     private var orderedSeasons: [TvSeasonSummary] {
         Self.orderedSeasons(seasons)
@@ -231,19 +241,34 @@ struct DetailSeasonsSectionView: View {
         let metaText = Self.episodesMetaText(episodes: episodes, selectedSeasonSummary: selectedSeasonSummary)
         VStack(alignment: .leading, spacing: 14) {
             if !Self.usesSeasonPickerSheet(seasonCount: displaySeasons.count) {
+                let isSeasonBarFocused = focusedSeasonNumber != nil
                 HStack(alignment: .center, spacing: 12) {
                     ForEach(displaySeasons) { season in
                         let selected = selectedSeasonNumber == season.seasonNumber
-                        LunaUnderlineTabButton(
-                            title: season.localizedName,
-                            isActive: selected
-                        ) {
-                            guard selectedSeasonNumber != season.seasonNumber else { return }
-                            selectedSeasonNumber = season.seasonNumber
-                            onSelectSeason(season.seasonNumber)
+                        let canFocus = Self.isSeasonTabFocusable(
+                            seasonNumber: season.seasonNumber,
+                            selectedSeasonNumber: selectedSeasonNumber,
+                            isSeasonBarFocused: isSeasonBarFocused
+                        )
+                        if canFocus {
+                            LunaUnderlineTabButton(
+                                title: season.localizedName,
+                                isActive: selected
+                            ) {
+                                guard selectedSeasonNumber != season.seasonNumber else { return }
+                                selectedSeasonNumber = season.seasonNumber
+                                onSelectSeason(season.seasonNumber)
+                            }
+                            .id(season.seasonNumber)
+                            .focused($focusedSeasonNumber, equals: season.seasonNumber)
+                            .prefersDefaultFocus(selected, in: seasonsFocusNamespace)
+                        } else {
+                            LunaUnderlineTabRestingView(
+                                title: season.localizedName,
+                                isActive: selected
+                            )
+                            .id(season.seasonNumber)
                         }
-                        .id(season.seasonNumber)
-                        .prefersDefaultFocus(selected, in: seasonsFocusNamespace)
                     }
 
                     Spacer(minLength: 16)
@@ -257,8 +282,15 @@ struct DetailSeasonsSectionView: View {
                 }
                 .padding(.leading, detailGutter - 18)
                 .padding(.trailing, detailGutter)
+                .defaultFocus($focusedSeasonNumber, selectedSeasonNumber, priority: .automatic)
                 .focusScope(seasonsFocusNamespace)
                 .focusSection()
+                .onMoveCommand { direction in
+                    if direction == .up {
+                        focusedSeasonNumber = nil
+                        onMoveUpToHeroPlay()
+                    }
+                }
             } else {
                 HStack(alignment: .center, spacing: 16) {
                     let activeName = selectedSeasonSummary?.localizedName
@@ -285,7 +317,30 @@ struct DetailSeasonsSectionView: View {
                 .padding(.horizontal, detailGutter)
                 .focusScope(seasonsFocusNamespace)
                 .focusSection()
+                .onMoveCommand { direction in
+                    if direction == .up {
+                        isSeasonPickerTriggerFocused = false
+                        onMoveUpToHeroPlay()
+                    }
+                }
             }
+
+            #if os(tvOS)
+            if !episodes.isEmpty {
+                LunaDirectionalFocusBridge(
+                    isEnabled: focusedSeasonNumber == nil && !isSeasonPickerTriggerFocused,
+                    cooldownSeconds: 0.12
+                ) {
+                    if Self.usesSeasonPickerSheet(seasonCount: displaySeasons.count) {
+                        isSeasonPickerTriggerFocused = true
+                    } else {
+                        focusedSeasonNumber = selectedSeasonSummary?.seasonNumber ?? selectedSeasonNumber
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 6, maxHeight: 6)
+                .focusEffectDisabled(true)
+            }
+            #endif
 
             if isLoadingEpisodes && episodes.isEmpty {
                 LunaLoadingRow(message: "Henter episoder…")

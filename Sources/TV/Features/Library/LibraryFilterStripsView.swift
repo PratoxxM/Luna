@@ -13,6 +13,7 @@ struct LibraryFilterStripsView: View {
     var resultCountText: String? = nil
     let entryFocusNonce: Int
     let sortRestoreFocusNonce: Int
+    var filterRestoreFocusNonce: Int = 0
     let isEntryActive: Bool
     var onFocusPresenceChanged: @MainActor (Bool) -> Void = { _ in }
     let onScrollToTop: @MainActor () -> Void
@@ -24,7 +25,8 @@ struct LibraryFilterStripsView: View {
     @Namespace private var headerFocusNamespace
 
     var body: some View {
-        HStack(alignment: .center, spacing: 24) {
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 24) {
             LunaFilterSegmentedRail(
                 options: LibraryFilterSection.allCases.map {
                     LunaSegmentedOption($0, title: $0.label)
@@ -66,8 +68,22 @@ struct LibraryFilterStripsView: View {
         }
         .padding(.horizontal, LunaTheme.horizontalGutter)
         .padding(.vertical, 8)
+        .defaultFocus($focusedControl, lastFocusedControl, priority: .automatic)
         .focusScope(headerFocusNamespace)
         .focusSection()
+
+        #if os(tvOS)
+        LunaDirectionalFocusBridge(
+            isEnabled: focusedControl == nil,
+            cooldownSeconds: 0.12
+        ) {
+            focusedControl = lastFocusedControl
+            onScrollToTop()
+        }
+        .frame(maxWidth: .infinity, minHeight: 6, maxHeight: 6)
+        .focusEffectDisabled(true)
+        #endif
+        }
         .onAppear {
             if focusedControl == nil {
                 lastFocusedControl = .section(viewModel.activeSection)
@@ -98,6 +114,14 @@ struct LibraryFilterStripsView: View {
             focus: $focusedControl,
             target: { .sort },
             onTrigger: nil
+        )
+        .lunaEntryFocusTarget(
+            nonce: filterRestoreFocusNonce,
+            isActive: isEntryActive,
+            triggerOnInitialNonZeroNonce: false,
+            focus: $focusedControl,
+            target: { lastFocusedControl },
+            onTrigger: onScrollToTop
         )
         .onMoveCommand { direction in
             if direction == .down {

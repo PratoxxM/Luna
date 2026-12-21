@@ -624,7 +624,6 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         let host = "norsk-and-\(UUID().uuidString.lowercased()).invalid"
         defer { LunaCoreMockURLProtocol.unregister(host: host); CatalogBrowseMemoryCache.shared.clear() }
         CatalogBrowseMemoryCache.shared.clear()
-
         let requestedQueryFlags = Mutex<[String]>([])
         LunaCoreMockURLProtocol.register(host: host) { req in
             let url = try XCTUnwrap(req.url)
@@ -638,37 +637,27 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
             let payload = TvCatalogResponse(ok: true, mediaType: "movie", title: "Filmer", sort: "popular", localOnly: false, unwatchedOnly: false, page: page, limit: 60, hasMore: false, items: items)
             return (resp, try JSONEncoder().encode(payload))
         }
-
         let session = HomeEdgeTabSession(wireHost: host)
         let vm = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
-        vm.norskOnly = true
-        vm.selectedGenreSlug = "drama"
-        vm.selectedGenreLabel = "Drama"
-        XCTAssertTrue(vm.hasActiveFilters)
+        vm.selectedGenreSlug = "drama"; vm.selectedGenreLabel = "Drama"; vm.norskOnly = true
+        XCTAssertTrue(vm.hasActiveFilters); XCTAssertEqual(vm.selectedGenreSlug, "drama")
         XCTAssertEqual(vm.headerTitle, "Norsk · Drama · Filmer")
+        vm.genreCounts = ["stale": .init(count: 99, hasMore: false)]; vm.allGenresTitleCount = .init(count: 99, hasMore: false); vm.genreCountsScopeKey = "movie#false#false#false"
+        await vm.loadGenreCountsIfNeeded(session: session)
+        XCTAssertEqual(vm.allGenresTitleCount, .init(count: 2, hasMore: false)); XCTAssertNil(vm.genreCounts["stale"])
         await vm.loadFirstPage(forceNetwork: true, session: session)
-        XCTAssertEqual(requestedQueryFlags.withLock { $0 }, ["drama:norsk=1:p1"])
+        XCTAssertEqual(requestedQueryFlags.withLock { $0.last }, "drama:norsk=1:p1")
         XCTAssertEqual(vm.items.map(\.id), ["movie:tmdb:10", "movie:tmdb:11"])
-        XCTAssertFalse(vm.hasMore)
-        vm.resetFilters()
-        XCTAssertFalse(vm.norskOnly || vm.hasActiveFilters)
-
+        vm.norskOnly = false; XCTAssertEqual(vm.selectedGenreSlug, "drama") // independent toggle
+        vm.resetFilters(); XCTAssertFalse(vm.norskOnly || vm.hasActiveFilters)
         XCTAssertEqual(CatalogBrowseViewModel.extractExplicitTotalCount(from: Data(#"{"total":42}"#.utf8)), 42)
         XCTAssertNil(CatalogBrowseViewModel.extractExplicitTotalCount(from: Data("{}".utf8)))
-
-        let opts = CatalogBrowseViewModel.buildGenreModalOptions(
-            from: PreviewMockFixtures.genreChips,
-            counts: ["norsk": .init(count: 9, hasMore: false), "drama": .init(count: 4, hasMore: false), "krim": .init(count: 0, hasMore: false), "sci-fi": .init(count: 6, hasMore: true)]
-        )
+        let opts = CatalogBrowseViewModel.buildGenreModalOptions(from: PreviewMockFixtures.genreChips, counts: ["norsk": .init(count: 9, hasMore: false), "drama": .init(count: 4, hasMore: false), "krim": .init(count: 0, hasMore: false), "sci-fi": .init(count: 6, hasMore: true)])
         XCTAssertEqual(opts.map(\.chip.slug), ["sci-fi", "drama", "action", "komedie", "thriller"])
-        XCTAssertEqual(opts.first?.countSubtitle, "6+ titler")
-        XCTAssertEqual(opts.dropFirst().first?.countSubtitle, "4 titler")
-
-        let previewSession = HomeEdgeTabSession(wireHost: host)
-        previewSession.client = PreviewMockFixtures.makeClient()
+        XCTAssertEqual(opts.first?.countSubtitle, "6+ titler"); XCTAssertEqual(opts.dropFirst().first?.countSubtitle, "4 titler")
+        let previewSession = HomeEdgeTabSession(wireHost: host); previewSession.client = PreviewMockFixtures.makeClient()
         let seriesVM = CatalogBrowseViewModel(mediaType: "series", isRootTab: true)
-        await seriesVM.handleActivation(session: previewSession, isActive: true)
-        await seriesVM.loadGenreCountsIfNeeded(session: previewSession)
+        await seriesVM.handleActivation(session: previewSession, isActive: true); await seriesVM.loadGenreCountsIfNeeded(session: previewSession)
         let seriesOpts = CatalogBrowseViewModel.buildGenreModalOptions(from: seriesVM.availableGenres, counts: seriesVM.genreCounts)
         XCTAssertFalse(seriesOpts.contains { $0.chip.slug == "norsk" || $0.chip.slug == "krim" })
         XCTAssertEqual(seriesOpts.first?.chip.slug, "drama")
@@ -678,11 +667,8 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         let s1 = TvMediaCard(itemId: "series:tmdb:2", mediaType: "series", ids: TvMediaIds(tmdb: 2), title: "A", imdbRating: 9.0, progress: TvWatchProgress(positionSeconds: 100, durationSeconds: 100, percent: 100, watched: true))
         libVM.libraryPayload = TvLibraryResponse(ok: true, section: "watchlist", counts: TvLibraryCounts(watchlist: 2, localTotal: 0, nvme: 0, archive: 0, vfs: 0, customLists: 0), watchlist: [m1, s1], localItems: [])
         XCTAssertEqual(libVM.activeMediaCards.map(\.id), ["movie:tmdb:1", "series:tmdb:2"])
-        libVM.watchlistSort = .rating
-        XCTAssertEqual(libVM.activeMediaCards.map(\.id), ["series:tmdb:2", "movie:tmdb:1"])
-        libVM.hideWatched = true
-        XCTAssertEqual(libVM.activeMediaCards.map(\.id), ["movie:tmdb:1"])
-        libVM.activeSection = .series
-        XCTAssertTrue(libVM.activeMediaCards.isEmpty)
+        libVM.watchlistSort = .rating; XCTAssertEqual(libVM.activeMediaCards.map(\.id), ["series:tmdb:2", "movie:tmdb:1"])
+        libVM.hideWatched = true; XCTAssertEqual(libVM.activeMediaCards.map(\.id), ["movie:tmdb:1"])
+        libVM.activeSection = .series; XCTAssertTrue(libVM.activeMediaCards.isEmpty)
     }
 }

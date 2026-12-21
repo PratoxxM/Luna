@@ -6,6 +6,7 @@ struct DetailCastSectionView: View {
     let detailGutter: CGFloat
     var sectionTitle: String = LunaCopy.castSectionTitle
     var focusRequestNonce: Int = 0
+    var onMoveUp: (@MainActor () -> Void)? = nil
     var onSelectCastMember: ((TvCastMember) -> Void)? = nil
 
     @FocusState private var focusedCastIndex: Int?
@@ -42,6 +43,11 @@ struct DetailCastSectionView: View {
                 .lunaTrailingEdgeFade(width: 96, verticalBleed: 64, leadingBleed: 48)
                 .focusScope(castFocusNamespace)
                 .focusSection()
+                .onMoveCommand { direction in
+                    if direction == .up, let onMoveUp {
+                        onMoveUp()
+                    }
+                }
                 .lunaEntryFocusTarget(
                     nonce: focusRequestNonce,
                     isActive: true,
