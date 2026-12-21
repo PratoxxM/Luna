@@ -143,7 +143,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         }
 
         let vm = h.vm
-        vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-tp-1", source: "infinidysk", tier: "vfs", declaredDurationSeconds: 7200)
+        vm.activeSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-tp-1", source: "local", tier: "nvme", declaredDurationSeconds: 7200)
         vm.isResolving = false
         vm.durationSeconds = 7200
 
