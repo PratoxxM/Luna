@@ -19,24 +19,32 @@ public struct LunaPlayerSurface: View {
 /// Keeps a hidden `AetherPlayerView` at the bottom of `AetherEngine.boundSurfaces` so dismissing
 /// the fullscreen player modal for in-app Picture-in-Picture automatically hands the live layer
 /// back to this window-anchored surface in the same run-loop turn.
-public struct LunaPiPAnchorSurface: UIViewRepresentable {
+public struct LunaPiPAnchorSurface: View {
     private let engine: LunaPlaybackEngine
 
     public init(engine: LunaPlaybackEngine) {
         self.engine = engine
     }
 
-    public func makeUIView(context: Context) -> AetherPlayerView {
+    public var body: some View {
+        LunaPiPAnchorRepresentable(engine: engine)
+    }
+}
+
+private struct LunaPiPAnchorRepresentable: UIViewRepresentable {
+    let engine: LunaPlaybackEngine
+
+    func makeUIView(context: Context) -> AetherPlayerView {
         let view = AetherPlayerView()
         engine.aetherEngine.bind(view: view)
         return view
     }
 
-    public func updateUIView(_ uiView: AetherPlayerView, context: Context) {
+    func updateUIView(_ uiView: AetherPlayerView, context: Context) {
         // Deliberately no-op so parent SwiftUI re-renders never steal the layer from fullscreen playback.
     }
 
-    public static func dismantleUIView(_ uiView: AetherPlayerView, coordinator: ()) {
+    static func dismantleUIView(_ uiView: AetherPlayerView, coordinator: ()) {
         MainActor.assumeIsolated {
             uiView.bindingEngine?.unbind(view: uiView)
         }
