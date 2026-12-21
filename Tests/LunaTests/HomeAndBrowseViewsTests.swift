@@ -214,7 +214,7 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         XCTAssertFalse(SearchView.shouldShowKindFilterRow(trimmedQuery: ""))
         XCTAssertTrue(SearchView.shouldShowKindFilterRow(trimmedQuery: "Eksempel"))
         XCTAssertEqual(SearchView.clearRecentHistoryIconName, "xmark.circle")
-        XCTAssertLessThan(ObsidianSearchContainerViewController.resultsTopInsetAdjustment, 0)
+        XCTAssertEqual(ObsidianSearchContainerViewController.resultsTopInsetAdjustment, 0, accuracy: 0.1)
         XCTAssertLessThan(SearchView.activeSearchSectionSpacing, SearchView.idleSearchSectionSpacing)
 
         let textFieldHost = UIHostingController(rootView: LunaTextField(LunaCopy.searchPlaceholder, text: .constant(""), leadingSystemImage: "magnifyingglass").environment(store.comfort))
@@ -244,6 +244,7 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         XCTAssertEqual(searchContainers.first?.searchController.obscuresBackgroundDuringPresentation, false)
         XCTAssertEqual(searchContainers.first?.searchController.searchBar.keyboardAppearance, .dark)
         XCTAssertEqual(searchContainers.first?.resultsHostingController.safeAreaRegions, [.container, .keyboard])
+        XCTAssertNil(searchContainers.first?.resultsHostingController.contentScrollView(for: .top))
         XCTAssertTrue(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("123"))
         XCTAssertTrue(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("SPACE"))
         XCTAssertFalse(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("a"))

@@ -52,8 +52,6 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
         searchController.overrideUserInterfaceStyle = .dark
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.hidesNavigationBarDuringPresentation = false
-        searchController.automaticallyShowsSearchResultsController = false
-        searchController.showsSearchResultsController = true
         searchController.searchResultsUpdater = context.coordinator
 
         let bar = searchController.searchBar
@@ -518,13 +516,20 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         let bar = searchController.searchBar
         if bar.isHidden { bar.isHidden = false }
         if bar.alpha < 0.99 { bar.alpha = 1.0 }
+        if bar.transform.ty < -0.5 { bar.transform.ty = 0 }
+        if bar.frame.origin.y < -0.5 { bar.frame.origin.y = 0 }
         let resultsView = resultsHostingController.viewIfLoaded
-        for subview in view.subviews where subview !== resultsView && subview !== topEscapeSentinel {
-            if subview.transform.ty < -0.5 {
-                subview.transform.ty = 0
-            }
-            if subview.frame.origin.y < -0.5 {
-                subview.frame.origin.y = 0
+        var parentViews: [UIView] = [view]
+        if let searchView = searchController.viewIfLoaded, searchView !== view {
+            parentViews.append(searchView)
+        }
+        for parent in parentViews {
+            for subview in parent.subviews where subview !== topEscapeSentinel {
+                if let resultsView, subview === resultsView || resultsView.isDescendant(of: subview) {
+                    continue
+                }
+                if subview.transform.ty < -0.5 { subview.transform.ty = 0 }
+                if subview.frame.origin.y < -0.5 { subview.frame.origin.y = 0 }
             }
         }
     }
