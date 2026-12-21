@@ -139,7 +139,8 @@ struct SettingsView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .frame(width: 324, maxHeight: .infinity, alignment: .topLeading)
+            .frame(width: 324, alignment: .topLeading)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
             .padding(.top, 12)
             .focusScope(settingsSidebarNamespace)
             .focusSection()
