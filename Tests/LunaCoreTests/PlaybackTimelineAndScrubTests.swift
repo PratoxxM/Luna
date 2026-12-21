@@ -208,4 +208,49 @@ final class PlaybackTimelineAndScrubTests: XCTestCase {
         XCTAssertEqual(stacked[0].minY, 84, accuracy: 0.5)
         XCTAssertEqual(stacked[1].minY, stacked[0].maxY + 8.0, accuracy: 0.5)
     }
+
+    // MARK: - SleepTimerStateMachine
+
+    func testSleepTimerStateMachineTimedChoicesCountdownAndExpiry() {
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var timer = SleepTimerStateMachine()
+
+        XCTAssertEqual(SleepTimerOption.allCases, [.off, .minutes15, .minutes30, .minutes45, .minutes60, .afterEpisode])
+        XCTAssertFalse(timer.isActive)
+        XCTAssertFalse(timer.suppressesAutoPlayNextEpisode)
+        XCTAssertNil(timer.formattedRemainingBadge(at: start))
+
+        timer.select(.minutes15, now: start)
+        XCTAssertTrue(timer.isActive)
+        XCTAssertEqual(timer.selection.durationSeconds, 900)
+        XCTAssertEqual(timer.formattedRemainingBadge(at: start), "15:00")
+        XCTAssertEqual(timer.formattedRemainingBadge(at: start.addingTimeInterval(65)), "13:55")
+        XCTAssertEqual(timer.evaluateTick(now: start.addingTimeInterval(899)), .none)
+        XCTAssertEqual(timer.evaluateTick(now: start.addingTimeInterval(900)), .pauseAndFlushProgress)
+        XCTAssertFalse(timer.isActive)
+        XCTAssertNil(timer.formattedRemainingBadge(at: start.addingTimeInterval(901)))
+        // Idempotent after expiry
+        XCTAssertEqual(timer.evaluateTick(now: start.addingTimeInterval(905)), .none)
+
+        timer.select(.minutes45, now: start)
+        XCTAssertEqual(timer.remainingSeconds(at: start), 2700)
+        timer.cancel()
+        XCTAssertEqual(timer.selection, .off)
+        XCTAssertFalse(timer.isActive)
+    }
+
+    func testSleepTimerAfterEpisodeSuppressesAutoPlayAndCompletesOnce() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        var timer = SleepTimerStateMachine()
+        timer.select(.afterEpisode, now: now)
+
+        XCTAssertTrue(timer.isActive)
+        XCTAssertTrue(timer.suppressesAutoPlayNextEpisode)
+        XCTAssertEqual(timer.formattedRemainingBadge(at: now), "Etter episoden")
+        XCTAssertEqual(timer.evaluateTick(now: now.addingTimeInterval(7200)), .none)
+        XCTAssertEqual(timer.evaluatePlaybackEnded(), .completeEpisodeAndDismiss)
+        XCTAssertFalse(timer.isActive)
+        XCTAssertFalse(timer.suppressesAutoPlayNextEpisode)
+        XCTAssertEqual(timer.evaluatePlaybackEnded(), .none)
+    }
 }

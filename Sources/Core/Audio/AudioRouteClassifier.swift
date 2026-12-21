@@ -216,4 +216,21 @@ public enum AudioRouteClassifier: Sendable {
             binauralEnabled: binauralEnabled
         )
     }
+
+    public static func sonosAceRouteTransitionToast(
+        from previous: AudioRouteClassification,
+        to next: AudioRouteClassification
+    ) -> String? {
+        if !previous.isSonosAce && next.isSonosAce {
+            return next.shortBadgeLabel
+        }
+        if previous.isSonosAce && next.isSonosAce
+            && previous.primaryOutput?.portKind != next.primaryOutput?.portKind {
+            return next.shortBadgeLabel
+        }
+        if previous.isSonosAce && !next.isSonosAce {
+            return "Sonos Ace frakoblet · \(next.shortBadgeLabel)"
+        }
+        return nil
+    }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import LunaEngine
 
 enum MobileOfflinePlaybackAdapter {
@@ -210,6 +211,7 @@ final class MobileOfflinePlaybackController {
         guard !didStart else { return }
         didStart = true
         viewModel.bindEnginePublishersIfNeeded()
+        viewModel.sessionController.engineOwnerToken = PlayerAudioSessionCoordinator.shared.claimEngineOwnership()
         viewModel.qosReporter.cancelHeartbeatOnly()
         viewModel.activeClient = nil
 
@@ -288,6 +290,16 @@ final class MobileOfflinePlaybackController {
         }
     }
 
+    func flushProgress(viewModel: PlayerViewModel, engine: LunaPlaybackEngine, completed: Bool) {
+        recordCurrentProgress(engine: engine, viewModel: viewModel, completed: completed, isPeriodic: false)
+        if syncCoordinator.isServerReachable, let client = clientProvider() {
+            let coordinator = syncCoordinator
+            Task { @MainActor in
+                await coordinator.flushIfPossible(transport: client)
+            }
+        }
+    }
+
     func finalizeAndStop(viewModel: PlayerViewModel, engine: LunaPlaybackEngine) {
         guard !didFinalize else { return }
         didFinalize = true
@@ -295,6 +307,7 @@ final class MobileOfflinePlaybackController {
         periodicSaveTask = nil
         let completed = viewModel.playbackPhase == .ended
         recordCurrentProgress(engine: engine, viewModel: viewModel, completed: completed)
+        UIApplication.shared.isIdleTimerDisabled = false
         viewModel.cancelAllSessionTasks()
         viewModel.cancellables.removeAll()
         viewModel.didBindEnginePublishers = false

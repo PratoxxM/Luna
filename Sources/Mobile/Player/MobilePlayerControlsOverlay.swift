@@ -6,10 +6,18 @@ struct MobilePlayerControlsOverlay: View {
     let viewModel: PlayerViewModel
     let title: String
     let subtitle: String?
+    let skipStep: SkipStepPreset
+    let sleepTimerBadgeText: String?
+    let isPictureInPicturePossible: Bool
+    let isAspectFill: Bool
+    let isLandscapeLocked: Bool
     let onClose: () -> Void
     let onTogglePlayPause: () -> Void
     let onSkipBackward: () -> Void
     let onSkipForward: () -> Void
+    let onStartPiP: () -> Void
+    let onToggleAspectFill: () -> Void
+    let onToggleLandscapeLock: () -> Void
     let onOpenTracks: () -> Void
 
     var body: some View {
@@ -34,19 +42,13 @@ struct MobilePlayerControlsOverlay: View {
                 endPoint: .bottom
             )
             .ignoresSafeArea()
+            .allowsHitTesting(false)
         )
     }
 
     private var topBar: some View {
-        HStack(spacing: 12) {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(LunaTheme.Font.pillIcon)
-                    .foregroundStyle(LunaTheme.linenPrimary)
-                    .padding(10)
-                    .background(Circle().fill(LunaTheme.surfacePanel.opacity(0.82)))
-            }
-            .buttonStyle(.plain)
+        HStack(spacing: 10) {
+            circleIconButton(systemImage: "xmark", action: onClose)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -61,27 +63,69 @@ struct MobilePlayerControlsOverlay: View {
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 8)
+
+            if let sleepTimerBadgeText {
+                MobileSleepTimerBadge(text: sleepTimerBadgeText)
+            }
 
             MobileAudioRouteBadge(classification: viewModel.trackController.audioRouteClassification)
 
-            Button(action: onOpenTracks) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(LunaTheme.Font.pillIcon)
-                    .foregroundStyle(LunaTheme.linenPrimary)
-                    .padding(10)
-                    .background(Circle().fill(LunaTheme.surfacePanel.opacity(0.82)))
+            if isPictureInPicturePossible {
+                circleIconButton(systemImage: "pip.enter", action: onStartPiP)
             }
-            .buttonStyle(.plain)
+
+            circleIconButton(
+                systemImage: isAspectFill
+                    ? "arrow.down.right.and.arrow.up.left"
+                    : "arrow.up.left.and.arrow.down.right",
+                highlighted: isAspectFill,
+                action: onToggleAspectFill
+            )
+
+            circleIconButton(
+                systemImage: isLandscapeLocked ? "lock.rotation" : "rectangle.landscape.rotate",
+                highlighted: isLandscapeLocked,
+                action: onToggleLandscapeLock
+            )
+
+            circleIconButton(systemImage: "slider.horizontal.3", action: onOpenTracks)
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
     }
 
+    private func circleIconButton(
+        systemImage: String,
+        highlighted: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(LunaTheme.Font.pillIcon)
+                .foregroundStyle(highlighted ? LunaTheme.champagneLight : LunaTheme.linenPrimary)
+                .padding(10)
+                .background(
+                    Circle().fill(
+                        highlighted
+                            ? LunaTheme.emphasizedSelectedPillFill
+                            : LunaTheme.surfacePanel.opacity(0.82)
+                    )
+                )
+                .overlay(
+                    Circle().strokeBorder(
+                        highlighted ? LunaTheme.champagneLight.opacity(0.55) : .clear,
+                        lineWidth: 0.9
+                    )
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
     private var centerControls: some View {
         HStack(spacing: 42) {
             Button(action: onSkipBackward) {
-                Image(systemName: "gobackward.10")
+                Image(systemName: MobileSkipSymbol.backward(for: skipStep))
                     .font(LunaTheme.Font.largeStatusIcon)
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
             }
@@ -98,7 +142,7 @@ struct MobilePlayerControlsOverlay: View {
             .buttonStyle(.plain)
 
             Button(action: onSkipForward) {
-                Image(systemName: "goforward.10")
+                Image(systemName: MobileSkipSymbol.forward(for: skipStep))
                     .font(LunaTheme.Font.largeStatusIcon)
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
             }

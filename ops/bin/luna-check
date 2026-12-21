@@ -584,7 +584,7 @@ CLOCK_ALLOWED = {
     "PlayerEnginePublishers.swift",
     "PlayerTransportProtocol.swift",
 }
-TELEM_ALLOWED = {"NerdHUDView.swift", "PlayerEnginePublishers.swift", "PlayerTransportProtocol.swift"}
+TELEM_ALLOWED = {"NerdHUDView.swift", "MobileSleepTimerAndAudioHUD.swift", "PlayerEnginePublishers.swift", "PlayerTransportProtocol.swift"}
 CLOCK_REF_RE = re.compile(r"\b(?:Luna)?PlaybackClock\b|\bclock\.(?:\$|(?:currentTime|sourceTime|bufferedPosition)Publisher\b)|\.\$(?:currentTime|sourceTime|bufferedPosition)\b|\.(?:currentTime|sourceTime|bufferedPosition)Publisher\b")
 TELEM_REF_RE = re.compile(r"\b(?:Luna)?EngineDiagnostics\b|\bdiagnostics\.(?:\$|(?:liveTelemetry|sessionCacheStatus)Publisher\b)|\.\$(?:liveTelemetry|sessionCacheStatus)\b|\.(?:liveTelemetry|sessionCacheStatus)Publisher\b")
 

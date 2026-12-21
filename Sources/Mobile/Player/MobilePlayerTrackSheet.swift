@@ -4,12 +4,14 @@ import LunaEngine
 struct MobilePlayerTrackSheet: View {
     let viewModel: PlayerViewModel
     @Bindable var comfort: ComfortPreferences
+    let sleepTimerController: MobileSleepTimerController
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    bedroomAndDiagnosticsSection
                     spatialAudioSection
                     audioTracksSection
                     subtitleSection
@@ -27,6 +29,19 @@ struct MobilePlayerTrackSheet: View {
                         .foregroundStyle(LunaTheme.champagneLight)
                 }
             }
+        }
+    }
+
+    private var bedroomAndDiagnosticsSection: some View {
+        sectionCard("Soverom & diagnose") {
+            MobileSleepTimerSection(controller: sleepTimerController)
+            Divider().overlay(LunaTheme.warmSpecular.opacity(0.08))
+            Toggle(isOn: $comfort.showNerdHUD) {
+                Text("Teknisk oversikt (NerdHUD)")
+                    .font(LunaTheme.Font.subtitle)
+                    .foregroundStyle(LunaTheme.linenPrimary)
+            }
+            .tint(LunaTheme.champagneLight)
         }
     }
 

@@ -87,4 +87,34 @@ final class AudioRouteAndBinauralTests: XCTestCase {
         XCTAssertEqual(resolved.hardwareProfile, "mobile-oled-binaural")
         XCTAssertEqual(resolved.roomName, "")
     }
+
+    func testSonosAceRouteTransitionToasts() {
+        let speaker = AudioRouteClassifier.classify(outputs: [
+            AudioOutputRouteDescriptor(portUID: "spk", portName: "iPhone Speaker", portKind: .builtInSpeaker),
+        ])
+        let aceBT = AudioRouteClassifier.classify(outputs: [
+            AudioOutputRouteDescriptor(portUID: "ace-bt", portName: "Sonos Ace", portKind: .bluetoothA2DP),
+        ])
+        let aceUSB = AudioRouteClassifier.classify(outputs: [
+            AudioOutputRouteDescriptor(portUID: "ace-usb", portName: "Sonos Ace Audio", portKind: .usbAudio),
+        ])
+        let airPlay = AudioRouteClassifier.classify(outputs: [
+            AudioOutputRouteDescriptor(portUID: "ap", portName: "Living Room", portKind: .airPlay),
+        ])
+
+        XCTAssertEqual(
+            AudioRouteClassifier.sonosAceRouteTransitionToast(from: speaker, to: aceBT),
+            "Sonos Ace · BT · Romlyd"
+        )
+        XCTAssertEqual(
+            AudioRouteClassifier.sonosAceRouteTransitionToast(from: aceBT, to: aceUSB),
+            "Sonos Ace · USB-C · Romlyd"
+        )
+        XCTAssertEqual(
+            AudioRouteClassifier.sonosAceRouteTransitionToast(from: aceBT, to: speaker),
+            "Sonos Ace frakoblet · Høyttaler"
+        )
+        XCTAssertNil(AudioRouteClassifier.sonosAceRouteTransitionToast(from: speaker, to: airPlay))
+        XCTAssertNil(AudioRouteClassifier.sonosAceRouteTransitionToast(from: aceBT, to: aceBT))
+    }
 }

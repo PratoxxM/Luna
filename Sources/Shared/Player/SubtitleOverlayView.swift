@@ -20,6 +20,7 @@ struct SubtitleOverlayView: View {
     var isNerdHUDVisible: Bool = false
     var activeSeriesOverlay: ActiveSeriesOverlayKind = .none
     var isScrubbing: Bool = false
+    var horizontalMarginOverride: CGFloat? = nil
 
     @State private var clockBox = SubtitleClockBox()
     @State private var visibleCues: [LunaSubtitleCue] = []
@@ -316,8 +317,8 @@ struct SubtitleOverlayView: View {
                 renderTextCue(entry, rangeMode: rangeMode, luminanceSpec: luminanceSpec)
             }
         }
-        .padding(.leading, verticalSlot == .top ? placement.leadingInset : 120)
-        .padding(.trailing, verticalSlot == .top ? placement.trailingInset : 120)
+        .padding(.leading, horizontalMarginOverride ?? (verticalSlot == .top ? placement.leadingInset : 120))
+        .padding(.trailing, horizontalMarginOverride ?? (verticalSlot == .top ? placement.trailingInset : 120))
         .padding(.top, verticalSlot == .top ? placement.topInset : 0)
         .padding(.bottom, verticalSlot == .bottom ? placement.bottomInset : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)

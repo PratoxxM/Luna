@@ -4,6 +4,8 @@ import UIKit
 import LunaEngine
 
 final class LunaMobileAppDelegate: NSObject, UIApplicationDelegate {
+    @MainActor static var orientationMaskOverride: UIInterfaceOrientationMask? = nil
+
     func application(
         _ application: UIApplication,
         handleEventsForBackgroundURLSession identifier: String,
@@ -13,6 +15,15 @@ final class LunaMobileAppDelegate: NSObject, UIApplicationDelegate {
             identifier: identifier,
             completionHandler: completionHandler
         )
+    }
+
+    func application(
+        _ application: UIApplication,
+        supportedInterfaceOrientationsFor window: UIWindow?
+    ) -> UIInterfaceOrientationMask {
+        MainActor.assumeIsolated {
+            Self.orientationMaskOverride ?? .allButUpsideDown
+        }
     }
 }
 

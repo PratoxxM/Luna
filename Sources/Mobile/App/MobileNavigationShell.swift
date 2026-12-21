@@ -62,12 +62,31 @@ struct MobileNavigationShell: View {
     @State private var iPadDetailPath = NavigationPath()
     @State private var showSettingsSheet = false
     @State private var activeOfflineManifest: OfflineDownloadManifest?
+    @State private var pipCoordinator: MobilePiPCoordinator
     @State private var homeViewModel = HomeViewModel()
     @State private var moviesViewModel = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
     @State private var seriesViewModel = CatalogBrowseViewModel(mediaType: "series", isRootTab: true)
     @State private var libraryViewModel = LibraryViewModel()
     @State private var searchViewModel = SearchViewModel(isRootTab: true)
     @State private var routeClassification = PlayerAudioSessionCoordinator.shared.activeRouteClassification()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(
+        session: AppSessionStore,
+        playbackEngine: LunaPlaybackEngine,
+        downloadManager: OfflineDownloadManager,
+        progressQueue: OfflineProgressQueue,
+        syncCoordinator: OfflineSyncCoordinator,
+        onRetryConnection: @escaping () -> Void
+    ) {
+        self.session = session
+        self.playbackEngine = playbackEngine
+        self.downloadManager = downloadManager
+        self.progressQueue = progressQueue
+        self.syncCoordinator = syncCoordinator
+        self.onRetryConnection = onRetryConnection
+        _pipCoordinator = State(initialValue: MobilePiPCoordinator(engine: playbackEngine))
+    }
 
     private var activePlayerTarget: Binding<MobilePlayerLaunchTarget?> {
         Binding(
@@ -112,6 +131,13 @@ struct MobileNavigationShell: View {
                     }
                     .tint(LunaTheme.champagneLight)
                 }
+                .background(
+                    LunaPiPAnchorSurface(engine: playbackEngine)
+                        .frame(width: 1, height: 1)
+                        .opacity(0.001)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                )
             } else {
                 MobilePairingView(session: session)
             }
@@ -124,11 +150,15 @@ struct MobileNavigationShell: View {
                     offlineManifest: nil,
                     session: session,
                     engine: playbackEngine,
+                    pipCoordinator: pipCoordinator,
                     downloadManager: downloadManager,
                     progressQueue: progressQueue,
                     syncCoordinator: syncCoordinator,
                     onDismiss: {
                         session.activePlaybackTarget = nil
+                    },
+                    onRestoreFromPiP: { restoredTarget in
+                        restoreTargetFromPiP(restoredTarget)
                     }
                 )
                 .interactiveDismissDisabled()
@@ -138,15 +168,35 @@ struct MobileNavigationShell: View {
                     offlineManifest: manifest,
                     session: session,
                     engine: playbackEngine,
+                    pipCoordinator: pipCoordinator,
                     downloadManager: downloadManager,
                     progressQueue: progressQueue,
                     syncCoordinator: syncCoordinator,
                     onDismiss: {
                         activeOfflineManifest = nil
+                    },
+                    onRestoreFromPiP: { restoredTarget in
+                        restoreTargetFromPiP(restoredTarget)
                     }
                 )
                 .interactiveDismissDisabled()
             }
+        }
+        .onChange(of: scenePhase, initial: true) { _, next in
+            pipCoordinator.isAppInBackground = (next == .background)
+        }
+        .task(id: session.pendingHandoffPlaybackTarget?.id) {
+            guard let pending = session.pendingHandoffPlaybackTarget else { return }
+            pipCoordinator.stopAndFinalizeActivePiPIfNeeded(ifDifferentFrom: "online:\(pending.id)")
+            if activeOfflineManifest != nil {
+                activeOfflineManifest = nil
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            } else if session.activePlaybackTarget != nil {
+                session.activePlaybackTarget = nil
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            session.core.promotePendingHandoffPlaybackTarget()
         }
         .sheet(isPresented: $showSettingsSheet) {
             NavigationStack {
@@ -166,6 +216,17 @@ struct MobileNavigationShell: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             routeClassification = PlayerAudioSessionCoordinator.shared.activeRouteClassification()
+        }
+    }
+
+    private func restoreTargetFromPiP(_ target: MobilePlayerLaunchTarget) {
+        switch target {
+        case .online(let request):
+            activeOfflineManifest = nil
+            session.activePlaybackTarget = request
+        case .offline(let manifest):
+            session.activePlaybackTarget = nil
+            activeOfflineManifest = manifest
         }
     }
 

@@ -111,6 +111,7 @@ let package = Package(
                 "Core/Playback/RemoteScrubMath.swift",
                 "Core/Playback/SeriesFlowEligibility.swift",
                 "Core/Playback/SeriesFlowPolicy.swift",
+                "Core/Playback/SleepTimerStateMachine.swift",
                 "Core/Playback/SubtitleCodecClassifier.swift",
                 "Core/Playback/SubtitleOCRPolicy.swift",
                 "Core/Playback/SubtitleOverlayLayout.swift",

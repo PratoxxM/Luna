@@ -1,4 +1,5 @@
 internal import AetherEngine
+import AVFoundation
 import Combine
 import CoreGraphics
 import Foundation
@@ -84,6 +85,22 @@ public final class LunaPlaybackEngine: ObservableObject {
     public var ownsVideoNowPlayingCommands: Bool { aetherEngine.ownsVideoNowPlayingCommands }
     public var nativeAudioSessionActivationEnabled: Bool { aetherEngine.nativeAudioSessionActivationEnabled }
     public var deactivatesAudioSessionOnStop: Bool { aetherEngine.deactivatesAudioSessionOnStop }
+    public var backgroundPlaybackEnabled: Bool {
+        get { aetherEngine.backgroundPlaybackEnabled }
+        set { aetherEngine.backgroundPlaybackEnabled = newValue }
+    }
+    public var backgroundTeardownGraceSeconds: Double {
+        get { aetherEngine.backgroundTeardownGraceSeconds }
+        set { aetherEngine.backgroundTeardownGraceSeconds = newValue }
+    }
+    public var pictureInPictureActive: Bool {
+        get { aetherEngine.pictureInPictureActive }
+        set { aetherEngine.pictureInPictureActive = newValue }
+    }
+    public var isAspectFillEnabled: Bool {
+        get { aetherEngine.videoGravity == .resizeAspectFill }
+        set { aetherEngine.videoGravity = newValue ? .resizeAspectFill : .resizeAspect }
+    }
     public var audioShapingState: LunaAudioShapingState { aetherEngine.audioShapingState.toLuna() }
     public var remoteSkipInterval: Double {
         get { aetherEngine.remoteSkipInterval }
@@ -290,6 +307,7 @@ public final class LunaPlaybackEngine: ObservableObject {
     }
     public func selectSubtitleTrack(index: Int) { aetherEngine.selectSubtitleTrack(index: index) }
     public func clearSubtitle() { aetherEngine.clearSubtitle() }
+    public func setNativeSubtitleRendering(_ active: Bool) { aetherEngine.setNativeSubtitleRendering(active) }
     public func setSoftwareSubtitleDelay(_ seconds: Double) { aetherEngine.setSoftwareSubtitleDelay(seconds) }
 
     public func setVideoNowPlayingInfo(_ info: [String: Any]) {

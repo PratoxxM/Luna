@@ -156,8 +156,11 @@ extension PlayerViewModel {
                     guard let self else { return }
                     #if os(iOS)
                     if reason == .oldDeviceUnavailable, self.transport.state == .playing {
+                        let wasSonosAce = self.trackController.audioRouteClassification.isSonosAce
                         self.transport.pause()
-                        self.qosReporter.showTransientBanner("Hodetelefoner frakoblet · Pauset")
+                        self.qosReporter.showTransientBanner(
+                            wasSonosAce ? "Sonos Ace frakoblet · Pauset" : "Hodetelefoner frakoblet · Pauset"
+                        )
                         Task { @MainActor [weak self] in
                             await self?.qosReporter.sendHeartbeatOnce(overrideState: "paused")
                         }
