@@ -240,7 +240,9 @@ final class HomeAndBrowseViewsTests: XCTestCase {
             .compactMap { $0 as? ObsidianSearchContainerViewController }
         XCTAssertEqual(searchContainers.count, 1)
         let searchContainer = try XCTUnwrap(searchContainers.first)
-        XCTAssertNil(searchContainer.searchController.searchResultsController)
+        let emptyResultsVC = try XCTUnwrap(searchContainer.searchController.searchResultsController as? EmptySearchResultsViewController)
+        XCTAssertFalse(emptyResultsVC.view.isUserInteractionEnabled)
+        XCTAssertNil(emptyResultsVC.contentScrollView(for: .top))
         XCTAssertEqual(searchContainer.overrideUserInterfaceStyle, .dark)
         XCTAssertEqual(searchContainer.searchController.overrideUserInterfaceStyle, .dark)
         XCTAssertEqual(searchContainer.searchController.obscuresBackgroundDuringPresentation, false)

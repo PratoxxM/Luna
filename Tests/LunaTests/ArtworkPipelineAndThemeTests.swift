@@ -207,11 +207,15 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
             }
             XCTAssertNotEqual(ArtworkPipeline.shared.diskMutation.generation(for: rawKey), pin.generation)
             ArtworkPipeline.shared.scheduleDiskWrite(data: truncatedPNG, to: truncDiskURL, rawKey: rawKey, clearEpoch: pin.clearEpoch, expectedGeneration: pin.generation, lease: pin.lease)
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            var abortedTempFiles: [URL] = []
+            for _ in 0..<20 {
+                abortedTempFiles = (try? FileManager.default.contentsOfDirectory(
+                    at: ArtworkPipeline.imageCacheDirectoryURL, includingPropertiesForKeys: nil
+                ))?.filter { $0.pathExtension == "tmp" } ?? []
+                if abortedTempFiles.isEmpty { break }
+                try? await Task.sleep(nanoseconds: 25_000_000)
+            }
             XCTAssertFalse(FileManager.default.fileExists(atPath: truncDiskURL.path))
-            let abortedTempFiles = (try? FileManager.default.contentsOfDirectory(
-                at: ArtworkPipeline.imageCacheDirectoryURL, includingPropertiesForKeys: nil
-            ))?.filter { $0.pathExtension == "tmp" } ?? []
             XCTAssertTrue(abortedTempFiles.isEmpty)
         }
 

@@ -10,17 +10,28 @@ enum ObsidianSearchHeaderMetrics {
     nonisolated static let bottomBreathingRoom: CGFloat = 12.0
 
     nonisolated static func clampedHeaderHeight(measuredContentHeight: CGFloat) -> CGFloat {
-        guard measuredContentHeight.isFinite, measuredContentHeight > 0 else {
-            return defaultHeaderHeight
-        }
+        guard measuredContentHeight.isFinite, measuredContentHeight > 0 else { return defaultHeaderHeight }
         return min(maximumHeaderHeight, max(minimumHeaderHeight, measuredContentHeight.rounded(.up)))
     }
 }
 
-/// Decoupled tvOS `UISearchContainerViewController` host rendering ONLY the search bar and
-/// linear a–å keyboard in a fixed non-scrolling top frame (`searchResultsController: nil`).
-/// Results live in a sibling SwiftUI `SearchResultsContentView` clipped below this frame so
-/// UIKit can never collapse the keyboard or push filter pills onto `LunaTopBarView`.
+/// Inert placeholder results controller required on tvOS (`searchResultsController: nil` throws).
+/// Keeps `SearchResultsContentView` decoupled as a sibling SwiftUI view below the fixed header frame.
+@MainActor
+final class EmptySearchResultsViewController: UIViewController {
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        overrideUserInterfaceStyle = .dark
+        view.backgroundColor = .clear; view.isOpaque = false
+        view.isUserInteractionEnabled = false; view.accessibilityElementsHidden = true
+        setContentScrollView(nil, for: .all)
+    }
+    override func viewWillLayoutSubviews() { super.viewWillLayoutSubviews(); setContentScrollView(nil, for: .all) }
+    override func contentScrollView(for edge: NSDirectionalRectEdge) -> UIScrollView? { nil }
+    override var preferredFocusEnvironments: [any UIFocusEnvironment] { [] }
+}
+
+/// Decoupled tvOS `UISearchContainerViewController` host rendering only the search bar and keyboard.
 @MainActor
 struct NativeTVSearchHost: UIViewControllerRepresentable {
     @Binding var query: String
@@ -39,7 +50,8 @@ struct NativeTVSearchHost: UIViewControllerRepresentable {
     }
 
     func makeUIViewController(context: Context) -> ObsidianSearchContainerViewController {
-        let searchController = UISearchController(searchResultsController: nil)
+        let emptyResults = EmptySearchResultsViewController()
+        let searchController = UISearchController(searchResultsController: emptyResults)
         searchController.overrideUserInterfaceStyle = .dark
         searchController.obscuresBackgroundDuringPresentation = false
         searchController.hidesNavigationBarDuringPresentation = false
@@ -329,45 +341,27 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         shouldFocusSearchBarOnAppear = false
         isSearchHeaderFocused = false
         topEscapeSentinel.isEscapeArmed = false
-        NativeTVSearchChromeStyler.styleSearchTextFields(
-            in: searchController.searchBar,
-            placeholderText: placeholderText,
-            isHeaderFocused: false
-        )
+        NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText, isHeaderFocused: false)
     }
 
     func focusSearchBar() {
         shouldPreferSearchBarFocus = true
-        if view.window == nil {
-            shouldFocusSearchBarOnAppear = true
-            return
-        }
+        if view.window == nil { shouldFocusSearchBarOnAppear = true; return }
         if let focusSystem = UIFocusSystem.focusSystem(for: self) {
-            focusSystem.requestFocusUpdate(to: self)
-            focusSystem.updateFocusIfNeeded()
+            focusSystem.requestFocusUpdate(to: self); focusSystem.updateFocusIfNeeded()
         } else {
-            setNeedsFocusUpdate()
-            updateFocusIfNeeded()
+            setNeedsFocusUpdate(); updateFocusIfNeeded()
         }
         isSearchHeaderFocused = resolveCurrentHeaderFocusState()
-        NativeTVSearchChromeStyler.styleSearchTextFields(
-            in: searchController.searchBar,
-            placeholderText: placeholderText,
-            isHeaderFocused: isSearchHeaderFocused
-        )
+        NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText, isHeaderFocused: isSearchHeaderFocused)
         scheduleDeferredChromeStrip()
     }
 
     func updatePlaceholder(_ placeholder: String) {
         guard placeholder != placeholderText else { return }
-        placeholderText = placeholder
-        searchController.searchBar.placeholder = placeholderText
+        placeholderText = placeholder; searchController.searchBar.placeholder = placeholderText
         isSearchHeaderFocused = resolveCurrentHeaderFocusState()
-        NativeTVSearchChromeStyler.styleSearchTextFields(
-            in: searchController.searchBar,
-            placeholderText: placeholderText,
-            isHeaderFocused: isSearchHeaderFocused
-        )
+        NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText, isHeaderFocused: isSearchHeaderFocused)
     }
 
     func stripSystemChromeAndDividers(force: Bool = false) {
@@ -375,25 +369,15 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         guard !isApplyingSearchChrome else { return }
         isApplyingSearchChrome = true
         defer { isApplyingSearchChrome = false }
-
-        if view.backgroundColor != .clear {
-            view.backgroundColor = .clear
-        }
+        if view.backgroundColor != .clear { view.backgroundColor = .clear }
         guardSearchHeaderBoundsAndVisibility()
         NativeTVSearchChromeStyler.applySearchBarMarginsIfNeeded(to: searchController.searchBar)
         let containerWidth = max(view.bounds.width, 1200)
         let roots = collectStylingRoots()
-
+        let excludedResultsView = searchController.searchResultsController?.viewIfLoaded
         var visited = Set<ObjectIdentifier>()
         for root in roots {
-            NativeTVSearchChromeStyler.stripChromeRecursively(
-                in: root,
-                containerView: view,
-                excluding: nil,
-                sentinel: topEscapeSentinel,
-                containerWidth: containerWidth,
-                visited: &visited
-            )
+            NativeTVSearchChromeStyler.stripChromeRecursively(in: root, containerView: view, excluding: excludedResultsView, sentinel: topEscapeSentinel, containerWidth: containerWidth, visited: &visited)
         }
         isSearchHeaderFocused = resolveCurrentHeaderFocusState()
         NativeTVSearchChromeStyler.styleSearchTextFields(
@@ -407,7 +391,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         for root in roots {
             NativeTVSearchChromeStyler.styleSearchKeyboardSpecialKeys(
                 in: root,
-                excluding: nil,
+                excluding: excludedResultsView,
                 sentinel: topEscapeSentinel,
                 visited: &keyVisited,
                 styledKeyCount: &styledKeyCount
@@ -418,7 +402,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             for root in roots {
                 NativeTVSearchChromeStyler.applyKeyplaneFallbackIfNeeded(
                     in: root,
-                    excluding: nil,
+                    excluding: excludedResultsView,
                     sentinel: topEscapeSentinel,
                     styledKeyCount: styledKeyCount,
                     visited: &planeVisited
@@ -471,6 +455,10 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     ) {
         guard depth <= 8, visited.insert(ObjectIdentifier(node)).inserted else { return }
         if node === topEscapeSentinel || node.isHidden || node.alpha <= 0.01 { return }
+        if let resultsView = searchController.searchResultsController?.viewIfLoaded,
+           node === resultsView || node.isDescendant(of: resultsView) {
+            return
+        }
         let className = String(describing: type(of: node))
         let isInputContent = node is UITextField
             || node is UISearchBar
@@ -505,7 +493,8 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     private func collectChildRoots(from controller: UIViewController, into roots: inout [UIView]) {
-        for child in controller.children {
+        let excludedResults = searchController.searchResultsController
+        for child in controller.children where child !== excludedResults {
             if let childView = child.viewIfLoaded {
                 roots.append(childView)
             }
@@ -539,8 +528,12 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if let searchView = searchController.viewIfLoaded, searchView !== view {
             parentViews.append(searchView)
         }
+        let resultsView = searchController.searchResultsController?.viewIfLoaded
         for parent in parentViews {
             for subview in parent.subviews where subview !== topEscapeSentinel {
+                if let resultsView, subview === resultsView || resultsView.isDescendant(of: subview) {
+                    continue
+                }
                 if subview.transform.ty < -0.5 { subview.transform.ty = 0 }
                 if subview.frame.origin.y < -0.5 { subview.frame.origin.y = 0 }
             }
@@ -625,15 +618,23 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     func isEnvironmentInSearchHeader(_ candidate: any UIFocusEnvironment) -> Bool {
+        let excludedResults = searchController.searchResultsController
+        let excludedResultsView = excludedResults?.viewIfLoaded
         var current: (any UIFocusEnvironment)? = candidate
         for _ in 0..<32 {
             guard let env = current else { return false }
             let ref = env as AnyObject
-            if ref === topEscapeSentinel {
+            if ref === topEscapeSentinel
+                || (excludedResults != nil && ref === excludedResults)
+                || (excludedResultsView != nil && ref === excludedResultsView) {
                 return false
             }
             if let envView = env as? UIView {
                 if envView === topEscapeSentinel {
+                    return false
+                }
+                if let excludedResultsView,
+                   envView === excludedResultsView || envView.isDescendant(of: excludedResultsView) {
                     return false
                 }
                 if envView.isDescendant(of: searchController.searchBar)

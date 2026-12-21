@@ -188,18 +188,21 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertTrue(hintLayer.isHidden)
 
         // Non-UIView UIFocusEnvironment parented to searchController/searchBar counts as search header,
-        // while external environments (e.g. top bar or sibling results) do not.
-        let searchController = UISearchController(searchResultsController: nil)
+        // while EmptySearchResultsViewController and external environments (e.g. top bar) do not.
+        let emptyResults = EmptySearchResultsViewController()
+        let searchController = UISearchController(searchResultsController: emptyResults)
         let container = ObsidianSearchContainerViewController(
             searchController: searchController,
             placeholder: "Søk..."
         )
         let barEnv = MockSearchFocusEnvironment(parent: searchController.searchBar)
         let controllerEnv = MockSearchFocusEnvironment(parent: searchController)
+        let resultsEnv = MockSearchFocusEnvironment(parent: emptyResults)
         let externalEnv = MockSearchFocusEnvironment(parent: nil)
-        XCTAssertNil(container.searchController.searchResultsController)
+        XCTAssertTrue(container.searchController.searchResultsController is EmptySearchResultsViewController)
         XCTAssertTrue(container.isEnvironmentInSearchHeader(barEnv))
         XCTAssertTrue(container.isEnvironmentInSearchHeader(controllerEnv))
+        XCTAssertFalse(container.isEnvironmentInSearchHeader(resultsEnv))
         XCTAssertFalse(container.isEnvironmentInSearchHeader(externalEnv))
         XCTAssertFalse(container.resolveCurrentHeaderFocusState())
         container.requestSearchBarFocusOnAppear(forcePreviewVisualFocus: true)
