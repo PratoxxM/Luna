@@ -20,27 +20,41 @@ struct MobileDetailView: View {
         ))
     }
 
+    nonisolated static func makeScopeKey(
+        mediaType: String,
+        itemId: String,
+        roomName: String,
+        hardwareProfile: String
+    ) -> String {
+        "\(mediaType)#\(itemId)#\(roomName)#\(hardwareProfile)"
+    }
+
     private var scopeKey: String {
-        "\(mediaType):\(itemId):\(session.roomName)#\(session.hardwareProfile)"
+        Self.makeScopeKey(
+            mediaType: mediaType,
+            itemId: itemId,
+            roomName: session.roomName,
+            hardwareProfile: session.hardwareProfile
+        )
     }
 
     var body: some View {
         ScrollView {
-            if viewModel.isLoading && viewModel.detail == nil {
-                MobileLoadingView(message: "Henter detaljer…")
+            if let detail = viewModel.detail {
+                detailContent(detail)
+            } else if viewModel.isLoading {
+                MobileLoadingView(message: "Henter detaljer for \(initialTitle)…")
                     .frame(minHeight: 360)
-            } else if let err = viewModel.errorMessage, viewModel.detail == nil {
+            } else {
                 MobileStateView(
                     title: initialTitle,
-                    message: err,
+                    message: viewModel.errorMessage ?? "Kunne ikke vise detaljer for tittelen.",
                     systemImage: "exclamationmark.triangle",
                     retryTitle: "Prøv igjen"
                 ) {
                     Task { await viewModel.reloadFromError() }
                 }
                 .frame(minHeight: 360)
-            } else if let detail = viewModel.detail {
-                detailContent(detail)
             }
         }
         .background(MobileAmbientBackground())
@@ -63,7 +77,10 @@ struct MobileDetailView: View {
             .presentationDetents([.medium, .large])
             .presentationBackground(LunaTheme.surfacePanel)
         }
-        .task {
+        .onAppear {
+            viewModel.bind(sessionContext: session)
+        }
+        .task(id: scopeKey) {
             await viewModel.handleTaskAppearance(scopeKey: scopeKey, sessionContext: session)
         }
         .onChange(of: session.detailRefreshNonce) { _, next in
@@ -78,28 +95,32 @@ struct MobileDetailView: View {
     }
 
     private func detailContent(_ detail: TvItemDetail) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
+        let client = session.makeClient()
+        return VStack(alignment: .leading, spacing: 20) {
             ZStack(alignment: .bottomLeading) {
-                CachedArtworkView(
-                    url: session.makeClient()?.resolveArtworkURL(
-                        detail.backdropUrl ?? detail.cardBackdropUrl ?? detail.posterUrl,
-                        target: .landscape2x
-                    ),
-                    client: session.makeClient(),
-                    maxPixelSize: 1280,
-                    blurHash: detail.blurHash,
-                    dominantColor: detail.dominantColor,
-                    placeholderSymbol: "film"
-                )
-                .frame(height: 240)
-                .clipped()
-                .overlay(
-                    LinearGradient(
-                        colors: [.clear, LunaTokens.Surface.canvas.opacity(0.95)],
-                        startPoint: .top,
-                        endPoint: .bottom
+                Color.clear
+                    .frame(height: 240)
+                    .overlay {
+                        CachedArtworkView(
+                            url: client?.resolveArtworkURL(
+                                detail.backdropUrl ?? detail.cardBackdropUrl ?? detail.posterUrl,
+                                target: .landscape2x
+                            ),
+                            client: client,
+                            maxPixelSize: 1280,
+                            blurHash: detail.blurHash,
+                            dominantColor: detail.dominantColor,
+                            placeholderSymbol: "film"
+                        )
+                    }
+                    .clipped()
+                    .overlay(
+                        LinearGradient(
+                            colors: [.clear, LunaTokens.Surface.canvas.opacity(0.95)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     )
-                )
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(detail.title)
@@ -112,6 +133,12 @@ struct MobileDetailView: View {
             }
 
             VStack(alignment: .leading, spacing: 14) {
+                if let errorBanner = viewModel.mutationErrorBanner, !errorBanner.isEmpty {
+                    inlineBanner(errorBanner, color: LunaTheme.terracottaAlert)
+                } else if let infoBanner = viewModel.statusInfoBanner, !infoBanner.isEmpty {
+                    inlineBanner(infoBanner, color: LunaTheme.champagneLight)
+                }
+
                 MobilePrimaryButton(
                     title: viewModel.primaryPlayLabel(detail),
                     systemImage: "play.fill"
@@ -149,6 +176,23 @@ struct MobileDetailView: View {
         }
     }
 
+    private func inlineBanner(_ message: String, color: Color) -> some View {
+        Text(message)
+            .font(LunaTheme.Font.caption)
+            .foregroundStyle(color)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(color.opacity(0.12))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(color.opacity(0.32), lineWidth: 0.8)
+            )
+    }
+
     private func metadataStrip(_ detail: TvItemDetail) -> some View {
         HStack(spacing: 8) {
             if let year = detail.year {
@@ -181,7 +225,7 @@ struct MobileDetailView: View {
                             title: season.seasonNumber == 0 ? "Spesialer" : "Sesong \(season.seasonNumber)",
                             isSelected: viewModel.selectedSeasonNumber == season.seasonNumber
                         ) {
-                            Task { await viewModel.selectSeason(season.seasonNumber) }
+                            viewModel.scheduleSelectSeason(season.seasonNumber)
                         }
                     }
                 }

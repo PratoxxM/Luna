@@ -38,6 +38,7 @@ struct MobileNavigationShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var selectedTab: MobileTab = .home
+    @State private var iPadDetailPath = NavigationPath()
     @State private var homeViewModel = HomeViewModel()
     @State private var moviesViewModel = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
     @State private var seriesViewModel = CatalogBrowseViewModel(mediaType: "series", isRootTab: true)
@@ -69,7 +70,6 @@ struct MobileNavigationShell: View {
                 engine: playbackEngine,
                 onDismiss: {
                     session.activePlaybackTarget = nil
-                    session.notifyContentMutated()
                 }
             )
             .interactiveDismissDisabled()
@@ -123,7 +123,7 @@ struct MobileNavigationShell: View {
                     .padding(.bottom, 12)
             }
         } detail: {
-            NavigationStack {
+            NavigationStack(path: $iPadDetailPath) {
                 tabContent(for: selectedTab)
                     .navigationDestination(for: MobileRouteItem.self) { item in
                         MobileDetailView(
@@ -134,6 +134,9 @@ struct MobileNavigationShell: View {
                         )
                     }
             }
+        }
+        .onChange(of: selectedTab) { _, _ in
+            iPadDetailPath = NavigationPath()
         }
     }
 
@@ -162,8 +165,36 @@ struct MobileNavigationShell: View {
     }
 }
 
+private struct MobileDetailStreamPrewarmer: DetailStreamPrewarming {
+    func registerStreamSecret(_ secret: String) {
+        _ = LunaEngineSecurity.registerSecret(secret)
+    }
+
+    func unregisterStreamSecret(_ secret: String) {
+        LunaEngineSecurity.unregisterSecret(secret)
+    }
+
+    func prewarmIfNeeded(url: URL, httpHeaders: [String: String], byteBudget: Int) async {
+        if !LunaPrewarmService.isPrewarmed(url: url) {
+            _ = await LunaPrewarmService.prewarm(
+                url: url,
+                httpHeaders: httpHeaders,
+                byteBudget: byteBudget
+            )
+        }
+    }
+
+    func discardPrewarmedSources() {
+        LunaPrewarmService.discardPrewarmedSources()
+    }
+}
+
 extension AppSessionStore: MediaDetailSessionContext {
     var keepDisplayModeInMenuAfterPlayback: Bool { false }
+
+    var detailStreamPrewarmer: any DetailStreamPrewarming {
+        MobileDetailStreamPrewarmer()
+    }
 
     func handleDetailDisappear(isLaunchingPlayback: Bool, isShowingSourcePicker: Bool) {
         PlayerAudioSessionCoordinator.shared.handleDetailDisappear(

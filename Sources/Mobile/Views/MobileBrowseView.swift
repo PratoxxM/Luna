@@ -57,7 +57,7 @@ struct MobileBrowseView: View {
                     .padding(.horizontal, 16)
                 }
 
-                if activeVM.items.isEmpty && activeVM.errorMessage == nil {
+                if activeVM.isLoading && activeVM.items.isEmpty {
                     MobileLoadingView(message: "Laster katalog…")
                         .frame(minHeight: 280)
                 } else if let err = activeVM.errorMessage, activeVM.items.isEmpty {
@@ -69,6 +69,13 @@ struct MobileBrowseView: View {
                     ) {
                         Task { await activeVM.handleActivation(session: session, isActive: true) }
                     }
+                    .frame(minHeight: 280)
+                } else if activeVM.items.isEmpty {
+                    MobileStateView(
+                        title: "Ingen titler funnet",
+                        message: "Prøv å endre eller slå av filtrene over.",
+                        systemImage: "square.grid.2x2"
+                    )
                     .frame(minHeight: 280)
                 } else {
                     LazyVGrid(columns: columns, spacing: 18) {

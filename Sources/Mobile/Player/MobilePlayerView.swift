@@ -27,6 +27,12 @@ struct MobilePlayerView: View {
     }
 
     var body: some View {
+        let activeRoomProfile = LunaRoomProfileResolver.resolveDisplayProfile(
+            roomLock: session.comfort.roomProfileLock.lunaRoomLock,
+            displayCapabilities: LunaPlaybackEngine.displayCapabilities,
+            sessionRoomName: viewModel.activeSession?.roomName ?? session.roomName,
+            sessionHardwareProfile: viewModel.activeSession?.hardwareProfile ?? session.hardwareProfile
+        )
         GeometryReader { geo in
             ZStack {
                 LunaTheme.oledBlack.ignoresSafeArea()
@@ -37,13 +43,13 @@ struct MobilePlayerView: View {
                 SubtitleOverlayView(
                     engine: engine,
                     comfort: session.comfort,
-                    roomProfile: .standard,
+                    roomProfile: activeRoomProfile,
                     fontRegistry: viewModel.sessionController.embeddedFontRegistry,
                     subtitleDelaySeconds: viewModel.subtitleDelaySeconds,
                     seekGeneration: viewModel.seekGeneration,
                     activeSeekTargetSeconds: viewModel.activeSeekTargetSeconds,
-                    isBottomBarVisible: isOSDVisible,
-                    isQuickPanelOpen: showTrackSheet
+                    isBottomBarVisible: false,
+                    isQuickPanelOpen: false
                 )
                 .allowsHitTesting(false)
 
@@ -116,8 +122,13 @@ struct MobilePlayerView: View {
                 .presentationBackground(LunaTheme.surfacePanel)
         }
         .onAppear {
+            viewModel.bindEnginePublishersIfNeeded()
             viewModel.updateInitialScenePhase(scenePhase)
-            viewModel.onUnauthorized = { session.unpairDevice() }
+            viewModel.onUnauthorized = {
+                viewModel.prepareForDismissal()
+                session.unpairDevice()
+                onDismiss()
+            }
             viewModel.onServerUnreachable = {
                 _ = await session.probeAndFailoverServerURLIfNeeded()
                 return session.makeClient()
@@ -125,11 +136,42 @@ struct MobilePlayerView: View {
             viewModel.start(request: request, client: session.makeClient())
             scheduleAutoHide()
         }
+        .onChange(of: viewModel.playbackPhase) { _, nextPhase in
+            if nextPhase == .playing, isOSDVisible, !showTrackSheet {
+                scheduleAutoHide()
+            } else if nextPhase == .ended {
+                if session.comfort.autoPlayNextEpisode, let nextEp = viewModel.activeSession?.nextEpisode {
+                    viewModel.playNextEpisode(nextEp)
+                } else {
+                    closePlayer()
+                }
+            }
+        }
         .onChange(of: scenePhase) { _, next in
             viewModel.handleScenePhaseChange(next)
         }
         .onDisappear {
             hideOSDTask?.cancel()
+            let store = session
+            let epochAtDisappear = store.pairingEpoch
+            let invalidatedItemId = viewModel.activeSession?.item.itemId ?? request.itemId
+            let invalidatedTmdbId = viewModel.activeSession?.item.ids.tmdb ?? request.preparedSession?.item.ids.tmdb
+            let hadActiveSession = viewModel.activeSession != nil
+            if hadActiveSession {
+                ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
+            }
+            viewModel.teardownAndStop(
+                forceResetDisplayCriteria: true,
+                onComplete: {
+                    guard store.pairingEpoch == epochAtDisappear, hadActiveSession else { return }
+                    ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
+                    store.notifyContentMutated()
+                },
+                onStopReceipt: { receipt in
+                    guard store.pairingEpoch == epochAtDisappear else { return }
+                    store.recordPlaybackStopReceipt(receipt)
+                }
+            )
         }
     }
 
@@ -199,8 +241,7 @@ struct MobilePlayerView: View {
 
     private func closePlayer() {
         hideOSDTask?.cancel()
-        viewModel.teardownAndStop(forceResetDisplayCriteria: true, onComplete: {
-            onDismiss()
-        })
+        viewModel.prepareForDismissal()
+        onDismiss()
     }
 }

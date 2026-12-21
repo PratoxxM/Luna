@@ -70,28 +70,31 @@ struct MobileHomeView: View {
     private func spotlightBanner(_ card: TvMediaCard) -> some View {
         NavigationLink(value: MobileRouteItem(card: card)) {
             ZStack(alignment: .bottomLeading) {
-                CachedArtworkView(
-                    url: session.makeClient()?.resolveArtworkURL(card.preferredLandscapePath ?? card.posterUrl, target: .landscape2x),
-                    client: session.makeClient(),
-                    maxPixelSize: 1080,
-                    blurHash: card.blurHash,
-                    dominantColor: card.dominantColor,
-                    placeholderSymbol: "film"
-                )
-                .frame(height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    LinearGradient(
-                        colors: [.clear, LunaTokens.Surface.canvas.opacity(0.92)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                Color.clear
+                    .frame(height: 220)
+                    .overlay {
+                        CachedArtworkView(
+                            url: session.makeClient()?.resolveArtworkURL(card.preferredLandscapePath ?? card.posterUrl, target: .landscape2x),
+                            client: session.makeClient(),
+                            maxPixelSize: 1080,
+                            blurHash: card.blurHash,
+                            dominantColor: card.dominantColor,
+                            placeholderSymbol: "film"
+                        )
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(LunaTheme.warmSpecular.opacity(0.12), lineWidth: 0.8)
-                )
+                    .overlay(
+                        LinearGradient(
+                            colors: [.clear, LunaTokens.Surface.canvas.opacity(0.92)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(LunaTheme.warmSpecular.opacity(0.12), lineWidth: 0.8)
+                    )
 
                 VStack(alignment: .leading, spacing: 6) {
                     if let reason = viewModel.tonightReasonLabel {
