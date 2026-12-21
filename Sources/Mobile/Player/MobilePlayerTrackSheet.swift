@@ -137,8 +137,19 @@ struct MobilePlayerTrackSheet: View {
     }
 
     private var sourceSection: some View {
-        sectionCard("Kilde") {
-            if viewModel.isLoadingAlternatives && viewModel.alternatives.isEmpty {
+        sectionCard(MobileOfflinePlaybackAdapter.isOfflineSession(viewModel.activeSession) ? "Lokal fil" : "Kilde") {
+            if MobileOfflinePlaybackAdapter.isOfflineSession(viewModel.activeSession),
+               let active = viewModel.activeSession?.selectedCandidate {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(active.displayHeadline)
+                        .font(LunaTheme.Font.subtitle)
+                        .foregroundStyle(LunaTheme.champagneLight)
+                    Text(active.releaseTitle)
+                        .font(LunaTheme.Font.caption)
+                        .foregroundStyle(LunaTheme.sandMuted)
+                        .lineLimit(2)
+                }
+            } else if viewModel.isLoadingAlternatives && viewModel.alternatives.isEmpty {
                 ProgressView().tint(LunaTheme.champagneLight)
             } else if viewModel.alternatives.isEmpty {
                 Text("Ingen alternative kilder tilgjengelig.")

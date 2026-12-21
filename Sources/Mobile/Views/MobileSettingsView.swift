@@ -3,6 +3,7 @@ import SwiftUI
 struct MobileSettingsView: View {
     let session: AppSessionStore
     @Binding var routeClassification: AudioRouteClassification
+    @Bindable var downloadManager: OfflineDownloadManager
     @State private var binauralOverride: AudioBinauralOverrideMode = PlayerAudioSessionCoordinator.shared.activeRouteClassification().overrideMode
     @State private var showUnpairConfirm = false
 
@@ -11,6 +12,7 @@ struct MobileSettingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 audioCard
                 playbackCard
+                offlineCard
                 connectionCard
             }
             .padding(16)
@@ -112,6 +114,25 @@ struct MobileSettingsView: View {
                 .font(LunaTheme.Font.subtitle)
                 .foregroundStyle(LunaTheme.linenPrimary)
                 .tint(LunaTheme.champagneLight)
+        }
+    }
+
+    private var offlineCard: some View {
+        settingsCard(title: "Offline & nedlastinger") {
+            Toggle("Tillat mobildata for nedlasting", isOn: $downloadManager.allowCellularDownloads)
+                .font(LunaTheme.Font.subtitle)
+                .foregroundStyle(LunaTheme.linenPrimary)
+                .tint(LunaTheme.champagneLight)
+
+            infoRow(
+                "Brukt lagring",
+                value: LunaByteFormatter.formatBinarySize(bytes: downloadManager.totalUsedBytes, gbDecimals: 1) ?? "0 MB"
+            )
+            infoRow(
+                "Ledig plass",
+                value: downloadManager.availableDiskSpaceBytes()
+                    .flatMap { LunaByteFormatter.formatBinarySize(bytes: $0, gbDecimals: 1) } ?? "—"
+            )
         }
     }
 

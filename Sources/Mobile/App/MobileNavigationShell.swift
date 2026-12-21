@@ -6,8 +6,11 @@ enum MobileTab: String, CaseIterable, Identifiable {
     case home
     case browse
     case library
+    case downloads
     case search
     case settings
+
+    static let iPhoneTabs: [MobileTab] = [.home, .browse, .library, .downloads, .search]
 
     var id: String { rawValue }
 
@@ -16,6 +19,7 @@ enum MobileTab: String, CaseIterable, Identifiable {
         case .home: return "Hjem"
         case .browse: return "Utforsk"
         case .library: return "Bibliotek"
+        case .downloads: return "Nedlastinger"
         case .search: return "Søk"
         case .settings: return "Innstillinger"
         }
@@ -26,8 +30,21 @@ enum MobileTab: String, CaseIterable, Identifiable {
         case .home: return "house.fill"
         case .browse: return "square.grid.2x2"
         case .library: return "bookmark.fill"
+        case .downloads: return "arrow.down.circle.fill"
         case .search: return "magnifyingglass"
         case .settings: return "gearshape.fill"
+        }
+    }
+}
+
+enum MobilePlayerLaunchTarget: Identifiable {
+    case online(PlaybackLaunchRequest)
+    case offline(OfflineDownloadManifest)
+
+    var id: String {
+        switch self {
+        case .online(let req): return "online:\(req.id)"
+        case .offline(let manifest): return "offline:\(manifest.downloadId)"
         }
     }
 }
@@ -35,10 +52,16 @@ enum MobileTab: String, CaseIterable, Identifiable {
 struct MobileNavigationShell: View {
     @Bindable var session: AppSessionStore
     let playbackEngine: LunaPlaybackEngine
+    let downloadManager: OfflineDownloadManager
+    let progressQueue: OfflineProgressQueue
+    let syncCoordinator: OfflineSyncCoordinator
+    let onRetryConnection: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var selectedTab: MobileTab = .home
     @State private var iPadDetailPath = NavigationPath()
+    @State private var showSettingsSheet = false
+    @State private var activeOfflineManifest: OfflineDownloadManifest?
     @State private var homeViewModel = HomeViewModel()
     @State private var moviesViewModel = CatalogBrowseViewModel(mediaType: "movie", isRootTab: true)
     @State private var seriesViewModel = CatalogBrowseViewModel(mediaType: "series", isRootTab: true)
@@ -46,33 +69,100 @@ struct MobileNavigationShell: View {
     @State private var searchViewModel = SearchViewModel(isRootTab: true)
     @State private var routeClassification = PlayerAudioSessionCoordinator.shared.activeRouteClassification()
 
+    private var activePlayerTarget: Binding<MobilePlayerLaunchTarget?> {
+        Binding(
+            get: {
+                if let manifest = activeOfflineManifest {
+                    return .offline(manifest)
+                }
+                if let req = session.activePlaybackTarget {
+                    return .online(req)
+                }
+                return nil
+            },
+            set: { next in
+                if next == nil {
+                    activeOfflineManifest = nil
+                    session.activePlaybackTarget = nil
+                }
+            }
+        )
+    }
+
     var body: some View {
         ZStack {
             MobileAmbientBackground()
 
+            // Gate strictly on local paired credentials (`hasPairedCredentials`), never LAN reachability.
             if session.isPaired {
-                Group {
-                    if sizeClass == .regular {
-                        iPadSplitShell
-                    } else {
-                        iPhoneTabShell
+                VStack(spacing: 0) {
+                    if !syncCoordinator.isServerReachable {
+                        MobileOfflineBanner(
+                            pendingSyncCount: progressQueue.pendingCount,
+                            onRetry: onRetryConnection
+                        )
                     }
+
+                    Group {
+                        if sizeClass == .regular {
+                            iPadSplitShell
+                        } else {
+                            iPhoneTabShell
+                        }
+                    }
+                    .tint(LunaTheme.champagneLight)
                 }
-                .tint(LunaTheme.champagneLight)
             } else {
                 MobilePairingView(session: session)
             }
         }
-        .fullScreenCover(item: $session.activePlaybackTarget) { request in
-            MobilePlayerView(
-                request: request,
-                session: session,
-                engine: playbackEngine,
-                onDismiss: {
-                    session.activePlaybackTarget = nil
+        .fullScreenCover(item: activePlayerTarget) { target in
+            switch target {
+            case .online(let request):
+                MobilePlayerView(
+                    request: request,
+                    offlineManifest: nil,
+                    session: session,
+                    engine: playbackEngine,
+                    downloadManager: downloadManager,
+                    progressQueue: progressQueue,
+                    syncCoordinator: syncCoordinator,
+                    onDismiss: {
+                        session.activePlaybackTarget = nil
+                    }
+                )
+                .interactiveDismissDisabled()
+            case .offline(let manifest):
+                MobilePlayerView(
+                    request: nil,
+                    offlineManifest: manifest,
+                    session: session,
+                    engine: playbackEngine,
+                    downloadManager: downloadManager,
+                    progressQueue: progressQueue,
+                    syncCoordinator: syncCoordinator,
+                    onDismiss: {
+                        activeOfflineManifest = nil
+                    }
+                )
+                .interactiveDismissDisabled()
+            }
+        }
+        .sheet(isPresented: $showSettingsSheet) {
+            NavigationStack {
+                MobileSettingsView(
+                    session: session,
+                    routeClassification: $routeClassification,
+                    downloadManager: downloadManager
+                )
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Ferdig") { showSettingsSheet = false }
+                            .foregroundStyle(LunaTheme.champagneLight)
+                    }
                 }
-            )
-            .interactiveDismissDisabled()
+            }
+            .presentationBackground(LunaTheme.surfacePanel)
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             routeClassification = PlayerAudioSessionCoordinator.shared.activeRouteClassification()
@@ -81,7 +171,7 @@ struct MobileNavigationShell: View {
 
     private var iPhoneTabShell: some View {
         TabView(selection: $selectedTab) {
-            ForEach(MobileTab.allCases) { tab in
+            ForEach(MobileTab.iPhoneTabs) { tab in
                 NavigationStack {
                     tabContent(for: tab)
                         .navigationDestination(for: MobileRouteItem.self) { item in
@@ -89,8 +179,23 @@ struct MobileNavigationShell: View {
                                 mediaType: item.mediaType,
                                 itemId: item.itemId,
                                 initialTitle: item.title,
-                                session: session
+                                session: session,
+                                downloadManager: downloadManager,
+                                onPlayOffline: { activeOfflineManifest = $0 }
                             )
+                        }
+                        .toolbar {
+                            if tab == .home || tab == .downloads {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button {
+                                        showSettingsSheet = true
+                                    } label: {
+                                        Image(systemName: "gearshape")
+                                            .font(LunaTheme.Font.tabIcon)
+                                            .foregroundStyle(LunaTheme.linenPrimary)
+                                    }
+                                }
+                            }
                         }
                 }
                 .tabItem {
@@ -130,7 +235,9 @@ struct MobileNavigationShell: View {
                             mediaType: item.mediaType,
                             itemId: item.itemId,
                             initialTitle: item.title,
-                            session: session
+                            session: session,
+                            downloadManager: downloadManager,
+                            onPlayOffline: { activeOfflineManifest = $0 }
                         )
                     }
             }
@@ -147,7 +254,12 @@ struct MobileNavigationShell: View {
             MobileHomeView(
                 session: session,
                 viewModel: homeViewModel,
-                routeClassification: routeClassification
+                routeClassification: routeClassification,
+                downloadManager: downloadManager,
+                progressQueue: progressQueue,
+                syncCoordinator: syncCoordinator,
+                onOpenDownloads: { selectedTab = .downloads },
+                onPlayOffline: { activeOfflineManifest = $0 }
             )
         case .browse:
             MobileBrowseView(
@@ -157,10 +269,22 @@ struct MobileNavigationShell: View {
             )
         case .library:
             MobileLibraryView(session: session, viewModel: libraryViewModel)
+        case .downloads:
+            MobileDownloadsView(
+                session: session,
+                downloadManager: downloadManager,
+                progressQueue: progressQueue,
+                syncCoordinator: syncCoordinator,
+                onPlayOffline: { activeOfflineManifest = $0 }
+            )
         case .search:
             MobileSearchView(session: session, viewModel: searchViewModel)
         case .settings:
-            MobileSettingsView(session: session, routeClassification: $routeClassification)
+            MobileSettingsView(
+                session: session,
+                routeClassification: $routeClassification,
+                downloadManager: downloadManager
+            )
         }
     }
 }

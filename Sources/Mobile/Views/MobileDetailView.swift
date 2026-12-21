@@ -5,14 +5,26 @@ struct MobileDetailView: View {
     let itemId: String
     let initialTitle: String
     let session: AppSessionStore
+    let downloadManager: OfflineDownloadManager
+    let onPlayOffline: (OfflineDownloadManifest) -> Void
 
     @State private var viewModel: MediaDetailViewModel
+    @State private var qualityRequest: OfflineQualityRequest?
 
-    init(mediaType: String, itemId: String, initialTitle: String, session: AppSessionStore) {
+    init(
+        mediaType: String,
+        itemId: String,
+        initialTitle: String,
+        session: AppSessionStore,
+        downloadManager: OfflineDownloadManager = .shared,
+        onPlayOffline: @escaping (OfflineDownloadManifest) -> Void = { _ in }
+    ) {
         self.mediaType = mediaType
         self.itemId = itemId
         self.initialTitle = initialTitle
         self.session = session
+        self.downloadManager = downloadManager
+        self.onPlayOffline = onPlayOffline
         _viewModel = State(initialValue: MediaDetailViewModel(
             mediaType: mediaType,
             itemId: itemId,
@@ -46,13 +58,25 @@ struct MobileDetailView: View {
                 MobileLoadingView(message: "Henter detaljer for \(initialTitle)…")
                     .frame(minHeight: 360)
             } else {
-                MobileStateView(
-                    title: initialTitle,
-                    message: viewModel.errorMessage ?? "Kunne ikke vise detaljer for tittelen.",
-                    systemImage: "exclamationmark.triangle",
-                    retryTitle: "Prøv igjen"
-                ) {
-                    Task { await viewModel.reloadFromError() }
+                VStack(spacing: 16) {
+                    MobileStateView(
+                        title: initialTitle,
+                        message: viewModel.errorMessage ?? "Kunne ikke vise detaljer for tittelen.",
+                        systemImage: "exclamationmark.triangle",
+                        retryTitle: "Prøv igjen"
+                    ) {
+                        Task { await viewModel.reloadFromError() }
+                    }
+                    if let localManifest = downloadManager.manifest(forItemId: itemId),
+                       localManifest.status == .completed {
+                        MobilePrimaryButton(
+                            title: "Spill av offline",
+                            systemImage: "play.fill"
+                        ) {
+                            onPlayOffline(localManifest)
+                        }
+                        .padding(.horizontal, 24)
+                    }
                 }
                 .frame(minHeight: 360)
             }
@@ -75,6 +99,15 @@ struct MobileDetailView: View {
                 }
             )
             .presentationDetents([.medium, .large])
+            .presentationBackground(LunaTheme.surfacePanel)
+        }
+        .sheet(item: $qualityRequest) { req in
+            OfflineQualitySheet(
+                request: req,
+                availableBytes: downloadManager.availableDiskSpaceBytes(),
+                allowCellular: downloadManager.allowCellularDownloads
+            )
+            .presentationDetents([.medium])
             .presentationBackground(LunaTheme.surfacePanel)
         }
         .onAppear {
@@ -161,6 +194,65 @@ struct MobileDetailView: View {
                     }
                 }
 
+                if detail.mediaType == "movie" {
+                    MobileMovieDownloadButton(
+                        manifest: downloadManager.manifest(forItemId: detail.itemId),
+                        onStartDownload: {
+                            qualityRequest = OfflineQualityRequest(
+                                title: detail.title,
+                                isEpisode: false,
+                                isBatch: false,
+                                batchCount: 1
+                            ) { profile in
+                                guard let client = session.makeClient() else { return }
+                                Task {
+                                    await downloadManager.enqueueDownload(
+                                        itemId: detail.itemId,
+                                        mediaType: "movie",
+                                        tmdbId: detail.ids.tmdb,
+                                        imdbId: detail.ids.imdb,
+                                        tvdbId: detail.ids.tvdb,
+                                        title: detail.title,
+                                        qualityProfile: profile,
+                                        client: client
+                                    )
+                                }
+                            }
+                        },
+                        onPlayOffline: onPlayOffline,
+                        onPauseResume: { m in
+                            if m.status == .downloading {
+                                downloadManager.pauseDownload(downloadId: m.downloadId)
+                            } else {
+                                downloadManager.resumeDownload(downloadId: m.downloadId)
+                            }
+                        }
+                    )
+                } else {
+                    MobileSecondaryButton(
+                        title: "Last ned neste 3 usette",
+                        systemImage: "arrow.down.circle"
+                    ) {
+                        qualityRequest = OfflineQualityRequest(
+                            title: detail.title,
+                            isEpisode: true,
+                            isBatch: true,
+                            batchCount: 3
+                        ) { profile in
+                            guard let client = session.makeClient() else { return }
+                            Task {
+                                await downloadManager.enqueueNextUnwatchedEpisodes(
+                                    detail: detail,
+                                    episodes: viewModel.episodes,
+                                    count: 3,
+                                    qualityProfile: profile,
+                                    client: client
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if let overview = detail.overviewNo ?? detail.overview ?? detail.overviewEn,
                    !overview.isEmpty {
                     Text(overview)
@@ -238,53 +330,96 @@ struct MobileDetailView: View {
             } else {
                 LazyVStack(spacing: 10) {
                     ForEach(viewModel.episodes) { ep in
-                        episodeRow(ep)
+                        episodeRow(detail: detail, ep: ep)
                     }
                 }
             }
         }
     }
 
-    private func episodeRow(_ ep: TvEpisodeCard) -> some View {
-        Button {
-            viewModel.playEpisode(ep)
-        } label: {
-            HStack(spacing: 12) {
-                CachedArtworkView(
-                    url: session.makeClient()?.resolveArtworkURL(ep.stillUrl, target: .landscape2x),
-                    client: session.makeClient(),
-                    maxPixelSize: 320,
-                    placeholderSymbol: "tv"
-                )
-                .frame(width: 112, height: 63)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+    private func episodeRow(detail: TvItemDetail, ep: TvEpisodeCard) -> some View {
+        let epManifest = downloadManager.manifest(forItemId: ep.itemId)
+        return HStack(spacing: 8) {
+            Button {
+                viewModel.playEpisode(ep)
+            } label: {
+                HStack(spacing: 12) {
+                    CachedArtworkView(
+                        url: session.makeClient()?.resolveArtworkURL(ep.stillUrl, target: .landscape2x),
+                        client: session.makeClient(),
+                        maxPixelSize: 320,
+                        placeholderSymbol: "tv"
+                    )
+                    .frame(width: 112, height: 63)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(ep.codeLabel) · \(ep.nonGenericTitle ?? ep.title)")
-                        .font(LunaTheme.Font.subtitle)
-                        .foregroundStyle(ep.isUpcoming == true ? LunaTheme.sandMuted : LunaTheme.linenPrimary)
-                        .lineLimit(1)
-                    if let overview = ep.overview, !overview.isEmpty {
-                        Text(overview)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(ep.codeLabel) · \(ep.nonGenericTitle ?? ep.title)")
+                            .font(LunaTheme.Font.subtitle)
+                            .foregroundStyle(ep.isUpcoming == true ? LunaTheme.sandMuted : LunaTheme.linenPrimary)
+                            .lineLimit(1)
+                        if let overview = ep.overview, !overview.isEmpty {
+                            Text(overview)
+                                .font(LunaTheme.Font.caption)
+                                .foregroundStyle(LunaTheme.sandMuted)
+                                .lineLimit(2)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    if ep.watched {
+                        Image(systemName: "checkmark.circle.fill")
                             .font(LunaTheme.Font.caption)
-                            .foregroundStyle(LunaTheme.sandMuted)
-                            .lineLimit(2)
+                            .foregroundStyle(LunaTheme.champagneLight)
                     }
                 }
-                Spacer(minLength: 4)
-                if ep.watched {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(LunaTheme.Font.caption)
-                        .foregroundStyle(LunaTheme.champagneLight)
+            }
+            .buttonStyle(.plain)
+            .disabled(ep.isUpcoming == true)
+
+            MobileEpisodeDownloadBadgeButton(
+                manifest: epManifest,
+                isDisabled: ep.isUpcoming == true
+            ) {
+                if let epManifest {
+                    switch epManifest.status {
+                    case .completed:
+                        onPlayOffline(epManifest)
+                    case .downloading:
+                        downloadManager.pauseDownload(downloadId: epManifest.downloadId)
+                    case .paused, .queued, .failed:
+                        downloadManager.resumeDownload(downloadId: epManifest.downloadId)
+                    }
+                } else {
+                    qualityRequest = OfflineQualityRequest(
+                        title: "\(detail.title) · \(ep.seasonEpisodeCode)",
+                        isEpisode: true,
+                        isBatch: false,
+                        batchCount: 1
+                    ) { profile in
+                        guard let client = session.makeClient() else { return }
+                        Task {
+                            await downloadManager.enqueueDownload(
+                                itemId: ep.itemId,
+                                mediaType: "episode",
+                                tmdbId: detail.ids.tmdb,
+                                imdbId: detail.ids.imdb,
+                                tvdbId: detail.ids.tvdb,
+                                season: ep.seasonNumber,
+                                episode: ep.episodeNumber,
+                                title: ep.title,
+                                seriesTitle: detail.title,
+                                qualityProfile: profile,
+                                client: client
+                            )
+                        }
+                    }
                 }
             }
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(LunaTheme.surfacePanel)
-            )
         }
-        .buttonStyle(.plain)
-        .disabled(ep.isUpcoming == true)
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(LunaTheme.surfacePanel)
+        )
     }
 }

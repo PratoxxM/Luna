@@ -2,28 +2,45 @@ import SwiftUI
 import LunaEngine
 
 struct MobilePlayerView: View {
-    let request: PlaybackLaunchRequest
+    let request: PlaybackLaunchRequest?
+    let offlineManifest: OfflineDownloadManifest?
     let session: AppSessionStore
     let engine: LunaPlaybackEngine
+    let downloadManager: OfflineDownloadManager
+    let progressQueue: OfflineProgressQueue
+    let syncCoordinator: OfflineSyncCoordinator
     let onDismiss: () -> Void
 
     @State private var viewModel: PlayerViewModel
+    @State private var offlineController: MobileOfflinePlaybackController?
     @State private var isOSDVisible: Bool = true
     @State private var showTrackSheet: Bool = false
     @State private var hideOSDTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
 
     init(
-        request: PlaybackLaunchRequest,
+        request: PlaybackLaunchRequest?,
+        offlineManifest: OfflineDownloadManifest? = nil,
         session: AppSessionStore,
         engine: LunaPlaybackEngine,
+        downloadManager: OfflineDownloadManager = .shared,
+        progressQueue: OfflineProgressQueue,
+        syncCoordinator: OfflineSyncCoordinator,
         onDismiss: @escaping () -> Void
     ) {
         self.request = request
+        self.offlineManifest = offlineManifest
         self.session = session
         self.engine = engine
+        self.downloadManager = downloadManager
+        self.progressQueue = progressQueue
+        self.syncCoordinator = syncCoordinator
         self.onDismiss = onDismiss
         _viewModel = State(initialValue: PlayerViewModel(engine: engine, comfort: session.comfort))
+    }
+
+    private var isOfflineMode: Bool {
+        offlineManifest != nil
     }
 
     var body: some View {
@@ -56,7 +73,7 @@ struct MobilePlayerView: View {
                 gestureLayer(width: geo.size.width)
 
                 if viewModel.isResolving || viewModel.isSwitchingSource {
-                    MobileLoadingView(message: viewModel.isSwitchingSource ? "Bytter kilde…" : "Klargjør strøm…")
+                    MobileLoadingView(message: isOfflineMode ? "Åpner lokal fil…" : (viewModel.isSwitchingSource ? "Bytter kilde…" : "Klargjør strøm…"))
                         .background(LunaTheme.oledBlack.opacity(0.65))
                 } else if let fatal = viewModel.fatalError {
                     MobileStateView(
@@ -92,7 +109,9 @@ struct MobilePlayerView: View {
                         onOpenTracks: {
                             hideOSDTask?.cancel()
                             showTrackSheet = true
-                            Task { await viewModel.loadAlternatives() }
+                            if !isOfflineMode {
+                                Task { await viewModel.loadAlternatives() }
+                            }
                         }
                     )
                     .transition(.opacity)
@@ -122,25 +141,40 @@ struct MobilePlayerView: View {
                 .presentationBackground(LunaTheme.surfacePanel)
         }
         .onAppear {
-            viewModel.bindEnginePublishersIfNeeded()
-            viewModel.updateInitialScenePhase(scenePhase)
-            viewModel.onUnauthorized = {
-                viewModel.prepareForDismissal()
-                session.unpairDevice()
-                onDismiss()
+            if let manifest = offlineManifest {
+                let controller = MobileOfflinePlaybackController(
+                    manifest: manifest,
+                    storage: downloadManager.storage,
+                    queue: progressQueue,
+                    syncCoordinator: syncCoordinator,
+                    clientProvider: { [weak session] in session?.makeClient() }
+                )
+                offlineController = controller
+                controller.start(viewModel: viewModel, engine: engine, comfort: session.comfort)
+            } else if let request {
+                viewModel.bindEnginePublishersIfNeeded()
+                viewModel.updateInitialScenePhase(scenePhase)
+                viewModel.onUnauthorized = {
+                    viewModel.prepareForDismissal()
+                    session.unpairDevice()
+                    onDismiss()
+                }
+                viewModel.onServerUnreachable = {
+                    _ = await session.probeAndFailoverServerURLIfNeeded()
+                    return session.makeClient()
+                }
+                viewModel.start(request: request, client: session.makeClient())
             }
-            viewModel.onServerUnreachable = {
-                _ = await session.probeAndFailoverServerURLIfNeeded()
-                return session.makeClient()
-            }
-            viewModel.start(request: request, client: session.makeClient())
             scheduleAutoHide()
         }
         .onChange(of: viewModel.playbackPhase) { _, nextPhase in
+            if let offlineController {
+                offlineController.recordPhaseChange(nextPhase, viewModel: viewModel, engine: engine)
+            }
             if nextPhase == .playing, isOSDVisible, !showTrackSheet {
                 scheduleAutoHide()
             } else if nextPhase == .ended {
-                if session.comfort.autoPlayNextEpisode, let nextEp = viewModel.activeSession?.nextEpisode {
+                if !isOfflineMode, session.comfort.autoPlayNextEpisode, let nextEp = viewModel.activeSession?.nextEpisode {
                     viewModel.playNextEpisode(nextEp)
                 } else {
                     closePlayer()
@@ -148,14 +182,20 @@ struct MobilePlayerView: View {
             }
         }
         .onChange(of: scenePhase) { _, next in
-            viewModel.handleScenePhaseChange(next)
+            if !isOfflineMode {
+                viewModel.handleScenePhaseChange(next)
+            }
         }
         .onDisappear {
             hideOSDTask?.cancel()
+            if let offlineController {
+                offlineController.finalizeAndStop(viewModel: viewModel, engine: engine)
+                return
+            }
             let store = session
             let epochAtDisappear = store.pairingEpoch
-            let invalidatedItemId = viewModel.activeSession?.item.itemId ?? request.itemId
-            let invalidatedTmdbId = viewModel.activeSession?.item.ids.tmdb ?? request.preparedSession?.item.ids.tmdb
+            let invalidatedItemId = viewModel.activeSession?.item.itemId ?? request?.itemId
+            let invalidatedTmdbId = viewModel.activeSession?.item.ids.tmdb ?? request?.preparedSession?.item.ids.tmdb
             let hadActiveSession = viewModel.activeSession != nil
             if hadActiveSession {
                 ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
@@ -204,13 +244,22 @@ struct MobilePlayerView: View {
     }
 
     private var activeTitle: String {
-        viewModel.activeSession?.item.seriesTitle ?? viewModel.activeSession?.item.title ?? request.seriesTitle ?? request.title
+        if let manifest = offlineManifest {
+            return manifest.mediaMetadata.displayGroupTitle
+        }
+        return viewModel.activeSession?.item.seriesTitle ?? viewModel.activeSession?.item.title ?? request?.seriesTitle ?? request?.title ?? ""
     }
 
     private var activeSubtitle: String? {
-        if let s = viewModel.activeSession?.item.season ?? request.season,
-           let e = viewModel.activeSession?.item.episode ?? request.episode {
-            let epTitle = viewModel.activeSession?.item.title ?? request.title
+        if let manifest = offlineManifest {
+            if let code = manifest.mediaMetadata.episodeCodeLabel {
+                return "\(code) · \(manifest.mediaMetadata.title)"
+            }
+            return "Offline · \(manifest.qualityProfile.compactLabel)"
+        }
+        if let s = viewModel.activeSession?.item.season ?? request?.season,
+           let e = viewModel.activeSession?.item.episode ?? request?.episode {
+            let epTitle = viewModel.activeSession?.item.title ?? request?.title ?? ""
             return epTitle.isEmpty ? String(format: "S%02dE%02d", s, e) : String(format: "S%02dE%02d · %@", s, e, epTitle)
         }
         return nil
@@ -241,7 +290,9 @@ struct MobilePlayerView: View {
 
     private func closePlayer() {
         hideOSDTask?.cancel()
-        viewModel.prepareForDismissal()
+        if !isOfflineMode {
+            viewModel.prepareForDismissal()
+        }
         onDismiss()
     }
 }

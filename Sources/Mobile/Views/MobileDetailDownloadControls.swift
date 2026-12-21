@@ -1,0 +1,83 @@
+import SwiftUI
+
+struct MobileMovieDownloadButton: View {
+    let manifest: OfflineDownloadManifest?
+    let onStartDownload: () -> Void
+    let onPlayOffline: (OfflineDownloadManifest) -> Void
+    let onPauseResume: (OfflineDownloadManifest) -> Void
+
+    var body: some View {
+        if let manifest {
+            switch manifest.status {
+            case .completed:
+                MobileSecondaryButton(title: "Lagret offline", systemImage: "checkmark.circle.fill") {
+                    onPlayOffline(manifest)
+                }
+            case .downloading:
+                let pct = Int((manifest.progressFraction * 100.0).rounded())
+                MobileSecondaryButton(title: "Laster \(pct)%", systemImage: "pause.circle") {
+                    onPauseResume(manifest)
+                }
+            case .paused:
+                MobileSecondaryButton(title: "Gjenoppta", systemImage: "arrow.down.circle") {
+                    onPauseResume(manifest)
+                }
+            case .queued:
+                MobileSecondaryButton(title: "I kø…", systemImage: "clock") {
+                    onPauseResume(manifest)
+                }
+            case .failed:
+                MobileSecondaryButton(title: "Prøv igjen", systemImage: "arrow.clockwise.circle", isDestructive: true) {
+                    onPauseResume(manifest)
+                }
+            }
+        } else {
+            MobileSecondaryButton(title: "Last ned", systemImage: "arrow.down.circle") {
+                onStartDownload()
+            }
+        }
+    }
+}
+
+struct MobileEpisodeDownloadBadgeButton: View {
+    let manifest: OfflineDownloadManifest?
+    let isDisabled: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            Group {
+                if let manifest {
+                    switch manifest.status {
+                    case .completed:
+                        Image(systemName: "arrow.down.circle.fill")
+                            .foregroundStyle(LunaTheme.champagneLight)
+                    case .downloading:
+                        ZStack {
+                            Circle()
+                                .stroke(LunaTheme.warmSpecular.opacity(0.2), lineWidth: 2)
+                            Circle()
+                                .trim(from: 0, to: max(0.05, manifest.progressFraction))
+                                .stroke(LunaTheme.champagneLight, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                                .rotationEffect(.degrees(-90))
+                        }
+                        .frame(width: 22, height: 22)
+                    case .paused, .queued:
+                        Image(systemName: "pause.circle")
+                            .foregroundStyle(LunaTheme.sandMuted)
+                    case .failed:
+                        Image(systemName: "exclamationmark.arrow.circlepath")
+                            .foregroundStyle(LunaTheme.terracottaAlert)
+                    }
+                } else {
+                    Image(systemName: "arrow.down.circle")
+                        .foregroundStyle(isDisabled ? LunaTheme.sandMuted.opacity(0.35) : LunaTheme.sandMuted)
+                }
+            }
+            .font(LunaTheme.Font.listRowIcon)
+            .frame(width: 32, height: 32)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+    }
+}

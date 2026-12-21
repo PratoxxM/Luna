@@ -385,6 +385,31 @@ public struct LunaCoreClient: Equatable, Sendable {
         return (status, data, http)
     }
 
+    internal func executeOfflineAssetGET(
+        url: URL,
+        accept: String,
+        timeoutSeconds: TimeInterval
+    ) async throws -> (Data, HTTPURLResponse?) {
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.timeoutInterval = timeoutSeconds
+        req.setValue(accept, forHTTPHeaderField: "Accept")
+        let sameOrigin = isSameOrigin(url)
+        if sameOrigin {
+            for (key, value) in commonClientHeaders(includeAuth: true) {
+                req.setValue(value, forHTTPHeaderField: key)
+            }
+        }
+        let targetSession: URLSession = hasInjectedSession
+            ? session
+            : LunaCoreSessionPool.shared.artworkSession(for: url, allowSelfSignedLanTLS: allowSelfSignedLanTLS)
+        let (data, resp) = try await targetSession.data(for: req)
+        let http = resp as? HTTPURLResponse
+        let status = http?.statusCode ?? 500
+        try validateHTTPStatus(status, data: data)
+        return (data, http)
+    }
+
     internal func sendConditionalGET<Payload: Decodable & Sendable>(
         path: String,
         ifNoneMatch: String?

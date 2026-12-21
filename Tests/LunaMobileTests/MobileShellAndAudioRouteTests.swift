@@ -69,7 +69,8 @@ final class MobileShellAndAudioRouteTests: XCTestCase {
     }
 
     func testMobileTabsAndPlatformIdentity() {
-        XCTAssertEqual(MobileTab.allCases.map(\.title), ["Hjem", "Utforsk", "Bibliotek", "Søk", "Innstillinger"])
+        XCTAssertEqual(MobileTab.allCases.map(\.title), ["Hjem", "Utforsk", "Bibliotek", "Nedlastinger", "Søk", "Innstillinger"])
+        XCTAssertEqual(MobileTab.iPhoneTabs.count, 5)
         XCTAssertEqual(DeviceHardwareCapabilities.clientPlatform, "ios")
         XCTAssertEqual(DeviceHardwareCapabilities.clientDeviceKind, "mobile")
     }
