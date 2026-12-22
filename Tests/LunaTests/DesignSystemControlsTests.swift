@@ -169,37 +169,26 @@ final class DesignSystemControlsTests: XCTestCase {
 
         XCTAssertEqual(NativeTVSearchChromeStyler.restingRimBorderWidth, 1.0, accuracy: 0.01)
         try assertUIRGB(NativeTVSearchChromeStyler.searchFieldRestingRimUIColor, r: 61, g: 46, b: 32)
-        XCTAssertTrue(NativeTVSearchDictationHintLayer.shouldShowDictationHint(isFieldFocused: true, queryText: "", fieldWidth: 1140))
-        XCTAssertFalse(NativeTVSearchDictationHintLayer.shouldShowDictationHint(isFieldFocused: false, queryText: "", fieldWidth: 1140))
-        XCTAssertFalse(NativeTVSearchDictationHintLayer.shouldShowDictationHint(isFieldFocused: true, queryText: "Dune", fieldWidth: 1140))
-        XCTAssertFalse(NativeTVSearchDictationHintLayer.shouldShowDictationHint(isFieldFocused: true, queryText: "", fieldWidth: 500))
-        let hintField = UITextField(frame: rawFrame)
-        let hintLeft = UIImageView(frame: CGRect(x: 0, y: 0, width: 30, height: 30))
-        hintField.leftView = hintLeft
-        let subviewCountBefore = hintField.subviews.count
-        NativeTVSearchDictationHintLayer.update(on: hintField, isFieldFocused: true)
-        XCTAssertEqual(hintField.frame, rawFrame)
-        XCTAssertTrue(hintField.leftView === hintLeft)
-        XCTAssertEqual(hintField.subviews.count, subviewCountBefore)
-        let hintLayer = try XCTUnwrap(hintField.layer.sublayers?.first(where: { $0.name == NativeTVSearchDictationHintLayer.layerName }))
-        XCTAssertFalse(hintLayer.isHidden)
-        hintField.text = "Test"
-        NativeTVSearchDictationHintLayer.update(on: hintField, isFieldFocused: true)
-        XCTAssertTrue(hintLayer.isHidden)
+        // Ensure no custom dictation hint layer is attached inside the search field
+        // (tvOS 26 already renders native dictation text beside the field).
+        XCTAssertFalse(LunaCopy.searchDictationHint.isEmpty)
+        XCTAssertNil(textField.rightView)
+        XCTAssertNil(textField.layer.sublayers?.first(where: { $0.name == "luna.searchField.dictationHint" }))
 
         // Non-UIView UIFocusEnvironment parented to searchController/searchBar counts as search header,
-        // while EmptySearchResultsViewController and external environments (e.g. top bar) do not.
-        let emptyResults = EmptySearchResultsViewController()
-        let searchController = UISearchController(searchResultsController: emptyResults)
+        // while SearchResultsHostingController and external environments (e.g. top bar) do not.
+        let resultsHost = SearchResultsHostingController(rootView: AnyView(EmptyView()))
+        let searchController = UISearchController(searchResultsController: resultsHost)
         let container = ObsidianSearchContainerViewController(
             searchController: searchController,
+            resultsHostingController: resultsHost,
             placeholder: "Søk..."
         )
         let barEnv = MockSearchFocusEnvironment(parent: searchController.searchBar)
         let controllerEnv = MockSearchFocusEnvironment(parent: searchController)
-        let resultsEnv = MockSearchFocusEnvironment(parent: emptyResults)
+        let resultsEnv = MockSearchFocusEnvironment(parent: resultsHost)
         let externalEnv = MockSearchFocusEnvironment(parent: nil)
-        XCTAssertTrue(container.searchController.searchResultsController is EmptySearchResultsViewController)
+        XCTAssertTrue(container.searchController.searchResultsController === resultsHost)
         XCTAssertTrue(container.isEnvironmentInSearchHeader(barEnv))
         XCTAssertTrue(container.isEnvironmentInSearchHeader(controllerEnv))
         XCTAssertFalse(container.isEnvironmentInSearchHeader(resultsEnv))

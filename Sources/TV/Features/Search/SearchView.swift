@@ -1,5 +1,51 @@
 import SwiftUI
 
+@MainActor
+@Observable
+final class SearchTopBarCoordinationState {
+    var isFocusInResults: Bool = false
+    var isTopBarManuallyRevealed: Bool = false
+
+    func updateResultsFocus(_ inResults: Bool) {
+        if isFocusInResults != inResults {
+            isFocusInResults = inResults
+        }
+        if inResults && isTopBarManuallyRevealed {
+            isTopBarManuallyRevealed = false
+        }
+    }
+
+    func handleQueryChanged(trimmedQuery: String) {
+        if !trimmedQuery.isEmpty && isTopBarManuallyRevealed {
+            isTopBarManuallyRevealed = false
+        }
+    }
+
+    func revealTopBarForSearch() {
+        if isFocusInResults {
+            isFocusInResults = false
+        }
+        if !isTopBarManuallyRevealed {
+            isTopBarManuallyRevealed = true
+        }
+    }
+
+    func clearManualReveal() {
+        if isTopBarManuallyRevealed {
+            isTopBarManuallyRevealed = false
+        }
+    }
+
+    func resetForTabChange() {
+        if isFocusInResults {
+            isFocusInResults = false
+        }
+        if isTopBarManuallyRevealed {
+            isTopBarManuallyRevealed = false
+        }
+    }
+}
+
 struct SearchView: View {
     @Environment(AppSessionStore.self) private var sessionStore
     @Environment(\.lunaSubpageVisibility) private var subpageVisibility
@@ -13,7 +59,7 @@ struct SearchView: View {
     nonisolated static let clearRecentHistoryIconName: String = "xmark.circle"
 
     nonisolated static func shouldShowKindFilterRow(trimmedQuery: String) -> Bool {
-        !trimmedQuery.isEmpty
+        trimmedQuery.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2
     }
 
     nonisolated static func shouldRevealTopBarOnUpMove(
@@ -29,6 +75,9 @@ struct SearchView: View {
     let isActiveTab: Bool
     let previewFocusSearchField: Bool
     let previewFocusFirstResult: Bool
+    var onSearchResultsFocusChanged: @MainActor (Bool) -> Void = { _ in }
+    var onSearchRevealTopBar: @MainActor () -> Void = {}
+    var onSearchQueryChanged: @MainActor (String) -> Void = { _ in }
 
     @State private var viewModel: SearchViewModel
     @State private var focusSignal = SearchResultsFocusSignal()
@@ -37,7 +86,7 @@ struct SearchView: View {
     @State private var selectedPerson: TvCastMember?
 
     @State private var searchBarFocusRequestNonce: Int = 0
-    @State private var searchHeaderHeight: CGFloat = ObsidianSearchHeaderMetrics.defaultHeaderHeight
+    @State private var focusResultsRequestNonce: Int = 0
     @State private var didApplyPreviewFieldFocus: Bool = false
     @State private var didApplyPreviewResultFocus: Bool = false
     @State private var lastOpenedCardID: String?
@@ -49,12 +98,18 @@ struct SearchView: View {
         isRootTab: Bool = false,
         isActiveTab: Bool = true,
         previewFocusSearchField: Bool = false,
-        previewFocusFirstResult: Bool = false
+        previewFocusFirstResult: Bool = false,
+        onSearchResultsFocusChanged: @escaping @MainActor (Bool) -> Void = { _ in },
+        onSearchRevealTopBar: @escaping @MainActor () -> Void = {},
+        onSearchQueryChanged: @escaping @MainActor (String) -> Void = { _ in }
     ) {
         self.isRootTab = isRootTab
         self.isActiveTab = isActiveTab
         self.previewFocusSearchField = previewFocusSearchField
         self.previewFocusFirstResult = previewFocusFirstResult
+        self.onSearchResultsFocusChanged = onSearchResultsFocusChanged
+        self.onSearchRevealTopBar = onSearchRevealTopBar
+        self.onSearchQueryChanged = onSearchQueryChanged
         let resolvedVM = viewModel ?? SearchViewModel(
             initialQuery: initialQuery,
             isRootTab: isRootTab
@@ -117,6 +172,9 @@ struct SearchView: View {
         .navigationDestination(item: $selectedPerson) { person in
             CustomRowBrowseView(title: person.name, pathOrRowId: person.filmographyRowPath)
         }
+        .onChange(of: viewModel.trimmedQuery) { _, newTrimmed in
+            onSearchQueryChanged(newTrimmed)
+        }
         .onAppear {
             viewModel.loadRecentSearches(session: sessionStore)
             if !isRootTab {
@@ -127,6 +185,7 @@ struct SearchView: View {
                 searchBarFocusRequestNonce &+= 1
             } else if PreviewLaunchConfiguration.current?.screen == .search,
                       !previewFocusSearchField,
+                      !previewFocusFirstResult,
                       !viewModel.trimmedQuery.isEmpty {
                 focusSignal.requestFocusKindAll()
             }
@@ -140,9 +199,12 @@ struct SearchView: View {
             await viewModel.handleSearchTrigger(session: sessionStore, isActiveTab: isActiveTab)
             if previewFocusFirstResult, !didApplyPreviewResultFocus, let firstID = viewModel.results.first?.id {
                 didApplyPreviewResultFocus = true
-                focusSignal.requestCardHandoff(id: firstID)
+                onSearchResultsFocusChanged(true)
+                focusResultsRequestNonce &+= 1
+                focusSignal.requestCardHandoff(id: firstID, clearAfterNs: 450_000_000)
             } else if PreviewLaunchConfiguration.current?.screen == .search,
                       !previewFocusSearchField,
+                      !previewFocusFirstResult,
                       !didApplyPreviewResultFocus,
                       !trimmedQuery.isEmpty {
                 didApplyPreviewResultFocus = true
@@ -175,49 +237,44 @@ struct SearchView: View {
     ) -> some View {
         @Bindable var viewModel = viewModel
         #if os(tvOS)
-        VStack(spacing: 0) {
-            NativeTVSearchHost(
-                query: $viewModel.query,
-                placeholder: LunaCopy.searchPlaceholder,
-                isRootTab: isRootTab,
-                isActiveTab: isActiveTab,
-                focusRequestNonce: searchBarFocusRequestNonce,
-                previewFocusSearchField: previewFocusSearchField,
-                onSubmit: {
-                    viewModel.commitRecentSearch(session: sessionStore)
-                    viewModel.triggerRetry()
-                },
-                onRevealTopBar: {
-                    if Self.shouldRevealTopBarOnUpMove(
-                        isRootTab: isRootTab,
-                        isActiveTab: isActiveTab,
-                        directionIsUp: true,
-                        isOnTopSearchField: true
-                    ) {
-                        focusSignal.requestClearControlFocus()
-                        subpageVisibility.revealTopBar()
-                    }
-                },
-                onMoveDownToResults: {
-                    focusSignal.requestEntryFocus(hasActiveQuery: !trimmedQuery.isEmpty)
-                },
-                onMeasuredHeaderHeight: { measured in
-                    if abs(searchHeaderHeight - measured) >= 2.0 {
-                        searchHeaderHeight = measured
-                    }
+        NativeTVSearchHost(
+            query: $viewModel.query,
+            placeholder: LunaCopy.searchPlaceholder,
+            isRootTab: isRootTab,
+            isActiveTab: isActiveTab,
+            focusRequestNonce: searchBarFocusRequestNonce,
+            focusResultsRequestNonce: focusResultsRequestNonce,
+            previewFocusSearchField: previewFocusSearchField,
+            previewFocusResults: previewFocusFirstResult || (
+                PreviewLaunchConfiguration.current?.screen == .search
+                    && !previewFocusSearchField
+                    && !trimmedQuery.isEmpty
+            ),
+            onSubmit: {
+                viewModel.commitRecentSearch(session: sessionStore)
+                viewModel.triggerRetry()
+            },
+            onRevealTopBar: {
+                if Self.shouldRevealTopBarOnUpMove(
+                    isRootTab: isRootTab,
+                    isActiveTab: isActiveTab,
+                    directionIsUp: true,
+                    isOnTopSearchField: true
+                ) {
+                    focusSignal.requestClearControlFocus()
+                    onSearchRevealTopBar()
+                    subpageVisibility.revealTopBar()
                 }
-            )
-            .frame(maxWidth: .infinity)
-            .frame(height: searchHeaderHeight)
-            .clipped()
-            .focusSection()
-
+            },
+            onResultsFocusChanged: onSearchResultsFocusChanged
+        ) {
             SearchResultsContentView(
                 viewModel: viewModel,
                 sessionStore: sessionStore,
                 focusSignal: focusSignal,
                 topInset: 0,
                 previewFocusSearchField: previewFocusSearchField,
+                previewFocusFirstResult: previewFocusFirstResult,
                 onClearSearchKeepingFieldFocus: {
                     searchBarFocusRequestNonce &+= 1
                     viewModel.clearQuery()
@@ -237,8 +294,6 @@ struct SearchView: View {
                     selectedPerson = person
                 }
             )
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .clipped()
             .environment(sessionStore)
             .environment(sessionStore.comfort)
         }

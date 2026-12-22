@@ -64,9 +64,21 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
 
         let searchFocusedConfig = PreviewLaunchConfiguration(screen: .search, focusDirection: .select)
         XCTAssertFalse(MainNavigationShell.shouldSeedDuneSearchQuery(for: searchFocusedConfig))
+        XCTAssertEqual(MainNavigationShell.initialPreviewSearchQuery(for: searchFocusedConfig), "")
+
+        let searchShrekConfig = PreviewLaunchConfiguration(screen: .search, focusDirection: .left)
+        XCTAssertFalse(MainNavigationShell.shouldSeedDuneSearchQuery(for: searchShrekConfig))
+        XCTAssertEqual(MainNavigationShell.initialPreviewSearchQuery(for: searchShrekConfig), "Shrek")
+
+        let searchRightConfig = PreviewLaunchConfiguration(screen: .search, focusDirection: .right)
+        XCTAssertEqual(MainNavigationShell.initialPreviewSearchQuery(for: searchRightConfig), "Dune")
+
+        let searchDownConfig = PreviewLaunchConfiguration(screen: .search, focusDirection: .down)
+        XCTAssertEqual(MainNavigationShell.initialPreviewSearchQuery(for: searchDownConfig), "Dune")
 
         let searchSeededConfig = PreviewLaunchConfiguration(screen: .search)
         XCTAssertTrue(MainNavigationShell.shouldSeedDuneSearchQuery(for: searchSeededConfig))
+        XCTAssertEqual(MainNavigationShell.initialPreviewSearchQuery(for: searchSeededConfig), "Dune")
 
         XCTAssertNil(PreviewScreenTarget.parse("player-chapters"))
         XCTAssertEqual(MainNavigationShell.previewSettingsCategory(for: .settings), .audioAndVideo)

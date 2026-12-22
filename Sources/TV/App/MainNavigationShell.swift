@@ -25,6 +25,7 @@ struct MainNavigationShell: View {
     @State private var seriesViewModel = CatalogBrowseViewModel(mediaType: "series", isRootTab: true)
     @State private var libraryViewModel = LibraryViewModel()
     @State private var searchViewModel: SearchViewModel
+    @State private var searchTopBarState = SearchTopBarCoordinationState()
 
     init(
         playbackEngine: LunaPlaybackEngine,
@@ -78,9 +79,7 @@ struct MainNavigationShell: View {
                 initialHardwareProfile: initialProfile
             )
         )
-        let initialSearchQuery = Self.shouldSeedDuneSearchQuery(for: previewConfiguration)
-            ? "Dune"
-            : ""
+        let initialSearchQuery = Self.initialPreviewSearchQuery(for: previewConfiguration)
         _searchViewModel = State(
             initialValue: SearchViewModel(
                 initialQuery: initialSearchQuery,
@@ -193,8 +192,29 @@ struct MainNavigationShell: View {
         }
     }
 
+    nonisolated static func shouldHideTopBarForSearch(
+        selectedTab: MainNavigationTab,
+        trimmedSearchQuery: String,
+        isSearchFocusInResults: Bool,
+        isTopBarFocused: Bool,
+        isSearchTopBarManuallyRevealed: Bool
+    ) -> Bool {
+        guard selectedTab == .search else { return false }
+        if isTopBarFocused || isSearchTopBarManuallyRevealed { return false }
+        return !trimmedSearchQuery.isEmpty || isSearchFocusInResults
+    }
+
     nonisolated static func shouldSeedDuneSearchQuery(for config: PreviewLaunchConfiguration?) -> Bool {
-        config?.screen == .search && config?.focusDirection != .select
+        config?.screen == .search && config?.focusDirection != .select && config?.focusDirection != .left
+    }
+
+    nonisolated static func initialPreviewSearchQuery(for config: PreviewLaunchConfiguration?) -> String {
+        guard config?.screen == .search else { return "" }
+        switch config?.focusDirection {
+        case .select: return ""
+        case .left: return "Shrek"
+        case .none, .up, .down, .right: return "Dune"
+        }
     }
 
     private var previewSettingsCategory: SettingsCategory {
@@ -284,8 +304,12 @@ struct MainNavigationShell: View {
                         initialQuery: searchViewModel.initialQuery,
                         isRootTab: true,
                         isActiveTab: selectedTab == .search,
-                        previewFocusSearchField: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .select,
-                        previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down
+                        previewFocusSearchField: previewConfiguration?.screen == .search
+                            && (previewConfiguration?.focusDirection == .select || previewConfiguration?.focusDirection == .left || previewConfiguration?.focusDirection == .right),
+                        previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down,
+                        onSearchResultsFocusChanged: { searchTopBarState.updateResultsFocus($0) },
+                        onSearchRevealTopBar: { searchTopBarState.revealTopBarForSearch() },
+                        onSearchQueryChanged: { searchTopBarState.handleQueryChanged(trimmedQuery: $0) }
                     )
                     .toolbar(.hidden, for: .tabBar)
                     .lunaNavigationContainerBackdrop(mode: .ambient(isPaused: isPlaybackActive))
@@ -315,6 +339,8 @@ struct MainNavigationShell: View {
 
             TopBarOverlayHostView(
                 navBarVisibility: navBarVisibility,
+                searchViewModel: searchViewModel,
+                searchTopBarState: searchTopBarState,
                 selectedTab: $selectedTab,
                 isPlaybackActive: isPlaybackActive,
                 suppressesInitialDefaultFocus: suppressesTopBarInitialFocus,
@@ -339,6 +365,8 @@ struct MainNavigationShell: View {
         .modifier(
             NavigationShellVisibilityBridgeModifier(
                 navBarVisibility: navBarVisibility,
+                searchTopBarState: searchTopBarState,
+                selectedTab: selectedTab,
                 isPlaybackActive: isPlaybackActive
             )
         )
@@ -358,6 +386,7 @@ struct MainNavigationShell: View {
             if allowColdHomeCardFocus {
                 allowColdHomeCardFocus = false
             }
+            searchTopBarState.resetForTabChange()
             navBarVisibility.syncActiveTab(newTab)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
@@ -410,10 +439,12 @@ struct MainNavigationShell: View {
         .task {
             navBarVisibility.syncActiveTab(selectedTab)
             if previewConfiguration?.focusDirection == .up {
+                searchTopBarState.revealTopBarForSearch()
                 navBarVisibility.handleMenuPressToRevealTopBar()
             } else if isTopBarPreviewFocusDeferred {
                 let targetTab = selectedTab
-                let shouldRequestContentFocus = (targetTab == .settings || previewConfiguration?.focusDirection == .select)
+                let shouldRequestContentFocus = targetTab == .settings
+                    || (targetTab == .search && (previewConfiguration?.focusDirection == .select || previewConfiguration?.focusDirection == .left || previewConfiguration?.focusDirection == .right))
                 Task { @MainActor in
                     if shouldRequestContentFocus {
                         await Task.yield()
@@ -543,6 +574,8 @@ private struct TopBarOverlayHostView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let navBarVisibility: LunaNavigationBarVisibility
+    let searchViewModel: SearchViewModel
+    let searchTopBarState: SearchTopBarCoordinationState
     @Binding var selectedTab: MainNavigationTab
     let isPlaybackActive: Bool
     var suppressesInitialDefaultFocus: Bool = false
@@ -550,7 +583,14 @@ private struct TopBarOverlayHostView: View {
     let onClearColdHomeCardFocus: @MainActor () -> Void
 
     var body: some View {
-        let hideTopBar = navBarVisibility.isTopBarHidden
+        let hideTopBarForSearch = MainNavigationShell.shouldHideTopBarForSearch(
+            selectedTab: selectedTab,
+            trimmedSearchQuery: searchViewModel.trimmedQuery,
+            isSearchFocusInResults: searchTopBarState.isFocusInResults,
+            isTopBarFocused: navBarVisibility.isTopBarFocused,
+            isSearchTopBarManuallyRevealed: searchTopBarState.isTopBarManuallyRevealed
+        )
+        let hideTopBar = navBarVisibility.isTopBarHidden || hideTopBarForSearch
         let showTopBarScrim = !hideTopBar && navBarVisibility.isActiveTabScrolledAwayFromTop
         let showScrolledTopVignette = hideTopBar && !navBarVisibility.isSubpageActive && !isPlaybackActive
         let isUpwardBridgeEnabled = !hideTopBar
@@ -599,6 +639,7 @@ private struct TopBarOverlayHostView: View {
                 },
                 onRequestDownwardContentFocus: { tab in
                     onClearColdHomeCardFocus()
+                    if tab == .search { searchTopBarState.clearManualReveal() }
                     navBarVisibility.requestContentEntryFocus(for: tab)
                 }
             )
@@ -613,6 +654,8 @@ private struct TopBarOverlayHostView: View {
 
 private struct NavigationShellVisibilityBridgeModifier: ViewModifier {
     let navBarVisibility: LunaNavigationBarVisibility
+    let searchTopBarState: SearchTopBarCoordinationState
+    let selectedTab: MainNavigationTab
     let isPlaybackActive: Bool
 
     func body(content: Content) -> some View {
@@ -621,6 +664,7 @@ private struct NavigationShellVisibilityBridgeModifier: ViewModifier {
             .environment(\.lunaScrollToTopNonce, navBarVisibility.scrollToTopNonce)
             .environment(\.lunaContentEntryFocusNonce, navBarVisibility.contentEntryFocusNonce)
             .onExitCommand(perform: interceptMenu ? {
+                if selectedTab == .search { searchTopBarState.revealTopBarForSearch() }
                 navBarVisibility.handleMenuPressToRevealTopBar()
             } : nil)
     }

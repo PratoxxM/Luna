@@ -22,8 +22,6 @@ final class SearchResultsFocusSignal {
     var handoffCardNonce: Int = 0
     var handoffCardClearAfterNs: UInt64 = 90_000_000
     var focusKindAllNonce: Int = 0
-    var entryFocusNonce: Int = 0
-    var entryFocusHasActiveQuery: Bool = false
 
     func requestClearControlFocus() {
         clearControlFocusNonce &+= 1
@@ -42,14 +40,9 @@ final class SearchResultsFocusSignal {
     func requestFocusKindAll() {
         focusKindAllNonce &+= 1
     }
-
-    func requestEntryFocus(hasActiveQuery: Bool) {
-        entryFocusHasActiveQuery = hasActiveQuery
-        entryFocusNonce &+= 1
-    }
 }
 
-/// Pure SwiftUI results container mounted below the fixed `NativeTVSearchHost` header.
+/// Pure SwiftUI results container hosted inside `NativeTVSearchHost`'s `SearchResultsHostingController`.
 /// Owns `@FocusState controlFocus`, `scrollPosition`, and `focusHandoff` so D-pad navigation
 /// across search pills, recent searches, people, and result cards never re-renders `SearchView`
 /// or triggers `NativeTVSearchHost.updateUIViewController`.
@@ -61,6 +54,7 @@ struct SearchResultsContentView: View {
     let focusSignal: SearchResultsFocusSignal
     let topInset: CGFloat
     let previewFocusSearchField: Bool
+    var previewFocusFirstResult: Bool = false
     let onClearSearchKeepingFieldFocus: @MainActor () -> Void
     let onFocusSearchBarAfterClearRecent: @MainActor () -> Void
     var onFocusSearchBar: @MainActor () -> Void = {}
@@ -178,6 +172,7 @@ struct SearchResultsContentView: View {
         .onAppear {
             if PreviewLaunchConfiguration.current?.screen == .search,
                !previewFocusSearchField,
+               !previewFocusFirstResult,
                !viewModel.trimmedQuery.isEmpty,
                controlFocus == nil {
                 controlFocus = .kindFilter(.all)
@@ -201,31 +196,13 @@ struct SearchResultsContentView: View {
         }
         .onChange(of: focusSignal.handoffCardNonce) { _, _ in
             if let cardID = focusSignal.handoffCardID {
+                controlFocus = nil
                 focusHandoff.handoff(to: cardID, clearAfterNs: focusSignal.handoffCardClearAfterNs)
             }
         }
         .onChange(of: focusSignal.focusKindAllNonce) { _, _ in
             isCardFocused = false
             controlFocus = .kindFilter(.all)
-        }
-        .onChange(of: focusSignal.entryFocusNonce) { _, _ in
-            scrollPosition.scrollTo(edge: .top)
-            if focusSignal.entryFocusHasActiveQuery && SearchView.shouldShowKindFilterRow(trimmedQuery: trimmedQuery) {
-                isCardFocused = false
-                focusHandoff.clear()
-                controlFocus = .kindFilter(viewModel.selectedKind)
-            } else if let firstRecent = viewModel.recentSearches.first {
-                isCardFocused = false
-                focusHandoff.clear()
-                controlFocus = .recent(firstRecent)
-            } else if let firstPopularID = viewModel.popularItems.first?.id {
-                controlFocus = nil
-                focusHandoff.handoff(to: firstPopularID)
-            } else if viewModel.errorMessage != nil {
-                controlFocus = .retry
-            } else if viewModel.hasCompletedSearchForCurrentQuery && !viewModel.isSearching && results.isEmpty && people.isEmpty {
-                controlFocus = .emptyReset
-            }
         }
         .onExitCommand(perform: (isCardFocused || controlFocus != nil) ? {
             handleExitCommand(trimmedQuery: trimmedQuery)
@@ -306,14 +283,6 @@ struct SearchResultsContentView: View {
         .padding(.horizontal, LunaTheme.horizontalGutter)
         .focusScope(searchKindFocusNamespace)
         .focusSection()
-        .onMoveCommand { direction in
-            if direction == .up {
-                isCardFocused = false
-                focusHandoff.clear()
-                controlFocus = nil
-                onFocusSearchBar()
-            }
-        }
     }
 
     private var recentSearchesSection: some View {
@@ -360,14 +329,6 @@ struct SearchResultsContentView: View {
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
             .focusSection()
-            .onMoveCommand { direction in
-                if direction == .up, !SearchView.shouldShowKindFilterRow(trimmedQuery: viewModel.trimmedQuery) {
-                    isCardFocused = false
-                    focusHandoff.clear()
-                    controlFocus = nil
-                    onFocusSearchBar()
-                }
-            }
         }
     }
 
@@ -421,14 +382,6 @@ struct SearchResultsContentView: View {
                 leadingBleed: 48
             )
             .focusSection()
-            .onMoveCommand { direction in
-                if direction == .up, viewModel.recentSearches.isEmpty && !SearchView.shouldShowKindFilterRow(trimmedQuery: viewModel.trimmedQuery) {
-                    isCardFocused = false
-                    focusHandoff.clear()
-                    controlFocus = nil
-                    onFocusSearchBar()
-                }
-            }
         }
     }
 
