@@ -242,6 +242,6 @@ public enum PlaybackSubtitleSyncActionPolicy: Sendable {
                 return trimmed
             }
         }
-        return "HTTP \(statusCode)"
+        return "Kunne ikke synkronisere"
     }
 }

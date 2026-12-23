@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Background `URLSession` side of the download manager: queue, retries and delegate callbacks.
 extension OfflineDownloadManager {
@@ -212,7 +213,7 @@ extension OfflineDownloadManager {
         do {
             try storage.moveDownloadedTempFile(from: stagedFileURL, to: finalURL)
         } catch {
-            markFailed(id, message: "Kunne ikke lagre videofil: \(error.localizedDescription)")
+            markFailed(id, message: "Kunne ikke lagre videofilen. Sjekk ledig plass og prøv igjen.")
             return
         }
         storage.deleteResumeData(for: id)
@@ -290,12 +291,12 @@ extension OfflineDownloadManager: OfflineDownloadDelegateHandling {
                     action: OfflineDownloadPolicy.failureAction(
                         httpStatus: httpStatusCode, retryAfterSeconds: retryAfterSeconds, urlErrorCode: nil
                     ),
-                    message: "Server svarte HTTP \(httpStatusCode)"
+                    message: OfflineDownloadPolicy.failureMessage(httpStatus: httpStatusCode)
                 )
                 return
             }
             guard let stagedFileURL, error == nil else {
-                self.handleFailure(downloadId, action: .fail, message: error?.localizedDescription ?? "Nedlasting feilet.")
+                self.handleFailure(downloadId, action: .fail, message: "Nedlastingen ble avbrutt. Prøv igjen.")
                 return
             }
             self.finishTransfer(manifest, stagedFileURL: stagedFileURL)
@@ -335,7 +336,11 @@ extension OfflineDownloadManager: OfflineDownloadDelegateHandling {
                 self.scheduleNextDownloadsIfPossible()
                 return
             }
-            self.handleFailure(downloadId, action: action, message: error.localizedDescription)
+            self.handleFailure(
+                downloadId,
+                action: action,
+                message: LunaCopy.friendlyErrorMessage(error, fallback: "Nedlastingen ble avbrutt. Prøv igjen.")
+            )
         }
     }
 

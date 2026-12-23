@@ -296,6 +296,6 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
         if statusCode == 409 || statusCode == 503 {
             return noFailoverCandidateMessage
         }
-        return "HTTP \(statusCode)"
+        return "Kunne ikke bytte kilde akkurat nå. Prøv igjen."
     }
 }

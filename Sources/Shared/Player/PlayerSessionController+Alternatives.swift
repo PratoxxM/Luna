@@ -73,7 +73,9 @@ extension PlayerSessionController {
                     return
                 }
                 self.onUnauthorized?()
-            } catch {}
+            } catch {
+                // Not marked as loaded, so opening the panel again asks once more.
+            }
         }
         alternativesLoadTask = task
         await task.value

@@ -46,7 +46,8 @@ extension LunaCopy {
                 return "TV-paringen er utløpt. Par på nytt i LunaCore."
             case .serverMessage(_, let msg):
                 let trimmed = msg.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty ? fallback : trimmed
+                // A bare "HTTP 500" stands for a server that gave no text of its own.
+                return trimmed.isEmpty || trimmed.hasPrefix("HTTP ") ? fallback : trimmed
             case .decodingFailed:
                 return "Kunne ikke lese svaret fra LunaCore akkurat nå."
             case .invalidURL:

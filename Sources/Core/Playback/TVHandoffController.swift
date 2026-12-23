@@ -83,6 +83,8 @@ public enum TVHandoffState: Equatable, Sendable {
 public final class TVHandoffController {
     public private(set) var targets: [TvHandoffTarget] = []
     public private(set) var state: TVHandoffState = .choosing
+    /// Set when the server gave no answer, as opposed to answering that no TV is paired.
+    public private(set) var didFailToLoadTargets = false
 
     @ObservationIgnored private let transport: @MainActor () -> (any TVHandoffTransport)?
     @ObservationIgnored private let prepare: @MainActor () -> TVHandoffSubject?
@@ -104,10 +106,18 @@ public final class TVHandoffController {
     public func refreshTargets() async {
         guard let transport = transport() else {
             targets = []
+            didFailToLoadTargets = true
             return
         }
-        // Without an answer the button simply stays hidden.
-        targets = (try? await transport.fetchHandoffTargets()) ?? []
+        do {
+            targets = try await transport.fetchHandoffTargets()
+            didFailToLoadTargets = false
+        } catch where LunaCoreError.isCancellation(error) {
+            return
+        } catch {
+            // Known TVs stay in the list; without any, the button stays hidden.
+            didFailToLoadTargets = true
+        }
     }
 
     public func reset() {

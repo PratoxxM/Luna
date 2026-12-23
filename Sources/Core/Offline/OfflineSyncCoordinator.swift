@@ -62,7 +62,9 @@ public final class OfflineSyncCoordinator {
                     totalApplied += response.appliedCount
                     totalStale += response.skippedStaleCount
                     lastSyncedAt = Date()
-                    if response.results.isEmpty {
+                    // An answer that settles nothing would send the same batch forever.
+                    if response.results.isEmpty
+                        || queue.batchForSync(maxCount: OfflineProgressQueue.maxBatchSize) == batch {
                         break
                     }
                 } catch LunaCoreError.unauthorized {
@@ -72,7 +74,7 @@ public final class OfflineSyncCoordinator {
                     if ServerFailoverPolicy.isFailoverEligibleError(error) {
                         isServerReachable = false
                     }
-                    lastSyncError = error.localizedDescription
+                    lastSyncError = LunaCopy.friendlyErrorMessage(error)
                     return totalApplied
                 }
             }

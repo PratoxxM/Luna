@@ -369,7 +369,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             XCTFail("Expected 415")
         } catch let LunaCoreError.serverMessage(status, msg) {
             XCTAssertEqual(status, 415)
-            XCTAssertEqual(msg, "HTTP 415")
+            XCTAssertEqual(msg, "Kunne ikke synkronisere")
         }
 
         do {

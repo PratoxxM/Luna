@@ -47,6 +47,19 @@ public enum OfflineDownloadPolicy: Sendable {
         return .fail
     }
 
+    public static func failureMessage(httpStatus: Int) -> String {
+        switch httpStatus {
+        case 401, 403:
+            return "LunaCore avviste nedlastingen. Par enheten på nytt."
+        case 404, 410:
+            return "Filen er ikke tilgjengelig lenger. Prøv igjen."
+        case 429, 503:
+            return "LunaCore er opptatt. Prøver igjen om litt."
+        default:
+            return "LunaCore kunne ikke levere filen. Prøv igjen."
+        }
+    }
+
     /// Brings stored states in line with the tasks the system still runs after a relaunch.
     /// A download that was running but has no task any more goes back into the queue.
     public static func reconciledStatus(

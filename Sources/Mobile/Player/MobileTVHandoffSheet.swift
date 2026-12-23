@@ -61,10 +61,20 @@ struct MobileTVHandoffSheet: View {
     @ViewBuilder
     private var targetList: some View {
         if controller.targets.isEmpty {
-            Text("Ingen parede Apple TV-er svarer akkurat nå.")
-                .font(LunaTheme.Font.caption)
-                .foregroundStyle(LunaTheme.sandMuted)
-                .frame(minHeight: 120)
+            VStack(spacing: 14) {
+                Text(controller.didFailToLoadTargets
+                    ? "Får ikke kontakt med LunaCore akkurat nå."
+                    : "Ingen Apple TV er paret med LunaCore ennå.")
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.sandMuted)
+                    .multilineTextAlignment(.center)
+                if controller.didFailToLoadTargets {
+                    MobileSecondaryButton(title: "Prøv igjen", systemImage: "arrow.clockwise") {
+                        Task { await controller.refreshTargets() }
+                    }
+                }
+            }
+            .frame(minHeight: 120)
         }
         ForEach(controller.targets) { target in
             Button {

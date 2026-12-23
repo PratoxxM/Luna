@@ -6,6 +6,7 @@ import FoundationNetworking
 
 private final class FakeHandoffTransport: TVHandoffTransport, Sendable {
     let targets: [TvHandoffTarget]
+    let isUnreachable = CoreLockedBox(false)
     let response: TvPlaybackHandoffResponse?
     let sent = CoreLockedBox<[TvPlaybackHandoffRequest]>([])
 
@@ -14,7 +15,10 @@ private final class FakeHandoffTransport: TVHandoffTransport, Sendable {
         self.response = response
     }
 
-    func fetchHandoffTargets() async throws -> [TvHandoffTarget] { targets }
+    func fetchHandoffTargets() async throws -> [TvHandoffTarget] {
+        if isUnreachable.get() { throw URLError(.cannotConnectToHost) }
+        return targets
+    }
 
     func handoffPlayback(_ request: TvPlaybackHandoffRequest) async throws -> TvPlaybackHandoffResponse {
         sent.withLock { $0.append(request) }
@@ -77,6 +81,24 @@ final class PlaybackHandoffTests: XCTestCase {
             controller.reset()
             XCTAssertEqual(controller.state, .choosing)
         }
+    }
+
+    @MainActor
+    func testUnreachableServerIsNotReportedAsNoPairedTVs() async {
+        let transport = FakeHandoffTransport(targets: [stua], response: nil)
+        let controller = TVHandoffController(transport: { transport }, prepare: { nil }, onHandedOff: { _, _ in })
+        transport.isUnreachable.withLock { $0 = true }
+        await controller.refreshTargets()
+        XCTAssertTrue(controller.didFailToLoadTargets)
+        XCTAssertFalse(controller.isAvailable)
+
+        transport.isUnreachable.withLock { $0 = false }
+        await controller.refreshTargets()
+        XCTAssertFalse(controller.didFailToLoadTargets)
+
+        transport.isUnreachable.withLock { $0 = true }
+        await controller.refreshTargets()
+        XCTAssertEqual(controller.targets, [stua], "A short outage keeps the known TVs")
     }
 
     func testHandoffWirePayloads() async throws {

@@ -309,6 +309,30 @@ final class OfflineDownloadAndSyncTests: XCTestCase {
         XCTAssertEqual(batchSizes.get(), [100, 5])
         XCTAssertEqual(didSyncCount.get(), 1)
 
+        // An answer that settles none of the sent events must not send the same batch forever
+        queue.enqueue(
+            OfflineProgressEvent(mediaType: "movie", tmdbId: 998, title: "Unsettled", positionSeconds: 500, durationSeconds: 3600)
+        )
+        let unsettledCalls = CoreLockedBox(0)
+        let unsettledTransport = StubSyncTransport { _, _ in
+            let calls = unsettledCalls.withLock { $0 += 1; return $0 }
+            guard calls < 5 else { throw LunaCoreError.serverMessage(500, "HTTP 500") }
+            return OfflineSyncBatchResponse(
+                appliedCount: 0,
+                skippedStaleCount: 0,
+                results: [OfflineSyncResultItem(index: 0, eventId: "unknown", key: "unknown", status: "applied")]
+            )
+        }
+        _ = await coordinator.flushIfPossible(transport: unsettledTransport)
+        XCTAssertEqual(unsettledCalls.get(), 1)
+        XCTAssertEqual(queue.pendingCount, 1)
+        _ = await coordinator.flushIfPossible(
+            transport: StubSyncTransport { _, _ in throw LunaCoreError.serverMessage(500, "HTTP 500") }
+        )
+        XCTAssertEqual(coordinator.lastSyncError, "Kunne ikke nå LunaCore akkurat nå. Prøv igjen om litt.")
+        _ = await coordinator.flushIfPossible(transport: onlineTransport)
+        XCTAssertEqual(queue.pendingCount, 0)
+
         // Unauthorized triggers callback without deleting queued item
         queue.enqueue(
             OfflineProgressEvent(mediaType: "movie", tmdbId: 999, title: "Auth Test", positionSeconds: 500, durationSeconds: 3600)
@@ -414,6 +438,7 @@ final class OfflineDownloadAndSyncTests: XCTestCase {
             OfflineDownloadPolicy.failureAction(httpStatus: status, retryAfterSeconds: retry, urlErrorCode: code?.rawValue)
         }
         XCTAssertEqual(action(410), .renewLink)
+        XCTAssertEqual(OfflineDownloadPolicy.failureMessage(httpStatus: 503), "LunaCore er opptatt. Prøver igjen om litt.")
         XCTAssertEqual(action(404), .renewLink, "A restarted server forgets its links")
         XCTAssertEqual(action(429, retry: 7), .retryAfter(7))
         XCTAssertEqual(action(503), .retryAfter(OfflineDownloadPolicy.defaultRetryDelaySeconds))
