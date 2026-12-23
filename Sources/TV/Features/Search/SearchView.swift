@@ -202,8 +202,10 @@ struct SearchView: View {
             if previewFocusFirstResult, !didApplyPreviewResultFocus, let firstID = viewModel.results.first?.id {
                 didApplyPreviewResultFocus = true
                 onSearchResultsFocusChanged(true)
+                await Task.yield()
+                guard !Task.isCancelled else { return }
                 focusResultsRequestNonce &+= 1
-                focusSignal.requestCardHandoff(id: firstID, clearAfterNs: 450_000_000)
+                focusSignal.requestCardHandoff(id: firstID, clearAfterNs: 600_000_000)
             } else if PreviewLaunchConfiguration.current?.screen == .search,
                       !previewFocusSearchField,
                       !previewFocusFirstResult,

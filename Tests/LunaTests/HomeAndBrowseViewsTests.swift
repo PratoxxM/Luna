@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import LunaEngine
 import SwiftUI
 import UIKit
 import XCTest
@@ -351,6 +352,71 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 40_000_000)
         XCTAssertEqual(personHost.view.bounds.size, CGSize(width: 1920, height: 1080))
         _ = LibraryHubView(viewModel: LibraryViewModel(), isActiveTab: true)
+    }
+
+    @MainActor
+    func testMainNavigationShellSearchDownPreviewHidesNativeTabBarAndShowsDuneResults() async throws {
+        let engineScope = try SharedTestEngineScope()
+        defer { engineScope.stop() }
+        let config = PreviewLaunchConfiguration(screen: .search, focusDirection: .down)
+        let previewStore = AppSessionStore(previewConfiguration: config)
+        let windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let window = windowScene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        window.frame = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+
+        let host = UIHostingController(
+            rootView: MainNavigationShell(playbackEngine: engineScope.engine, previewConfiguration: config)
+                .environment(previewStore)
+                .environment(previewStore.comfort)
+        )
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+
+        var searchContainer: ObsidianSearchContainerViewController?
+        for _ in 0..<50 {
+            window.layoutIfNeeded()
+            let containers = TestViewTree.collectViewControllers(includingRoot: true, of: host)
+                .compactMap { $0 as? ObsidianSearchContainerViewController }
+            if let container = containers.first,
+               let resultsView = container.resultsHostingController.viewIfLoaded,
+               resultsView.window != nil,
+               !resultsView.isHidden {
+                searchContainer = container
+                break
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+
+        let tabControllers = TestViewTree.collectViewControllers(includingRoot: true, of: host)
+            .compactMap { $0 as? UITabBarController }
+        XCTAssertFalse(tabControllers.isEmpty)
+        for tab in tabControllers {
+            XCTAssertTrue(tab.isTabBarHidden)
+            XCTAssertTrue(tab.tabBar.isHidden)
+            XCTAssertFalse(tab.tabBar.isUserInteractionEnabled)
+            XCTAssertEqual(tab.tabBar.alpha, 0, accuracy: 0.001)
+        }
+
+        let container = try XCTUnwrap(searchContainer)
+        XCTAssertFalse(container.view.isHidden)
+        XCTAssertGreaterThanOrEqual(container.view.bounds.height, 800)
+        XCTAssertEqual(container.searchController.searchBar.text, "Dune")
+        XCTAssertFalse(container.searchController.searchBar.isHidden)
+
+        let resultsView = try XCTUnwrap(container.resultsHostingController.viewIfLoaded)
+        XCTAssertNotNil(resultsView.window)
+        XCTAssertFalse(resultsView.isHidden)
+        XCTAssertGreaterThanOrEqual(resultsView.bounds.height, 500)
+
+        if let focusedView = UIFocusSystem.focusSystem(for: window)?.focusedItem as? UIView {
+            for tab in tabControllers {
+                XCTAssertFalse(focusedView.isDescendant(of: tab.tabBar))
+            }
+        }
     }
 
     @MainActor

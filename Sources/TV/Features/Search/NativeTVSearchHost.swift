@@ -207,7 +207,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if shouldPreferSearchBarFocus {
             return super.preferredFocusEnvironments + [searchController.searchBar]
         }
-        if shouldPreferResultsFocus {
+        if shouldPreferResultsFocus, resultsHostingController.viewIfLoaded?.window != nil {
             return [resultsHostingController] + super.preferredFocusEnvironments
         }
         return super.preferredFocusEnvironments
@@ -227,8 +227,13 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         installTopFocusEscapeBridge()
         configureSearchChrome()
     }
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        hideEnclosingNativeTabBarIfNeeded()
+    }
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
+        hideEnclosingNativeTabBarIfNeeded()
         resultsHostingController.safeAreaRegions = [.container, .keyboard]
         resultsHostingController.viewRespectsSystemMinimumLayoutMargins = false
         resultsHostingController.view.insetsLayoutMarginsFromSafeArea = false
@@ -238,6 +243,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     override func viewSafeAreaInsetsDidChange() { super.viewSafeAreaInsetsDidChange(); stripSystemChromeAndDividers() }
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        hideEnclosingNativeTabBarIfNeeded()
         configureSearchChrome(); stripSystemChromeAndDividers(force: true); scheduleDeferredChromeStrip()
         if shouldFocusSearchBarOnAppear { shouldFocusSearchBarOnAppear = false; focusSearchBar() }
         else if shouldFocusResultsOnAppear { shouldFocusResultsOnAppear = false; focusResults() }
@@ -390,8 +396,11 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             shouldFocusResultsOnAppear = true
             return
         }
+        let target: any UIFocusEnvironment = (resultsHostingController.viewIfLoaded?.window != nil)
+            ? resultsHostingController
+            : self
         if let focusSystem = UIFocusSystem.focusSystem(for: self) {
-            focusSystem.requestFocusUpdate(to: resultsHostingController)
+            focusSystem.requestFocusUpdate(to: target)
             focusSystem.updateFocusIfNeeded()
         } else {
             setNeedsFocusUpdate()
@@ -489,6 +498,14 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             callback(inResults)
             return
         }
+    }
+
+    private func hideEnclosingNativeTabBarIfNeeded() {
+        guard let tab = tabBarController else { return }
+        if !tab.isTabBarHidden { tab.setTabBarHidden(true, animated: false) }
+        if !tab.tabBar.isHidden { tab.tabBar.isHidden = true }
+        if tab.tabBar.isUserInteractionEnabled { tab.tabBar.isUserInteractionEnabled = false }
+        if tab.tabBar.alpha != 0 { tab.tabBar.alpha = 0 }
     }
 
     private func installTopFocusEscapeBridge() {
