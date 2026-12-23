@@ -311,13 +311,13 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         modeBox.withLock { $0 = "unaligned" }
         let unaligned = await vm.trackController.performAutoAlignActiveSubtitle()
         XCTAssertFalse(unaligned)
-        XCTAssertEqual(vm.trackController.subtitleActionStatusMessage, "Kunne ikke lese innebygd undertekst")
+        XCTAssertEqual(vm.trackController.subtitleAutoAlignStatusMessage, "Kunne ikke lese innebygd undertekst")
 
         modeBox.withLock { $0 = "bitmap" }
         vm.trackController.activeSubtitleTrackIndex = 1
         let bitmap = await vm.trackController.performAutoAlignActiveSubtitle()
         XCTAssertFalse(bitmap)
-        XCTAssertEqual(vm.trackController.subtitleActionStatusMessage, "Bildebaserte undertekster (PGS/DVD/DVB) støttes ikke for auto-synk")
+        XCTAssertEqual(vm.trackController.subtitleAutoAlignStatusMessage, "Bildebaserte undertekster (PGS/DVD/DVB) støttes ikke for auto-synk")
     }
 
     // MARK: - Surgical Seek Serialization, Clamping, Delay Reset 0 & HDR Subtitle Calibration

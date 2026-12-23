@@ -28,7 +28,6 @@ final class PlayerTrackController {
     var preferNorwegianAudio: Bool = false
     var isSearchingSubtitles: Bool = false
     var isAutoAligningSubtitles: Bool = false
-    var subtitleActionStatusMessage: String?
     var subtitleSearchStatusMessage: String?
     var subtitleAutoAlignStatusMessage: String?
 
@@ -110,7 +109,6 @@ final class PlayerTrackController {
         preferNorwegianAudio = preferenceStore.preferNorwegianAudio(forItemId: itemId)
         userManuallySelectedSubtitle = false
         didApplyInitialSmartRule = false
-        subtitleActionStatusMessage = nil
         subtitleSearchStatusMessage = nil
         subtitleAutoAlignStatusMessage = nil
         clearPendingTrackIntent()
@@ -119,7 +117,6 @@ final class PlayerTrackController {
     func resetFlagsForResolve() {
         userManuallySelectedSubtitle = false
         didApplyInitialSmartRule = false
-        subtitleActionStatusMessage = nil
         subtitleSearchStatusMessage = nil
         subtitleAutoAlignStatusMessage = nil
         clearPendingTrackIntent()
@@ -127,12 +124,10 @@ final class PlayerTrackController {
 
     func setSubtitleSearchStatus(_ message: String?) {
         subtitleSearchStatusMessage = message
-        subtitleActionStatusMessage = message
     }
 
     func setSubtitleAutoAlignStatus(_ message: String?) {
         subtitleAutoAlignStatusMessage = message
-        subtitleActionStatusMessage = message
     }
 
     @discardableResult
@@ -168,10 +163,6 @@ final class PlayerTrackController {
         if clearBusyFlags {
             isSearchingSubtitles = false
             isAutoAligningSubtitles = false
-            if subtitleActionStatusMessage == LunaCopy.searchingSubtitlesTitle
-                || subtitleActionStatusMessage == LunaCopy.autoAligningSubtitlesTitle {
-                subtitleActionStatusMessage = nil
-            }
             if subtitleSearchStatusMessage == LunaCopy.searchingSubtitlesTitle {
                 subtitleSearchStatusMessage = nil
             }
