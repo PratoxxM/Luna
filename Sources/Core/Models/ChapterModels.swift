@@ -46,11 +46,11 @@ public enum TvChapterKind: String, Codable, Equatable, Sendable {
         options: .caseInsensitive
     )
     private static let recapRegex = try? NSRegularExpression(
-        pattern: #"\b(?:recap|previously|tidligere|sammendrag)\b"#,
+        pattern: #"\b(?:recap|previously|tidligere|sammendrag|oppsummering)\b"#,
         options: .caseInsensitive
     )
     private static let introPrefixRegex = try? NSRegularExpression(
-        pattern: #"^(?:intro|opening|op|main\s*title|title\s*sequence|åpning|vignett)\b"#,
+        pattern: #"^(?:intro|opening|op|main\s*titles?|title\s*sequence|åpning|vignett)\b"#,
         options: .caseInsensitive
     )
     private static let introPhraseRegex = try? NSRegularExpression(
@@ -58,7 +58,7 @@ public enum TvChapterKind: String, Codable, Equatable, Sendable {
         options: .caseInsensitive
     )
     private static let unconditionalCreditsRegex = try? NSRegularExpression(
-        pattern: #"\b(?:end\s*credits|closing\s*credits|outro|rulletekst)\b"#,
+        pattern: #"\b(?:(?:end|closing)\s*(?:credits|titles?)|outro|rulletekst)\b"#,
         options: .caseInsensitive
     )
     private static let lateCreditsRegex = try? NSRegularExpression(

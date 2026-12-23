@@ -198,6 +198,15 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
         XCTAssertEqual(TvChapterKind.classify(title: "Closing Credits", startSeconds: 600, durationSeconds: 2700), .credits)
         XCTAssertEqual(TvChapterKind.classify(title: "Rulletekst", startSeconds: 400, durationSeconds: 2700), .credits)
 
+        XCTAssertEqual(TvChapterKind.classify(title: "Oppsummering", startSeconds: 0, durationSeconds: 2700), .recap)
+        XCTAssertEqual(TvChapterKind.classify(title: "Main Titles", startSeconds: 2500, durationSeconds: 2700), .intro)
+        for title in ["End Titles", "Closing Titles", "End Credits"] {
+            XCTAssertEqual(TvChapterKind.classify(title: title, startSeconds: 2500, durationSeconds: 2700), .credits)
+        }
+        for title in ["The End", "Closing", "Closing Arguments", "End of the Road"] {
+            XCTAssertEqual(TvChapterKind.classify(title: title, startSeconds: 2500, durationSeconds: 2700), .chapter)
+        }
+
         // Character names containing "Ed" never misclassify; "ED" / "Ending 2" require >= 72% window
         XCTAssertEqual(TvChapterKind.classify(title: "Talking to Ed", startSeconds: 1380, durationSeconds: 1440), .chapter)
         XCTAssertEqual(TvChapterKind.classify(title: "ED", startSeconds: 120, durationSeconds: 1440), .chapter)
