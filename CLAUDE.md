@@ -51,16 +51,17 @@
 - **Single `LunaPlaybackEngine` lifecycle**: Enforce `maximumSubtitleAdvanceSeconds = 0` and `maximumSubtitleDelaySeconds = 10` before load/reload. Call `prepareForItemReplacement()` for prewarmed episodes, `stop(resetDisplayCriteria: false, finalTeardown: false)` before switches/failover, and `stop(resetDisplayCriteria: true)` on dismiss. Observe `$dynamicRangeState` + `$dolbyVisionFoldState`, hold `ResolvingCurtainView` until `hasFirstFrameReadyForDisplay && !isAwaitingDisplaySwitch`, and manage `UIApplication.shared.isIdleTimerDisabled` while active.
 - **Clock & overlay isolation**: Observe `engine.clock` only in `PlayerBottomBarView`, `PlayerTimelineScrubberView`, `SubtitleOverlayView`, and `SeriesFlowOverlays`; `engine.diagnostics` only in `NerdHUDView`. Never use SwiftUI `Menu` in player overlays.
 
-## 8. Verification & Sequential `xcode-27` CI (`gh`)
+## 8. Verification & Sequential Mac CI (`gh`)
 
 ```bash
 ./ops/bin/luna-check --agent                                # < 1.5s local gates (--remote in CI)
 ./scripts/test-core.sh --agent [--filter <Suite>]           # Linux Swift 6.2 LunaEngineCore + LunaCore tests
 gh workflow list                                            # inspect configured workflows
 gh run list -L 5                                            # inspect recent runs before triggering CI
-gh run watch <run-id>                                       # wait for active xcode-27 runs
+gh run watch <run-id>                                       # wait for active Mac runs
 ```
 
 - **UI iterations**: Inspect `preview/index.html` at `1920x1080` (`?guides=1`) before pushing.
 - **Workflows**: `tvos-vision.yml` (`push: agent/**`, `11` core screens default or `inputs.screens=all` / `[vision-all]`), `ui-screenshots.yml` (manual, iPhone `393×852` + iPad portrait/landscape via `-uiSnapshotState`), `build-tvos.yml` (`PR`/`workflow_dispatch`, diff-gated `test-tvos`), `testflight.yml` (`push: main`, `cancel-in-progress: false`), `build-ios.yml`, `testflight-ios.yml`.
-- **Sequential `xcode-27` rule**: Wait for any active `testflight*.yml` or `build-*.yml` run to finish before triggering `tvos-vision.yml` or `ui-screenshots.yml`. Never push or trigger TestFlight without explicit user approval.
+- **Mac runner**: `avrea-macos-27-8-vcpu` by default (repo variable `MACOS_RUNNER` overrides it for pushes, input `runner` for manual runs; `xcode-27` is the GitHub-hosted fallback). Linux jobs stay on `ubuntu-latest`.
+- **Sequential Mac rule**: Wait for any active `testflight*.yml` or `build-*.yml` run to finish before triggering `tvos-vision.yml` or `ui-screenshots.yml`. Never push or trigger TestFlight without explicit user approval.

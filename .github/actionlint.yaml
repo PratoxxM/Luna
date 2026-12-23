@@ -1,0 +1,4 @@
+self-hosted-runner:
+  labels:
+    - avrea-*
+    - xcode-27
