@@ -232,6 +232,7 @@ extension PlayerContainerView {
         PlayerFatalErrorOverlayView(
             message: err,
             canPickSource: viewModel.activeSession != nil,
+            failureKind: viewModel.failureKind,
             isMidStreamFailure: viewModel.isPictureReadyForReveal,
             showsCurtainBackdrop: !viewModel.isPictureReadyForReveal,
             onRetry: {
@@ -370,6 +371,9 @@ extension PlayerContainerView {
             client: client
         )
         if let previewFatalError {
+            if targetScreen == .playback503 {
+                viewModel.sessionController.failureKind = .temporarilyUnavailable
+            }
             viewModel.fatalError = previewFatalError
             viewModel.hasFirstFrameReadyForDisplay = false
             viewModel.isResolving = false

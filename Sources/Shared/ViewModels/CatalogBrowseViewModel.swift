@@ -408,6 +408,11 @@ public final class CatalogBrowseViewModel {
                     isUnloadedForMemoryWarning = false
                 }
                 persistSnapshot(for: triggerKey, fetchedAt: Date(), refreshNonce: session.catalogRefreshNonce)
+            case .updated(let res, _, _) where res.degraded == true && res.items.isEmpty:
+                // Keep what is already on screen; an outage is not an empty catalog.
+                if items.isEmpty {
+                    errorMessage = "Katalogen svarer ikke akkurat nå. Prøv igjen om litt."
+                }
             case .updated(let res, let newEtag, let rawData):
                 if currentPage != 1 {
                     currentPage = 1

@@ -96,13 +96,15 @@ struct MainNavigationShell: View {
                 case .playerAudio: return .audio
                 case .playerPicture: return .picture
                 case .playerSubtitles: return .subtitles
-                case .playerError: return nil
+                case .playerError, .playback503: return nil
                 default: return nil
                 }
             }()
-            let previewError: String? = screen == .playerError
-                ? "Kunne ikke lese svaret fra LunaCore akkurat nå."
-                : nil
+            let previewError: String? = switch screen {
+            case .playerError: "Kunne ikke lese svaret fra LunaCore akkurat nå."
+            case .playback503: "Kildene svarer ikke akkurat nå. Prøv igjen om litt."
+            default: nil
+            }
             PlayerContainerView(
                 engine: playbackEngine,
                 comfort: sessionStore.comfort,

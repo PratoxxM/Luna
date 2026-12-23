@@ -7,6 +7,20 @@ import XCTest
 @testable import LunaCore
 
 final class LunaCoreClientAndTransportTests: XCTestCase {
+    func testTemporarySourceFailureSignalsDecodeAndMapTo503() throws {
+        func event(_ extra: String) throws -> TvResolveSocketEvent {
+            try JSONDecoder().decode(TvResolveSocketEvent.self, from: Data(#"{"type":"resolve.failed","error":"x","ukjent":1\#(extra)}"#.utf8))
+        }
+        let temporary = try event(#","code":"source_unavailable","retryable":true"#)
+        XCTAssertEqual(PlaybackFailureKind.status(forResolveFailure: temporary), 503)
+        XCTAssertEqual(PlaybackFailureKind.status(forResolveFailure: try event("")), 502)
+        XCTAssertEqual(PlaybackFailureKind(error: LunaCoreError.serverMessage(503, "x")), .temporarilyUnavailable)
+        XCTAssertEqual(PlaybackFailureKind(error: LunaCoreError.serverMessage(404, "x")), .generic)
+        XCTAssertNil(PlaybackFailureKind.generic.title)
+        let search = try JSONDecoder().decode(TvSearchResponse.self, from: Data(#"{"ok":true,"query":"a","items":[],"degraded":true}"#.utf8))
+        XCTAssertEqual(search.degraded, true)
+    }
+
     override func tearDown() {
         LunaCoreSessionPool.shared.invalidateAll()
         super.tearDown()

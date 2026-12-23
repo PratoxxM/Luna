@@ -50,6 +50,7 @@ struct PlayerFatalErrorOverlayView: View {
 
     let message: String
     let canPickSource: Bool
+    var failureKind: PlaybackFailureKind = .generic
     var isMidStreamFailure: Bool = false
     var showsCurtainBackdrop: Bool = true
     let onRetry: () -> Void
@@ -59,16 +60,18 @@ struct PlayerFatalErrorOverlayView: View {
     @FocusState private var focusedButton: FatalErrorAction?
     @Namespace private var errorFocusNamespace
 
+    private var isTemporary: Bool { failureKind == .temporarilyUnavailable }
+
     var body: some View {
         ZStack {
             PlayerCurtainBackdropView()
 
             VStack(spacing: 22) {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: isTemporary ? "clock.arrow.circlepath" : "exclamationmark.triangle.fill")
                     .font(LunaTheme.Font.largeStatusIcon)
-                    .foregroundStyle(LunaTheme.terracottaAlert)
+                    .foregroundStyle(isTemporary ? LunaTheme.champagneLight : LunaTheme.terracottaAlert)
 
-                Text(isMidStreamFailure ? "Avspillingen ble avbrutt" : "Avspilling kunne ikke starte")
+                Text(failureKind.title ?? (isMidStreamFailure ? "Avspillingen ble avbrutt" : "Avspilling kunne ikke starte"))
                     .font(LunaTheme.Font.pageTitle)
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                     .multilineTextAlignment(.center)
@@ -92,7 +95,7 @@ struct PlayerFatalErrorOverlayView: View {
                     .focused($focusedButton, equals: .retry)
                     .prefersDefaultFocus(true, in: errorFocusNamespace)
 
-                    if canPickSource {
+                    if canPickSource && !isTemporary {
                         LunaPillButton("Velg utgave", systemImage: "film.stack", prominence: .glassPill, hdrSafe: true) {
                             onPickSource()
                         }

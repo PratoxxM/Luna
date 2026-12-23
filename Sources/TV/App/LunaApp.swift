@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LunaEngine
 
 @main
@@ -25,6 +26,11 @@ struct LunaApp: App {
     init() {
         let parsedPreview = PreviewLaunchConfiguration.current
         self.previewConfiguration = parsedPreview
+        #if DEBUG
+        if PreviewLaunchConfiguration.isSnapshotRun {
+            UIView.setAnimationsEnabled(false)
+        }
+        #endif
         if let parsedPreview {
             _sessionStore = State(initialValue: AppSessionStore(previewConfiguration: parsedPreview))
         } else {
@@ -55,6 +61,7 @@ struct LunaApp: App {
             .environment(sessionStore)
             .environment(sessionStore.comfort)
             .preferredColorScheme(.dark)
+            .transaction { if PreviewLaunchConfiguration.isSnapshotRun { $0.disablesAnimations = true } }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("UIApplicationDidReceiveMemoryWarningNotification"))) { _ in
                 CatalogBrowseMemoryCache.shared.clear()
                 LibraryBrowseMemoryCache.shared.clear()

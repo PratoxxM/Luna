@@ -31,6 +31,7 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
     case playerPicture = "player-picture"
     case playerNextEpisode = "player-next-episode"
     case playerError = "player-error"
+    case playback503
 
     public static func parse(_ raw: String) -> PreviewScreenTarget? {
         switch raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
@@ -94,6 +95,8 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
             return .playerNextEpisode
         case "player-error", "player_error":
             return .playerError
+        case "playback503":
+            return .playback503
         default:
             return nil
         }
@@ -103,7 +106,7 @@ public enum PreviewScreenTarget: String, CaseIterable, Equatable, Sendable {
         switch self {
         case .playerCurtain, .playerNerdHud, .playerOsd, .playerScrub, .playerSubtitles,
              .playerAudio, .playerSource, .playerPicture,
-             .playerNextEpisode, .playerError:
+             .playerNextEpisode, .playerError, .playback503:
             return true
         case .onboarding, .home, .homePoster, .catalog, .catalogSeries, .customRow, .person,
              .library, .search, .details, .detailMovie, .detailSourcePicker,
@@ -151,7 +154,29 @@ public struct PreviewLaunchConfiguration: Equatable, Sendable {
         self.focusDirection = focusDirection
     }
 
-    public static let current: PreviewLaunchConfiguration? = parse(arguments: ProcessInfo.processInfo.arguments)
+    public static let current: PreviewLaunchConfiguration? = {
+        #if DEBUG
+        if let config = snapshot(state: UserDefaults.standard.string(forKey: "uiSnapshotState")) {
+            return config
+        }
+        #endif
+        return parse(arguments: ProcessInfo.processInfo.arguments)
+    }()
+
+    /// Maps a `-uiSnapshotState <state>` value to its mock-data screen.
+    public static func snapshot(state: String?) -> PreviewLaunchConfiguration? {
+        let screens: [String: PreviewScreenTarget] = ["home": .home, "detail": .detailMovie, "playback503": .playback503]
+        return state.flatMap { screens[$0] }.map { PreviewLaunchConfiguration(screen: $0) }
+    }
+
+    /// True only when a DEBUG build was launched for a screenshot.
+    public static var isSnapshotRun: Bool {
+        #if DEBUG
+        return snapshot(state: UserDefaults.standard.string(forKey: "uiSnapshotState")) != nil
+        #else
+        return false
+        #endif
+    }
 
     public static func parse(arguments: [String]) -> PreviewLaunchConfiguration? {
         var parsedScreen: PreviewScreenTarget?

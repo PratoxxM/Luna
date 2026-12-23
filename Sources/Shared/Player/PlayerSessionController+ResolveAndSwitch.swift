@@ -95,6 +95,7 @@ extension PlayerSessionController {
             }
             isResolving = false
             setIdleTimerIfOwner(false)
+            failureKind = PlaybackFailureKind(error: error)
             fatalError = PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: didAttemptEngineLoad ? engine.errorInfo : nil)
         }
     }

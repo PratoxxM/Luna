@@ -28,6 +28,7 @@ public final class SearchViewModel {
     }
 
     public static let maxQueryLength = 80
+    public static let degradedMessage = "Søket svarer ikke akkurat nå. Prøv igjen om litt."
 
     public static func filterSegmentTitle(
         for kind: TvSearchKindFilter,
@@ -297,6 +298,16 @@ public final class SearchViewModel {
                 if generation == nil || generation == searchGeneration {
                     isSearching = false
                 }
+                return
+            }
+            if res.degraded == true && res.items.isEmpty && (res.people ?? []).isEmpty {
+                results = []
+                people = []
+                cachedKindCountsQuery = ""
+                cachedKindCounts = nil
+                errorMessage = Self.degradedMessage
+                hasCompletedSearchForCurrentQuery = (trimmed == trimmedQuery && requestedKind == selectedKind)
+                isSearching = false
                 return
             }
             results = res.items

@@ -81,6 +81,7 @@ final class PlayerViewModel {
 
     var isResolving: Bool { get { sessionController.isResolving } set { sessionController.isResolving = newValue } }
     var startupState: PlayerStartupState { sessionController.startupState }
+    var failureKind: PlaybackFailureKind { sessionController.failureKind }
     var fatalError: String? { get { sessionController.fatalError } set { sessionController.fatalError = newValue } }
     var currentRequest: PlaybackLaunchRequest? { get { sessionController.currentRequest } set { sessionController.currentRequest = newValue } }
     var activeSession: TvPlaybackSession? { get { sessionController.activeSession } set { sessionController.activeSession = newValue } }

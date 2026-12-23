@@ -38,12 +38,14 @@ public struct TvCatalogResponse: Codable, Equatable, Sendable {
     public let hasMore: Bool
     public let availableGenres: [TvGenreChip]?
     public let items: [TvMediaCard]
+    public let degraded: Bool?
 
     public init(
         ok: Bool, mediaType: String, title: String, genre: TvCatalogGenreInfo? = nil,
         sort: String, localOnly: Bool, unwatchedOnly: Bool, page: Int, limit: Int,
-        hasMore: Bool, availableGenres: [TvGenreChip]? = nil, items: [TvMediaCard]
+        hasMore: Bool, availableGenres: [TvGenreChip]? = nil, items: [TvMediaCard], degraded: Bool? = nil
     ) {
+        self.degraded = degraded
         self.ok = ok; self.mediaType = mediaType; self.title = title; self.genre = genre
         self.sort = sort; self.localOnly = localOnly; self.unwatchedOnly = unwatchedOnly
         self.page = page; self.limit = limit; self.hasMore = hasMore

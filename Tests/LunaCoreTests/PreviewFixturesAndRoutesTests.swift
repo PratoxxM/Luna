@@ -34,6 +34,14 @@ final class PreviewFixturesAndRoutesTests: XCTestCase {
         }
     }
 
+    func testSnapshotStateMapsToDeterministicPreviewScreens() {
+        XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "home")?.screen, .home)
+        XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "detail")?.screen, .detailMovie)
+        XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "playback503")?.screen, .playback503)
+        XCTAssertNil(PreviewLaunchConfiguration.snapshot(state: nil))
+        XCTAssertNil(PreviewLaunchConfiguration.snapshot(state: "tull"))
+    }
+
     func testPreviewMockURLProtocolHandlesExpandedOfflineRoutesAndRichP32Fixtures() async throws {
         let client = PreviewMockFixtures.makeClient()
 

@@ -410,12 +410,15 @@ public struct TvResolveSocketEvent: Codable, Equatable, Sendable {
     public let winnerHeadline: String?
     public let message: String?
     public let error: String?
+    public let code: String?
+    public let retryable: Bool?
     public let playbackSession: TvPlaybackSession?
 
-    public init(type: String, resolveId: String? = nil, stage: String? = nil, percent: Int? = nil, candidateCount: Int? = nil, winnerHeadline: String? = nil, message: String? = nil, error: String? = nil, playbackSession: TvPlaybackSession? = nil) {
+    public init(type: String, resolveId: String? = nil, stage: String? = nil, percent: Int? = nil, candidateCount: Int? = nil, winnerHeadline: String? = nil, message: String? = nil, error: String? = nil, code: String? = nil, retryable: Bool? = nil, playbackSession: TvPlaybackSession? = nil) {
         self.type = type; self.resolveId = resolveId; self.stage = stage; self.percent = percent
         self.candidateCount = candidateCount; self.winnerHeadline = winnerHeadline
-        self.message = message; self.error = error; self.playbackSession = playbackSession
+        self.message = message; self.error = error; self.code = code; self.retryable = retryable
+        self.playbackSession = playbackSession
     }
 }
 

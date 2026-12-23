@@ -28,7 +28,7 @@ final class LunaMobileAppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct LunaMobileApp: App {
     @UIApplicationDelegateAdaptor(LunaMobileAppDelegate.self) private var appDelegate
-    @State private var session = AppSessionStore()
+    @State private var session: AppSessionStore
     @State private var progressQueue: OfflineProgressQueue
     @State private var syncCoordinator: OfflineSyncCoordinator
     @State private var downloadManager = OfflineDownloadManager.shared
@@ -47,11 +47,41 @@ struct LunaMobileApp: App {
         let queue = OfflineProgressQueue(storageURL: OfflineStorageStore.defaultProgressQueueURL)
         _progressQueue = State(initialValue: queue)
         _syncCoordinator = State(initialValue: OfflineSyncCoordinator(queue: queue))
+        _session = State(initialValue: Self.makeSession())
         Self.configureAudioSession()
     }
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if PreviewLaunchConfiguration.isSnapshotRun, let preview = PreviewLaunchConfiguration.current {
+                snapshotRoot(preview)
+            } else {
+                liveRoot
+            }
+            #else
+            liveRoot
+            #endif
+        }
+    }
+
+    #if DEBUG
+    private func snapshotRoot(_ preview: PreviewLaunchConfiguration) -> some View {
+        MobileSnapshotRootView(
+            screen: preview.screen,
+            session: session,
+            playbackEngine: playbackEngine,
+            downloadManager: downloadManager,
+            progressQueue: progressQueue,
+            syncCoordinator: syncCoordinator
+        )
+        .preferredColorScheme(.dark)
+        .environment(\.lunaRoomAtmosphere, .cinema)
+        .transaction { $0.disablesAnimations = true }
+    }
+    #endif
+
+    private var liveRoot: some View {
             MobileNavigationShell(
                 session: session,
                 playbackEngine: playbackEngine,
@@ -71,7 +101,16 @@ struct LunaMobileApp: App {
             .onChange(of: scenePhase, initial: true) { _, nextPhase in
                 handleScenePhase(nextPhase)
             }
+    }
+
+    private static func makeSession() -> AppSessionStore {
+        #if DEBUG
+        if PreviewLaunchConfiguration.isSnapshotRun, let preview = PreviewLaunchConfiguration.current {
+            UIView.setAnimationsEnabled(false)
+            return AppSessionStore(previewConfiguration: preview)
         }
+        #endif
+        return AppSessionStore()
     }
 
     private func configureOfflineHooks() {

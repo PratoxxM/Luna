@@ -61,6 +61,9 @@ private final class MockSearchClient: SearchClientProviding, @unchecked Sendable
             $0.queries.append(query)
             $0.kinds.append(kind)
         }
+        if query == "nede" {
+            return TvSearchResponse(ok: true, query: query, kind: kind, localCount: 0, items: [], degraded: true)
+        }
         let people = lock.withLock { $0.peopleByQuery[query] }
         return TvSearchResponse(
             ok: true,
@@ -526,6 +529,16 @@ final class SearchAndPairingViewModelsTests: XCTestCase {
             "http://media.example.test:8090"
         )
         XCTAssertNil(ServerFailoverPolicy.normalizeServerURL("ftp://media.example.test"))
+    }
+
+    @MainActor
+    func testDegradedEmptySearchShowsRetryableErrorInsteadOfNoHits() async throws {
+        let session = MockSearchSession(client: MockSearchClient())
+        let vm = SearchViewModel(isRootTab: true)
+        vm.query = "nede"
+        await vm.handleSearchTrigger(session: session, isActiveTab: true, debounceNanoseconds: 0)
+        XCTAssertEqual(vm.errorMessage, SearchViewModel.degradedMessage)
+        XCTAssertTrue(vm.results.isEmpty)
     }
 
     @MainActor

@@ -483,6 +483,8 @@ public struct TvSearchResponse: Codable, Equatable, Sendable {
     public let localCount: Int?
     public let items: [TvMediaCard]
     public let people: [TvCastMember]?
+    /// Set when the server could not reach its metadata source; an empty result then means "unknown".
+    public let degraded: Bool?
 
     public init(
         ok: Bool,
@@ -490,8 +492,10 @@ public struct TvSearchResponse: Codable, Equatable, Sendable {
         kind: String? = nil,
         localCount: Int?,
         items: [TvMediaCard],
-        people: [TvCastMember]? = nil
+        people: [TvCastMember]? = nil,
+        degraded: Bool? = nil
     ) {
+        self.degraded = degraded
         self.ok = ok
         self.query = query
         self.kind = kind

@@ -9,8 +9,10 @@ import LunaEngine
 final class PlayerSessionController {
     var isResolving: Bool = true
     let startupState = PlayerStartupState()
+    var failureKind: PlaybackFailureKind = .generic
     var fatalError: String? {
         didSet {
+            if fatalError == nil { failureKind = .generic }
             if fatalError != nil {
                 skipDisplaySwitchWaitForContinuousNextEpisode = false
                 skipDisplaySwitchWaitForSourceSwitch = false

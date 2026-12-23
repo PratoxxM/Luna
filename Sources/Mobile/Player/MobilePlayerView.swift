@@ -132,14 +132,16 @@ struct MobilePlayerView: View {
                     )
                     .background(LunaTheme.oledBlack.opacity(0.65))
                 } else if let fatal = viewModel.fatalError {
-                    MobileStateView(
-                        title: "Kunne ikke spille av",
+                    MobilePlaybackFailureView(
                         message: fatal,
-                        systemImage: "exclamationmark.triangle",
-                        retryTitle: "Lukk"
-                    ) {
-                        closePlayer()
-                    }
+                        kind: viewModel.failureKind,
+                        onRetry: {
+                            if let retry = viewModel.sessionController.currentRequest ?? request {
+                                viewModel.start(request: retry, client: session.makeClient())
+                            }
+                        },
+                        onClose: closePlayer
+                    )
                     .background(LunaTheme.oledBlack.opacity(0.9))
                 }
 
