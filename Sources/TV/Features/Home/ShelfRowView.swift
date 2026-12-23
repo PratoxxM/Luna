@@ -66,7 +66,7 @@ struct ShelfRowView: View {
     let onRemoveFromList: (TvMediaCard, TvShelfRow) -> Void
     let onSeeAllRow: (TvShelfRow) -> Void
 
-    @State private var focusedRowItemKey: String?
+    @State private var rowFocus = LunaRowFocusTracker()
 
     private var isOngoingRow: Bool {
         CustomRowContextPolicy.isOngoingList(
@@ -156,7 +156,8 @@ struct ShelfRowView: View {
                     ForEach(row.items) { card in
                         let cardKey = DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: card.itemId)
                         let directNonce = cardKey == entryCardKey ? entryFocusNonce : 0
-                        let isSiblingDimmed = focusedRowItemKey != nil && focusedRowItemKey != cardKey
+                        // Cards ignore dimming while focused, so row-level presence is enough.
+                        let isSiblingDimmed = rowFocus.hasFocus
 
                         Group {
                             if isContinue {
@@ -286,7 +287,8 @@ struct ShelfRowView: View {
                             width: Self.posterCardWidth,
                             height: seeAllHeight,
                             cornerRadius: seeAllRadius,
-                            isSiblingDimmed: focusedRowItemKey != nil && focusedRowItemKey != seeAllKey,
+                            isSiblingDimmed: rowFocus.hasFocus,
+                            focusRequestNonce: seeAllKey == entryCardKey ? entryFocusNonce : 0,
                             onFocusChanged: { focused in
                                 updateRowFocus(key: seeAllKey, isFocused: focused)
                             }
@@ -381,11 +383,7 @@ struct ShelfRowView: View {
     }
 
     private func updateRowFocus(key: String, isFocused: Bool) {
-        if isFocused {
-            focusedRowItemKey = key
-        } else if focusedRowItemKey == key {
-            focusedRowItemKey = nil
-        }
+        rowFocus.update(key: key, isFocused: isFocused)
     }
 }
 
@@ -396,6 +394,7 @@ private struct SeeAllShelfCardButton: View {
     let height: CGFloat
     let cornerRadius: CGFloat
     var isSiblingDimmed: Bool = false
+    var focusRequestNonce: Int = 0
     var onFocusChanged: ((Bool) -> Void)? = nil
     let action: () -> Void
 
@@ -421,6 +420,7 @@ private struct SeeAllShelfCardButton: View {
         }
         .lunaChromelessButton(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .focused($isFocused)
+        .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
         .onChange(of: isFocused) { _, focused in
             onFocusChanged?(focused)
         }

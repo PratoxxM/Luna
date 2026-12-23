@@ -219,7 +219,6 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         XCTAssertTrue(SearchView.shouldShowKindFilterRow(trimmedQuery: "Scrubs"))
         XCTAssertTrue(SearchView.shouldShowKindFilterRow(trimmedQuery: "Eksempel"))
         XCTAssertEqual(SearchView.clearRecentHistoryIconName, "xmark.circle")
-        XCTAssertEqual(ObsidianSearchContainerViewController.resultsTopInsetAdjustment, 0, accuracy: 0.1)
         XCTAssertLessThan(SearchView.activeSearchSectionSpacing, SearchView.idleSearchSectionSpacing)
 
         let textFieldHost = UIHostingController(rootView: LunaTextField(LunaCopy.searchPlaceholder, text: .constant(""), leadingSystemImage: "magnifyingglass").environment(store.comfort))
@@ -469,5 +468,37 @@ final class HomeAndBrowseViewsTests: XCTestCase {
             result.append(contentsOf: collectKeyboardSubviews(in: subview, excluding: excludedView, searchBar: searchBar))
         }
         return result
+    }
+
+    // MARK: - Custom row reload (A3)
+
+    @MainActor
+    func testCustomRowKeepsLoadedPagesWhenNothingChanged() {
+        XCTAssertEqual(CustomRowReloadPolicy.action(
+            loadedContentKey: "a", contentKey: "a", loadedRefreshNonce: 2, refreshNonce: 2, itemCount: 120
+        ), .keep)
+    }
+
+    @MainActor
+    func testCustomRowRefreshKeepsLoadedDepthAndContentChangeStartsOver() {
+        XCTAssertEqual(CustomRowReloadPolicy.action(
+            loadedContentKey: "a", contentKey: "a", loadedRefreshNonce: 2, refreshNonce: 3, itemCount: 120
+        ), .refresh(loadedCount: 120))
+        XCTAssertEqual(CustomRowReloadPolicy.action(
+            loadedContentKey: "a", contentKey: "b", loadedRefreshNonce: 2, refreshNonce: 2, itemCount: 120
+        ), .reloadFirstPage)
+        XCTAssertEqual(CustomRowReloadPolicy.action(
+            loadedContentKey: nil, contentKey: "a", loadedRefreshNonce: 0, refreshNonce: 0, itemCount: 0
+        ), .reloadFirstPage)
+    }
+
+    // MARK: - Filter bar focus (A6)
+
+    @MainActor
+    func testFilterBarNeverRestoresFocusToHiddenResetButton() {
+        let restored = CatalogFilterBarView.restoreFocusID(
+            lastFocused: "reset-filters", fallback: "genre-all", hasActiveFilters: false
+        )
+        XCTAssertEqual(restored, "genre-all")
     }
 }

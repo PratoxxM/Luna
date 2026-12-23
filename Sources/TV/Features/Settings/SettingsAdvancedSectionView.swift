@@ -2,9 +2,6 @@ import SwiftUI
 import LunaEngine
 
 struct SettingsAdvancedSectionView: View {
-    nonisolated static let menuDisplayRowAxis: Axis = .horizontal
-    nonisolated static let dualLayerRowAxis: Axis = .horizontal
-    nonisolated static let audioSyncRowAxis: Axis = .horizontal
     nonisolated static let audioSyncTitle: String = "Fast lydsynk (HDMI / eARC)"
 
     @Environment(ComfortPreferences.self) private var comfort

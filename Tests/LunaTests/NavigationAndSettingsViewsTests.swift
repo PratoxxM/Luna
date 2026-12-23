@@ -464,23 +464,9 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         let hdrAuto = SettingsAudioVideoSectionView.roomProfileNaturalSubtitle(lockMode: .auto, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: false, activeRoomName: "Stua", speakerLayout: "5.1.2", supportsAtmos: true)
         XCTAssertEqual(hdrAuto.prefix + hdrAuto.detail, "Oppdaget automatisk: Stua\u{00A0}· HDR10+\u{00A0}· Atmos 5.1.2")
 
-        XCTAssertEqual(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .subtitles, selectedCategory: .audioAndVideo), .subtitles)
-        XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: true, focusedCategory: .audioAndVideo, selectedCategory: .audioAndVideo))
-        XCTAssertNil(SettingsView.categoryToCommitOnRightMove(directionIsRight: false, focusedCategory: .subtitles, selectedCategory: .audioAndVideo))
         XCTAssertEqual(SettingsView.sidebarRowCornerRadius, 13.0, accuracy: 0.001)
-        XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: true, isSelected: true), LunaTheme.controlFocusedTop)
-        XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: true), LunaTheme.sidebarSelectedRestingFill)
-        XCTAssertEqual(SettingsView.sidebarRowFillColor(isFocused: false, isSelected: false), .clear)
-        XCTAssertEqual(SettingsView.sidebarRowVisualState(isFocused: true, isSelected: true), .focused)
-        XCTAssertEqual(SettingsView.sidebarRowVisualState(isFocused: false, isSelected: true), .selectedResting)
-        XCTAssertEqual(SettingsView.sidebarRowVisualState(isFocused: false, isSelected: false), .unselected)
-        XCTAssertTrue(SettingsView.sidebarRowUsesSpecularRim(isFocused: true, isSelected: true))
-        XCTAssertFalse(SettingsView.sidebarRowUsesSpecularRim(isFocused: false, isSelected: true))
-        XCTAssertFalse(SettingsView.sidebarRowUsesSpecularRim(isFocused: false, isSelected: false))
         XCTAssertEqual(SettingsSectionPanel<EmptyView>.headerFont, LunaTheme.Font.sectionSerif)
-        XCTAssertEqual(SettingsAdvancedSectionView.audioSyncRowAxis, .horizontal)
         XCTAssertEqual(SettingsAdvancedSectionView.audioSyncTitle, "Fast lydsynk (HDMI / eARC)")
-        XCTAssertEqual(SettingsSubtitlesSectionView.kveldslysRowAxis, .horizontal)
         XCTAssertGreaterThanOrEqual(SettingsSubtitlePreviewStripView.stripHeight, 76)
         XCTAssertLessThanOrEqual(SettingsSubtitlePreviewStripView.stripHeight, 84)
         XCTAssertEqual(SettingsSubtitlePreviewStripView.previewPointSize(for: .small), 22.0)
@@ -496,8 +482,15 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         XCTAssertEqual(SettingsFocusModel.firstDetailRow(for: .audioAndVideo), .roomProfile)
         XCTAssertEqual(SettingsFocusModel.firstDetailRow(for: .advanced), .menuDisplayMode)
         XCTAssertEqual(
-            SettingsFocusModel.targetOnMoveRightFromSidebar(focused: .sidebar(.subtitles), selectedCategory: .subtitles),
+            SettingsFocusModel.targetOnMoveRightFromSidebar(focused: .sidebar(.subtitles)),
             .detail(.hdrSubtitlePreset)
+        )
+        XCTAssertEqual(
+            SettingsFocusModel.targetOnMoveRightFromSidebar(
+                focused: .sidebar(.advanced),
+                rememberedRows: [.advanced: .audioSync, .subtitles: .hdrSubtitlePreset]
+            ),
+            .detail(.audioSync)
         )
         XCTAssertEqual(
             SettingsFocusModel.targetOnMoveLeftFromDetail(focused: .detail(.audioSync), selectedCategory: .advanced),
@@ -547,5 +540,49 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         window.rootViewController = host
         window.layoutIfNeeded()
         XCTAssertGreaterThan(host.sizeThatFits(in: CGSize(width: 1920, height: 1080)).height, 300)
+    }
+
+    // MARK: - Search top bar (A1)
+
+    @MainActor
+    func testScrollingResultsKeepsTopBarHiddenUntilBackAtTop() {
+        let state = SearchTopBarCoordinationState()
+        state.updateResultsScrollZone(.scrolledDown)
+        XCTAssertTrue(state.isResultsScrolledDown)
+        state.updateResultsScrollZone(.midBand)
+        XCTAssertTrue(state.isResultsScrolledDown)
+        state.updateResultsScrollZone(.atTop)
+        XCTAssertFalse(state.isResultsScrolledDown)
+    }
+
+    @MainActor
+    func testSearchTopBarPolicyHidesForScrolledResultsUnlessBarHasFocus() {
+        XCTAssertTrue(MainNavigationShell.shouldHideTopBarForSearch(
+            selectedTab: .search, trimmedSearchQuery: "", isSearchFocusInResults: false,
+            isTopBarFocused: false, isSearchTopBarManuallyRevealed: false, isSearchScrolledDown: true
+        ))
+        XCTAssertFalse(MainNavigationShell.shouldHideTopBarForSearch(
+            selectedTab: .search, trimmedSearchQuery: "", isSearchFocusInResults: false,
+            isTopBarFocused: true, isSearchTopBarManuallyRevealed: false, isSearchScrolledDown: true
+        ))
+        XCTAssertFalse(MainNavigationShell.shouldHideTopBarForSearch(
+            selectedTab: .home, trimmedSearchQuery: "", isSearchFocusInResults: false,
+            isTopBarFocused: false, isSearchTopBarManuallyRevealed: false, isSearchScrolledDown: true
+        ))
+    }
+
+    // MARK: - Row focus tracking (B1)
+
+    @MainActor
+    func testRowFocusTrackerStaysFocusedWhenMovingBetweenCards() async {
+        let tracker = LunaRowFocusTracker()
+        tracker.update(key: "one", isFocused: true)
+        tracker.update(key: "one", isFocused: false)
+        tracker.update(key: "two", isFocused: true)
+        await Task.yield()
+        await Task.yield()
+        XCTAssertTrue(tracker.hasFocus)
+        tracker.clear()
+        XCTAssertFalse(tracker.hasFocus)
     }
 }

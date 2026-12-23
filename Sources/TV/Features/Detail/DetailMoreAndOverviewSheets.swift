@@ -284,7 +284,6 @@ struct DetailOverviewSheetView: View {
     private static let topScrollFadeHeight: CGFloat = 12
     private static let bottomScrollFadeHeight: CGFloat = 14
     nonisolated static let maxScrollAreaHeight: CGFloat = 620
-    nonisolated static let showsQuoteBar: Bool = false
     nonisolated static let bodyLineSpacing: CGFloat = 8.0
 
     nonisolated static func resolvedScrollHeight(

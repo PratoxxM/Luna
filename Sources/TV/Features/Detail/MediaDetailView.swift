@@ -37,6 +37,7 @@ struct MediaDetailView: View {
     @State private var detailScrollPosition = ScrollPosition(idType: String.self)
     @State private var castFocusNonce: Int = 0
     @State private var heroPlayFocusNonce: Int = 0
+    @FocusState private var isDetailRetryFocused: Bool
     @State private var referenceDate: Date = PreviewLaunchConfiguration.current != nil
         ? PreviewMockFixtures.deterministicReferenceClockDate
         : Date()
@@ -220,7 +221,7 @@ struct MediaDetailView: View {
                             .padding(.horizontal, detailGutter)
                             .padding(.top, 140)
                     } else if let errorMessage = viewModel.errorMessage {
-                        LunaInlineError(message: errorMessage) {
+                        LunaInlineError(message: errorMessage, focused: $isDetailRetryFocused) {
                             Task { await viewModel.reloadFromError() }
                         }
                         .padding(.horizontal, detailGutter)
@@ -410,6 +411,13 @@ struct MediaDetailView: View {
             viewModel.bind(sessionContext: sessionStore)
             subpageVisibility.enterSubpage(subpageToken)
         }
+        .onChange(of: viewModel.detail == nil && viewModel.errorMessage != nil) { _, hasError in
+            if hasError { isDetailRetryFocused = true }
+        }
+        // A5: return to the cast member whose filmography was opened.
+        .onChange(of: selectedCastMember == nil) { wasVisibleOnTop, isVisibleOnTop in
+            if !wasVisibleOnTop && isVisibleOnTop { castFocusNonce &+= 1 }
+        }
         .onChange(of: viewModel.isShowingModal) { _, isShowingModal in
             if isShowingModal {
                 subpageVisibility.enterModal(modalToken)
@@ -455,6 +463,9 @@ struct MediaDetailView: View {
         }
         .onChange(of: sessionStore.activePlaybackTarget) { oldTarget, newTarget in
             viewModel.handlePlaybackTargetChange(oldTarget: oldTarget, newTarget: newTarget)
+            if oldTarget != nil, newTarget == nil, PreviewLaunchConfiguration.current == nil {
+                referenceDate = Date()
+            }
             if oldTarget != nil, newTarget == nil, preserveEpisodeFocusAfterAction {
                 requestEpisodeFocusRestoreIfNeeded()
             }

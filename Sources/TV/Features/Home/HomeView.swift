@@ -37,6 +37,7 @@ struct HomeView: View {
     @State private var lastOpenedDetailKey: String?
     @State private var lastOpenedRowKeys: [String] = []
     @State private var didPerformInitialColdFocus: Bool = false
+    @State private var lastSeeAllKey: String?
     @FocusState private var isRetryButtonFocused: Bool
     @Namespace private var homeFocusNamespace
     @Namespace private var detailZoomNamespace
@@ -169,18 +170,27 @@ struct HomeView: View {
                             openSourcePicker(for: card)
                         },
                         onToggleWatchlist: { card in
-                            Task { await viewModel.toggleWatchlist(for: card, session: sessionStore) }
+                            performKeepingFocus(card: card, row: row) {
+                                await viewModel.toggleWatchlist(for: card, session: sessionStore)
+                            }
                         },
                         onMarkWatched: { card in
-                            Task { await viewModel.markWatched(for: card, session: sessionStore) }
+                            performKeepingFocus(card: card, row: row) {
+                                await viewModel.markWatched(for: card, session: sessionStore)
+                            }
                         },
                         onRemoveFromOngoing: { card in
-                            Task { await viewModel.removeFromOngoing(for: card, session: sessionStore) }
+                            performKeepingFocus(card: card, row: row) {
+                                await viewModel.removeFromOngoing(for: card, session: sessionStore)
+                            }
                         },
-                        onRemoveFromList: { card, row in
-                            Task { await viewModel.removeFromList(card, row: row, session: sessionStore) }
+                        onRemoveFromList: { card, sourceRow in
+                            performKeepingFocus(card: card, row: sourceRow) {
+                                await viewModel.removeFromList(card, row: sourceRow, session: sessionStore)
+                            }
                         },
                         onSeeAllRow: { row in
+                            lastSeeAllKey = "\(row.rowId)#see-all"
                             selectedSeeAllRow = row
                         }
                     )
@@ -332,6 +342,12 @@ struct HomeView: View {
                 }
             }
         }
+        .onChange(of: selectedSeeAllRow == nil) { wasReturned, isReturned in
+            if !wasReturned && isReturned, let key = lastSeeAllKey {
+                lastSeeAllKey = nil
+                focusHandoff.handoff(to: key, clearAfterNs: 520_000_000)
+            }
+        }
         .onChange(of: selectedDetail == nil && selectedSeeAllRow == nil) { wasVisibleOnTop, isVisibleOnTop in
             if !wasVisibleOnTop && isVisibleOnTop {
                 viewModel.handleHomeRefreshNonceChange(
@@ -358,6 +374,43 @@ struct HomeView: View {
             viewModel.cancelAllTasks()
             if sourcePickerContext == nil {
                 subpageVisibility.leaveModal(modalToken)
+            }
+        }
+    }
+
+    /// When an action removes the focused card from its row, move to its neighbour instead of
+    /// leaving the focus engine to guess.
+    private func performKeepingFocus(
+        card: TvMediaCard,
+        row: TvShelfRow,
+        action: @escaping @MainActor () async -> Void
+    ) {
+        let removedKey = DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: card.itemId)
+        let beforeKeys = row.items.map {
+            DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: $0.itemId)
+        }
+        Task { @MainActor in
+            await action()
+            let rows = Self.effectiveDisplayRows(
+                rows: viewModel.visibleRows,
+                tonight: viewModel.homePayload?.tonight
+            )
+            let sameRow = rows.first { $0.rowId == row.rowId }
+            let afterKeys = (sameRow?.items ?? []).map {
+                DetailReturnFocusPolicy.homeCardTransitionID(rowId: row.rowId, itemId: $0.itemId)
+            }
+            guard !afterKeys.contains(removedKey) else { return }
+            let fallback = rows.first { !$0.items.isEmpty }.flatMap { first in
+                first.items.first.map {
+                    DetailReturnFocusPolicy.homeCardTransitionID(rowId: first.rowId, itemId: $0.itemId)
+                }
+            }
+            if let next = DetailReturnFocusPolicy.resolveReturnCardID(
+                lastOpenedID: removedKey,
+                availableIDs: afterKeys,
+                beforeIDs: beforeKeys
+            ) ?? fallback {
+                focusHandoff.handoff(to: next, clearAfterNs: 520_000_000)
             }
         }
     }

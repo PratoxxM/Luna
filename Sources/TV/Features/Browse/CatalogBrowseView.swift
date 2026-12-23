@@ -249,6 +249,7 @@ struct CatalogBrowseView: View {
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .lunaTopScrollFade()
             .overlay(alignment: .bottom) {
                 LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
             }
@@ -260,6 +261,15 @@ struct CatalogBrowseView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
+        .task(id: viewModel.items.count) {
+            guard isActiveTab,
+                  PreviewLaunchConfiguration.current?.screen == .catalog,
+                  PreviewLaunchConfiguration.current?.focusDirection == .down,
+                  !viewModel.items.isEmpty else { return }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard !Task.isCancelled else { return }
+            focusHandoff.handoff(to: viewModel.items[min(12, viewModel.items.count - 1)].id)
+        }
         .onChange(of: scrollToTopNonce) { _, _ in
             guard isRootTab, isActiveTab else { return }
             withAnimation(LunaFocusStyle.calmEaseOut(duration: 0.22, reduceMotion: reduceMotion)) {

@@ -242,9 +242,6 @@ final class DesignSystemControlsTests: XCTestCase {
         // 2. Utility top-bar buttons never wear a false focus rim or floating underline at rest
         XCTAssertFalse(TopBarTabPillButton.usesSpecularFocusRim(isActive: true, isFocused: false, isIconOnly: true))
         XCTAssertTrue(TopBarTabPillButton.usesSpecularFocusRim(isActive: true, isFocused: true, isIconOnly: true))
-        XCTAssertFalse(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: false, isBarFocused: false))
-        XCTAssertFalse(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: false, isBarFocused: true))
-        XCTAssertFalse(TopBarTabPillButton.shouldShowUtilityActiveUnderline(isActive: true, isFocused: true, isBarFocused: true))
 
         // 3. Double-edge card focus & authoritative primary CTA tokens
         XCTAssertEqual(LunaFocusStyle.cardInnerSeparatorWidth, 1.0, accuracy: 0.01)
@@ -257,15 +254,12 @@ final class DesignSystemControlsTests: XCTestCase {
         // 4. Settings sidebar & straight right-column alignment
         XCTAssertEqual(SettingsView.sidebarRowTextColor(isFocused: false, isSelected: true), LunaTheme.linenPrimary)
         XCTAssertEqual(SettingsView.sidebarRowIconColor(isFocused: false, isSelected: true), LunaTheme.primaryRestingIconColor)
-        XCTAssertEqual(SettingsAdvancedSectionView.menuDisplayRowAxis, .horizontal)
-        XCTAssertEqual(SettingsAdvancedSectionView.dualLayerRowAxis, .horizontal)
 
         // 5. Home rhythm, Search shelf tail clipping, Season underline tab & Overview sheet
         XCTAssertEqual(HomeView.contentTopPadding, 130, accuracy: 0.1)
         XCTAssertEqual(ShelfRowView.backdropTrailingClearTailWidth, 50, accuracy: 0.1)
         XCTAssertEqual(LunaUnderlineTabButton.restingUnderlineHeight, 2.0, accuracy: 0.01)
         XCTAssertEqual(LunaUnderlineTabButton.resolveChevronColor(isFocused: false, isActive: true), LunaTheme.primaryRestingIconColor)
-        XCTAssertFalse(DetailOverviewSheetView.showsQuoteBar)
 
         // 6. Warm champagne NVMe tag, softer corner badges & balanced icon weights
         try assertRGB(SourceCandidateRowView.tagTextColor(for: .nvme, hdrSafe: false), r: 210, g: 180, b: 126)

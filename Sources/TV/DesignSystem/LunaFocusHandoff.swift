@@ -63,6 +63,42 @@ internal final class ArtworkURLMemoBox {
     }
 }
 
+/// Whether any card in a row or grid holds focus. Only `hasFocus` is observed, so moving between
+/// cards in the same container does not re-evaluate it.
+@MainActor
+@Observable
+final class LunaRowFocusTracker {
+    private(set) var hasFocus: Bool = false
+    @ObservationIgnored private var focusedKey: String?
+    @ObservationIgnored private var releaseTask: Task<Void, Never>?
+
+    init() {}
+
+    /// A rightward move reports the old card's loss before the new card's gain, so release is
+    /// deferred one turn; a leftward move reports them in the opposite order and keeps the new key.
+    func update(key: String, isFocused: Bool) {
+        if isFocused {
+            focusedKey = key
+            releaseTask?.cancel()
+            if !hasFocus { hasFocus = true }
+        } else if focusedKey == key {
+            focusedKey = nil
+            releaseTask?.cancel()
+            releaseTask = Task { @MainActor [weak self] in
+                await Task.yield()
+                guard let self, !Task.isCancelled, self.focusedKey == nil else { return }
+                if self.hasFocus { self.hasFocus = false }
+            }
+        }
+    }
+
+    func clear() {
+        focusedKey = nil
+        releaseTask?.cancel()
+        if hasFocus { hasFocus = false }
+    }
+}
+
 /// Lightweight non-observable tracker of currently mounted `LazyVGrid` / `LazyHStack` card IDs.
 /// Updating `mountedIDs` in `.onAppear` / `.onDisappear` triggers zero SwiftUI view invalidations,
 /// while guaranteeing downward entry focus from `LunaTopBarView` or filter bars lands on the first

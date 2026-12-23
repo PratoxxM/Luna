@@ -18,7 +18,8 @@ struct TopBarOverlayHostView: View {
             trimmedSearchQuery: searchViewModel.trimmedQuery,
             isSearchFocusInResults: searchTopBarState.isFocusInResults,
             isTopBarFocused: navBarVisibility.isTopBarFocused,
-            isSearchTopBarManuallyRevealed: searchTopBarState.isTopBarManuallyRevealed
+            isSearchTopBarManuallyRevealed: searchTopBarState.isTopBarManuallyRevealed,
+            isSearchScrolledDown: searchTopBarState.isResultsScrolledDown
         )
         let hideTopBar = navBarVisibility.isTopBarHidden || hideTopBarForSearch
         let showTopBarScrim = !hideTopBar && navBarVisibility.isActiveTabScrolledAwayFromTop

@@ -158,8 +158,6 @@ struct SettingsAudioVideoSectionView: View {
 }
 
 struct SettingsSubtitlesSectionView: View {
-    nonisolated static let kveldslysRowAxis: Axis = .horizontal
-
     @Environment(ComfortPreferences.self) private var comfort
 
     var caps: LunaDisplayCapabilities = LunaPlaybackEngine.displayCapabilities

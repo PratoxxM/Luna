@@ -54,28 +54,6 @@ enum LunaSegmentedControlState: Equatable, Sendable {
             return .clear
         }
     }
-
-    var contourBorderColor: Color {
-        switch self {
-        case .selectedFocused, .unselectedFocused:
-            return LunaTheme.controlFocusedBorderColor
-        case .selectedUnfocused:
-            return LunaTheme.controlSelectedBorderColor
-        case .unselectedUnfocused:
-            return .clear
-        }
-    }
-
-    var contourBorderWidth: CGFloat {
-        switch self {
-        case .selectedFocused, .unselectedFocused:
-            return LunaTheme.controlFocusedBorderWidth
-        case .selectedUnfocused:
-            return LunaTheme.controlSelectedBorderWidth
-        case .unselectedUnfocused:
-            return 0
-        }
-    }
 }
 
 /// Unified recessed dark capsule rail (`#14100C` well, subtle inner bevel).

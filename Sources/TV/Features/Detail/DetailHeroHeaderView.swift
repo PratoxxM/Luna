@@ -13,11 +13,6 @@ struct DetailHeroHeaderView: View {
     nonisolated static let heroActionOrder: [HeroActionFocus] = [
         .play, .edition, .watchlist, .watched, .more
     ]
-    nonisolated static func resolvedHeroActionOrder(canRestart: Bool) -> [HeroActionFocus] {
-        canRestart
-            ? [.play, .edition, .restart, .watchlist, .watched, .more]
-            : heroActionOrder
-    }
     nonisolated static let heroActionHeight: CGFloat = LunaTokens.Layout.controlH
     nonisolated static let watchlistSavedIconColor: Color = LunaTheme.primaryCTARimTop
     nonisolated static let synopsisMoreAccentColor: Color = LunaTheme.pairingDigitChampagne
@@ -362,6 +357,8 @@ struct DetailHeroHeaderView: View {
             if referenceDate != nil {
                 parts.append(info.endTimeLabel)
             }
+        } else if let endTime = unstartedMovieEndTime(for: item, referenceDate: referenceDate, timeZone: timeZone) {
+            parts.append(endTime)
         }
         if let upcomingBadge = item.nextAirDateBadge, !upcomingBadge.isEmpty {
             let formatted = LunaCopy.formatShortNorwegianDate(upcomingBadge)
@@ -372,6 +369,25 @@ struct DetailHeroHeaderView: View {
             parts.append("Ny episode \(normalizedLeading)")
         }
         return parts
+    }
+
+    /// "Slutter …" for a playable movie that has not been started. The caller owns the clock.
+    nonisolated static func unstartedMovieEndTime(
+        for item: TvItemDetail,
+        referenceDate: Date?,
+        timeZone: TimeZone?
+    ) -> String? {
+        guard item.mediaType == "movie",
+              item.availability?.state.lowercased() != "upcoming",
+              let referenceDate,
+              let runtime = item.runtimeSeconds, runtime.isFinite, runtime >= 60 else {
+            return nil
+        }
+        return PlayerTimelinePolicy.formatFinishTimeText(
+            remainingSeconds: runtime,
+            now: referenceDate,
+            timeZone: timeZone ?? .current
+        )
     }
 
     nonisolated static func distinctOriginalTitle(for item: TvItemDetail) -> String? {

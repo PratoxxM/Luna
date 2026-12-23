@@ -331,8 +331,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertEqual(LunaSegmentedControlState.unselectedFocused.textColor, LunaTheme.linenPrimary)
         XCTAssertEqual(LunaSegmentedControlState.selectedFocused.textColor(hdrSafe: true), LunaTheme.hdrSafeTextPrimary)
         XCTAssertEqual(LunaSegmentedControlState.selectedUnfocused.fillColor, LunaTheme.segmentSelectedFill)
-        XCTAssertEqual(LunaSegmentedControlState.selectedUnfocused.contourBorderColor, LunaTheme.champagneLight.opacity(0.32))
-        XCTAssertEqual(LunaSegmentedControlState.selectedUnfocused.contourBorderWidth, 1.0, accuracy: 0.001)
         XCTAssertEqual(LunaTheme.rowSeparator, LunaTheme.linenPrimary.opacity(0.06))
         XCTAssertEqual(LunaPillButton.resolveLabelForeground(isFocused: true, isSelected: false, prominence: .primary, accent: .amber, hdrSafe: true), LunaTheme.hdrSafeTextPrimary)
         XCTAssertEqual(LunaToggleSwitch.resolveTrackFill(isOn: true, isFocused: false), LunaTheme.toggleOnTrackResting)
@@ -417,13 +415,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         }
         XCTAssertEqual(resolverCalls, 1)
 
-        // Focused LunaTextField stays dark espresso and hidden keyboard host is non-focusable
-        let focusedSurface = UIColor(LunaTextField.resolveSurfaceColor(isFocused: true))
-        var fr: CGFloat = 0, fg: CGFloat = 0, fb: CGFloat = 0, fa: CGFloat = 0
-        XCTAssertTrue(focusedSurface.getRed(&fr, green: &fg, blue: &fb, alpha: &fa))
-        XCTAssertLessThan(Double(fr), 0.30)
-        XCTAssertLessThan(Double(fg), 0.25)
-        XCTAssertLessThan(Double(fb), 0.25)
+        // Hidden keyboard host is non-focusable
 
         let hiddenTF = NonFocusableTVTextField(frame: CGRect(x: 0, y: 0, width: 2, height: 2))
         XCTAssertFalse(hiddenTF.canBecomeFocused)

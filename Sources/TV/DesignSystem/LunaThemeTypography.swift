@@ -241,10 +241,6 @@ extension LunaTheme {
             )
         }
 
-        static func searchHintUIFont() -> UIFont {
-            UIFont.systemFont(ofSize: max(minimumPointSizeFloor, 22.0), weight: .regular)
-        }
-
         static func subtitleSettingsPreviewPointSize(for preset: SubtitleFontSizePreset) -> CGFloat {
             switch preset {
             case .small: return 22.0

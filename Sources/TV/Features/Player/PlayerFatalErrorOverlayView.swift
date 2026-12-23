@@ -38,8 +38,6 @@ struct CoalescedSeekFeedbackPillView: View {
 /// 100% opaque OLED-safe Lampelys error recovery curtain reusing `PlayerCurtainBackdropView`
 /// on startup errors so the background never hard-cuts to flat `#000000`.
 struct PlayerFatalErrorOverlayView: View {
-    static let cardShadowRadius: CGFloat = 18
-    static let cardShadowY: CGFloat = 8
     static let primaryRetryTitle: String = "Prøv igjen"
 
     private enum FatalErrorAction: Hashable {

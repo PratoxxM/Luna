@@ -22,6 +22,13 @@ final class SearchResultsFocusSignal {
     var handoffCardNonce: Int = 0
     var handoffCardClearAfterNs: UInt64 = 90_000_000
     var focusKindAllNonce: Int = 0
+    var personFocusID: String?
+    var personFocusNonce: Int = 0
+
+    func requestPersonFocus(id: String) {
+        personFocusID = id
+        personFocusNonce &+= 1
+    }
 
     func requestClearControlFocus() {
         clearControlFocusNonce &+= 1
@@ -60,12 +67,12 @@ struct SearchResultsContentView: View {
     var onFocusSearchBar: @MainActor () -> Void = {}
     let onSelectCard: @MainActor (TvMediaCard, [String]) -> Void
     let onSelectPerson: @MainActor (TvCastMember) -> Void
+    var onResultsFocusChanged: @MainActor (Bool) -> Void = { _ in }
+    var onResultsScrollZoneChanged: @MainActor (ScrollTopZone) -> Void = { _ in }
 
     @State private var scrollPosition = ScrollPosition(idType: String.self)
     @State private var focusHandoff = CardFocusHandoffState()
-    /// Tracked by ID because a leftward or upward move reports the new card's focus gain before the
-    /// old card's loss; a plain Bool would end up `false` while a card is still focused.
-    @State private var focusedCardID: String?
+    @State private var cardFocus = LunaRowFocusTracker()
     @FocusState private var controlFocus: SearchControlFocus?
     @Namespace private var searchKindFocusNamespace
 
@@ -164,6 +171,14 @@ struct SearchResultsContentView: View {
         }
         .scrollPosition($scrollPosition)
         .contentMargins(.zero, for: .scrollContent)
+        .onScrollGeometryChange(for: ScrollTopZone.self) { geo in
+            ScrollTopZone.classify(scrolledOffsetY: geo.contentOffset.y + geo.contentInsets.top)
+        } action: { _, zone in
+            onResultsScrollZoneChanged(zone)
+        }
+        .onChange(of: cardFocus.hasFocus || controlFocus != nil) { _, hasFocus in
+            onResultsFocusChanged(hasFocus)
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .clipped()
         .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
@@ -184,12 +199,12 @@ struct SearchResultsContentView: View {
         }
         .onChange(of: controlFocus) { _, newFocus in
             if newFocus != nil {
-                focusedCardID = nil
+                cardFocus.clear()
                 focusHandoff.clear()
             }
         }
         .onChange(of: focusSignal.clearControlFocusNonce) { _, _ in
-            focusedCardID = nil
+            cardFocus.clear()
             focusHandoff.clear()
             controlFocus = nil
         }
@@ -205,14 +220,19 @@ struct SearchResultsContentView: View {
             }
         }
         .onChange(of: focusSignal.focusKindAllNonce) { _, _ in
-            focusedCardID = nil
+            cardFocus.clear()
             controlFocus = .kindFilter(.all)
         }
-        .onExitCommand(perform: (focusedCardID != nil || controlFocus != nil) ? {
+        .onChange(of: focusSignal.personFocusNonce) { _, _ in
+            guard let personID = focusSignal.personFocusID else { return }
+            cardFocus.clear()
+            controlFocus = .person(personID)
+        }
+        .onExitCommand(perform: (cardFocus.hasFocus || controlFocus != nil) ? {
             handleExitCommand(trimmedQuery: trimmedQuery)
         } : nil)
         .onDisappear {
-            focusedCardID = nil
+            cardFocus.clear()
             focusHandoff.clear()
         }
     }
@@ -227,19 +247,19 @@ struct SearchResultsContentView: View {
             }
         }()
         if isOnKindRow {
-            focusedCardID = nil
+            cardFocus.clear()
             focusHandoff.clear()
             controlFocus = nil
             onFocusSearchBar()
             return
         }
         if SearchView.shouldShowKindFilterRow(trimmedQuery: trimmedQuery) {
-            focusedCardID = nil
+            cardFocus.clear()
             focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
             controlFocus = .kindFilter(viewModel.selectedKind)
         } else {
-            focusedCardID = nil
+            cardFocus.clear()
             focusHandoff.clear()
             controlFocus = nil
             onFocusSearchBar()
@@ -351,13 +371,9 @@ struct SearchResultsContentView: View {
                             width: ShelfRowView.compactBackdropWidth,
                             focusRequestNonce: focusHandoff.nonce(for: card.id),
                             onFocusChanged: { focused in
-                                if focused {
-                                    focusedCardID = card.id
-                                    if let target = focusHandoff.targetID, target != card.id {
-                                        focusHandoff.clear()
-                                    }
-                                } else if focusedCardID == card.id {
-                                    focusedCardID = nil
+                                cardFocus.update(key: card.id, isFocused: focused)
+                                if focused, let target = focusHandoff.targetID, target != card.id {
+                                    focusHandoff.clear()
                                 }
                             },
                             onPrimaryAction: {
@@ -442,13 +458,9 @@ struct SearchResultsContentView: View {
                         width: 412,
                         focusRequestNonce: focusHandoff.nonce(for: card.id),
                         onFocusChanged: { focused in
-                            if focused {
-                                focusedCardID = card.id
-                                if let target = focusHandoff.targetID, target != card.id {
-                                    focusHandoff.clear()
-                                }
-                            } else if focusedCardID == card.id {
-                                focusedCardID = nil
+                            cardFocus.update(key: card.id, isFocused: focused)
+                            if focused, let target = focusHandoff.targetID, target != card.id {
+                                focusHandoff.clear()
                             }
                         },
                         onPrimaryAction: {

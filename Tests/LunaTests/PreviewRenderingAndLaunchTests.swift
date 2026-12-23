@@ -108,7 +108,6 @@ final class PreviewRenderingAndLaunchTests: XCTestCase {
             client: nil
         )
         XCTAssertFalse(ResolvingCurtainView.showsTechnicalSourcePill)
-        XCTAssertEqual(SeriesNextEpisodeCardView.cardBorderColor, LunaTheme.champagneLight.opacity(0.16))
         playerVM.sessionController.startupState.resolveHeadline = "Utgave A · 4K Remux · På NVMe"
         let canvasBounds = CGSize(width: 1920, height: 1080)
         for view in [

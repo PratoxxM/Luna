@@ -199,11 +199,12 @@ struct MainNavigationShell: View {
         trimmedSearchQuery: String,
         isSearchFocusInResults: Bool,
         isTopBarFocused: Bool,
-        isSearchTopBarManuallyRevealed: Bool
+        isSearchTopBarManuallyRevealed: Bool,
+        isSearchScrolledDown: Bool = false
     ) -> Bool {
         guard selectedTab == .search else { return false }
         if isTopBarFocused || isSearchTopBarManuallyRevealed { return false }
-        return !trimmedSearchQuery.isEmpty || isSearchFocusInResults
+        return !trimmedSearchQuery.isEmpty || isSearchFocusInResults || isSearchScrolledDown
     }
 
     nonisolated static func shouldSeedDuneSearchQuery(for config: PreviewLaunchConfiguration?) -> Bool {
@@ -309,7 +310,12 @@ struct MainNavigationShell: View {
                         previewFocusSearchField: previewConfiguration?.screen == .search
                             && (previewConfiguration?.focusDirection == .select || previewConfiguration?.focusDirection == .left || previewConfiguration?.focusDirection == .right),
                         previewFocusFirstResult: previewConfiguration?.screen == .search && previewConfiguration?.focusDirection == .down,
-                        onSearchResultsFocusChanged: { searchTopBarState.updateResultsFocus($0) },
+                        onSearchResultsFocusChanged: { inResults in
+                            // Real focus in the results proves the top bar flag is stale.
+                            if inResults { navBarVisibility.updateTopBarFocused(false) }
+                            searchTopBarState.updateResultsFocus(inResults)
+                        },
+                        onSearchResultsScrollZoneChanged: { searchTopBarState.updateResultsScrollZone($0) },
                         onSearchRevealTopBar: { searchTopBarState.revealTopBarForSearch() },
                         onSearchQueryChanged: { searchTopBarState.handleQueryChanged(trimmedQuery: $0) }
                     )

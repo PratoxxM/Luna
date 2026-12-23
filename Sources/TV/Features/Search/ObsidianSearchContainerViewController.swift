@@ -24,8 +24,6 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private let topEscapeGuide = UIFocusGuide()
     private var deferredStripTask: Task<Void, Never>?
 
-    nonisolated static let resultsTopInsetAdjustment: CGFloat = 0.0
-
     /// Only a root tab has a top bar to escape to; arming the sentinel on a pushed search page
     /// would strand focus on an invisible 2 pt view.
     nonisolated static func shouldArmTopEscape(isRootTab: Bool, isHeaderFocused: Bool) -> Bool {

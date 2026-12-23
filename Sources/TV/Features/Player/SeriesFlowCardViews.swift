@@ -54,7 +54,6 @@ struct SeriesSkipPromptPillView: View {
 }
 
 struct SeriesNextEpisodeCardView: View {
-    nonisolated static let cardBorderColor: Color = LunaTheme.playerCardBorderColor
     static let cardWidth: CGFloat = 672
     static let compactCardWidthWithoutThumbnail: CGFloat = 440
     static let thumbnailWidth: CGFloat = 236

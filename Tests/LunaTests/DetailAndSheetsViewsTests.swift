@@ -52,8 +52,6 @@ final class DetailAndSheetsViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.heroActionHeight, LunaTokens.Layout.controlH, accuracy: 0.1)
         try assertRGB(DetailHeroHeaderView.watchlistSavedIconColor, r: 223, g: 194, b: 140)
         XCTAssertEqual(DetailHeroHeaderView.heroActionOrder, [.play, .edition, .watchlist, .watched, .more])
-        XCTAssertEqual(DetailHeroHeaderView.resolvedHeroActionOrder(canRestart: false).first, .play)
-        XCTAssertEqual(DetailHeroHeaderView.resolvedHeroActionOrder(canRestart: true), [.play, .edition, .restart, .watchlist, .watched, .more])
         XCTAssertEqual(DetailHeroHeaderView.editionButtonTitle(sourceCount: 6), "Utgave\u{00A0}· 6")
         XCTAssertEqual(DetailHeroHeaderView.editionButtonTitle(sourceCount: 1), "Utgave")
         XCTAssertEqual(DetailHeroHeaderView.synopsisMaxCharacters(isMovie: true), 192)
@@ -390,5 +388,24 @@ final class DetailAndSheetsViewsTests: XCTestCase {
         nextUp: TvNextUpPointer? = nil
     ) -> TvItemDetail {
         TvItemDetail(itemId: "\(mediaType):tmdb:100", mediaType: mediaType, ids: TvMediaIds(tmdb: 100), title: "Eksempeltittel", inWatchlist: false, watched: false, monitored: monitored, availability: availability, nextUp: nextUp)
+    }
+
+    // MARK: - End time before starting a movie (C2)
+
+    @MainActor
+    func testUnstartedMovieShowsWhenItWouldEnd() throws {
+        let utc = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let now = Date(timeIntervalSince1970: 1_795_211_880)
+        let movie = TvItemDetail(
+            itemId: "movie:tmdb:1", mediaType: "movie", ids: TvMediaIds(tmdb: 1),
+            title: "Eksempelfilm", runtimeSeconds: 5640, inWatchlist: false, watched: false
+        )
+        XCTAssertNotNil(DetailHeroHeaderView.unstartedMovieEndTime(for: movie, referenceDate: now, timeZone: utc))
+        XCTAssertNil(DetailHeroHeaderView.unstartedMovieEndTime(for: movie, referenceDate: nil, timeZone: utc))
+        let series = TvItemDetail(
+            itemId: "series:tmdb:2", mediaType: "series", ids: TvMediaIds(tmdb: 2),
+            title: "Eksempelserie", runtimeSeconds: 2700, inWatchlist: false, watched: false
+        )
+        XCTAssertNil(DetailHeroHeaderView.unstartedMovieEndTime(for: series, referenceDate: now, timeZone: utc))
     }
 }

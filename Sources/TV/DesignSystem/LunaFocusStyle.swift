@@ -12,7 +12,6 @@ enum LunaFocusStyle {
     static let borderWidth: CGFloat = LunaTheme.topLitBorderWidth
     static let cardBorderWidth: CGFloat = 2.0
     static let cardInnerSeparatorWidth: CGFloat = 1.0
-    static let borderOpacity: Double = 0.95
     static let glowBlur: CGFloat = 24.0
     static let glowY: CGFloat = 10.0
     static let glowOpacity: Double = 0.14

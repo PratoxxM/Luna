@@ -114,6 +114,7 @@ struct LibraryHubView: View {
             .contentMargins(.zero, for: .scrollContent)
             .scrollClipDisabled()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .lunaTopScrollFade()
             .overlay(alignment: .bottom) {
                 LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
             }

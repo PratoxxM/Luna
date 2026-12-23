@@ -41,6 +41,9 @@ struct CustomRowBrowseView: View {
     @State private var sortRestoreFocusNonce: Int = 0
     @State private var lastOpenedCardID: String?
     @State private var lastOpenedSnapshotIDs: [String] = []
+    @State private var loadedContentKey: String?
+    @State private var loadedRefreshNonce: Int = 0
+    @State private var didApplyInitialFocus: Bool = false
     @FocusState private var isRetryButtonFocused: Bool
     @FocusState private var focusedPersonControl: PersonHeaderFocus?
     @Namespace private var customRowGridNamespace
@@ -132,6 +135,7 @@ struct CustomRowBrowseView: View {
                     .contentMargins(.zero, for: .scrollContent)
                     .scrollClipDisabled()
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .lunaTopScrollFade()
                     .overlay(alignment: .bottom) {
                         LunaScrollEdgeVignette(edge: .bottom, height: LunaScrollEdgeVignette.scrollableBottomHeight)
                     }
@@ -245,13 +249,16 @@ struct CustomRowBrowseView: View {
         .onAppear {
             subpageVisibility.enterSubpage(subpageToken)
             refreshDisplayedItems()
-            if focusHandoff.targetID == nil,
+            // Only the first appearance picks a card; coming back is handled by the return handoff.
+            if !didApplyInitialFocus,
+               focusHandoff.targetID == nil,
                focusedPersonControl == nil,
                let target = Self.resolveInitialFocusTarget(
                    currentEntryCardID: focusHandoff.targetID,
                    oldFirstID: nil,
                    newFirstID: displayedItems.first?.id
                ) {
+                didApplyInitialFocus = true
                 focusHandoff.handoff(to: target)
             } else if errorMessage != nil && items.isEmpty && focusedPersonControl == nil {
                 isRetryButtonFocused = true
@@ -259,12 +266,15 @@ struct CustomRowBrowseView: View {
         }
         .onChange(of: items.first?.id) { oldFirst, newFirst in
             refreshDisplayedItems()
-            if focusedPersonControl == nil,
+            // A refresh that changes the first title must not steal focus from the current card.
+            if oldFirst == nil,
+               focusedPersonControl == nil,
                let target = Self.resolveInitialFocusTarget(
                    currentEntryCardID: focusHandoff.targetID,
                    oldFirstID: oldFirst,
                    newFirstID: newFirst
                ) {
+                didApplyInitialFocus = true
                 focusHandoff.handoff(to: target)
             }
         }
@@ -276,6 +286,19 @@ struct CustomRowBrowseView: View {
         .task(id: "\(pathOrRowId)#\(selectedPersonKind.rawValue)#\(sessionStore.homeRefreshNonce)#\(retryNonce)") {
             if suppressNextRefreshReload {
                 suppressNextRefreshReload = false
+                loadedRefreshNonce = sessionStore.homeRefreshNonce
+                return
+            }
+            let action = CustomRowReloadPolicy.action(
+                loadedContentKey: loadedContentKey,
+                contentKey: contentKey,
+                loadedRefreshNonce: loadedRefreshNonce,
+                refreshNonce: sessionStore.homeRefreshNonce,
+                itemCount: items.count
+            )
+            // `.task(id:)` also runs on reappear; reloading then would drop pages and lose the position.
+            if action == .keep {
+                isLoading = false
                 return
             }
             loadMoreTask?.cancel()
@@ -283,7 +306,7 @@ struct CustomRowBrowseView: View {
             isLoadingMore = false
             reloadGeneration &+= 1
             let gen = reloadGeneration
-            await loadInitial(generation: gen)
+            await load(action, generation: gen)
         }
         .onChange(of: handoffDismissNonce) { _, _ in
             showPersonSortSheet = false
@@ -425,7 +448,11 @@ struct CustomRowBrowseView: View {
         }
     }
 
-    private func loadInitial(generation: UInt64) async {
+    private var contentKey: String {
+        "\(pathOrRowId)#\(selectedPersonKind.rawValue)#\(retryNonce)"
+    }
+
+    private func load(_ action: CustomRowReloadPolicy.Action, generation: UInt64) async {
         guard let client = sessionStore.makeClient() else {
             if generation == reloadGeneration {
                 isLoading = false
@@ -438,21 +465,37 @@ struct CustomRowBrowseView: View {
         }
         isLoading = true
         errorMessage = nil
-        offset = 0
+        let requestedKey = contentKey
+        let requestedNonce = sessionStore.homeRefreshNonce
+        var targetCount = 0
+        if case .refresh(let loadedCount) = action {
+            targetCount = loadedCount
+        }
         do {
-            let res = try await client.fetchRow(
-                pathOrRowId: pathOrRowId,
-                offset: 0,
-                limit: pageSize,
-                kind: activeKindQuery
-            )
-            guard !Task.isCancelled, generation == reloadGeneration else { return }
-            items = res.items
-            if let sk = res.sourceKind {
-                rowSourceKind = sk
-            }
-            hasMore = res.hasMore
-            offset = res.items.count
+            var collected: [TvMediaCard] = []
+            var seen = Set<String>()
+            var nextOffset = 0
+            var more = false
+            repeat {
+                let res = try await client.fetchRow(
+                    pathOrRowId: pathOrRowId,
+                    offset: nextOffset,
+                    limit: pageSize,
+                    kind: activeKindQuery
+                )
+                guard !Task.isCancelled, generation == reloadGeneration else { return }
+                collected.append(contentsOf: res.items.filter { seen.insert($0.id).inserted })
+                if let sk = res.sourceKind {
+                    rowSourceKind = sk
+                }
+                nextOffset += res.items.count
+                more = res.hasMore && !res.items.isEmpty
+            } while more && collected.count < targetCount
+            items = collected
+            hasMore = more
+            offset = nextOffset
+            loadedContentKey = requestedKey
+            loadedRefreshNonce = requestedNonce
         } catch where LunaCoreError.isCancellation(error) {
             return
         } catch LunaCoreError.unauthorized {
@@ -547,7 +590,16 @@ struct CustomRowBrowseView: View {
                 ok = try await MediaCardMutator.removeFromList(for: card, rowId: effectiveRowId, sessionStore: sessionStore)
             }
             if ok {
+                let beforeIDs = displayedItems.map(\.id)
                 items.removeAll { $0.id == card.id }
+                refreshDisplayedItems()
+                if let next = DetailReturnFocusPolicy.resolveReturnCardID(
+                    lastOpenedID: card.id,
+                    availableIDs: displayedItems.map(\.id),
+                    beforeIDs: beforeIDs
+                ) {
+                    focusHandoff.handoff(to: next, clearAfterNs: 520_000_000)
+                }
                 suppressNextRefreshReload = true
                 sessionStore.notifyContentMutated()
             }

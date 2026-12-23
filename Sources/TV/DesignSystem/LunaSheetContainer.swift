@@ -113,23 +113,4 @@ struct LunaSheetContainer<Content: View>: View {
 }
 
 extension View {
-    /// Backward-compatible wrapper routing legacy `.lunaCinemaGlassSurface(...)` callers
-    /// directly onto the Tier 1 `LunaGlassSurface` pipeline.
-    func lunaCinemaGlassSurface(
-        fill: Color = LunaTheme.cinemaGlass,
-        cornerRadius: CGFloat = LunaTokens.Radius.panel,
-        topEdgeColor: Color = LunaTheme.warmSpecular.opacity(0.15),
-        sideEdgeColor: Color = LunaTheme.warmSpecular.opacity(0.02),
-        shadowColor: Color? = nil,
-        shadowRadius: CGFloat = 0,
-        shadowY: CGFloat = 0,
-        clipsContent: Bool = false
-    ) -> some View {
-        lunaGlassSurface(
-            cornerRadius: cornerRadius,
-            opaqueBaseOpacity: LunaGlassStyle.modalBaseOpacity,
-            showsShadow: shadowColor != nil,
-            clipsContent: clipsContent
-        )
-    }
 }

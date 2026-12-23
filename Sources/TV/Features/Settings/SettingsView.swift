@@ -46,6 +46,7 @@ struct SettingsView: View {
     @State private var showAudioSyncSheet: Bool = false
     @State private var isEditingFallbackURL: Bool = false
     @State private var modalToken = UUID()
+    @State private var lastDetailRows: [SettingsCategory: SettingsDetailRowID] = [:]
     @FocusState private var focus: SettingsFocusTarget?
     @Namespace private var settingsSidebarNamespace
 
@@ -68,17 +69,6 @@ struct SettingsView: View {
         return focusedCategory == SettingsCategory.allCases.first
     }
 
-    nonisolated static func categoryToCommitOnRightMove(
-        directionIsRight: Bool,
-        focusedCategory: SettingsCategory?,
-        selectedCategory: SettingsCategory
-    ) -> SettingsCategory? {
-        guard directionIsRight, let focusedCategory, focusedCategory != selectedCategory else {
-            return nil
-        }
-        return focusedCategory
-    }
-
     enum SettingsSidebarRowVisualState: Equatable, Sendable {
         case focused
         case selectedResting
@@ -88,23 +78,6 @@ struct SettingsView: View {
     nonisolated static let sidebarRowCornerRadius: CGFloat = LunaTheme.settingsSidebarRowRadius
     nonisolated static let sidebarSelectedRestingBorderColor: Color = LunaTheme.warmSpecular.opacity(0.08)
     nonisolated static let sidebarSelectedRestingBorderWidth: CGFloat = 0.8
-
-    nonisolated static func sidebarRowVisualState(isFocused: Bool, isSelected: Bool) -> SettingsSidebarRowVisualState {
-        if isFocused { return .focused }
-        if isSelected { return .selectedResting }
-        return .unselected
-    }
-
-    nonisolated static func sidebarRowUsesSpecularRim(isFocused: Bool, isSelected: Bool) -> Bool {
-        _ = isSelected
-        return isFocused
-    }
-
-    nonisolated static func sidebarRowFillColor(isFocused: Bool, isSelected: Bool) -> Color {
-        if isFocused { return LunaTheme.controlFocusedTop }
-        if isSelected { return LunaTheme.sidebarSelectedRestingFill }
-        return .clear
-    }
 
     nonisolated static func sidebarRowTextColor(isFocused: Bool, isSelected: Bool) -> Color {
         (isFocused || isSelected) ? LunaTheme.linenPrimary : LunaTheme.sandMuted
@@ -146,7 +119,8 @@ struct SettingsView: View {
             .focusSection()
             .onChange(of: focus) { _, newFocus in
                 switch newFocus {
-                case .detail:
+                case .detail(let row):
+                    lastDetailRows[selectedCategory] = row
                     if activePane != .detail {
                         activePane = .detail
                     }
@@ -170,7 +144,7 @@ struct SettingsView: View {
                 if direction == .right,
                    let target = SettingsFocusModel.targetOnMoveRightFromSidebar(
                        focused: focus,
-                       selectedCategory: selectedCategory
+                       rememberedRows: lastDetailRows
                    ) {
                     if case .sidebar(let cat) = focus, cat != selectedCategory {
                         selectedCategory = cat

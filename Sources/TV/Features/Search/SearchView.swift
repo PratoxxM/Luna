@@ -5,6 +5,21 @@ import SwiftUI
 final class SearchTopBarCoordinationState {
     var isFocusInResults: Bool = false
     var isTopBarManuallyRevealed: Bool = false
+    var isResultsScrolledDown: Bool = false
+
+    /// Scroll is a second, focus-independent signal. The mid band keeps the current value (hysteresis).
+    /// Not cleared on tab change: the results keep their offset and will not report it again.
+    func updateResultsScrollZone(_ zone: ScrollTopZone) {
+        switch zone {
+        case .atTop:
+            if isResultsScrolledDown { isResultsScrolledDown = false }
+        case .scrolledDown:
+            if !isResultsScrolledDown { isResultsScrolledDown = true }
+            clearManualReveal()
+        case .midBand:
+            break
+        }
+    }
 
     func updateResultsFocus(_ inResults: Bool) {
         if isFocusInResults != inResults {
@@ -78,6 +93,7 @@ struct SearchView: View {
     let previewFocusSearchField: Bool
     let previewFocusFirstResult: Bool
     var onSearchResultsFocusChanged: @MainActor (Bool) -> Void = { _ in }
+    var onSearchResultsScrollZoneChanged: @MainActor (ScrollTopZone) -> Void = { _ in }
     var onSearchRevealTopBar: @MainActor () -> Void = {}
     var onSearchQueryChanged: @MainActor (String) -> Void = { _ in }
 
@@ -93,6 +109,7 @@ struct SearchView: View {
     @State private var didApplyPreviewResultFocus: Bool = false
     @State private var lastOpenedCardID: String?
     @State private var lastOpenedSnapshotIDs: [String] = []
+    @State private var lastOpenedPersonID: String?
 
     init(
         viewModel: SearchViewModel? = nil,
@@ -102,6 +119,7 @@ struct SearchView: View {
         previewFocusSearchField: Bool = false,
         previewFocusFirstResult: Bool = false,
         onSearchResultsFocusChanged: @escaping @MainActor (Bool) -> Void = { _ in },
+        onSearchResultsScrollZoneChanged: @escaping @MainActor (ScrollTopZone) -> Void = { _ in },
         onSearchRevealTopBar: @escaping @MainActor () -> Void = {},
         onSearchQueryChanged: @escaping @MainActor (String) -> Void = { _ in }
     ) {
@@ -110,6 +128,7 @@ struct SearchView: View {
         self.previewFocusSearchField = previewFocusSearchField
         self.previewFocusFirstResult = previewFocusFirstResult
         self.onSearchResultsFocusChanged = onSearchResultsFocusChanged
+        self.onSearchResultsScrollZoneChanged = onSearchResultsScrollZoneChanged
         self.onSearchRevealTopBar = onSearchRevealTopBar
         self.onSearchQueryChanged = onSearchQueryChanged
         let resolvedVM = viewModel ?? SearchViewModel(
@@ -173,6 +192,12 @@ struct SearchView: View {
         }
         .navigationDestination(item: $selectedPerson) { person in
             CustomRowBrowseView(title: person.name, pathOrRowId: person.filmographyRowPath)
+        }
+        .onChange(of: selectedPerson == nil) { wasVisibleOnTop, isVisibleOnTop in
+            if !wasVisibleOnTop && isVisibleOnTop, let personID = lastOpenedPersonID {
+                lastOpenedPersonID = nil
+                focusSignal.requestPersonFocus(id: personID)
+            }
         }
         .onChange(of: viewModel.trimmedQuery) { _, newTrimmed in
             onSearchQueryChanged(newTrimmed)
@@ -295,8 +320,11 @@ struct SearchView: View {
                     selectedCard = card
                 },
                 onSelectPerson: { person in
+                    lastOpenedPersonID = person.id
                     selectedPerson = person
-                }
+                },
+                onResultsFocusChanged: onSearchResultsFocusChanged,
+                onResultsScrollZoneChanged: onSearchResultsScrollZoneChanged
             )
             .environment(sessionStore)
             .environment(sessionStore.comfort)

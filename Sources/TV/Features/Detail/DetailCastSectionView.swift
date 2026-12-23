@@ -10,6 +10,7 @@ struct DetailCastSectionView: View {
     var onSelectCastMember: ((TvCastMember) -> Void)? = nil
 
     @FocusState private var focusedCastIndex: Int?
+    @State private var lastSelectedIndex: Int = 0
     @Namespace private var castFocusNamespace
 
     private static let avatarSize: CGFloat = 64
@@ -29,6 +30,7 @@ struct DetailCastSectionView: View {
                                 client: client,
                                 avatarSize: Self.avatarSize
                             ) {
+                                lastSelectedIndex = index
                                 onSelectCastMember?(member)
                             }
                             .focused($focusedCastIndex, equals: index)
@@ -53,7 +55,7 @@ struct DetailCastSectionView: View {
                     isActive: true,
                     triggerOnInitialNonZeroNonce: false,
                     focus: $focusedCastIndex,
-                    target: { 0 }
+                    target: { min(lastSelectedIndex, members.count - 1) }
                 )
             }
         }

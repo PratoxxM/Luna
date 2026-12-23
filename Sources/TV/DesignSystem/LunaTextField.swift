@@ -44,10 +44,6 @@ struct LunaTextField: View {
         self.onSubmit = onSubmit
     }
 
-    nonisolated static func resolveSurfaceColor(isFocused: Bool) -> Color {
-        isFocused ? LunaTheme.surfaceCard : LunaTheme.surfacePanel
-    }
-
     nonisolated static func resolveBorderColor(isFocused: Bool) -> Color {
         isFocused ? LunaTheme.champagneLight : LunaTheme.controlRestingBorderColor
     }

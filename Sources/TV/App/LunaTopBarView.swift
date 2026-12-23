@@ -253,7 +253,6 @@ struct TopBarTabPillButton: View {
     nonisolated static let utilityActiveRestingFill: Color = LunaTheme.tabFocusedTop
     nonisolated static let utilityActiveRestingIconColor: Color = LunaTheme.primaryCTARimTop
     nonisolated static let utilityActiveRestingBorderOpacity: Double = 0.34
-    nonisolated static let utilityRestingIndicatorWidth: CGFloat = 18
     nonisolated static let restingIndicatorWidth: CGFloat = 28
     nonisolated static let restingIndicatorWidthRatio: CGFloat = 0.62
     nonisolated static let restingIndicatorHeight: CGFloat = 1.75
@@ -269,14 +268,6 @@ struct TopBarTabPillButton: View {
         isBarFocused: Bool = false
     ) -> Bool {
         isActive && !isFocused && !isBarFocused
-    }
-
-    nonisolated static func shouldShowUtilityActiveUnderline(
-        isActive: Bool,
-        isFocused: Bool,
-        isBarFocused: Bool = false
-    ) -> Bool {
-        false
     }
 
     nonisolated static func isUtilityActiveResting(

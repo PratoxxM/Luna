@@ -76,14 +76,13 @@ enum SettingsFocusModel {
         }
     }
 
+    /// Right from the sidebar returns to the row last used in that category, else its first row.
     nonisolated static func targetOnMoveRightFromSidebar(
         focused: SettingsFocusTarget?,
-        selectedCategory: SettingsCategory
+        rememberedRows: [SettingsCategory: SettingsDetailRowID] = [:]
     ) -> SettingsFocusTarget? {
         guard case .sidebar(let cat) = focused else { return nil }
-        let effective = cat
-        _ = selectedCategory
-        return .detail(firstDetailRow(for: effective))
+        return .detail(rememberedRows[cat] ?? firstDetailRow(for: cat))
     }
 
     nonisolated static func targetOnMoveLeftFromDetail(

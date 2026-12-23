@@ -86,18 +86,26 @@ struct CatalogFilterBarView: View {
         selectedGenreSlug != nil || norskOnly || localOnly || unwatchedOnly
     }
 
-    private var defaultEntryFocusID: String {
-        realGenres.isEmpty ? "norsk-only" : "genre-trigger"
+    /// Menu from the grid returns to the last used filter; the reset button only exists while filtering.
+    nonisolated static func restoreFocusID(lastFocused: String?, fallback: String, hasActiveFilters: Bool) -> String {
+        guard let lastFocused, lastFocused != "reset-filters" || hasActiveFilters else { return fallback }
+        return lastFocused
     }
 
-    var body: some View {
-        let isAnyFilterActive = Self.hasActiveFilters(
+    private var isAnyFilterActive: Bool {
+        Self.hasActiveFilters(
             selectedGenreSlug: selectedGenreSlug,
             norskOnly: norskOnly,
             localOnly: localOnly,
             unwatchedOnly: unwatchedOnly
         )
+    }
 
+    private var defaultEntryFocusID: String {
+        realGenres.isEmpty ? "norsk-only" : "genre-trigger"
+    }
+
+    var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 HStack(spacing: 10) {
@@ -262,7 +270,13 @@ struct CatalogFilterBarView: View {
             nonce: filterRestoreFocusNonce,
             isActive: isFilterRestoreActive,
             focus: $focusedFilterId,
-            target: { defaultEntryFocusID },
+            target: {
+                Self.restoreFocusID(
+                    lastFocused: lastFocusedFilterId,
+                    fallback: defaultEntryFocusID,
+                    hasActiveFilters: isAnyFilterActive
+                )
+            },
             onTrigger: {
                 let restoreGuardUntil = Date().addingTimeInterval(0.22)
                 if restoreGuardUntil > suppressDownMoveUntil {
