@@ -125,6 +125,10 @@ struct LunaMobileApp: App {
             sessionStore?.unpairDevice()
         }
         let downloads = downloadManager
+        let coordinator = syncCoordinator
+        networkMonitor.onBecameUnavailable = {
+            coordinator.markReachability(false)
+        }
         networkMonitor.onBecameSatisfied = {
             downloads.handleNetworkBecameAvailable()
             Task { await refreshReachabilityAndSync() }
@@ -149,6 +153,10 @@ struct LunaMobileApp: App {
 
     private func refreshReachabilityAndSync() async {
         guard session.isPaired else { return }
+        guard networkMonitor.isNetworkAvailable else {
+            syncCoordinator.markReachability(false)
+            return
+        }
         if let client = session.makeClient() {
             do {
                 let boot = try await client.probeReachability(timeoutSeconds: 3.0)

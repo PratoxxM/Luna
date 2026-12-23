@@ -231,6 +231,7 @@ final class MobileOfflinePlaybackController {
             localVideoURL: videoURL,
             resumePositionSeconds: resumePos
         )
+        ArtworkPipeline.shared.enterPlaybackMemoryMode()
         viewModel.activeSession = localSession
         viewModel.isResolving = true
         viewModel.fatalError = nil
@@ -332,6 +333,9 @@ final class MobileOfflinePlaybackController {
         viewModel.cancellables.removeAll()
         viewModel.didBindEnginePublishers = false
         viewModel.transport.stop(resetDisplayCriteria: false, finalTeardown: true)
+        if PlayerAudioSessionCoordinator.shared.isCurrentEngineOwner(viewModel.sessionController.engineOwnerToken) {
+            ArtworkPipeline.shared.exitPlaybackMemoryMode()
+        }
 
         if syncCoordinator.isServerReachable, let client = clientProvider() {
             let coordinator = syncCoordinator

@@ -13,13 +13,17 @@ struct MobileHomeView: View {
     private var displayedRows: [TvShelfRow] {
         OfflineProgressQueue.mergeIntoContinueWatching(
             serverRows: viewModel.visibleRows,
-            localProgress: progressQueue.localProgressValues,
+            localProgress: progressQueue.progressOverridingServerRows(
+                serverIsReachable: syncCoordinator.isServerReachable
+            ),
             downloadedManifests: downloadManager.completedManifests
         )
     }
 
     private var offlineOnlyMode: Bool {
-        !syncCoordinator.isServerReachable && viewModel.visibleRows.isEmpty
+        // Cached server rows would only lead to network errors while downloads can be played.
+        !syncCoordinator.isServerReachable
+            && (viewModel.visibleRows.isEmpty || !downloadManager.completedManifests.isEmpty)
     }
 
     var body: some View {
@@ -65,6 +69,10 @@ struct MobileHomeView: View {
         .background(MobileAmbientBackground())
         .refreshable {
             await viewModel.revalidateHome(forceUnconditional: true, session: session)
+        }
+        .onChange(of: viewModel.visibleRows, initial: true) { _, rows in
+            guard syncCoordinator.isServerReachable else { return }
+            progressQueue.adoptServerProgress(rows: rows, downloadedManifests: downloadManager.completedManifests)
         }
         .task {
             await viewModel.handleActivation(session: session, isActiveTab: true)

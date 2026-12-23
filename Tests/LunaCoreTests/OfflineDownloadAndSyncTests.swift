@@ -444,4 +444,53 @@ final class OfflineDownloadAndSyncTests: XCTestCase {
         XCTAssertFalse(OfflineDownloadPolicy.isCompleteFile(expectedBytes: 1000, actualBytes: 700))
         XCTAssertFalse(OfflineDownloadPolicy.isCompleteFile(expectedBytes: 0, actualBytes: 0))
     }
+
+    @MainActor
+    func testLibraryLookupServerProgressAndNetworkTransitions() {
+        func episode(_ season: Int, _ number: Int, _ status: OfflineDownloadStatus = .completed) -> OfflineDownloadManifest {
+            OfflineDownloadManifest(
+                downloadId: "d\(season)x\(number)", status: status, downloadUrl: "/d", tokenExpiresAt: "", sourceId: "s",
+                etag: "", filename: "a.mkv", sizeBytes: 1, qualityProfile: .travel, qualitySummary: "", sourceTier: "nvme",
+                mediaMetadata: OfflineMediaMetadata(
+                    itemId: "episode:tmdb:7:s\(season):e\(number)", mediaType: "episode", tmdbId: 7,
+                    title: "E\(number)", season: season, episode: number
+                )
+            )
+        }
+        let library = [episode(2, 1), episode(1, 4), episode(1, 2), episode(0, 9), episode(1, 3, .downloading)]
+        XCTAssertEqual(
+            OfflineLibraryLookup.completed(forPageItemId: "series:tmdb:7", in: library).map(\.downloadId),
+            ["d0x9", "d1x2", "d1x4", "d2x1"]
+        )
+        XCTAssertEqual(OfflineLibraryLookup.nextEpisode(after: library[2], in: library)?.downloadId, "d1x4")
+        XCTAssertEqual(OfflineLibraryLookup.nextEpisode(after: library[1], in: library)?.downloadId, "d2x1")
+        XCTAssertNil(OfflineLibraryLookup.nextEpisode(after: library[0], in: library))
+        XCTAssertEqual(
+            OfflineLibraryLookup.completed(itemId: "x", tmdbId: 7, season: 1, episode: 2, in: library)?.downloadId,
+            "d1x2"
+        )
+        XCTAssertNil(OfflineLibraryLookup.completed(itemId: "x", tmdbId: 7, season: 1, episode: 3, in: library))
+
+        let queue = OfflineProgressQueue()
+        let meta = library[2].mediaMetadata
+        queue.adoptServerProgress(metadata: meta, positionSeconds: 600, durationSeconds: 1800, watched: false)
+        XCTAssertEqual(queue.localProgress(for: meta)?.positionSeconds, 600)
+        XCTAssertEqual(queue.pendingCount, 0)
+        XCTAssertTrue(queue.progressOverridingServerRows(serverIsReachable: true).isEmpty)
+        XCTAssertEqual(queue.progressOverridingServerRows(serverIsReachable: false).count, 1)
+
+        queue.recordProgress(metadata: meta, positionSeconds: 900, durationSeconds: 1800)
+        queue.adoptServerProgress(metadata: meta, positionSeconds: 60, durationSeconds: 1800, watched: false)
+        XCTAssertEqual(queue.localProgress(for: meta)?.positionSeconds, 900, "Unsent progress wins")
+        XCTAssertEqual(queue.progressOverridingServerRows(serverIsReachable: true).count, 1)
+
+        func transition(_ was: Bool, _ now: Bool, _ wasWifi: Bool, _ nowWifi: Bool) -> NetworkTransition {
+            NetworkTransition.resolve(wasAvailable: was, isAvailable: now, wasUnmetered: wasWifi, isUnmetered: nowWifi)
+        }
+        XCTAssertEqual(transition(true, false, true, false), .lost)
+        XCTAssertEqual(transition(false, false, false, false), .none)
+        XCTAssertEqual(transition(false, true, false, false), .reprobe)
+        XCTAssertEqual(transition(true, true, true, false), .reprobe)
+        XCTAssertEqual(transition(true, true, true, true), .none)
+    }
 }

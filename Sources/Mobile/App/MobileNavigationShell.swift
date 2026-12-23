@@ -242,6 +242,7 @@ struct MobileNavigationShell: View {
                                 initialTitle: item.title,
                                 session: session,
                                 downloadManager: downloadManager,
+                                progressQueue: progressQueue,
                                 onPlayOffline: { activeOfflineManifest = $0 }
                             )
                         }
@@ -298,6 +299,7 @@ struct MobileNavigationShell: View {
                             initialTitle: item.title,
                             session: session,
                             downloadManager: downloadManager,
+                            progressQueue: progressQueue,
                             onPlayOffline: { activeOfflineManifest = $0 }
                         )
                     }

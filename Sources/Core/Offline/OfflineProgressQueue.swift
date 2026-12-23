@@ -103,6 +103,76 @@ public final class OfflineProgressQueue {
         localProgressByKey[key]
     }
 
+    /// Local positions that may replace what the server's rows say. While the server answers, only
+    /// events it has not received yet; without a server, everything this device knows.
+    public func progressOverridingServerRows(serverIsReachable: Bool) -> [OfflineProgressEvent] {
+        serverIsReachable ? Array(pendingEventsByKey.values) : localProgressValues
+    }
+
+    /// Takes over newer progress from the server (watched on the TV or streamed here), so that an
+    /// offline start resumes from it. Events still waiting to be sent win.
+    public func adoptServerProgress(
+        metadata: OfflineMediaMetadata,
+        positionSeconds: Double,
+        durationSeconds: Double,
+        watched: Bool
+    ) {
+        let key = metadata.progressKey
+        guard pendingEventsByKey[key] == nil, watched || positionSeconds > 15 else { return }
+        let position = watched ? 0 : positionSeconds
+        if let current = localProgressByKey[key],
+           current.completed == watched,
+           abs(current.positionSeconds - position) < 1 {
+            return
+        }
+        localProgressByKey[key] = OfflineProgressEvent(
+            eventId: "server-\(UUID().uuidString.lowercased())",
+            mediaType: metadata.mediaType,
+            tmdbId: metadata.tmdbId,
+            imdbId: metadata.imdbId,
+            tvdbId: metadata.tvdbId,
+            title: metadata.title,
+            seriesTitle: metadata.seriesTitle,
+            year: metadata.year,
+            season: metadata.season,
+            episode: metadata.episode,
+            positionSeconds: position,
+            durationSeconds: durationSeconds > 0 ? durationSeconds : (metadata.runtimeSeconds ?? 0),
+            completed: watched,
+            clientUpdatedAt: OfflineDateCodec.format(Date())
+        )
+        persistToDisk()
+    }
+
+    /// Adopts progress from server shelf cards for the titles that are downloaded.
+    public func adoptServerProgress(rows: [TvShelfRow], downloadedManifests: [OfflineDownloadManifest]) {
+        let manifestByKey = Dictionary(
+            downloadedManifests.map { ($0.mediaMetadata.progressKey, $0.mediaMetadata) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard !manifestByKey.isEmpty else { return }
+        for card in rows.flatMap(\.items) {
+            guard let progress = card.progress,
+                  let metadata = manifestByKey[Self.progressKey(of: card)] else { continue }
+            adoptServerProgress(
+                metadata: metadata,
+                positionSeconds: progress.positionSeconds,
+                durationSeconds: progress.durationSeconds,
+                watched: progress.watched == true
+            )
+        }
+    }
+
+    private static func progressKey(of card: TvMediaCard) -> String {
+        OfflineProgressKey.make(
+            mediaType: card.mediaType == "series" ? "episode" : "movie",
+            tmdbId: card.ids.tmdb,
+            imdbId: card.ids.imdb,
+            season: card.progress?.season ?? card.nextUp?.season ?? card.directPlayTarget?.season,
+            episode: card.progress?.episode ?? card.nextUp?.episode ?? card.directPlayTarget?.episode
+        )
+    }
+
     public func batchForSync(maxCount: Int = OfflineProgressQueue.maxBatchSize) -> [OfflineProgressEvent] {
         let limit = max(1, min(Self.maxBatchSize, maxCount))
         return Array(pendingEventsOrdered.prefix(limit))
@@ -207,15 +277,7 @@ public final class OfflineProgressQueue {
         if let continueIdx {
             var updatedItems: [TvMediaCard] = []
             for var card in rows[continueIdx].items {
-                let s = card.progress?.season ?? card.nextUp?.season ?? card.directPlayTarget?.season
-                let e = card.progress?.episode ?? card.nextUp?.episode ?? card.directPlayTarget?.episode
-                let cardKey = OfflineProgressKey.make(
-                    mediaType: card.mediaType == "series" ? "episode" : "movie",
-                    tmdbId: card.ids.tmdb,
-                    imdbId: card.ids.imdb,
-                    season: s,
-                    episode: e
-                )
+                let cardKey = progressKey(of: card)
                 existingKeys.insert(cardKey)
                 if completedKeys.contains(cardKey) {
                     continue

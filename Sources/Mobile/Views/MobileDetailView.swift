@@ -6,9 +6,10 @@ struct MobileDetailView: View {
     let initialTitle: String
     let session: AppSessionStore
     let downloadManager: OfflineDownloadManager
+    let progressQueue: OfflineProgressQueue?
     let onPlayOffline: (OfflineDownloadManifest) -> Void
 
-    @State private var viewModel: MediaDetailViewModel
+    @State var viewModel: MediaDetailViewModel
     @State private var qualityRequest: OfflineQualityRequest?
 
     init(
@@ -17,6 +18,7 @@ struct MobileDetailView: View {
         initialTitle: String,
         session: AppSessionStore,
         downloadManager: OfflineDownloadManager = .shared,
+        progressQueue: OfflineProgressQueue? = nil,
         onPlayOffline: @escaping (OfflineDownloadManifest) -> Void = { _ in }
     ) {
         self.mediaType = mediaType
@@ -24,6 +26,7 @@ struct MobileDetailView: View {
         self.initialTitle = initialTitle
         self.session = session
         self.downloadManager = downloadManager
+        self.progressQueue = progressQueue
         self.onPlayOffline = onPlayOffline
         _viewModel = State(initialValue: MediaDetailViewModel(
             mediaType: mediaType,
@@ -67,16 +70,7 @@ struct MobileDetailView: View {
                     ) {
                         Task { await viewModel.reloadFromError() }
                     }
-                    if let localManifest = downloadManager.manifest(forItemId: itemId),
-                       localManifest.status == .completed {
-                        MobilePrimaryButton(
-                            title: "Spill av offline",
-                            systemImage: "play.fill"
-                        ) {
-                            onPlayOffline(localManifest)
-                        }
-                        .padding(.horizontal, 24)
-                    }
+                    offlinePlaybackButtons
                 }
                 .frame(minHeight: 360)
             }
@@ -115,6 +109,12 @@ struct MobileDetailView: View {
         }
         .task(id: scopeKey) {
             await viewModel.handleTaskAppearance(scopeKey: scopeKey, sessionContext: session)
+        }
+        .onChange(of: viewModel.episodes, initial: true) { _, _ in
+            adoptServerProgressForDownloads()
+        }
+        .onChange(of: viewModel.detail) { _, _ in
+            adoptServerProgressForDownloads()
         }
         .onChange(of: session.detailRefreshNonce) { _, next in
             viewModel.handleDetailRefreshNonceChange(next)
@@ -172,11 +172,16 @@ struct MobileDetailView: View {
                     inlineBanner(infoBanner, color: LunaTheme.champagneLight)
                 }
 
+                let local = primaryDownload(for: detail)
                 MobilePrimaryButton(
-                    title: viewModel.primaryPlayLabel(detail),
+                    title: viewModel.primaryPlayLabel(detail) + (local == nil ? "" : " · nedlastet"),
                     systemImage: "play.fill"
                 ) {
-                    viewModel.launchPrimaryPlayback()
+                    if let local {
+                        onPlayOffline(local)
+                    } else {
+                        viewModel.launchPrimaryPlayback()
+                    }
                 }
 
                 HStack(spacing: 10) {
@@ -341,7 +346,11 @@ struct MobileDetailView: View {
         let epManifest = downloadManager.manifest(forItemId: ep.itemId)
         return HStack(spacing: 8) {
             Button {
-                viewModel.playEpisode(ep)
+                if let local = download(for: ep, in: detail) {
+                    onPlayOffline(local)
+                } else {
+                    viewModel.playEpisode(ep)
+                }
             } label: {
                 HStack(spacing: 12) {
                     CachedArtworkView(

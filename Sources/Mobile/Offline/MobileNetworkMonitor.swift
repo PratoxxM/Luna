@@ -9,6 +9,7 @@ final class MobileNetworkMonitor {
     private(set) var isOnWiFiOrEthernet: Bool = true
 
     @ObservationIgnored var onBecameSatisfied: (@MainActor () -> Void)?
+    @ObservationIgnored var onBecameUnavailable: (@MainActor () -> Void)?
     @ObservationIgnored nonisolated(unsafe) private let monitor = NWPathMonitor()
     @ObservationIgnored private let queue = DispatchQueue(label: "local.lunacore.luna.netmonitor", qos: .utility)
     @ObservationIgnored private var didStart = false
@@ -25,8 +26,15 @@ final class MobileNetworkMonitor {
                 let wasUnmetered = self.isOnWiFiOrEthernet
                 self.isNetworkAvailable = available
                 self.isOnWiFiOrEthernet = unmetered
-                if (available && !wasAvailable) || (available && unmetered && !wasUnmetered) {
-                    self.onBecameSatisfied?()
+                switch NetworkTransition.resolve(
+                    wasAvailable: wasAvailable,
+                    isAvailable: available,
+                    wasUnmetered: wasUnmetered,
+                    isUnmetered: unmetered
+                ) {
+                case .reprobe: self.onBecameSatisfied?()
+                case .lost: self.onBecameUnavailable?()
+                case .none: break
                 }
             }
         }
