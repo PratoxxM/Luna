@@ -98,8 +98,14 @@ jobs:
           MISSING_SCREENS=""
 
           prepare() {
-            xcrun simctl boot "$1"
-            xcrun simctl bootstatus "$1" -b
+            # A new simulator sometimes drops back to Shutdown while it boots.
+            for attempt in 1 2 3; do
+              xcrun simctl boot "$1" || true
+              xcrun simctl bootstatus "$1" -b || true
+              if xcrun simctl list devices | grep "$1" | grep -c "(Booted)" >/dev/null; then break; fi
+              echo "::warning::Simulator $1 did not boot (attempt ${attempt})"
+              sleep 5
+            done
             xcrun simctl status_bar "$1" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3
             xcrun simctl install "$1" "$APP_PATH"
           }
