@@ -198,6 +198,36 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertTrue(container.resolveCurrentHeaderFocusState())
         container.resignHeaderFocusPreference()
         XCTAssertFalse(container.resolveCurrentHeaderFocusState())
+
+        // The invisible top escape target only exists where there is a top bar to escape to.
+        XCTAssertTrue(ObsidianSearchContainerViewController.shouldArmTopEscape(isRootTab: true, isHeaderFocused: true))
+        XCTAssertFalse(ObsidianSearchContainerViewController.shouldArmTopEscape(isRootTab: true, isHeaderFocused: false))
+        XCTAssertFalse(ObsidianSearchContainerViewController.shouldArmTopEscape(isRootTab: false, isHeaderFocused: true))
+
+        // Chrome stripping hides full-width backdrops but keeps medium-width native material
+        // (e.g. a dictation hint) and its label visible.
+        let chromeRoot = UIView(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        let backdrop = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+        backdrop.frame = CGRect(x: 0, y: 0, width: 1920, height: 100)
+        let hint = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+        hint.frame = CGRect(x: 500, y: 120, width: 900, height: 60)
+        let hintLabel = UILabel(frame: hint.bounds)
+        hintLabel.text = "Hint"
+        hint.contentView.addSubview(hintLabel)
+        chromeRoot.addSubview(backdrop)
+        chromeRoot.addSubview(hint)
+        var visited = Set<ObjectIdentifier>()
+        NativeTVSearchChromeStyler.stripChromeRecursively(
+            in: chromeRoot,
+            containerView: chromeRoot,
+            sentinel: UIView(),
+            containerWidth: 1920,
+            visited: &visited
+        )
+        XCTAssertTrue(backdrop.isHidden)
+        XCTAssertFalse(hint.isHidden)
+        XCTAssertNotNil(hint.effect)
+        XCTAssertFalse(hintLabel.isHidden)
     }
 
     @MainActor

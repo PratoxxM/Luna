@@ -56,6 +56,8 @@ struct SearchView: View {
     nonisolated static let rootHostTopOffsetAdjustment: CGFloat = 30.0
     nonisolated static let activeSearchSectionSpacing: CGFloat = 10.0
     nonisolated static let idleSearchSectionSpacing: CGFloat = 16.0
+    /// Room for the focus lift of the first pill row inside the `.clipped()` results scroll view.
+    nonisolated static let resultsFocusLiftInset: CGFloat = 8.0
     nonisolated static let clearRecentHistoryIconName: String = "xmark.circle"
 
     nonisolated static func shouldShowKindFilterRow(trimmedQuery: String) -> Bool {
@@ -272,7 +274,7 @@ struct SearchView: View {
                 viewModel: viewModel,
                 sessionStore: sessionStore,
                 focusSignal: focusSignal,
-                topInset: 0,
+                topInset: Self.resultsFocusLiftInset,
                 previewFocusSearchField: previewFocusSearchField,
                 previewFocusFirstResult: previewFocusFirstResult,
                 onClearSearchKeepingFieldFocus: {

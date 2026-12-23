@@ -266,9 +266,18 @@ final class HomeAndBrowseViewsTests: XCTestCase {
 
         // (a) Verify searchBar and UIKit inline keyboard are both visible and do not overlap in Y
         searchContainer.focusSearchBar()
-        window.layoutIfNeeded()
-        try? await Task.sleep(nanoseconds: 250_000_000)
         let searchBar = searchContainer.searchController.searchBar
+        var visibleKeyboardViews: [UIView] = []
+        for _ in 0..<40 {
+            window.layoutIfNeeded()
+            visibleKeyboardViews = collectKeyboardSubviews(in: window, excluding: resultsHost.view, searchBar: searchBar)
+            if !visibleKeyboardViews.isEmpty { break }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        // Let the first keyboard layout and the deferred chrome strip settle before measuring.
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        window.layoutIfNeeded()
+        visibleKeyboardViews = collectKeyboardSubviews(in: window, excluding: resultsHost.view, searchBar: searchBar)
         XCTAssertFalse(searchBar.isHidden)
         XCTAssertGreaterThan(searchBar.alpha, 0.9)
         let barFrame = searchBar.convert(searchBar.bounds, to: window)
@@ -279,11 +288,6 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(textFieldFrame.height, 40)
         XCTAssertNil(searchTextField.layer.sublayers?.first(where: { $0.name == "luna.searchField.dictationHint" }))
 
-        let visibleKeyboardViews = collectKeyboardSubviews(
-            in: window,
-            excluding: resultsHost.view,
-            searchBar: searchBar
-        )
         XCTAssertFalse(visibleKeyboardViews.isEmpty, "Expected visible UIKit keyboard subview in 1920x1080 window")
         let kbMinY = try XCTUnwrap(visibleKeyboardViews.map { $0.convert($0.bounds, to: window).minY }.min())
         XCTAssertLessThanOrEqual(textFieldFrame.maxY, kbMinY + 1.0)
@@ -299,14 +303,17 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         let updater = try XCTUnwrap(searchContainer.searchController.searchResultsUpdater)
         searchBar.text = "Scrubs"
         updater.updateSearchResults(for: searchContainer.searchController)
-        try? await Task.sleep(nanoseconds: 150_000_000)
+        for _ in 0..<30 where searchVM.query != "Scrubs" {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
         XCTAssertEqual(searchVM.query, "Scrubs")
+        XCTAssertEqual(searchBar.text, "Scrubs")
         XCTAssertEqual(searchVM.trimmedQuery, "Scrubs")
         XCTAssertTrue(SearchView.shouldShowKindFilterRow(trimmedQuery: searchVM.trimmedQuery))
 
         searchBar.text = "Dune"
         updater.updateSearchResults(for: searchContainer.searchController)
-        for _ in 0..<30 where !searchVM.hasCompletedSearchForCurrentQuery {
+        for _ in 0..<60 where searchVM.query != "Dune" || !searchVM.hasCompletedSearchForCurrentQuery {
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
         window.layoutIfNeeded()
@@ -319,7 +326,9 @@ final class HomeAndBrowseViewsTests: XCTestCase {
 
         searchBar.text = ""
         updater.updateSearchResults(for: searchContainer.searchController)
-        try? await Task.sleep(nanoseconds: 150_000_000)
+        for _ in 0..<30 where !searchVM.query.isEmpty {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
         XCTAssertEqual(searchVM.query, "")
         XCTAssertFalse(SearchView.shouldShowKindFilterRow(trimmedQuery: searchVM.trimmedQuery))
 
@@ -361,6 +370,8 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         if let excludedView, view === excludedView || view.isDescendant(of: excludedView) {
             return []
         }
+        // A hidden ancestor hides its whole subtree, so it cannot count as a visible keyboard.
+        if view.isHidden || view.alpha <= 0.01 { return [] }
         var result: [UIView] = []
         let name = String(describing: type(of: view))
         let matchesKeyboardName = name.contains("Keyplane")
@@ -370,7 +381,6 @@ final class HomeAndBrowseViewsTests: XCTestCase {
             || name.contains("Keyboard")
         let wrapsSearchBar = searchBar === view || searchBar.isDescendant(of: view)
         if matchesKeyboardName && !wrapsSearchBar && !(view is UITextField)
-            && !view.isHidden && view.alpha > 0.01
             && view.bounds.height >= 24 && view.bounds.height <= 260 && view.bounds.width >= 160 {
             result.append(view)
         }

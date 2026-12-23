@@ -70,7 +70,7 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
 
         let bar = uiViewController.searchController.searchBar
         let nextIsEmpty = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if (bar.text ?? "") != query {
+        if !coordinator.hasPendingUserText, (bar.text ?? "") != query {
             coordinator.isApplyingProgrammaticQuery = true
             bar.text = query
             coordinator.isApplyingProgrammaticQuery = false
@@ -105,6 +105,8 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
     final class Coordinator: NSObject, UISearchResultsUpdating, UISearchBarDelegate {
         var parent: NativeTVSearchHost
         var isApplyingProgrammaticQuery: Bool = false
+        /// Typed text not yet written to `query`; keeps `updateUIViewController` from reverting a keystroke.
+        private(set) var hasPendingUserText: Bool = false
         var lastHandledFocusRequestNonce: Int
         var lastHandledFocusResultsRequestNonce: Int
         var didApplyPreviewFocus: Bool = false
@@ -125,8 +127,11 @@ struct NativeTVSearchHost<ResultsContent: View>: UIViewControllerRepresentable {
             let crossedEmptyBoundary = (nextIsEmpty != lastObservedQueryIsEmpty)
             lastObservedQueryIsEmpty = nextIsEmpty
             let hostContainer = searchController.parent as? ObsidianSearchContainerViewController
+            hasPendingUserText = true
             Task { @MainActor [weak self, weak hostContainer] in
-                guard let self, !self.isApplyingProgrammaticQuery else { return }
+                guard let self else { return }
+                self.hasPendingUserText = false
+                guard !self.isApplyingProgrammaticQuery else { return }
                 let latestText = searchController.searchBar.text ?? ""
                 if self.parent.query != latestText { self.parent.query = latestText }
                 if crossedEmptyBoundary { hostContainer?.scheduleDeferredChromeStrip() }
@@ -162,11 +167,18 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private var isSearchHeaderFocused: Bool = false
     private var isApplyingSearchChrome: Bool = false
     private var hasConfiguredSearchBarStaticChrome: Bool = false
+    private var isConsumingMenuPress: Bool = false
     private let topEscapeSentinel = TopFocusEscapeSentinelView()
     private let topEscapeGuide = UIFocusGuide()
     private var deferredStripTask: Task<Void, Never>?
 
     nonisolated static let resultsTopInsetAdjustment: CGFloat = 0.0
+
+    /// Only a root tab has a top bar to escape to; arming the sentinel on a pushed search page
+    /// would strand focus on an invisible 2 pt view.
+    nonisolated static func shouldArmTopEscape(isRootTab: Bool, isHeaderFocused: Bool) -> Bool {
+        isRootTab && isHeaderFocused
+    }
 
     nonisolated static func isSpecialKeyboardKeyLabel(_ raw: String?) -> Bool {
         NativeTVSearchChromeStyler.isSpecialKeyboardKeyLabel(raw)
@@ -248,7 +260,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             if inResults { isPreviewForcedHeaderFocus = false }
             if inHeader || inResults { shouldPreferSearchBarFocus = false; shouldPreferResultsFocus = false }
             isSearchHeaderFocused = inHeader || isPreviewForcedHeaderFocus
-            topEscapeSentinel.isEscapeArmed = inHeader
+            topEscapeSentinel.isEscapeArmed = Self.shouldArmTopEscape(isRootTab: isRootTab, isHeaderFocused: inHeader)
             NativeTVSearchChromeStyler.styleSearchTextFields(in: searchController.searchBar, placeholderText: placeholderText, isHeaderFocused: isSearchHeaderFocused)
             if inHeader { stripSystemChromeAndDividers(force: true) }
         } else {
@@ -263,12 +275,14 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         let isUpPress = presses.contains { $0.type == .upArrow }
         let previousFocused = UIFocusSystem.focusSystem(for: self)?.focusedItem
 
+        if isMenuPress { isConsumingMenuPress = false }
         if isMenuPress,
            isRootTab,
            presentedViewController == nil,
            let previousFocused,
            !isEnvironmentInResults(previousFocused),
            isEnvironmentInSearchHeader(previousFocused) {
+            isConsumingMenuPress = true
             resignHeaderFocusPreference()
             onRevealTopBar()
             return
@@ -276,6 +290,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
 
         super.pressesBegan(presses, with: event)
         guard isUpPress,
+              isRootTab,
               let previousFocused,
               !isEnvironmentInResults(previousFocused),
               isEnvironmentInSearchHeader(previousFocused) else {
@@ -293,6 +308,24 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             }
             return
         }
+    }
+
+    // A Menu press consumed in `pressesBegan` must not reach `super` when it ends, or the system may
+    // treat the unmatched release as a second Back while focus is already moving to the top bar.
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if consumeMenuPressIfNeeded(presses) { return }
+        super.pressesEnded(presses, with: event)
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if consumeMenuPressIfNeeded(presses) { return }
+        super.pressesCancelled(presses, with: event)
+    }
+
+    private func consumeMenuPressIfNeeded(_ presses: Set<UIPress>) -> Bool {
+        guard isConsumingMenuPress, presses.contains(where: { $0.type == .menu }) else { return false }
+        isConsumingMenuPress = false
+        return true
     }
 
     func requestSearchBarFocusOnAppear(forcePreviewVisualFocus: Bool = false) {
@@ -447,8 +480,9 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         }
     }
 
+    /// Forwards every resolved focus move. `SearchTopBarCoordinationState` ignores repeats and can be reset
+    /// independently (top-bar reveal, tab change), so deduplicating here would leave the two out of sync.
     private func updateResultsFocusState(_ inResults: Bool) {
-        guard isResultsFocused != inResults else { return }
         isResultsFocused = inResults
         let callback = onResultsFocusChanged
         Task { @MainActor in

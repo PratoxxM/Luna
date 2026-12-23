@@ -402,6 +402,11 @@ final class NavigationAndSettingsViewsTests: XCTestCase {
         topBarCoord.revealTopBarForSearch()
         XCTAssertFalse(topBarCoord.isFocusInResults)
         XCTAssertTrue(topBarCoord.isTopBarManuallyRevealed)
+        // Re-reporting results focus after a reveal must hide the top bar again
+        topBarCoord.updateResultsFocus(true)
+        XCTAssertTrue(topBarCoord.isFocusInResults)
+        XCTAssertFalse(topBarCoord.isTopBarManuallyRevealed)
+        topBarCoord.revealTopBarForSearch()
         topBarCoord.handleQueryChanged(trimmedQuery: "Dune")
         XCTAssertFalse(topBarCoord.isTopBarManuallyRevealed)
         topBarCoord.revealTopBarForSearch()

@@ -413,7 +413,7 @@ enum NativeTVSearchChromeStyler {
 
             if let visualEffect = target as? UIVisualEffectView {
                 if !isDescendantOfTextFieldOrCell(visualEffect),
-                   width >= containerWidth * 0.65 || (width >= 400 && boundsHeight >= 32) || boundsHeight >= 120 || className.contains("Backdrop") {
+                   width >= containerWidth * 0.65 || boundsHeight >= 120 || className.contains("Backdrop") {
                     visualEffect.effect = nil
                     visualEffect.backgroundColor = .clear
                     visualEffect.contentView.backgroundColor = .clear

@@ -63,7 +63,9 @@ struct SearchResultsContentView: View {
 
     @State private var scrollPosition = ScrollPosition(idType: String.self)
     @State private var focusHandoff = CardFocusHandoffState()
-    @State private var isCardFocused: Bool = false
+    /// Tracked by ID because a leftward or upward move reports the new card's focus gain before the
+    /// old card's loss; a plain Bool would end up `false` while a card is still focused.
+    @State private var focusedCardID: String?
     @FocusState private var controlFocus: SearchControlFocus?
     @Namespace private var searchKindFocusNamespace
 
@@ -81,7 +83,9 @@ struct SearchResultsContentView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(
                 alignment: .leading,
-                spacing: trimmedQuery.isEmpty ? SearchView.idleSearchSectionSpacing : SearchView.activeSearchSectionSpacing
+                spacing: SearchView.shouldShowKindFilterRow(trimmedQuery: trimmedQuery)
+                    ? SearchView.activeSearchSectionSpacing
+                    : SearchView.idleSearchSectionSpacing
             ) {
                 if SearchView.shouldShowKindFilterRow(trimmedQuery: trimmedQuery) {
                     kindFilterRow(trimmedQuery: trimmedQuery)
@@ -180,12 +184,12 @@ struct SearchResultsContentView: View {
         }
         .onChange(of: controlFocus) { _, newFocus in
             if newFocus != nil {
-                isCardFocused = false
+                focusedCardID = nil
                 focusHandoff.clear()
             }
         }
         .onChange(of: focusSignal.clearControlFocusNonce) { _, _ in
-            isCardFocused = false
+            focusedCardID = nil
             focusHandoff.clear()
             controlFocus = nil
         }
@@ -201,14 +205,14 @@ struct SearchResultsContentView: View {
             }
         }
         .onChange(of: focusSignal.focusKindAllNonce) { _, _ in
-            isCardFocused = false
+            focusedCardID = nil
             controlFocus = .kindFilter(.all)
         }
-        .onExitCommand(perform: (isCardFocused || controlFocus != nil) ? {
+        .onExitCommand(perform: (focusedCardID != nil || controlFocus != nil) ? {
             handleExitCommand(trimmedQuery: trimmedQuery)
         } : nil)
         .onDisappear {
-            isCardFocused = false
+            focusedCardID = nil
             focusHandoff.clear()
         }
     }
@@ -223,19 +227,19 @@ struct SearchResultsContentView: View {
             }
         }()
         if isOnKindRow {
-            isCardFocused = false
+            focusedCardID = nil
             focusHandoff.clear()
             controlFocus = nil
             onFocusSearchBar()
             return
         }
         if SearchView.shouldShowKindFilterRow(trimmedQuery: trimmedQuery) {
-            isCardFocused = false
+            focusedCardID = nil
             focusHandoff.clear()
             scrollPosition.scrollTo(edge: .top)
             controlFocus = .kindFilter(viewModel.selectedKind)
         } else {
-            isCardFocused = false
+            focusedCardID = nil
             focusHandoff.clear()
             controlFocus = nil
             onFocusSearchBar()
@@ -348,12 +352,12 @@ struct SearchResultsContentView: View {
                             focusRequestNonce: focusHandoff.nonce(for: card.id),
                             onFocusChanged: { focused in
                                 if focused {
-                                    isCardFocused = true
+                                    focusedCardID = card.id
                                     if let target = focusHandoff.targetID, target != card.id {
                                         focusHandoff.clear()
                                     }
-                                } else {
-                                    isCardFocused = false
+                                } else if focusedCardID == card.id {
+                                    focusedCardID = nil
                                 }
                             },
                             onPrimaryAction: {
@@ -439,12 +443,12 @@ struct SearchResultsContentView: View {
                         focusRequestNonce: focusHandoff.nonce(for: card.id),
                         onFocusChanged: { focused in
                             if focused {
-                                isCardFocused = true
+                                focusedCardID = card.id
                                 if let target = focusHandoff.targetID, target != card.id {
                                     focusHandoff.clear()
                                 }
-                            } else {
-                                isCardFocused = false
+                            } else if focusedCardID == card.id {
+                                focusedCardID = nil
                             }
                         },
                         onPrimaryAction: {
