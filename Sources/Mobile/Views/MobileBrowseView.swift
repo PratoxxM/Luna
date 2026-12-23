@@ -12,7 +12,7 @@ struct MobileBrowseView: View {
         selectedKind == "series" ? seriesViewModel : moviesViewModel
     }
 
-    private let columns = [GridItem(.adaptive(minimum: 118, maximum: 164), spacing: 14)]
+    private let columns = [GridItem(.adaptive(minimum: 118), spacing: 14, alignment: .top)]
 
     var body: some View {
         ScrollView {
@@ -97,7 +97,7 @@ struct MobileBrowseView: View {
                     LazyVGrid(columns: columns, spacing: 18) {
                         ForEach(activeVM.items) { card in
                             NavigationLink(value: MobileRouteItem(card: card)) {
-                                MobilePosterCard(card: card, client: session.makeClient(), width: 120)
+                                MobilePosterCard(card: card, client: session.makeClient(), width: nil)
                             }
                             .buttonStyle(.plain)
                             .onAppear {

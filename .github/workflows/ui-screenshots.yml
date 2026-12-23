@@ -125,9 +125,10 @@ jobs:
               local width height
               width="$(sips -g pixelWidth "$file" | awk '/pixelWidth:/ {print $2}')"
               height="$(sips -g pixelHeight "$file" | awk '/pixelHeight:/ {print $2}')"
-              # The simulator hands over the panel as it is mounted, not as it is held.
               if [ "$sideways" = "YES" ] && [ "$width" -lt "$height" ]; then
-                sips -r 270 "$file" >/dev/null
+                echo "::error::${family} did not turn to landscape for ${STATE}"
+                MISSING_SCREENS="${MISSING_SCREENS} ${family}-${STATE}${suffix}"
+                rm -f "$file"
               fi
               echo "Captured ${file}: ${width}x${height}"
             done
@@ -143,7 +144,10 @@ jobs:
           prepare "$ipad_udid"
           capture "$ipad_udid" ipad portrait home browse library downloads settings detail series player-osd handoff
           # A resizable iPad app cannot always turn itself, so turn the simulated device as well.
-          open -a Simulator --args -CurrentDeviceUDID "$ipad_udid" || true
+          # `open -a Simulator` only finds the app when Xcode is registered under its default name.
+          SIMULATOR_APP="$(xcode-select -p)/Applications/Simulator.app"
+          ls "$(dirname "$SIMULATOR_APP")"
+          open "$SIMULATOR_APP" --args -CurrentDeviceUDID "$ipad_udid" || true
           sleep 10
           osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Rotate Left" of menu "Device" of menu bar 1' \
             || echo "::warning::Could not rotate the iPad simulator from the menu"

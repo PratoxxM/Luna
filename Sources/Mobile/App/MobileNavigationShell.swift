@@ -297,8 +297,11 @@ struct MobileNavigationShell: View {
                     .font(LunaTheme.Font.tabTitle)
                     .foregroundStyle(selectedTab == tab ? LunaTheme.champagneLight : LunaTheme.linenPrimary)
                     .listRowBackground(
-                        selectedTab == tab ? LunaTheme.emphasizedSelectedPillFill : Color.clear
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(selectedTab == tab ? LunaTheme.emphasizedSelectedPillFill : Color.clear)
                     )
+                    // Selection follows keyboard focus here, so the square system ring adds nothing.
+                    .focusEffectDisabled()
                     .tag(tab)
             }
             .scrollContentBackground(.hidden)

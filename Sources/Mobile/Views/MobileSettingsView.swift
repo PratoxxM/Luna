@@ -97,10 +97,13 @@ struct MobileSettingsView: View {
                     .foregroundStyle(LunaTheme.linenPrimary)
                 Picker("Kveldslys", selection: Bindable(session.comfort).hdrSubtitlePreset) {
                     ForEach(HDRSubtitlePreset.allCases) { preset in
-                        Text(preset.displayTitle).tag(preset)
+                        Text(preset.compactPillLabel).tag(preset)
                     }
                 }
                 .pickerStyle(.segmented)
+                Text(session.comfort.hdrSubtitlePreset.settingsDescription)
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.sandMuted)
             }
 
             Divider().overlay(LunaTheme.warmSpecular.opacity(0.08))

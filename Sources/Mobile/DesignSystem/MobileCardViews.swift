@@ -24,47 +24,25 @@ struct MobileRouteItem: Hashable, Identifiable {
 struct MobilePosterCard: View {
     let card: TvMediaCard
     let client: LunaCoreClient?
-    var width: CGFloat = 132
+    /// `nil` fills the grid cell.
+    var width: CGFloat? = 132
 
-    private var height: CGFloat { (width * 1.5).rounded() }
+    private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ZStack(alignment: .bottom) {
-                CachedArtworkView(
-                    url: client?.resolveArtworkURL(card.posterUrl, target: .poster2x),
-                    client: client,
-                    maxPixelSize: 480,
-                    blurHash: card.blurHash,
-                    dominantColor: card.dominantColor,
-                    placeholderSymbol: card.mediaType == "series" ? "tv" : "film"
-                )
-                .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(LunaTheme.warmSpecular.opacity(0.08), lineWidth: 0.7)
-                )
-
-                if let pct = card.progress?.percent, pct > 1, pct < 99 {
-                    progressBar(pct / 100.0)
+            Color.clear
+                .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                .frame(width: width, height: width.map { ($0 * 1.5).rounded() })
+                .overlay { artwork }
+                .clipShape(Self.shape)
+                .overlay(Self.shape.strokeBorder(LunaTheme.warmSpecular.opacity(0.08), lineWidth: 0.7))
+                .overlay(alignment: .bottom) {
+                    if let pct = card.progress?.percent, pct > 1, pct < 99 {
+                        progressBar(pct / 100.0)
+                    }
                 }
-            }
-            .overlay(alignment: .topTrailing) {
-                if card.isCardWatched {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(LunaTheme.Font.caption)
-                        .foregroundStyle(LunaTheme.champagneLight)
-                        .padding(6)
-                        .background(Circle().fill(LunaTokens.Surface.canvas.opacity(0.75)))
-                        .padding(6)
-                } else if card.availability?.isPhysicalLocal == true {
-                    Circle()
-                        .fill(LunaTokens.Tier.nvme)
-                        .frame(width: 7, height: 7)
-                        .padding(8)
-                }
-            }
+                .overlay(alignment: .topTrailing) { statusMark }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(card.title)
@@ -79,6 +57,35 @@ struct MobilePosterCard: View {
                 }
             }
             .frame(width: width, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+    }
+
+    private var artwork: some View {
+        CachedArtworkView(
+            url: client?.resolveArtworkURL(card.posterUrl, target: .poster2x),
+            client: client,
+            maxPixelSize: width == nil ? 720 : 480,
+            blurHash: card.blurHash,
+            dominantColor: card.dominantColor,
+            placeholderSymbol: card.mediaType == "series" ? "tv" : "film"
+        )
+    }
+
+    @ViewBuilder
+    private var statusMark: some View {
+        if card.isCardWatched {
+            Image(systemName: "checkmark.circle.fill")
+                .font(LunaTheme.Font.caption)
+                .foregroundStyle(LunaTheme.champagneLight)
+                .padding(6)
+                .background(Circle().fill(LunaTokens.Surface.canvas.opacity(0.75)))
+                .padding(6)
+        } else if card.availability?.isPhysicalLocal == true {
+            Circle()
+                .fill(LunaTokens.Tier.nvme)
+                .frame(width: 7, height: 7)
+                .padding(8)
         }
     }
 

@@ -208,13 +208,13 @@ struct MobileDetailView: View {
                     }
                 }
 
-                if handoff?.isAvailable == true {
-                    MobileSecondaryButton(title: "Spill på TV", systemImage: "appletv") {
-                        showHandoffSheet = true
+                MobileFlowLayout(spacing: 10) {
+                    if handoff?.isAvailable == true {
+                        MobileSecondaryButton(title: "Spill på TV", systemImage: "appletv") {
+                            showHandoffSheet = true
+                        }
                     }
-                }
 
-                HStack(spacing: 10) {
                     MobileSecondaryButton(
                         title: detail.inWatchlist ? "I huskelisten" : "Huskeliste",
                         systemImage: detail.inWatchlist ? "bookmark.fill" : "bookmark"
@@ -227,45 +227,45 @@ struct MobileDetailView: View {
                     ) {
                         viewModel.openPrimarySourcePicker()
                     }
-                }
 
-                if detail.mediaType == "movie" {
-                    MobileMovieDownloadButton(
-                        manifest: downloadManager.manifest(forItemId: detail.itemId),
-                        isPreparing: downloadManager.preparingItemIds.contains(detail.itemId),
-                        onStartDownload: {
-                            qualityRequest = OfflineQualityRequest(
-                                title: detail.title,
-                                isEpisode: false,
-                                isBatch: false,
-                                batchCount: 1
-                            ) { profile in
-                                guard let client = session.makeClient() else { return }
-                                Task {
-                                    await downloadManager.enqueueDownload(
-                                        itemId: detail.itemId,
-                                        mediaType: "movie",
-                                        tmdbId: detail.ids.tmdb,
-                                        imdbId: detail.ids.imdb,
-                                        tvdbId: detail.ids.tvdb,
-                                        title: detail.title,
-                                        qualityProfile: profile,
-                                        client: client
-                                    )
+                    if detail.mediaType == "movie" {
+                        MobileMovieDownloadButton(
+                            manifest: downloadManager.manifest(forItemId: detail.itemId),
+                            isPreparing: downloadManager.preparingItemIds.contains(detail.itemId),
+                            onStartDownload: {
+                                qualityRequest = OfflineQualityRequest(
+                                    title: detail.title,
+                                    isEpisode: false,
+                                    isBatch: false,
+                                    batchCount: 1
+                                ) { profile in
+                                    guard let client = session.makeClient() else { return }
+                                    Task {
+                                        await downloadManager.enqueueDownload(
+                                            itemId: detail.itemId,
+                                            mediaType: "movie",
+                                            tmdbId: detail.ids.tmdb,
+                                            imdbId: detail.ids.imdb,
+                                            tvdbId: detail.ids.tvdb,
+                                            title: detail.title,
+                                            qualityProfile: profile,
+                                            client: client
+                                        )
+                                    }
+                                }
+                            },
+                            onPlayOffline: onPlayOffline,
+                            onPauseResume: { m in
+                                if m.status == .downloading {
+                                    downloadManager.pauseDownload(downloadId: m.downloadId)
+                                } else {
+                                    downloadManager.resumeDownload(downloadId: m.downloadId)
                                 }
                             }
-                        },
-                        onPlayOffline: onPlayOffline,
-                        onPauseResume: { m in
-                            if m.status == .downloading {
-                                downloadManager.pauseDownload(downloadId: m.downloadId)
-                            } else {
-                                downloadManager.resumeDownload(downloadId: m.downloadId)
-                            }
-                        }
-                    )
-                } else {
-                    batchDownloadButton(detail)
+                        )
+                    } else {
+                        batchDownloadButton(detail)
+                    }
                 }
 
                 if let overview = detail.overviewNo ?? detail.overview ?? detail.overviewEn,
@@ -351,7 +351,7 @@ struct MobileDetailView: View {
                     .foregroundStyle(LunaTheme.sandMuted)
             }
             if let rating = detail.imdbRating ?? detail.voteAverage, rating > 0 {
-                Text(String(format: "★ %.1f", rating))
+                Text(LunaCopy.formatRating(rating))
                     .font(LunaTheme.Font.caption)
                     .foregroundStyle(LunaTheme.champagneLight)
             }
@@ -414,7 +414,7 @@ struct MobileDetailView: View {
                         Text("\(ep.codeLabel) · \(ep.nonGenericTitle ?? ep.title)")
                             .font(LunaTheme.Font.subtitle)
                             .foregroundStyle(ep.isUpcoming == true ? LunaTheme.sandMuted : LunaTheme.linenPrimary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                         if let overview = ep.overview, !overview.isEmpty {
                             Text(overview)
                                 .font(LunaTheme.Font.caption)

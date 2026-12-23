@@ -50,6 +50,9 @@ struct MobileSnapshotRootView: View {
             if needsDownloadFixtures {
                 if let downloadFixtures {
                     shell(downloadManager: downloadFixtures)
+                } else {
+                    // `onAppear` never runs on an empty view, so there must be something to show first.
+                    LunaTheme.oledBlack.ignoresSafeArea()
                 }
             } else {
                 shell(downloadManager: downloadManager)
