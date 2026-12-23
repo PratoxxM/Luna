@@ -5,6 +5,7 @@ import LunaEngine
 struct MobilePlayerScrubberView: View {
     let engine: LunaPlaybackEngine
     let viewModel: PlayerViewModel
+    var onScrubbingChanged: (Bool) -> Void = { _ in }
 
     @State private var currentTime: Double = 0
     @State private var dragValue: Double? = nil
@@ -26,6 +27,7 @@ struct MobilePlayerScrubberView: View {
                 ),
                 in: 0...duration,
                 onEditingChanged: { editing in
+                    onScrubbingChanged(editing)
                     if !editing, let target = dragValue {
                         dragValue = nil
                         viewModel.seekToPosition(target, exact: true)

@@ -27,16 +27,18 @@ struct MobileHomeView: View {
     }
 
     var body: some View {
-        ScrollView {
+        // Merged once per update, not once per place it is used.
+        let rows = displayedRows
+        return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 headerRow
 
                 if offlineOnlyMode {
-                    offlineLandingSection
-                } else if viewModel.isInitialColdFetch && displayedRows.isEmpty {
+                    offlineLandingSection(rows: rows)
+                } else if viewModel.isInitialColdFetch && rows.isEmpty {
                     MobileLoadingView(message: "Henter kveldens filmer og serier…")
                         .frame(minHeight: 320)
-                } else if let error = viewModel.errorMessage, displayedRows.isEmpty {
+                } else if let error = viewModel.errorMessage, rows.isEmpty {
                     VStack(spacing: 16) {
                         MobileStateView(
                             title: "Kunne ikke laste Hjem",
@@ -56,10 +58,10 @@ struct MobileHomeView: View {
                     }
                     .frame(minHeight: 320)
                 } else {
-                    if let spotlight = spotlightCard {
+                    if let spotlight = viewModel.homePayload?.tonight?.item ?? rows.first?.items.first {
                         spotlightBanner(spotlight)
                     }
-                    ForEach(displayedRows) { row in
+                    ForEach(rows) { row in
                         MobileShelfSection(row: row, client: session.makeClient())
                     }
                 }
@@ -82,44 +84,37 @@ struct MobileHomeView: View {
         }
     }
 
-    private var offlineContinueManifests: [(manifest: OfflineDownloadManifest, progress: OfflineProgressEvent?)] {
+    private func offlineContinueManifests(
+        rows: [TvShelfRow]
+    ) -> [(manifest: OfflineDownloadManifest, progress: OfflineProgressEvent?)] {
         var seen = Set<String>()
         var results: [(manifest: OfflineDownloadManifest, progress: OfflineProgressEvent?)] = []
-        for row in displayedRows where row.rowId == "medialogg-continue" {
+        for row in rows where row.rowId == "medialogg-continue" {
             for card in row.items {
-                let matched: OfflineDownloadManifest?
-                if let direct = downloadManager.manifest(forItemId: card.itemId),
-                   direct.status == .completed {
-                    matched = direct
-                } else if let tmdb = card.ids.tmdb,
-                          let season = card.progress?.season,
-                          let episode = card.progress?.episode {
-                    matched = downloadManager.completedManifests.first { m in
-                        m.mediaMetadata.tmdbId == tmdb &&
-                            m.mediaMetadata.season == season &&
-                            m.mediaMetadata.episode == episode
-                    }
-                } else {
-                    matched = nil
-                }
-                guard let manifest = matched, seen.insert(manifest.downloadId).inserted else { continue }
-                let localProg = progressQueue.localProgress(for: manifest.mediaMetadata)
-                results.append((manifest: manifest, progress: localProg))
+                guard let manifest = OfflineLibraryLookup.completed(
+                    itemId: card.itemId,
+                    tmdbId: card.ids.tmdb,
+                    season: card.progress?.season,
+                    episode: card.progress?.episode,
+                    in: downloadManager.completedManifests
+                ), seen.insert(manifest.downloadId).inserted else { continue }
+                results.append((manifest: manifest, progress: progressQueue.localProgress(for: manifest.mediaMetadata)))
             }
         }
         return results
     }
 
-    private var offlineLandingSection: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            if !offlineContinueManifests.isEmpty {
+    private func offlineLandingSection(rows: [TvShelfRow]) -> some View {
+        let continueEntries = offlineContinueManifests(rows: rows)
+        return VStack(alignment: .leading, spacing: 18) {
+            if !continueEntries.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Fortsett å se")
                         .font(LunaTheme.Font.sectionTitle)
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .padding(.horizontal, 16)
 
-                    ForEach(offlineContinueManifests, id: \.manifest.downloadId) { entry in
+                    ForEach(continueEntries, id: \.manifest.downloadId) { entry in
                         offlineDirectPlayCard(entry.manifest, progress: entry.progress)
                     }
                 }
@@ -209,10 +204,6 @@ struct MobileHomeView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
-    }
-
-    private var spotlightCard: TvMediaCard? {
-        viewModel.homePayload?.tonight?.item ?? displayedRows.first?.items.first
     }
 
     private func spotlightBanner(_ card: TvMediaCard) -> some View {

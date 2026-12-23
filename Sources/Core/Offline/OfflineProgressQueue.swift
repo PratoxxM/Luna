@@ -260,10 +260,9 @@ public final class OfflineProgressQueue {
 
         let activeLocal = localProgress
             .filter { !$0.completed && $0.positionSeconds > 15 }
-            .sorted {
-                (OfflineDateCodec.parse($0.clientUpdatedAt) ?? .distantPast) >
-                    (OfflineDateCodec.parse($1.clientUpdatedAt) ?? .distantPast)
-            }
+            .map { (event: $0, updated: OfflineDateCodec.parse($0.clientUpdatedAt) ?? .distantPast) }
+            .sorted { $0.updated > $1.updated }
+            .map(\.event)
         let completedKeys = Set(localProgress.filter(\.completed).map(\.key))
         let localByKey = Dictionary(uniqueKeysWithValues: localProgress.map { ($0.key, $0) })
 

@@ -16,6 +16,7 @@ struct MobilePlayerControlsOverlay: View {
     let onStartPiP: () -> Void
     /// Nil hides the button: there is no TV to send to.
     let onOpenHandoff: (() -> Void)?
+    let onScrubbingChanged: (Bool) -> Void
     let onOpenTracks: () -> Void
 
     var body: some View {
@@ -24,7 +25,7 @@ struct MobilePlayerControlsOverlay: View {
             Spacer()
             centerControls
             Spacer()
-            MobilePlayerScrubberView(engine: engine, viewModel: viewModel)
+            MobilePlayerScrubberView(engine: engine, viewModel: viewModel, onScrubbingChanged: onScrubbingChanged)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 18)
         }

@@ -399,6 +399,9 @@ final class OfflineDownloadAndSyncTests: XCTestCase {
     }
 
     func testDownloadPolicyFailuresQueueSpaceAndIntegrity() {
+        XCTAssertFalse(OfflineDownloadPolicy.isVisibleProgressChange(previousBytes: 100, newBytes: 105, totalBytes: 1_000))
+        XCTAssertTrue(OfflineDownloadPolicy.isVisibleProgressChange(previousBytes: 100, newBytes: 110, totalBytes: 1_000))
+        XCTAssertFalse(OfflineDownloadPolicy.isVisibleProgressChange(previousBytes: 0, newBytes: 4_000_000, totalBytes: 0))
         func action(_ status: Int?, _ code: URLError.Code? = nil, retry: TimeInterval? = nil) -> OfflineDownloadFailureAction {
             OfflineDownloadPolicy.failureAction(httpStatus: status, retryAfterSeconds: retry, urlErrorCode: code?.rawValue)
         }

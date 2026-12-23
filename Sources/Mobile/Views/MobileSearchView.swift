@@ -71,6 +71,7 @@ struct MobileSearchView: View {
             .padding(.top, 8)
             .padding(.bottom, 28)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(MobileAmbientBackground())
         .navigationTitle("Søk")
         .navigationBarTitleDisplayMode(.inline)
@@ -94,11 +95,16 @@ struct MobileSearchView: View {
                     .font(LunaTheme.Font.sectionTitle)
                     .foregroundStyle(LunaTheme.linenPrimary)
                 Spacer()
-                Button("Tøm") {
+                Button {
                     viewModel.clearRecentSearches(session: session)
+                } label: {
+                    Text("Tøm")
+                        .font(LunaTheme.Font.caption)
+                        .foregroundStyle(LunaTheme.sandMuted)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(LunaTheme.Font.caption)
-                .foregroundStyle(LunaTheme.sandMuted)
+                .accessibilityLabel("Tøm nylige søk")
             }
             .padding(.horizontal, 16)
 

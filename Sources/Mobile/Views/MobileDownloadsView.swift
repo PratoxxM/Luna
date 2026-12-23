@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct MobileDownloadsView: View {
     let session: AppSessionStore
@@ -49,8 +48,11 @@ struct MobileDownloadsView: View {
                             Image(systemName: "xmark")
                                 .font(LunaTheme.Font.badge)
                                 .foregroundStyle(LunaTheme.sandMuted)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Lukk melding")
                     }
                     .listRowBackground(LunaTheme.terracottaAlert.opacity(0.12))
                 }
@@ -219,7 +221,7 @@ struct MobileDownloadsView: View {
     }
 
     private func activeActionButtons(for manifest: OfflineDownloadManifest) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 2) {
             switch manifest.status {
             case .downloading:
                 Button {
@@ -228,8 +230,11 @@ struct MobileDownloadsView: View {
                     Image(systemName: "pause.circle.fill")
                         .font(LunaTheme.Font.cardPlaceholderIcon)
                         .foregroundStyle(LunaTheme.champagneLight)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Pause nedlasting")
             case .paused, .failed, .queued:
                 Button {
                     downloadManager.resumeDownload(downloadId: manifest.downloadId)
@@ -237,8 +242,11 @@ struct MobileDownloadsView: View {
                     Image(systemName: "arrow.clockwise.circle.fill")
                         .font(LunaTheme.Font.cardPlaceholderIcon)
                         .foregroundStyle(LunaTheme.champagneLight)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Gjenoppta nedlasting")
             case .completed:
                 EmptyView()
             }
@@ -248,8 +256,11 @@ struct MobileDownloadsView: View {
                 Image(systemName: "xmark.circle")
                     .font(LunaTheme.Font.listRowIcon)
                     .foregroundStyle(LunaTheme.sandMuted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Avbryt nedlasting")
         }
     }
 
@@ -296,25 +307,11 @@ struct MobileDownloadsView: View {
         .buttonStyle(.plain)
     }
 
-    @ViewBuilder
     private func localPosterView(_ manifest: OfflineDownloadManifest) -> some View {
-        if let posterURL = downloadManager.storage.posterFileURL(for: manifest),
-           let uiImage = UIImage(contentsOfFile: posterURL.path) {
-            Image(uiImage: uiImage)
-                .resizable()
-                .scaledToFill()
-                .frame(width: 48, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        } else {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(LunaTheme.surfaceCard)
-                .frame(width: 48, height: 72)
-                .overlay(
-                    Image(systemName: manifest.mediaMetadata.isEpisode ? "tv" : "film")
-                        .font(LunaTheme.Font.pillIcon)
-                        .foregroundStyle(LunaTheme.sandMuted)
-                )
-        }
+        MobileLocalPosterView(
+            url: downloadManager.storage.posterFileURL(for: manifest),
+            placeholderSymbol: manifest.mediaMetadata.isEpisode ? "tv" : "film"
+        )
     }
 
     private func displayTitle(for manifest: OfflineDownloadManifest) -> String {

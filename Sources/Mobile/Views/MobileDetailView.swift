@@ -184,6 +184,16 @@ struct MobileDetailView: View {
                     inlineBanner(infoBanner, color: LunaTheme.champagneLight)
                 }
 
+                if let downloadError = downloadManager.activeErrorBanner, !downloadError.isEmpty {
+                    Button {
+                        downloadManager.clearErrorBanner()
+                    } label: {
+                        inlineBanner(downloadError, color: LunaTheme.terracottaAlert)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Lukker meldingen")
+                }
+
                 let local = primaryDownload(for: detail)
                 MobilePrimaryButton(
                     title: viewModel.primaryPlayLabel(detail) + (local == nil ? "" : " · nedlastet"),
@@ -220,6 +230,7 @@ struct MobileDetailView: View {
                 if detail.mediaType == "movie" {
                     MobileMovieDownloadButton(
                         manifest: downloadManager.manifest(forItemId: detail.itemId),
+                        isPreparing: downloadManager.preparingItemIds.contains(detail.itemId),
                         onStartDownload: {
                             qualityRequest = OfflineQualityRequest(
                                 title: detail.title,
@@ -405,6 +416,7 @@ struct MobileDetailView: View {
 
             MobileEpisodeDownloadBadgeButton(
                 manifest: epManifest,
+                isPreparing: downloadManager.preparingItemIds.contains(ep.itemId),
                 isDisabled: ep.isUpcoming == true
             ) {
                 if let epManifest {

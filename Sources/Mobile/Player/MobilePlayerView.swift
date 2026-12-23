@@ -24,6 +24,7 @@ struct MobilePlayerView: View {
     @State private var isOSDVisible: Bool = true
     @State private var showTrackSheet: Bool = false
     @State private var showHandoffSheet: Bool = false
+    @State private var isDraggingScrubber: Bool = false
     @State private var hideOSDTask: Task<Void, Never>?
     @State private var previousRouteClassification: AudioRouteClassification?
     @State private var sonosAceToastMessage: String?
@@ -181,6 +182,10 @@ struct MobilePlayerView: View {
                             hideOSDTask?.cancel()
                             showHandoffSheet = true
                         } : nil,
+                        onScrubbingChanged: { dragging in
+                            isDraggingScrubber = dragging
+                            if dragging { hideOSDTask?.cancel() } else { scheduleAutoHide() }
+                        },
                         onOpenTracks: {
                             hideOSDTask?.cancel()
                             showTrackSheet = true
@@ -375,7 +380,8 @@ struct MobilePlayerView: View {
         hideOSDTask?.cancel()
         hideOSDTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 4_500_000_000)
-            guard !Task.isCancelled, !showTrackSheet, !showHandoffSheet, viewModel.playbackPhase == .playing else { return }
+            guard !Task.isCancelled, !showTrackSheet, !showHandoffSheet, !isDraggingScrubber,
+                  viewModel.playbackPhase == .playing else { return }
             withAnimation(.easeOut(duration: 0.25)) { isOSDVisible = false }
         }
     }

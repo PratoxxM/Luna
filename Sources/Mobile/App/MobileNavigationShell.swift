@@ -214,6 +214,13 @@ struct MobileNavigationShell: View {
             }
             .presentationBackground(LunaTheme.surfacePanel)
         }
+        .onChange(of: sizeClass, initial: true) { _, next in
+            // Narrow layouts have no settings tab; keep the page open as a sheet instead.
+            if next == .compact, selectedTab == .settings {
+                selectedTab = .home
+                showSettingsSheet = true
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             routeClassification = PlayerAudioSessionCoordinator.shared.activeRouteClassification()
         }

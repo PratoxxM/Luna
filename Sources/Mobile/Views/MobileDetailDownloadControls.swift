@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MobileMovieDownloadButton: View {
     let manifest: OfflineDownloadManifest?
+    let isPreparing: Bool
     let onStartDownload: () -> Void
     let onPlayOffline: (OfflineDownloadManifest) -> Void
     let onPauseResume: (OfflineDownloadManifest) -> Void
@@ -31,6 +32,9 @@ struct MobileMovieDownloadButton: View {
                     onPauseResume(manifest)
                 }
             }
+        } else if isPreparing {
+            MobileSecondaryButton(title: "Klargjør…", systemImage: "hourglass") {}
+                .disabled(true)
         } else {
             MobileSecondaryButton(title: "Last ned", systemImage: "arrow.down.circle") {
                 onStartDownload()
@@ -41,6 +45,7 @@ struct MobileMovieDownloadButton: View {
 
 struct MobileEpisodeDownloadBadgeButton: View {
     let manifest: OfflineDownloadManifest?
+    let isPreparing: Bool
     let isDisabled: Bool
     let onTap: () -> Void
 
@@ -69,15 +74,30 @@ struct MobileEpisodeDownloadBadgeButton: View {
                         Image(systemName: "exclamationmark.arrow.circlepath")
                             .foregroundStyle(LunaTheme.terracottaAlert)
                     }
+                } else if isPreparing {
+                    ProgressView()
+                        .tint(LunaTheme.champagneLight)
                 } else {
                     Image(systemName: "arrow.down.circle")
                         .foregroundStyle(isDisabled ? LunaTheme.sandMuted.opacity(0.35) : LunaTheme.sandMuted)
                 }
             }
             .font(LunaTheme.Font.listRowIcon)
-            .frame(width: 32, height: 32)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(isDisabled)
+        .disabled(isDisabled || isPreparing)
+        .accessibilityLabel(statusDescription)
+    }
+
+    private var statusDescription: String {
+        guard let manifest else { return isPreparing ? "Klargjør nedlasting" : "Last ned" }
+        switch manifest.status {
+        case .completed: return "Spill av nedlastet episode"
+        case .downloading: return "Pause nedlasting, \(Int((manifest.progressFraction * 100.0).rounded())) prosent"
+        case .paused, .queued: return "Gjenoppta nedlasting"
+        case .failed: return "Nedlasting feilet, prøv igjen"
+        }
     }
 }

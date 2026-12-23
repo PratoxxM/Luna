@@ -12,7 +12,16 @@ final class OfflineDownloadManager {
     static let shared = OfflineDownloadManager()
 
     let storage: OfflineStorageStore
-    private(set) var manifests: [OfflineDownloadManifest] = []
+    private(set) var manifests: [OfflineDownloadManifest] = [] {
+        didSet {
+            // Stored apart so views of the library ignore progress on unfinished downloads.
+            let completed = manifests.filter { $0.status == .completed }
+            if completed != completedManifests { completedManifests = completed }
+        }
+    }
+    private(set) var completedManifests: [OfflineDownloadManifest] = []
+    /// Titles the server is still resolving, before there is a manifest.
+    private(set) var preparingItemIds: Set<String> = []
     private(set) var totalUsedBytes: Int64 = 0
     private(set) var activeErrorBanner: String?
 
@@ -39,6 +48,7 @@ final class OfflineDownloadManager {
     @ObservationIgnored var activeClientProvider: (() -> LunaCoreClient?)?
     @ObservationIgnored let serverHostLock = Mutex<String?>(nil)
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var usedBytesTask: Task<Void, Never>?
 
     init(
         storage: OfflineStorageStore = OfflineStorageStore(),
@@ -86,7 +96,17 @@ final class OfflineDownloadManager {
             }
         }
         manifests = loaded
-        totalUsedBytes = storage.totalUsedBytes()
+        refreshTotalUsedBytes()
+    }
+
+    /// Walks the download tree, so it runs off the main thread and only the latest answer wins.
+    func refreshTotalUsedBytes() {
+        usedBytesTask?.cancel()
+        usedBytesTask = Task { [storage] in
+            let total = await Task.detached(priority: .utility) { storage.totalUsedBytes() }.value
+            guard !Task.isCancelled else { return }
+            totalUsedBytes = total
+        }
     }
 
     func clearErrorBanner() {
@@ -99,10 +119,6 @@ final class OfflineDownloadManager {
 
     func completedManifest(forProgressKey key: String) -> OfflineDownloadManifest? {
         manifests.first { $0.status == .completed && $0.mediaMetadata.progressKey == key }
-    }
-
-    var completedManifests: [OfflineDownloadManifest] {
-        manifests.filter { $0.status == .completed }
     }
 
     var activeOrQueuedManifests: [OfflineDownloadManifest] {
@@ -128,6 +144,9 @@ final class OfflineDownloadManager {
         client: LunaCoreClient
     ) async -> Bool {
         serverHostLock.withLock { $0 = client.baseURL.host?.lowercased() }
+        guard preparingItemIds.insert(itemId).inserted else { return false }
+        activeErrorBanner = nil
+        defer { preparingItemIds.remove(itemId) }
         do {
             let resolved = try await client.resolveOfflineDownload(
                 itemId: itemId,
@@ -288,7 +307,7 @@ final class OfflineDownloadManager {
         activeTasksById.removeValue(forKey: downloadId)?.cancel()
         storage.deleteDownload(downloadId: downloadId)
         manifests.removeAll { $0.downloadId == downloadId }
-        totalUsedBytes = storage.totalUsedBytes()
+        refreshTotalUsedBytes()
     }
 
     func cancelRetry(for downloadId: String) {
@@ -311,7 +330,7 @@ final class OfflineDownloadManager {
         } else {
             manifests.insert(manifest, at: 0)
         }
-        totalUsedBytes = storage.totalUsedBytes()
+        refreshTotalUsedBytes()
     }
 
     func updateManifest(downloadId: String, mutate: (inout OfflineDownloadManifest) -> Void) {
@@ -321,12 +340,17 @@ final class OfflineDownloadManager {
         copy.updatedAt = OfflineDateCodec.format(Date())
         manifests[idx] = copy
         try? storage.writeManifest(copy)
-        totalUsedBytes = storage.totalUsedBytes()
+        refreshTotalUsedBytes()
     }
 
     /// Progress ticks only live in memory.
     func applyProgress(downloadId: String, bytesDownloaded: Int64, expectedBytes: Int64) {
-        guard let idx = manifests.firstIndex(where: { $0.downloadId == downloadId }) else { return }
+        guard let idx = manifests.firstIndex(where: { $0.downloadId == downloadId }),
+              OfflineDownloadPolicy.isVisibleProgressChange(
+                  previousBytes: manifests[idx].bytesDownloaded,
+                  newBytes: bytesDownloaded,
+                  totalBytes: manifests[idx].sizeBytes
+              ) else { return }
         manifests[idx].bytesDownloaded = bytesDownloaded
         if manifests[idx].sizeBytes <= 0 && expectedBytes > 0 {
             manifests[idx].sizeBytes = expectedBytes

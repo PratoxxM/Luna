@@ -96,6 +96,13 @@ public enum OfflineDownloadPolicy: Sendable {
         return availableBytes >= needed
     }
 
+    /// Views only need a new value when the shown percentage moves.
+    public static func isVisibleProgressChange(previousBytes: Int64, newBytes: Int64, totalBytes: Int64) -> Bool {
+        guard totalBytes > 0 else { return abs(newBytes - previousBytes) >= 5_000_000 }
+        let percent = { (bytes: Int64) in Int(Double(bytes) / Double(totalBytes) * 100.0) }
+        return percent(newBytes) != percent(previousBytes)
+    }
+
     public static func isCompleteFile(expectedBytes: Int64, actualBytes: Int64) -> Bool {
         guard actualBytes > 0 else { return false }
         guard expectedBytes > 0 else { return true }

@@ -29,6 +29,8 @@ struct MobileOfflineBanner: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(LunaTheme.champagneLight.opacity(0.14)))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
         }
