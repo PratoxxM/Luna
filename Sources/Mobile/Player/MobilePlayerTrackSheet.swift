@@ -4,12 +4,15 @@ import LunaEngine
 struct MobilePlayerTrackSheet: View {
     let viewModel: PlayerViewModel
     @Bindable var comfort: ComfortPreferences
+    @Binding var isAspectFill: Bool
+    @Binding var isLandscapeLocked: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    displaySection
                     bedroomAndDiagnosticsSection
                     spatialAudioSection
                     audioTracksSection
@@ -31,6 +34,23 @@ struct MobilePlayerTrackSheet: View {
         }
     }
 
+    private var displaySection: some View {
+        sectionCard("Visning") {
+            Toggle(isOn: $isAspectFill) {
+                Text("Fyll skjermen")
+                    .font(LunaTheme.Font.subtitle)
+                    .foregroundStyle(LunaTheme.linenPrimary)
+            }
+            .tint(LunaTheme.champagneLight)
+            Toggle(isOn: $isLandscapeLocked) {
+                Text("Lås til liggende")
+                    .font(LunaTheme.Font.subtitle)
+                    .foregroundStyle(LunaTheme.linenPrimary)
+            }
+            .tint(LunaTheme.champagneLight)
+        }
+    }
+
     private var bedroomAndDiagnosticsSection: some View {
         sectionCard("Soverom & diagnose") {
             MobileSleepTimerSection(controller: viewModel.sleepTimer)
@@ -47,6 +67,7 @@ struct MobilePlayerTrackSheet: View {
     private var spatialAudioSection: some View {
         let tc = viewModel.trackController
         return sectionCard("Sonos Ace & Romlyd") {
+            MobileAudioRouteBadge(classification: tc.audioRouteClassification)
             HStack {
                 Text(tc.audioRouteClassification.routeSummaryLabel)
                     .font(LunaTheme.Font.caption)

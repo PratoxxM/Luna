@@ -69,4 +69,29 @@ extension MobileDetailView {
             )
         }
     }
+
+    /// «Spill på TV» sends what the primary button would play, from the same position.
+    func prepareHandoffButton() async {
+        let controller = handoff ?? TVHandoffController(
+            transport: { [weak session] in session?.makeClient() },
+            prepare: { [viewModel] in
+                guard let detail = viewModel.detail else { return nil }
+                let target = viewModel.primaryTargetInfo(detail)
+                return TVHandoffSubject(
+                    itemId: target.itemId,
+                    mediaType: detail.mediaType == "series" ? "episode" : "movie",
+                    tmdbId: detail.ids.tmdb,
+                    imdbId: detail.ids.imdb,
+                    tvdbId: detail.ids.tvdb,
+                    season: target.season,
+                    episode: target.episode,
+                    title: target.title,
+                    seriesTitle: target.seriesTitle,
+                    positionSeconds: target.startPos ?? 0
+                )
+            }
+        )
+        handoff = controller
+        await controller.refreshTargets()
+    }
 }

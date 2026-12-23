@@ -11,6 +11,8 @@ struct MobileDetailView: View {
 
     @State var viewModel: MediaDetailViewModel
     @State private var qualityRequest: OfflineQualityRequest?
+    @State var handoff: TVHandoffController?
+    @State private var showHandoffSheet = false
 
     init(
         mediaType: String,
@@ -104,8 +106,18 @@ struct MobileDetailView: View {
             .presentationDetents([.medium])
             .presentationBackground(LunaTheme.surfacePanel)
         }
+        .sheet(isPresented: $showHandoffSheet) {
+            if let handoff {
+                MobileTVHandoffSheet(controller: handoff)
+                    .presentationDetents([.medium])
+                    .presentationBackground(LunaTheme.surfacePanel)
+            }
+        }
         .onAppear {
             viewModel.bind(sessionContext: session)
+        }
+        .task {
+            await prepareHandoffButton()
         }
         .task(id: scopeKey) {
             await viewModel.handleTaskAppearance(scopeKey: scopeKey, sessionContext: session)
@@ -181,6 +193,12 @@ struct MobileDetailView: View {
                         onPlayOffline(local)
                     } else {
                         viewModel.launchPrimaryPlayback()
+                    }
+                }
+
+                if handoff?.isAvailable == true {
+                    MobileSecondaryButton(title: "Spill på TV", systemImage: "appletv") {
+                        showHandoffSheet = true
                     }
                 }
 

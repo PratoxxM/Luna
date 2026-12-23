@@ -9,15 +9,13 @@ struct MobilePlayerControlsOverlay: View {
     let skipStep: SkipStepPreset
     let sleepTimerBadgeText: String?
     let isPictureInPicturePossible: Bool
-    let isAspectFill: Bool
-    let isLandscapeLocked: Bool
     let onClose: () -> Void
     let onTogglePlayPause: () -> Void
     let onSkipBackward: () -> Void
     let onSkipForward: () -> Void
     let onStartPiP: () -> Void
-    let onToggleAspectFill: () -> Void
-    let onToggleLandscapeLock: () -> Void
+    /// Nil hides the button: there is no TV to send to.
+    let onOpenHandoff: (() -> Void)?
     let onOpenTracks: () -> Void
 
     var body: some View {
@@ -48,7 +46,7 @@ struct MobilePlayerControlsOverlay: View {
 
     private var topBar: some View {
         HStack(spacing: 10) {
-            circleIconButton(systemImage: "xmark", action: onClose)
+            circleIconButton(systemImage: "xmark", label: "Lukk spilleren", action: onClose)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -69,27 +67,15 @@ struct MobilePlayerControlsOverlay: View {
                 MobileSleepTimerBadge(text: sleepTimerBadgeText)
             }
 
-            MobileAudioRouteBadge(classification: viewModel.trackController.audioRouteClassification)
-
-            if isPictureInPicturePossible {
-                circleIconButton(systemImage: "pip.enter", action: onStartPiP)
+            if let onOpenHandoff {
+                circleIconButton(systemImage: "appletv", label: "Fortsett på TV", action: onOpenHandoff)
             }
 
-            circleIconButton(
-                systemImage: isAspectFill
-                    ? "arrow.down.right.and.arrow.up.left"
-                    : "arrow.up.left.and.arrow.down.right",
-                highlighted: isAspectFill,
-                action: onToggleAspectFill
-            )
+            if isPictureInPicturePossible {
+                circleIconButton(systemImage: "pip.enter", label: "Bilde i bilde", action: onStartPiP)
+            }
 
-            circleIconButton(
-                systemImage: isLandscapeLocked ? "lock.rotation" : "rectangle.landscape.rotate",
-                highlighted: isLandscapeLocked,
-                action: onToggleLandscapeLock
-            )
-
-            circleIconButton(systemImage: "slider.horizontal.3", action: onOpenTracks)
+            circleIconButton(systemImage: "slider.horizontal.3", label: "Lyd, tekst og visning", action: onOpenTracks)
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
@@ -97,29 +83,19 @@ struct MobilePlayerControlsOverlay: View {
 
     private func circleIconButton(
         systemImage: String,
-        highlighted: Bool = false,
+        label: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(LunaTheme.Font.pillIcon)
-                .foregroundStyle(highlighted ? LunaTheme.champagneLight : LunaTheme.linenPrimary)
-                .padding(10)
-                .background(
-                    Circle().fill(
-                        highlighted
-                            ? LunaTheme.emphasizedSelectedPillFill
-                            : LunaTheme.surfacePanel.opacity(0.82)
-                    )
-                )
-                .overlay(
-                    Circle().strokeBorder(
-                        highlighted ? LunaTheme.champagneLight.opacity(0.55) : .clear,
-                        lineWidth: 0.9
-                    )
-                )
+                .foregroundStyle(LunaTheme.linenPrimary)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(LunaTheme.surfacePanel.opacity(0.82)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private var centerControls: some View {
@@ -130,6 +106,7 @@ struct MobilePlayerControlsOverlay: View {
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Spol bakover")
 
             Button(action: onTogglePlayPause) {
                 Image(systemName: viewModel.playbackPhase == .playing ? "pause.fill" : "play.fill")
@@ -140,6 +117,7 @@ struct MobilePlayerControlsOverlay: View {
                     .overlay(Circle().strokeBorder(LunaTheme.champagneLight.opacity(0.4), lineWidth: 1.0))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(viewModel.playbackPhase == .playing ? "Pause" : "Spill")
 
             Button(action: onSkipForward) {
                 Image(systemName: MobileSkipSymbol.forward(for: skipStep))
@@ -147,6 +125,7 @@ struct MobilePlayerControlsOverlay: View {
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Spol fremover")
         }
     }
 }

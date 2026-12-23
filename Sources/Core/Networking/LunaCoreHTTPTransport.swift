@@ -491,12 +491,16 @@ public struct LunaCoreClient: Equatable, Sendable {
         method: String,
         path: String,
         body: Body,
-        includeAuth: Bool = true
+        includeAuth: Bool = true,
+        timeoutSeconds: TimeInterval? = nil
     ) async throws -> (httpStatus: Int, response: Response) {
         guard let url = buildAbsoluteURL(path) else {
             throw LunaCoreError.invalidURL(path)
         }
         var req = authorizedRequest(url: url, method: method, includeAuth: includeAuth)
+        if let timeoutSeconds {
+            req.timeoutInterval = timeoutSeconds
+        }
         req.httpBody = try Self.encodeJSON(body)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if method != "GET" {

@@ -23,6 +23,7 @@ struct MobilePlayerView: View {
     @State private var isAspectFill: Bool = false
     @State private var isOSDVisible: Bool = true
     @State private var showTrackSheet: Bool = false
+    @State private var showHandoffSheet: Bool = false
     @State private var hideOSDTask: Task<Void, Never>?
     @State private var previousRouteClassification: AudioRouteClassification?
     @State private var sonosAceToastMessage: String?
@@ -159,8 +160,6 @@ struct MobilePlayerView: View {
                         skipStep: session.comfort.skipStep,
                         sleepTimerBadgeText: viewModel.sleepTimer.remainingBadgeText,
                         isPictureInPicturePossible: pipCoordinator.isPictureInPicturePossible,
-                        isAspectFill: isAspectFill,
-                        isLandscapeLocked: orientationLock.isLandscapeLocked,
                         onClose: closePlayer,
                         onTogglePlayPause: {
                             viewModel.togglePlayPause()
@@ -178,17 +177,10 @@ struct MobilePlayerView: View {
                             hideOSDTask?.cancel()
                             pipCoordinator.startPictureInPicture()
                         },
-                        onToggleAspectFill: {
-                            applyAspectFill(!isAspectFill)
-                            scheduleAutoHide()
-                        },
-                        onToggleLandscapeLock: {
-                            orientationLock.toggleLandscapeLock()
-                            skipFeedback.showStatusToast(
-                                orientationLock.isLandscapeLocked ? "Landskap låst" : "Standard rotasjon"
-                            )
-                            scheduleAutoHide()
-                        },
+                        onOpenHandoff: playback.handoff.isAvailable ? {
+                            hideOSDTask?.cancel()
+                            showHandoffSheet = true
+                        } : nil,
                         onOpenTracks: {
                             hideOSDTask?.cancel()
                             showTrackSheet = true
@@ -234,10 +226,25 @@ struct MobilePlayerView: View {
         .sheet(isPresented: $showTrackSheet, onDismiss: { scheduleAutoHide() }) {
             MobilePlayerTrackSheet(
                 viewModel: viewModel,
-                comfort: session.comfort
+                comfort: session.comfort,
+                isAspectFill: Binding(get: { isAspectFill }, set: { applyAspectFill($0) }),
+                isLandscapeLocked: Binding(
+                    get: { orientationLock.isLandscapeLocked },
+                    set: { locked in
+                        if locked != orientationLock.isLandscapeLocked { orientationLock.toggleLandscapeLock() }
+                    }
+                )
             )
             .presentationDetents([.medium, .large])
             .presentationBackground(LunaTheme.surfacePanel)
+        }
+        .sheet(isPresented: $showHandoffSheet, onDismiss: { scheduleAutoHide() }) {
+            MobileTVHandoffSheet(controller: playback.handoff, onContinueHere: { viewModel.transport.play() })
+                .presentationDetents([.medium])
+                .presentationBackground(LunaTheme.surfacePanel)
+        }
+        .task(id: syncCoordinator.isServerReachable) {
+            await playback.handoff.refreshTargets()
         }
         .onAppear {
             isAspectFill = engine.isAspectFillEnabled
@@ -264,7 +271,7 @@ struct MobilePlayerView: View {
         }
         .onChange(of: viewModel.playbackPhase) { _, nextPhase in
             syncIdleTimer(phase: nextPhase)
-            if nextPhase == .playing, isOSDVisible, !showTrackSheet {
+            if nextPhase == .playing, isOSDVisible, !showTrackSheet, !showHandoffSheet {
                 scheduleAutoHide()
             }
         }
@@ -368,7 +375,7 @@ struct MobilePlayerView: View {
         hideOSDTask?.cancel()
         hideOSDTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 4_500_000_000)
-            guard !Task.isCancelled, !showTrackSheet, viewModel.playbackPhase == .playing else { return }
+            guard !Task.isCancelled, !showTrackSheet, !showHandoffSheet, viewModel.playbackPhase == .playing else { return }
             withAnimation(.easeOut(duration: 0.25)) { isOSDVisible = false }
         }
     }

@@ -13,6 +13,11 @@ final class MobilePlayerSession {
     let offlineManifest: OfflineDownloadManifest?
     let target: MobilePlayerLaunchTarget
     private(set) var offlineController: MobileOfflinePlaybackController?
+    private(set) lazy var handoff = TVHandoffController(
+        transport: { [weak store] in store?.makeClient() },
+        prepare: { [weak self] in self?.prepareHandoff() },
+        onHandedOff: { [weak self] subject, message in self?.completeHandoff(subject, message: message) }
+    )
 
     private let store: AppSessionStore
     private let engine: LunaPlaybackEngine
@@ -224,6 +229,44 @@ final class MobilePlayerSession {
             Task { @MainActor [viewModel] in
                 _ = await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "paused")
             }
+        }
+    }
+
+    // MARK: - Send to TV
+
+    /// Pauses and saves here first, so the position survives even if the transfer fails.
+    private func prepareHandoff() -> TVHandoffSubject? {
+        let item = viewModel.activeSession?.item
+        let meta = offlineManifest?.mediaMetadata
+        guard let itemId = meta?.itemId ?? item?.itemId ?? request?.itemId else { return nil }
+        viewModel.transport.pause()
+        saveProgress(completed: false)
+        return TVHandoffSubject(
+            itemId: itemId,
+            sessionId: viewModel.activeSession?.sessionId,
+            mediaType: meta?.mediaType ?? item?.mediaType,
+            tmdbId: meta?.tmdbId ?? item?.ids.tmdb,
+            imdbId: meta?.imdbId ?? item?.ids.imdb,
+            tvdbId: meta?.tvdbId ?? item?.ids.tvdb,
+            season: meta?.season ?? item?.season,
+            episode: meta?.episode ?? item?.episode,
+            title: meta?.title ?? item?.title,
+            seriesTitle: meta?.seriesTitle ?? item?.seriesTitle,
+            positionSeconds: max(0, viewModel.transport.currentTime),
+            durationSeconds: viewModel.effectiveDurationSeconds
+        )
+    }
+
+    private func completeHandoff(_ subject: TVHandoffSubject, message: String) {
+        // The TV owns the position now; this teardown must not report over it.
+        if let sessionId = subject.serverSessionId {
+            viewModel.sessionController.markStoppedForHandoff(sessionId: sessionId)
+        }
+        viewModel.remoteCommandHandler.showRemoteCommandToast(message)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard let self, !self.didTeardown else { return }
+            self.close()
         }
     }
 
