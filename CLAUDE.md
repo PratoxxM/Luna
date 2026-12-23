@@ -62,5 +62,5 @@ gh run watch <run-id>                                       # wait for active xc
 ```
 
 - **UI iterations**: Inspect `preview/index.html` at `1920x1080` (`?guides=1`) before pushing.
-- **Workflows**: `tvos-vision.yml` (`push: agent/**`, `6` core screens default or `inputs.screens=all` / `[vision-all]`), `build-tvos.yml` (`PR`/`workflow_dispatch`, diff-gated `test-tvos`), `testflight.yml` (`push: main`, `cancel-in-progress: false`), `build-ios.yml`, `testflight-ios.yml`.
-- **Sequential `xcode-27` rule**: Wait for any active `testflight*.yml` or `build-*.yml` run to finish before triggering `tvos-vision.yml`. Never push or trigger TestFlight without explicit user approval.
+- **Workflows**: `tvos-vision.yml` (`push: agent/**`, `11` core screens default or `inputs.screens=all` / `[vision-all]`), `ui-screenshots.yml` (manual, iPhone `393×852` + iPad portrait/landscape via `-uiSnapshotState`), `build-tvos.yml` (`PR`/`workflow_dispatch`, diff-gated `test-tvos`), `testflight.yml` (`push: main`, `cancel-in-progress: false`), `build-ios.yml`, `testflight-ios.yml`.
+- **Sequential `xcode-27` rule**: Wait for any active `testflight*.yml` or `build-*.yml` run to finish before triggering `tvos-vision.yml` or `ui-screenshots.yml`. Never push or trigger TestFlight without explicit user approval.
