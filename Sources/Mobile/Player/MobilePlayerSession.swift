@@ -14,7 +14,7 @@ final class MobilePlayerSession {
     let target: MobilePlayerLaunchTarget
     private(set) var offlineController: MobileOfflinePlaybackController?
     private(set) lazy var handoff = TVHandoffController(
-        transport: { [weak store] in store?.makeClient() },
+        transport: { [weak store = self.store] in store?.makeClient() },
         prepare: { [weak self] in self?.prepareHandoff() },
         onHandedOff: { [weak self] subject, message in self?.completeHandoff(subject, message: message) }
     )

@@ -14,7 +14,7 @@ struct MobileSnapshotRootView: View {
     let progressQueue: OfflineProgressQueue
     let syncCoordinator: OfflineSyncCoordinator
 
-    @State private var downloadFixtures: OfflineDownloadManager?
+    @State private var downloadFixtures: OfflineDownloadManager? = nil
 
     private var needsDownloadFixtures: Bool { state == "downloads" || state == "offline" }
 
