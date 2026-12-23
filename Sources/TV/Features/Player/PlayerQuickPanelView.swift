@@ -87,6 +87,9 @@ struct PlayerQuickPanelView: View {
             }
             return "sub-off"
         case .audio:
+            if PreviewLaunchConfiguration.current == PreviewLaunchConfiguration(screen: .playerAudio, focusDirection: .select) {
+                return "aud-sleep"
+            }
             if let audIdx = viewModel.activeAudioTrackIndex {
                 return "aud-\(audIdx)"
             }

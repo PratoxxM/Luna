@@ -119,6 +119,7 @@ struct MobileDetailView: View {
         }
         .task {
             await prepareHandoffButton()
+            if PreviewLaunchConfiguration.current?.snapshotState == "handoff" { showHandoffSheet = true }
         }
         .task(id: scopeKey) {
             await viewModel.handleTaskAppearance(scopeKey: scopeKey, sessionContext: session)

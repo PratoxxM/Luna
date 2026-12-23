@@ -174,7 +174,7 @@ public struct PreviewLaunchConfiguration: Equatable, Sendable {
     /// Maps a `-uiSnapshotState <state>` value to its mock-data screen.
     public static func snapshot(state: String?) -> PreviewLaunchConfiguration? {
         let screens: [String: PreviewScreenTarget] = [
-            "home": .home, "detail": .detailMovie, "playback503": .playback503,
+            "home": .home, "detail": .detailMovie, "handoff": .detailMovie, "playback503": .playback503,
             "browse": .catalog, "library": .library, "search": .search, "downloads": .home,
             "settings": .settings, "series": .detailSeasons, "offline": .home, "player-osd": .playerOsd
         ]

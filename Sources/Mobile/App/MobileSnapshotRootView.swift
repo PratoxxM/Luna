@@ -94,9 +94,9 @@ struct MobileSnapshotRootView: View {
     }
 
     private static func rotateToLandscape() {
-        LunaMobileAppDelegate.orientationMaskOverride = .landscape
+        LunaMobileAppDelegate.orientationMaskOverride = .landscapeRight
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape))
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
         }
     }
 
@@ -108,18 +108,22 @@ struct MobileSnapshotRootView: View {
         let fixtures = [
             fixture("movie", OfflineMediaMetadata(
                 itemId: "movie:tmdb:693134", mediaType: "movie", tmdbId: 693134, title: "Dune: Part Two"
-            ), status: .completed, bytes: 5_400_000_000),
+            ), status: .completed, bytes: 5_400_000_000, poster: "sand"),
             fixture("episode", OfflineMediaMetadata(
-                itemId: "episode:tmdb:246810:s1:e1", mediaType: "episode", tmdbId: 246810,
-                title: "Første møte", seriesTitle: "Luksusfellen", season: 1, episode: 1
-            ), status: .completed, bytes: 1_200_000_000),
+                itemId: "episode:tmdb:246810:s28:e1", mediaType: "episode", tmdbId: 246810,
+                title: "Ny start i Drammen", seriesTitle: "Luksusfellen", season: 28, episode: 1
+            ), status: .completed, bytes: 1_200_000_000, poster: "teal"),
             fixture("paused", OfflineMediaMetadata(
-                itemId: "episode:tmdb:246810:s1:e2", mediaType: "episode", tmdbId: 246810,
-                title: "Budsjettet", seriesTitle: "Luksusfellen", season: 1, episode: 2
-            ), status: .paused, bytes: 1_300_000_000)
+                itemId: "episode:tmdb:246810:s28:e2", mediaType: "episode", tmdbId: 246810,
+                title: "Drømmebilen som sprakk", seriesTitle: "Luksusfellen", season: 28, episode: 2
+            ), status: .paused, bytes: 1_300_000_000, poster: "teal")
         ]
-        for manifest in fixtures {
+        for (manifest, poster) in fixtures {
             _ = try? storage.ensureDownloadDirectories(for: manifest.downloadId)
+            try? storage.writeFileExcludedFromBackup(
+                PreviewMockArtworkRenderer.artworkPNG(named: "/preview-art/\(poster)-poster.png"),
+                to: storage.downloadDirectory(for: manifest.downloadId).appendingPathComponent("poster.png")
+            )
             try? storage.writeManifest(manifest)
         }
         return OfflineDownloadManager(storage: storage, enableBackgroundURLSession: false)
@@ -129,9 +133,10 @@ struct MobileSnapshotRootView: View {
         _ id: String,
         _ metadata: OfflineMediaMetadata,
         status: OfflineDownloadStatus,
-        bytes: Int64
-    ) -> OfflineDownloadManifest {
-        OfflineDownloadManifest(
+        bytes: Int64,
+        poster: String
+    ) -> (OfflineDownloadManifest, String) {
+        let manifest = OfflineDownloadManifest(
             downloadId: "snapshot-\(id)",
             status: status,
             downloadUrl: "/snapshot",
@@ -139,6 +144,7 @@ struct MobileSnapshotRootView: View {
             sourceId: id,
             etag: id,
             filename: "\(id).mkv",
+            localPosterFilename: "poster.png",
             sizeBytes: bytes,
             bytesDownloaded: status == .completed ? bytes : bytes / 3,
             qualityProfile: .travel,
@@ -146,6 +152,7 @@ struct MobileSnapshotRootView: View {
             sourceTier: "nvme",
             mediaMetadata: metadata
         )
+        return (manifest, poster)
     }
 }
 
@@ -169,7 +176,7 @@ private struct MobilePlayerOSDSnapshotView: View {
                 engine: engine,
                 viewModel: viewModel,
                 title: "Luksusfellen",
-                subtitle: "S01E02 · Budsjettet",
+                subtitle: "S28E02 · Drømmebilen som sprakk",
                 skipStep: session.comfort.skipStep,
                 sleepTimerBadgeText: nil,
                 isPictureInPicturePossible: true,
@@ -185,7 +192,7 @@ private struct MobilePlayerOSDSnapshotView: View {
         }
         .onAppear {
             viewModel.configurePreviewPlayback(
-                request: PlaybackLaunchRequest(itemId: "episode:tmdb:246810:s1:e2", title: "Budsjettet"),
+                request: PlaybackLaunchRequest(itemId: "episode:tmdb:246810:s28:e2", title: "Drømmebilen som sprakk"),
                 session: PreviewMockFixtures.playerSession(for: .playerOsd),
                 client: session.makeClient()
             )

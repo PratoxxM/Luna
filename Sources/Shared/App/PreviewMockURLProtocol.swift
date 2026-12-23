@@ -377,6 +377,13 @@ final class PreviewMockURLProtocol: URLProtocol {
             )
             return (try? LunaCoreClient.encodeJSON(alt)) ?? Data("{}".utf8)
         }
+        if path == "/api/tv/v2/playback/targets" {
+            return Data(#"""
+            {"ok":true,"targets":[
+            {"deviceId":"preview-tv-1","roomName":"Stua","online":true,"playing":false},
+            {"deviceId":"preview-tv-2","roomName":"Kjellerstua","online":false,"playing":false}]}
+            """#.utf8)
+        }
         if path == "/api/tv/v2/playback/heartbeat" {
             let hb = TvHeartbeatResponse(
                 ok: true,

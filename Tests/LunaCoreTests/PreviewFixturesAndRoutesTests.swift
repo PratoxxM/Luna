@@ -40,12 +40,16 @@ final class PreviewFixturesAndRoutesTests: XCTestCase {
         XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "playback503")?.screen, .playback503)
         XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "downloads")?.snapshotState, "downloads")
         XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "player-osd")?.screen, .playerOsd)
+        XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "handoff")?.screen, .detailMovie)
         XCTAssertNil(PreviewLaunchConfiguration.snapshot(state: nil))
         XCTAssertNil(PreviewLaunchConfiguration.snapshot(state: "tull"))
     }
 
     func testPreviewMockURLProtocolHandlesExpandedOfflineRoutesAndRichP32Fixtures() async throws {
         let client = PreviewMockFixtures.makeClient()
+
+        let tvs = try await client.fetchHandoffTargets()
+        XCTAssertEqual(tvs.map(\.roomName), ["Stua", "Kjellerstua"])
 
         let rowPage = try await client.fetchRow(pathOrRowId: "/api/tv/v2/rows/custom%3Anordic-noir", offset: 0, limit: 36)
         XCTAssertTrue(rowPage.ok)
