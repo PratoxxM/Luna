@@ -24,6 +24,7 @@ struct MobileBrowseView: View {
                     Text("Serier").tag("series")
                 }
                 .pickerStyle(.segmented)
+                .frame(maxWidth: sizeClass == .regular ? 360 : .infinity)
                 .padding(.horizontal, 16)
 
                 ScrollView(.horizontal, showsIndicators: false) {

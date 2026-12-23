@@ -132,7 +132,9 @@ public extension TvMediaCard {
     /// Second line under a resume card on iPhone and iPad. LunaCore words phone hand-offs for the TV
     /// («Klar fra iPhone …») and sends no device id, so that text never belongs on a handheld.
     var handheldContinueSubtitle: String? {
-        remainingMinutesLabel ?? nonGenericEpisodeTitle ?? (origin == "phone" ? nil : contextSubtitle)
+        if let known = remainingMinutesLabel ?? nonGenericEpisodeTitle { return known }
+        if origin != "phone", let contextSubtitle, !contextSubtitle.isEmpty { return contextSubtitle }
+        return mediaType == "series" && !isResumeContinue ? "Neste episode" : nil
     }
 
     var cleanUpcomingSubtitle: String {

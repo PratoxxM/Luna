@@ -25,18 +25,20 @@ struct PlayerBottomShadeView: View {
         LinearGradient(
             stops: [
                 .init(color: LunaTheme.pureBlack.opacity(0.00), location: 0.00),
-                .init(color: LunaTheme.pureBlack.opacity(0.04), location: 0.14),
-                .init(color: LunaTheme.pureBlack.opacity(0.18), location: 0.30),
-                .init(color: LunaTheme.pureBlack.opacity(0.48), location: 0.44),
-                .init(color: LunaTheme.pureBlack.opacity(0.82), location: 0.56),
-                .init(color: LunaTheme.pureBlack.opacity(0.88), location: 0.68),
-                .init(color: LunaTheme.pureBlack.opacity(0.94), location: 0.82),
+                .init(color: LunaTheme.pureBlack.opacity(0.05), location: 0.11),
+                .init(color: LunaTheme.pureBlack.opacity(0.22), location: 0.23),
+                .init(color: LunaTheme.pureBlack.opacity(0.45), location: 0.31),
+                .init(color: LunaTheme.pureBlack.opacity(0.66), location: 0.39),
+                .init(color: LunaTheme.pureBlack.opacity(0.77), location: 0.49),
+                .init(color: LunaTheme.pureBlack.opacity(0.84), location: 0.60),
+                .init(color: LunaTheme.pureBlack.opacity(0.88), location: 0.71),
+                .init(color: LunaTheme.pureBlack.opacity(0.93), location: 0.83),
                 .init(color: LunaTheme.pureBlack.opacity(0.98), location: 1.00),
             ],
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: 604)
+        .frame(height: 700)
         // Pin to the bottom of the full screen; a fixed-height view alone is centred in the
         // expanded region and leaves a strip of undimmed picture below it.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

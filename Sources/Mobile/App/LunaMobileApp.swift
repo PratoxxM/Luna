@@ -55,7 +55,7 @@ struct LunaMobileApp: App {
     /// SwiftUI has no colour control for segmented pickers; the default is a cold grey.
     private static func applyWarmControlAppearance() {
         let control = UISegmentedControl.appearance()
-        control.selectedSegmentTintColor = UIColor(LunaTheme.emphasizedSelectedPillFill)
+        control.selectedSegmentTintColor = UIColor(LunaTheme.specularRimMid).withAlphaComponent(0.62)
         control.setTitleTextAttributes([.foregroundColor: UIColor(LunaTheme.sandMuted)], for: .normal)
         control.setTitleTextAttributes([.foregroundColor: UIColor(LunaTheme.linenPrimary)], for: .selected)
     }

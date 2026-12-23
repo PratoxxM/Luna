@@ -86,6 +86,8 @@ struct MobileDetailView: View {
         } action: { _, isPastHero in
             showsBarTitle = isPastHero
         }
+        // The system edge effect paints a grey band over the artwork while the hero is on screen.
+        .scrollEdgeEffectHidden(viewModel.detail != nil && !showsBarTitle, for: .top)
         .ignoresSafeArea(edges: viewModel.detail == nil ? [] : .top)
         .background(MobileAmbientBackground())
         .navigationTitle(showsBarTitle ? (viewModel.detail?.title ?? initialTitle) : "")
@@ -172,6 +174,15 @@ struct MobileDetailView: View {
                         )
                     }
                     .clipped()
+                    .overlay(alignment: .top) {
+                        // Keeps the clock and the back button readable on bright artwork.
+                        LinearGradient(
+                            colors: [LunaTokens.Surface.canvas.opacity(0.55), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: 130)
+                    }
                     .mask {
                         LinearGradient(
                             stops: [

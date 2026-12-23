@@ -127,6 +127,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         // Handheld resume line: never «Klar fra iPhone» on the phone itself
         XCTAssertEqual(inProgressSeries.handheldContinueSubtitle, "30 min igjen")
         XCTAssertEqual(namedContinue.handheldContinueSubtitle, "Finaleuke")
+        XCTAssertEqual(genericContinue.handheldContinueSubtitle, "Neste episode")
         let phoneReady = TvMediaCard(itemId: "movie:tmdb:108", mediaType: "movie", ids: TvMediaIds(tmdb: 108), title: "Film", contextSubtitle: "Klar fra iPhone", origin: "phone")
         XCTAssertNil(phoneReady.handheldContinueSubtitle)
         let serverWorded = TvMediaCard(itemId: "movie:tmdb:109", mediaType: "movie", ids: TvMediaIds(tmdb: 109), title: "Film", contextSubtitle: "Fortsett")

@@ -336,8 +336,8 @@ struct MobileDownloadsView: View {
         let pct = Int((manifest.progressFraction * 100.0).rounded())
         switch manifest.status {
         case .queued: return "I kø"
-        case .downloading: return "Laster ned \(pct)%"
-        case .paused: return "Pauset \(pct)%"
+        case .downloading: return "Laster ned \(pct) %"
+        case .paused: return "Pauset \(pct) %"
         case .failed: return "Feilet"
         case .completed: return "Klar"
         }

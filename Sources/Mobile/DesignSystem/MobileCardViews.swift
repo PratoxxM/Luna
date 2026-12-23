@@ -22,7 +22,7 @@ struct MobileRouteItem: Hashable, Identifiable {
 }
 
 enum MobilePosterGrid {
-    /// Three columns on iPhone and five on an iPad in landscape beside the sidebar.
+    /// Two columns on iPhone; three (portrait) or five (landscape) beside the iPad sidebar.
     static func columns(for sizeClass: UserInterfaceSizeClass?) -> [GridItem] {
         sizeClass == .regular
             ? [GridItem(.adaptive(minimum: 144), spacing: 18, alignment: .top)]
