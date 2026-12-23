@@ -412,24 +412,7 @@ private enum UIKitNavigationBackdropApplier {
         if tab.viewIfLoaded?.backgroundColor != color {
             tab.viewIfLoaded?.backgroundColor = color
         }
-        if !tab.isTabBarHidden {
-            tab.setTabBarHidden(true, animated: false)
-        }
-        if !tab.tabBar.isHidden {
-            tab.tabBar.isHidden = true
-        }
-        if tab.tabBar.isUserInteractionEnabled {
-            tab.tabBar.isUserInteractionEnabled = false
-        }
-        if tab.tabBar.alpha != 0 {
-            tab.tabBar.alpha = 0
-        }
-        if let focusSystem = UIFocusSystem.focusSystem(for: tab),
-           let focusedView = focusSystem.focusedItem as? UIView,
-           focusedView.isDescendant(of: tab.tabBar) {
-            focusSystem.requestFocusUpdate(to: tab)
-            focusSystem.updateFocusIfNeeded()
-        }
+        tab.concealNativeTabBar()
         for childVC in tab.viewControllers ?? [] {
             if childVC.viewIfLoaded?.backgroundColor != color {
                 childVC.viewIfLoaded?.backgroundColor = color

@@ -61,7 +61,8 @@ struct LunaApp: App {
             .environment(sessionStore)
             .environment(sessionStore.comfort)
             .preferredColorScheme(.dark)
-            .transaction { if PreviewLaunchConfiguration.isSnapshotRun { $0.disablesAnimations = true } }
+            // SwiftUI may run this on its render thread, so it must not inherit main-actor isolation.
+            .transaction { @Sendable in if PreviewLaunchConfiguration.isSnapshotRun { $0.disablesAnimations = true } }
             .onReceive(NotificationCenter.default.publisher(for: Notification.Name("UIApplicationDidReceiveMemoryWarningNotification"))) { _ in
                 CatalogBrowseMemoryCache.shared.clear()
                 LibraryBrowseMemoryCache.shared.clear()

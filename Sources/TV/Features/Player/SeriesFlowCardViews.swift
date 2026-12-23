@@ -387,6 +387,6 @@ private struct SeriesResumeActionPillLabel: View {
                 .allowsHitTesting(false)
         }
         .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
-        .transaction { $0.animation = nil }
+        .transaction { @Sendable in $0.animation = nil }
     }
 }

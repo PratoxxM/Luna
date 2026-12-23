@@ -435,7 +435,7 @@ private struct LunaListRowLabel: View {
                     .fixedSize()
             }
         }
-        .transaction { $0.animation = nil }
+        .transaction { @Sendable in $0.animation = nil }
         .padding(.horizontal, LunaTokens.Layout.listRowPadX)
         .padding(.vertical, compactVertical ? 10 : LunaTokens.Layout.listRowPadY)
         .frame(minHeight: compactVertical ? 58 : LunaTokens.Layout.listRowMinH)

@@ -94,6 +94,8 @@ jobs:
           BUNDLE_ID="local.lunacore.luna"
           APP_PATH="build-ios-tests/Build/Products/Debug-iphonesimulator/LunaMobile.app"
           mkdir -p .ci-screenshots
+          touch .ci-screenshots/.started
+          MISSING_SCREENS=""
 
           prepare() {
             xcrun simctl boot "$1"
@@ -113,6 +115,12 @@ jobs:
               xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
               xcrun simctl launch "$udid" "$BUNDLE_ID" -uiSnapshotState "$STATE" -uiSnapshotLandscape "$sideways"
               sleep 6
+              # grep -c reads all input; grep -q would end the pipe early and fail it under pipefail.
+              if ! xcrun simctl spawn "$udid" launchctl list | grep -c "$BUNDLE_ID" >/dev/null; then
+                echo "::error::LunaMobile is not running for ${file}; the image would show the Home Screen"
+                MISSING_SCREENS="${MISSING_SCREENS} ${family}-${STATE}${suffix}"
+                continue
+              fi
               xcrun simctl io "$udid" screenshot "$file"
               local width height
               width="$(sips -g pixelWidth "$file" | awk '/pixelWidth:/ {print $2}')"
@@ -142,6 +150,12 @@ jobs:
           sleep 3
           capture "$ipad_udid" ipad landscape home browse library search settings series player-osd
           xcrun simctl shutdown "$ipad_udid"
+
+          if [ -n "$MISSING_SCREENS" ]; then
+            python3 ci/summarize_crash_reports.py .ci-screenshots/.started
+            echo "::error::Missing screens:${MISSING_SCREENS}"
+            exit 1
+          fi
 
       - name: Upload screenshots
         if: ${{ !cancelled() }}

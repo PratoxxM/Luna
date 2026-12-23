@@ -39,7 +39,7 @@ def summarize(path: Path) -> list[str]:
 
 def main() -> int:
     marker = Path(sys.argv[1]).stat().st_mtime if len(sys.argv) > 1 else 0
-    reports = sorted(p for p in REPORTS.glob("Luna-*.ips") if p.stat().st_mtime > marker)
+    reports = sorted(p for p in REPORTS.glob("Luna*.ips") if p.stat().st_mtime > marker)
     for path in reports:
         try:
             print("\n".join(summarize(path)))

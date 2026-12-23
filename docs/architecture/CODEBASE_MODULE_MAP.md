@@ -34,7 +34,7 @@ Domain-level architecture, tri-target build boundary, `/api/tv/v2` surface mappi
 
 ### `Sources/TV/` — tvOS 26 10-Foot App & Player Host
 - **`App/`**: `LunaApp`, `MainNavigationShell`, `TopBarOverlayHostView`, `LunaTopBarView`, `LunaNavigationBarVisibilityModifier`.
-- **`DesignSystem/`**: `LunaThemeTypography` (`>= 22 pt`), `LunaFocusStyle`, `LunaFocusHandoff`, `LunaTopScrollFade`, `LunaBadges`, `LunaButtonStyles`, `LunaControls`, `LunaFilterBarControls`, `LunaFormControls`, `LunaInlineStateViews`, `LunaListRow`, `LunaPillButton`, `LunaSelectableRow`, `LunaSheetContainer`, `LunaSortPickerSheetView`, `LunaTextField`, `AmbientBackdropView`, and `Cards/` (`PosterCardView`, `BackdropCardView`).
+- **`DesignSystem/`**: `LunaThemeTypography` (`>= 22 pt`), `LunaFocusStyle`, `LunaFocusHandoff`, `LunaTopScrollFade`, `NativeTabBarConcealment`, `LunaBadges`, `LunaButtonStyles`, `LunaControls`, `LunaFilterBarControls`, `LunaFormControls`, `LunaInlineStateViews`, `LunaListRow`, `LunaPillButton`, `LunaSelectableRow`, `LunaSheetContainer`, `LunaSortPickerSheetView`, `LunaTextField`, `AmbientBackdropView`, and `Cards/` (`PosterCardView`, `BackdropCardView`).
 - **`Player/`**: `PlayerAudioSessionCoordinator+TVDisplayCriteria` (`TVDisplayCriteriaDriver` QMS/60 Hz HDR criteria).
 - **`Features/`**: tvOS focus-driven views under `Browse/`, `Detail/`, `Home/`, `Library/`, `Onboarding/`, `Player/` (incl. `SeriesFlowOverlays+Evaluation`), `Search/` (full-screen `NativeTVSearchHost` / `ObsidianSearchContainerViewController` hosting the `SearchResultsContentView` 4-col 16:9 `BackdropCardView` grid as its results controller), `Settings/` (`SettingsFocusModel`, `SettingsDetailRowViews` locked Master–Detail full-width cycle rows + audio sync sheet), and `Shared/`.
 

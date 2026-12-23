@@ -157,7 +157,7 @@ private struct LunaTextFieldLabel<HiddenField: View>: View {
                 effectiveFocused ? LunaTheme.specularFocusRimGradient : LunaTheme.controlRestingRimGradient,
                 lineWidth: effectiveFocused ? LunaTheme.controlFocusedBorderWidth : LunaTheme.topLitBorderWidth
             )
-            .transaction { $0.animation = nil }
+            .transaction { @Sendable in $0.animation = nil }
         }
         .animation(LunaFocusStyle.spring(reduceMotion: reduceMotion), value: effectiveFocused)
     }

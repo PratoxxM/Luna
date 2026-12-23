@@ -283,7 +283,7 @@ private struct LunaPillLabel: View {
                     .foregroundStyle(iconForegroundColor)
             }
         }
-        .transaction { $0.animation = nil }
+        .transaction { @Sendable in $0.animation = nil }
         .padding(.horizontal, title.isEmpty ? (isCompact ? 14 : 16) : (isCompact ? 18 : 24))
         .frame(minWidth: minWidth, minHeight: minHeight, maxHeight: minHeight)
         .background(backgroundView)
@@ -308,7 +308,7 @@ private struct LunaPillLabel: View {
         .overlay {
             borderOverlay
                 .allowsHitTesting(false)
-                .transaction { $0.animation = nil }
+                .transaction { @Sendable in $0.animation = nil }
         }
         .lunaFocusSurface(
             .control,
@@ -433,7 +433,7 @@ private struct LunaPillLabel: View {
                 )
             }
         }
-        .transaction { $0.animation = nil }
+        .transaction { @Sendable in $0.animation = nil }
     }
 
     private var badgeBackground: Color {

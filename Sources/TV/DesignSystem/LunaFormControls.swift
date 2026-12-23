@@ -169,7 +169,7 @@ struct LunaInlineSyncStepper: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .transaction { $0.animation = nil }
+                .transaction { @Sendable in $0.animation = nil }
                 .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
         }
         .lunaChromelessButton(Capsule())
@@ -296,7 +296,7 @@ struct LunaToggleSwitch: View {
         .frame(width: 78, height: 42)
         .lunaTwoLayerFocusLift(isFocused: isFocused, scale: 1.04)
         .accessibilityValue(isOn ? "På" : "Av")
-        .transaction { $0.animation = nil }
+        .transaction { @Sendable in $0.animation = nil }
     }
 }
 

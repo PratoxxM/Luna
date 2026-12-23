@@ -201,7 +201,7 @@ internal struct LunaSegmentedSegmentLabel: View {
                         .allowsHitTesting(false)
                 }
             }
-            .transaction { $0.animation = nil }
+            .transaction { @Sendable in $0.animation = nil }
             .lunaTwoLayerFocusLift(isFocused: isFocused, scale: LunaFocusStyle.controlScale)
     }
 }

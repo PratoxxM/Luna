@@ -407,7 +407,7 @@ private struct TopBarTabPillVisual: View {
             }
         }
         .foregroundStyle(dimmedInactivePrimary ? textColor.opacity(0.84) : textColor)
-        .transaction { $0.animation = nil }
+        .transaction { @Sendable in $0.animation = nil }
 
         if isIconOnly {
             labelView

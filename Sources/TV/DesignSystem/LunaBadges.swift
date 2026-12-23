@@ -300,7 +300,7 @@ private struct LunaIconButtonLabel: View {
                     selectedColor: selectedIconColor
                 )
             )
-            .transaction { $0.animation = nil }
+            .transaction { @Sendable in $0.animation = nil }
             .frame(width: diameter, height: diameter)
             .background {
                 if effectiveFocused {

@@ -339,17 +339,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     }
 
     private func hideEnclosingNativeTabBarIfNeeded() {
-        guard let tab = tabBarController else { return }
-        if !tab.isTabBarHidden { tab.setTabBarHidden(true, animated: false) }
-        if !tab.tabBar.isHidden { tab.tabBar.isHidden = true }
-        if tab.tabBar.isUserInteractionEnabled { tab.tabBar.isUserInteractionEnabled = false }
-        if tab.tabBar.alpha != 0 { tab.tabBar.alpha = 0 }
-        if let focusSystem = UIFocusSystem.focusSystem(for: tab),
-           let focusedView = focusSystem.focusedItem as? UIView,
-           focusedView.isDescendant(of: tab.tabBar) {
-            focusSystem.requestFocusUpdate(to: tab)
-            focusSystem.updateFocusIfNeeded()
-        }
+        tabBarController?.concealNativeTabBar()
     }
 
     private func requestFocusUpdateRoutingThroughCommonAncestor(to preferredTarget: any UIFocusEnvironment) {

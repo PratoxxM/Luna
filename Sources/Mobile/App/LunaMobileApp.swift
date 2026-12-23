@@ -78,7 +78,7 @@ struct LunaMobileApp: App {
         )
         .preferredColorScheme(.dark)
         .environment(\.lunaRoomAtmosphere, .cinema)
-        .transaction { $0.disablesAnimations = true }
+        .transaction { @Sendable in $0.disablesAnimations = true }
     }
     #endif
 
