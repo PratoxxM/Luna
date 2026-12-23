@@ -95,6 +95,7 @@ let package = Package(
                 "Core/Networking/LunaCoreClient+Playback.swift",
                 "Core/Networking/LunaCoreHTTPTransport.swift",
                 "Core/Networking/LunaCoreSessionPool.swift",
+                "Core/Networking/LunaURLSessionData.swift",
                 "Core/Networking/OriginMatcher.swift",
                 "Core/Networking/PlaybackResolveSocket.swift",
                 "Core/Offline/OfflineManifestModels.swift",

@@ -239,7 +239,7 @@ public struct LunaCoreClient: Equatable, Sendable {
                 allowSelfSignedLanTLS: allowSelfSignedLanTLS,
                 timeoutSeconds: timeoutSeconds
             )
-        let (data, rawResp) = try await targetSession.data(for: req)
+        let (data, rawResp) = try await targetSession.lunaData(for: req)
         let status = (rawResp as? HTTPURLResponse)?.statusCode ?? 500
         try validateHTTPStatus(status, data: data)
         do {
@@ -268,7 +268,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         } else {
             targetSession = externalImageSession
         }
-        let (data, resp) = try await targetSession.data(for: req)
+        let (data, resp) = try await targetSession.lunaData(for: req)
         let http = resp as? HTTPURLResponse
         if let status = http?.statusCode, status >= 400 {
             throw LunaCoreError.serverMessage(status, "Bildehenting feilet (HTTP \(status))")
@@ -354,7 +354,7 @@ public struct LunaCoreClient: Equatable, Sendable {
             throw LunaCoreError.invalidURL(path)
         }
         let req = authorizedRequest(url: url, method: "GET", includeAuth: includeAuth)
-        let (data, rawResp) = try await session.data(for: req)
+        let (data, rawResp) = try await session.lunaData(for: req)
         let status = (rawResp as? HTTPURLResponse)?.statusCode ?? 500
         return (status, data)
     }
@@ -379,7 +379,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         } else {
             targetSession = session
         }
-        let (data, rawResp) = try await targetSession.data(for: req)
+        let (data, rawResp) = try await targetSession.lunaData(for: req)
         let http = rawResp as? HTTPURLResponse
         let status = http?.statusCode ?? 500
         return (status, data, http)
@@ -403,7 +403,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         let targetSession: URLSession = hasInjectedSession
             ? session
             : LunaCoreSessionPool.shared.artworkSession(for: url, allowSelfSignedLanTLS: allowSelfSignedLanTLS)
-        let (data, resp) = try await targetSession.data(for: req)
+        let (data, resp) = try await targetSession.lunaData(for: req)
         let http = resp as? HTTPURLResponse
         let status = http?.statusCode ?? 500
         try validateHTTPStatus(status, data: data)
@@ -427,7 +427,7 @@ public struct LunaCoreClient: Equatable, Sendable {
         let immutableReq = req
         let coalesceKey = "CONDGET|\(normalizedOriginKey)|ep:\(currentMutationEpoch)|prof:\(profileScope)|auth:\(authScopeToken(includeAuth: true))|\(String(describing: Payload.self))|\(etagHeader ?? "")|\(path)"
         let outcome = try await inflightGETRequests.coalesce(key: coalesceKey) { [self] () -> any Sendable in
-            let (data, rawResp) = try await self.session.data(for: immutableReq)
+            let (data, rawResp) = try await self.session.lunaData(for: immutableReq)
             let http = rawResp as? HTTPURLResponse
             let status = http?.statusCode ?? 500
             if status == 304 {
@@ -535,7 +535,7 @@ public struct LunaCoreClient: Equatable, Sendable {
                 bumpMutationEpoch()
             }
         }
-        let (data, rawResp) = try await session.data(for: req)
+        let (data, rawResp) = try await session.lunaData(for: req)
         let status = (rawResp as? HTTPURLResponse)?.statusCode ?? 500
         if status == 401 {
             throw LunaCoreError.unauthorized
@@ -554,7 +554,7 @@ public struct LunaCoreClient: Equatable, Sendable {
     private func executeAndDecode<Response: Decodable & Sendable>(
         _ req: URLRequest
     ) async throws -> (httpStatus: Int, response: Response) {
-        let (data, rawResp) = try await session.data(for: req)
+        let (data, rawResp) = try await session.lunaData(for: req)
         let status = (rawResp as? HTTPURLResponse)?.statusCode ?? 500
         try validateHTTPStatus(status, data: data)
         do {
