@@ -17,9 +17,7 @@ struct MobilePlayerView: View {
     private let launchTarget: MobilePlayerLaunchTarget
     private let didRestoreFromPiP: Bool
 
-    @State private var viewModel: PlayerViewModel
-    @State private var offlineController: MobileOfflinePlaybackController?
-    @State private var sleepTimerController: MobileSleepTimerController
+    @State private var playback: MobilePlayerSession
     @State private var skipFeedback = MobileSkipFeedbackState()
     @State private var orientationLock = MobileOrientationLockController()
     @State private var isAspectFill: Bool = false
@@ -29,7 +27,6 @@ struct MobilePlayerView: View {
     @State private var previousRouteClassification: AudioRouteClassification?
     @State private var sonosAceToastMessage: String?
     @State private var sonosAceToastTask: Task<Void, Never>?
-    @State private var playerEventToken = UUID()
     @Environment(\.scenePhase) private var scenePhase
 
     init(
@@ -66,17 +63,25 @@ struct MobilePlayerView: View {
 
         if let retained = pipCoordinator.retainedSession(forTargetID: resolvedTarget.id) {
             self.didRestoreFromPiP = true
-            _viewModel = State(initialValue: retained.viewModel)
-            _offlineController = State(initialValue: retained.offlineController)
-            _sleepTimerController = State(initialValue: retained.sleepTimerController ?? MobileSleepTimerController())
+            _playback = State(initialValue: retained)
         } else {
             self.didRestoreFromPiP = false
-            _viewModel = State(initialValue: PlayerViewModel(engine: engine, comfort: session.comfort))
-            _offlineController = State(initialValue: nil)
-            _sleepTimerController = State(initialValue: MobileSleepTimerController())
+            _playback = State(initialValue: MobilePlayerSession(
+                target: resolvedTarget,
+                request: request,
+                offlineManifest: offlineManifest,
+                store: session,
+                engine: engine,
+                pipCoordinator: pipCoordinator,
+                downloadManager: downloadManager,
+                progressQueue: progressQueue,
+                syncCoordinator: syncCoordinator,
+                onDismiss: onDismiss
+            ))
         }
     }
 
+    private var viewModel: PlayerViewModel { playback.viewModel }
     private var isOfflineMode: Bool { offlineManifest != nil }
 
     var body: some View {
@@ -152,7 +157,7 @@ struct MobilePlayerView: View {
                         title: activeTitle,
                         subtitle: activeSubtitle,
                         skipStep: session.comfort.skipStep,
-                        sleepTimerBadgeText: sleepTimerController.remainingBadgeText,
+                        sleepTimerBadgeText: viewModel.sleepTimer.remainingBadgeText,
                         isPictureInPicturePossible: pipCoordinator.isPictureInPicturePossible,
                         isAspectFill: isAspectFill,
                         isLandscapeLocked: orientationLock.isLandscapeLocked,
@@ -229,8 +234,7 @@ struct MobilePlayerView: View {
         .sheet(isPresented: $showTrackSheet, onDismiss: { scheduleAutoHide() }) {
             MobilePlayerTrackSheet(
                 viewModel: viewModel,
-                comfort: session.comfort,
-                sleepTimerController: sleepTimerController
+                comfort: session.comfort
             )
             .presentationDetents([.medium, .large])
             .presentationBackground(LunaTheme.surfacePanel)
@@ -238,7 +242,6 @@ struct MobilePlayerView: View {
         .onAppear {
             isAspectFill = engine.isAspectFillEnabled
             previousRouteClassification = viewModel.trackController.audioRouteClassification
-            configureSleepTimerCallbacks()
             if didRestoreFromPiP {
                 pipCoordinator.notifyFullscreenPresented(forTargetID: launchTarget.id)
                 syncIdleTimer()
@@ -247,81 +250,22 @@ struct MobilePlayerView: View {
             }
 
             pipCoordinator.stopAndFinalizeActivePiPIfNeeded(ifDifferentFrom: launchTarget.id)
-            var activeOffline = offlineController
-            if let manifest = offlineManifest {
-                let controller = MobileOfflinePlaybackController(
-                    manifest: manifest,
-                    storage: downloadManager.storage,
-                    queue: progressQueue,
-                    syncCoordinator: syncCoordinator,
-                    clientProvider: { [weak session] in session?.makeClient() }
-                )
-                activeOffline = controller
-                offlineController = controller
-                controller.start(viewModel: viewModel, engine: engine, comfort: session.comfort)
-            } else if let request {
-                viewModel.bindEnginePublishersIfNeeded()
-                viewModel.updateInitialScenePhase(scenePhase)
-                viewModel.onUnauthorized = {
-                    pipCoordinator.forceStopPiPForRemoteHandoff()
-                    viewModel.prepareForDismissal()
-                    session.unpairDevice()
-                    onDismiss()
-                }
-                viewModel.onServerUnreachable = {
-                    _ = await session.probeAndFailoverServerURLIfNeeded()
-                    return session.makeClient()
-                }
-                viewModel.remoteCommandHandler.onRemoteDismissRequested = {
-                    pipCoordinator.forceStopPiPForRemoteHandoff()
-                    closePlayer()
-                }
-                session.core.registerActivePlayerEventHandler(token: playerEventToken) { event in
-                    viewModel.handleDeviceSocketEvent(event)
-                }
-                viewModel.start(request: request, client: session.makeClient())
-            }
-            let vm = viewModel
-            let capturedOffline = activeOffline
+            playback.start(scenePhase: scenePhase)
             pipCoordinator.attachActivePlayback(
                 target: launchTarget,
-                viewModel: vm,
-                offlineController: capturedOffline,
-                sleepTimerController: sleepTimerController,
+                playback: playback,
                 onDismissFullscreen: onDismiss,
                 onRestoreFullscreen: onRestoreFromPiP,
-                onBackgroundCloseFlush: { [weak vm, weak capturedOffline] in
-                    guard let vm else { return }
-                    if let capturedOffline {
-                        capturedOffline.flushProgress(viewModel: vm, engine: engine, completed: vm.playbackPhase == .ended)
-                    } else {
-                        Task { @MainActor in
-                            _ = await vm.qosReporter.sendHeartbeatOnce(overrideState: "paused")
-                        }
-                    }
-                },
-                onFinalTeardown: {
-                    performFinalTeardown(offline: capturedOffline)
-                }
+                onBackgroundCloseFlush: { [weak playback] in playback?.flushForBackgroundClose() },
+                onFinalTeardown: { [weak playback] in playback?.teardown() }
             )
             syncIdleTimer()
             scheduleAutoHide()
         }
         .onChange(of: viewModel.playbackPhase) { _, nextPhase in
-            offlineController?.recordPhaseChange(nextPhase, viewModel: viewModel, engine: engine)
             syncIdleTimer(phase: nextPhase)
             if nextPhase == .playing, isOSDVisible, !showTrackSheet {
                 scheduleAutoHide()
-            } else if nextPhase == .ended {
-                if sleepTimerController.handlePlaybackEnded() == .completeEpisodeAndDismiss {
-                    return
-                }
-                if !isOfflineMode, session.comfort.autoPlayNextEpisode,
-                   let nextEp = viewModel.activeSession?.nextEpisode {
-                    viewModel.playNextEpisode(nextEp)
-                } else {
-                    closePlayer()
-                }
             }
         }
         .onChange(of: viewModel.trackController.audioRouteClassification) { _, next in
@@ -349,100 +293,9 @@ struct MobilePlayerView: View {
             if pipCoordinator.shouldDeferTeardown(forTargetID: launchTarget.id) {
                 return
             }
-            performFinalTeardown(offline: offlineController)
+            playback.teardown()
             pipCoordinator.clearRetainedAfterDirectTeardown(targetID: launchTarget.id)
         }
-    }
-
-    private func configureSleepTimerCallbacks() {
-        sleepTimerController.onTimedExpiration = {
-            if viewModel.transport.state == .playing || viewModel.playbackPhase == .playing {
-                viewModel.transport.pause()
-            }
-            UIApplication.shared.isIdleTimerDisabled = false
-            if let offlineController {
-                offlineController.flushProgress(viewModel: viewModel, engine: engine, completed: false)
-            } else {
-                let snapshot = viewModel.sessionController.captureStopSnapshot()
-                if let itemId = snapshot.itemId, !itemId.isEmpty {
-                    let receipt = PlaybackStopReceipt(
-                        itemId: itemId,
-                        tmdbId: snapshot.tmdbId,
-                        mediaType: snapshot.mediaType,
-                        seasonNumber: snapshot.seasonNumber,
-                        episodeNumber: snapshot.episodeNumber,
-                        positionSeconds: snapshot.finalPos,
-                        durationSeconds: snapshot.finalDur,
-                        completed: false,
-                        recordedAt: Date()
-                    )
-                    session.recordPlaybackStopReceipt(receipt)
-                }
-                Task { @MainActor in
-                    _ = await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "paused")
-                }
-            }
-            viewModel.qosReporter.showTransientBanner("Sovetimer ferdig · Pauset")
-        }
-        sleepTimerController.onAfterEpisodeCompleted = {
-            UIApplication.shared.isIdleTimerDisabled = false
-            if let offlineController {
-                offlineController.flushProgress(viewModel: viewModel, engine: engine, completed: true)
-            } else {
-                let snapshot = viewModel.sessionController.captureStopSnapshot()
-                if let itemId = snapshot.itemId, !itemId.isEmpty {
-                    let receipt = PlaybackStopReceipt(
-                        itemId: itemId,
-                        tmdbId: snapshot.tmdbId,
-                        mediaType: snapshot.mediaType,
-                        seasonNumber: snapshot.seasonNumber,
-                        episodeNumber: snapshot.episodeNumber,
-                        positionSeconds: max(snapshot.finalPos, snapshot.finalDur),
-                        durationSeconds: snapshot.finalDur,
-                        completed: true,
-                        recordedAt: Date()
-                    )
-                    session.recordPlaybackStopReceipt(receipt)
-                }
-                Task { @MainActor in
-                    _ = await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "stopped", completed: true)
-                }
-            }
-            closePlayer()
-        }
-    }
-
-    private func performFinalTeardown(offline: MobileOfflinePlaybackController?) {
-        sleepTimerController.cancel()
-        orientationLock.restoreDefaultOrientation()
-        UIApplication.shared.isIdleTimerDisabled = false
-        if !isOfflineMode {
-            session.core.unregisterActivePlayerEventHandler(token: playerEventToken)
-        }
-        if let offline {
-            offline.finalizeAndStop(viewModel: viewModel, engine: engine)
-            return
-        }
-        let store = session
-        let epochAtDisappear = store.pairingEpoch
-        let invalidatedItemId = viewModel.activeSession?.item.itemId ?? request?.itemId
-        let invalidatedTmdbId = viewModel.activeSession?.item.ids.tmdb ?? request?.preparedSession?.item.ids.tmdb
-        let hadActiveSession = viewModel.activeSession != nil
-        if hadActiveSession {
-            ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
-        }
-        viewModel.teardownAndStop(
-            forceResetDisplayCriteria: true,
-            onComplete: {
-                guard store.pairingEpoch == epochAtDisappear, hadActiveSession else { return }
-                ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
-                store.notifyContentMutated()
-            },
-            onStopReceipt: { receipt in
-                guard store.pairingEpoch == epochAtDisappear else { return }
-                store.recordPlaybackStopReceipt(receipt)
-            }
-        )
     }
 
     private func handleDoubleTapSkip(_ delta: Double) {
@@ -463,12 +316,12 @@ struct MobilePlayerView: View {
     }
 
     private func syncIdleTimer(phase: LunaPlaybackPhase? = nil) {
-        sleepTimerController.syncIdleTimer(
-            for: phase ?? viewModel.playbackPhase,
+        UIApplication.shared.isIdleTimerDisabled = ScreenAwakePolicy.shouldKeepAwake(
+            phase: phase ?? viewModel.playbackPhase,
             isForegroundActive: scenePhase == .active,
             isResolving: viewModel.isResolving,
             isScrubbing: viewModel.isScrubbing,
-            isPiPActive: pipCoordinator.isPictureInPictureActive
+            isPictureInPictureActive: pipCoordinator.isPictureInPictureActive
         )
     }
 
@@ -523,13 +376,8 @@ struct MobilePlayerView: View {
     }
 
     private func closePlayer() {
-        guard !pipCoordinator.isStartingPictureInPicture else { return }
         hideOSDTask?.cancel()
         orientationLock.restoreDefaultOrientation()
-        pipCoordinator.prepareForExplicitClose(targetID: launchTarget.id)
-        if !isOfflineMode {
-            viewModel.prepareForDismissal()
-        }
-        onDismiss()
+        playback.close()
     }
 }

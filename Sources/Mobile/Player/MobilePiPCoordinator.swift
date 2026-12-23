@@ -15,16 +15,13 @@ final class MobilePiPCoordinator {
     private(set) var activeRouteKind: LunaPiPRouteKind = .none
 
     private(set) var retainedTarget: MobilePlayerLaunchTarget?
-    private(set) var retainedViewModel: PlayerViewModel?
-    private(set) var retainedOfflineController: MobileOfflinePlaybackController?
-    private(set) var retainedSleepTimerController: MobileSleepTimerController?
+    private(set) var retainedPlayback: MobilePlayerSession?
 
     private(set) var didDismissFullscreenForPiP: Bool = false
     private(set) var isRestoringFromPiP: Bool = false
     var isAppInBackground: Bool = false
 
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
-    @ObservationIgnored private var isManualPiPRequested: Bool = false
     @ObservationIgnored private var pendingRestoreCompletion: (@MainActor (Bool) -> Void)?
     @ObservationIgnored private var restoreFallbackTask: Task<Void, Never>?
     @ObservationIgnored private var onDismissFullscreen: (@MainActor () -> Void)?
@@ -92,7 +89,6 @@ final class MobilePiPCoordinator {
             guard let self else { return }
             self.isStartingPictureInPicture = false
             self.isPictureInPictureActive = false
-            self.isManualPiPRequested = false
             self.didDismissFullscreenForPiP = false
         }
 
@@ -122,18 +118,14 @@ final class MobilePiPCoordinator {
 
     func attachActivePlayback(
         target: MobilePlayerLaunchTarget,
-        viewModel: PlayerViewModel,
-        offlineController: MobileOfflinePlaybackController?,
-        sleepTimerController: MobileSleepTimerController,
+        playback: MobilePlayerSession,
         onDismissFullscreen: @escaping @MainActor () -> Void,
         onRestoreFullscreen: @escaping @MainActor (MobilePlayerLaunchTarget) -> Void,
         onBackgroundCloseFlush: @escaping @MainActor () -> Void,
         onFinalTeardown: @escaping @MainActor () -> Void
     ) {
         self.retainedTarget = target
-        self.retainedViewModel = viewModel
-        self.retainedOfflineController = offlineController
-        self.retainedSleepTimerController = sleepTimerController
+        self.retainedPlayback = playback
         self.onDismissFullscreen = onDismissFullscreen
         self.onRestoreFullscreen = onRestoreFullscreen
         self.onBackgroundCloseFlush = onBackgroundCloseFlush
@@ -141,19 +133,8 @@ final class MobilePiPCoordinator {
         bridge.refreshBinding()
     }
 
-    func retainedSession(
-        forTargetID targetID: String
-    ) -> (
-        viewModel: PlayerViewModel,
-        offlineController: MobileOfflinePlaybackController?,
-        sleepTimerController: MobileSleepTimerController?
-    )? {
-        guard let retainedTarget,
-              retainedTarget.id == targetID,
-              let retainedViewModel else {
-            return nil
-        }
-        return (retainedViewModel, retainedOfflineController, retainedSleepTimerController)
+    func retainedSession(forTargetID targetID: String) -> MobilePlayerSession? {
+        retainedTarget?.id == targetID ? retainedPlayback : nil
     }
 
     func shouldDeferTeardown(forTargetID targetID: String) -> Bool {
@@ -165,7 +146,6 @@ final class MobilePiPCoordinator {
     }
 
     func startPictureInPicture() {
-        isManualPiPRequested = true
         bridge.startPictureInPicture()
     }
 
@@ -200,7 +180,6 @@ final class MobilePiPCoordinator {
         let wasFullscreenDismissed = didDismissFullscreenForPiP
         isRestoringFromPiP = false
         didDismissFullscreenForPiP = false
-        isManualPiPRequested = false
         completePendingRestore(restored: false)
         bridge.teardown()
         if !wasFullscreenDismissed {
@@ -244,7 +223,6 @@ final class MobilePiPCoordinator {
         if isRestoringFromPiP {
             isRestoringFromPiP = false
             didDismissFullscreenForPiP = false
-            isManualPiPRequested = false
             completePendingRestore(restored: true)
             return
         }
@@ -254,7 +232,6 @@ final class MobilePiPCoordinator {
             let teardown = onFinalTeardown
             let wasDismissed = didDismissFullscreenForPiP
             didDismissFullscreenForPiP = false
-            isManualPiPRequested = false
             completePendingRestore(restored: false)
             clearRetainedState()
             if !wasDismissed {
@@ -264,7 +241,6 @@ final class MobilePiPCoordinator {
             return
         }
 
-        isManualPiPRequested = false
     }
 
     private func completePendingRestore(restored: Bool) {
@@ -279,15 +255,12 @@ final class MobilePiPCoordinator {
     private func clearRetainedState() {
         completePendingRestore(restored: false)
         retainedTarget = nil
-        retainedViewModel = nil
-        retainedOfflineController = nil
-        retainedSleepTimerController = nil
+        retainedPlayback = nil
         onDismissFullscreen = nil
         onRestoreFullscreen = nil
         onBackgroundCloseFlush = nil
         onFinalTeardown = nil
         didDismissFullscreenForPiP = false
         isRestoringFromPiP = false
-        isManualPiPRequested = false
     }
 }

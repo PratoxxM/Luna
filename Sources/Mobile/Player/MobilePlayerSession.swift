@@ -1,0 +1,255 @@
+import Foundation
+import Observation
+import SwiftUI
+import UIKit
+import LunaEngine
+
+/// Owns one playback on iPhone and iPad for as long as it runs, also after Picture in Picture
+/// has removed the player view: starting, end of stream, sleep timer and teardown live here.
+@MainActor
+final class MobilePlayerSession {
+    let viewModel: PlayerViewModel
+    let request: PlaybackLaunchRequest?
+    let offlineManifest: OfflineDownloadManifest?
+    let target: MobilePlayerLaunchTarget
+    private(set) var offlineController: MobileOfflinePlaybackController?
+
+    private let store: AppSessionStore
+    private let engine: LunaPlaybackEngine
+    private weak var pipCoordinator: MobilePiPCoordinator?
+    private let downloadManager: OfflineDownloadManager
+    private let progressQueue: OfflineProgressQueue
+    private let syncCoordinator: OfflineSyncCoordinator
+    private let onDismiss: @MainActor () -> Void
+    private let eventToken = UUID()
+    private var handledPhase: LunaPlaybackPhase = .idle
+    private var didStart = false
+    private var didTeardown = false
+
+    var isOfflineMode: Bool { offlineManifest != nil }
+
+    init(
+        target: MobilePlayerLaunchTarget,
+        request: PlaybackLaunchRequest?,
+        offlineManifest: OfflineDownloadManifest?,
+        store: AppSessionStore,
+        engine: LunaPlaybackEngine,
+        pipCoordinator: MobilePiPCoordinator,
+        downloadManager: OfflineDownloadManager,
+        progressQueue: OfflineProgressQueue,
+        syncCoordinator: OfflineSyncCoordinator,
+        onDismiss: @escaping @MainActor () -> Void
+    ) {
+        self.target = target
+        self.request = request
+        self.offlineManifest = offlineManifest
+        self.store = store
+        self.engine = engine
+        self.pipCoordinator = pipCoordinator
+        self.downloadManager = downloadManager
+        self.progressQueue = progressQueue
+        self.syncCoordinator = syncCoordinator
+        self.onDismiss = onDismiss
+        // Views create throwaway instances on every re-evaluation, so publishers bind in `start`.
+        self.viewModel = PlayerViewModel(engine: engine, comfort: store.comfort, bindOnInit: false)
+    }
+
+    func start(scenePhase: ScenePhase) {
+        guard !didStart else { return }
+        didStart = true
+        configureSleepTimer()
+        if let manifest = offlineManifest {
+            let controller = MobileOfflinePlaybackController(
+                manifest: manifest,
+                storage: downloadManager.storage,
+                queue: progressQueue,
+                syncCoordinator: syncCoordinator,
+                clientProvider: { [weak store] in store?.makeClient() }
+            )
+            offlineController = controller
+            controller.start(viewModel: viewModel, engine: engine, comfort: store.comfort)
+        } else if let request {
+            startOnline(request: request, scenePhase: scenePhase)
+        }
+        observePlaybackPhase()
+    }
+
+    private func startOnline(request: PlaybackLaunchRequest, scenePhase: ScenePhase) {
+        viewModel.bindEnginePublishersIfNeeded()
+        viewModel.updateInitialScenePhase(scenePhase)
+        viewModel.onUnauthorized = { [weak self] in
+            guard let self else { return }
+            self.pipCoordinator?.forceStopPiPForRemoteHandoff()
+            self.viewModel.prepareForDismissal()
+            self.store.unpairDevice()
+            self.onDismiss()
+        }
+        viewModel.onServerUnreachable = { [weak store] in
+            _ = await store?.probeAndFailoverServerURLIfNeeded()
+            return store?.makeClient()
+        }
+        viewModel.remoteCommandHandler.onRemoteDismissRequested = { [weak self] in
+            self?.pipCoordinator?.forceStopPiPForRemoteHandoff()
+            self?.close()
+        }
+        store.core.registerActivePlayerEventHandler(token: eventToken) { [weak viewModel] event in
+            viewModel?.handleDeviceSocketEvent(event) ?? false
+        }
+        viewModel.start(request: request, client: store.makeClient())
+    }
+
+    // MARK: - Phase and End of Stream
+
+    private func observePlaybackPhase() {
+        withObservationTracking {
+            _ = viewModel.playbackPhase
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, !self.didTeardown else { return }
+                self.handlePhase(self.viewModel.playbackPhase)
+                self.observePlaybackPhase()
+            }
+        }
+    }
+
+    private func handlePhase(_ phase: LunaPlaybackPhase) {
+        guard phase != handledPhase else { return }
+        handledPhase = phase
+        offlineController?.recordPhaseChange(phase, viewModel: viewModel, engine: engine)
+        if phase == .ended { handleEndOfStream() }
+    }
+
+    private func handleEndOfStream() {
+        let next = isOfflineMode ? nil : viewModel.activeSession?.nextEpisode
+        let action = PlaybackEndPolicy.resolve(
+            isTransitionInFlight: viewModel.isResolving || viewModel.isSwitchingSource,
+            isRestoringFromBackground: viewModel.isRestoringFromBackground,
+            endedPrematurely: viewModel.didPlaybackEndPrematurely
+                || offlineController?.isInterruptedEnd(viewModel: viewModel, engine: engine) == true,
+            sleepsAfterEpisode: viewModel.sleepTimer.suppressesAutoPlayNextEpisode,
+            autoPlayEnabled: store.comfort.autoPlayNextEpisode,
+            hasNextEpisode: next != nil
+        )
+        switch action {
+        case .stay:
+            return
+        case .completeForSleepTimer:
+            _ = viewModel.sleepTimer.consumeEpisodeEnd()
+            UIApplication.shared.isIdleTimerDisabled = false
+            saveProgress(completed: true)
+            close()
+        case .playNext:
+            if let next { viewModel.playNextEpisode(next) }
+        case .close:
+            close()
+        }
+    }
+
+    // MARK: - Sleep Timer and Progress
+
+    private func configureSleepTimer() {
+        viewModel.sleepTimer.onTimedExpiration = { [weak self] in
+            guard let self else { return }
+            UIApplication.shared.isIdleTimerDisabled = false
+            if let offline = self.offlineController {
+                offline.flushProgress(viewModel: self.viewModel, engine: self.engine, completed: false)
+            } else {
+                self.recordStopReceipt(completed: false)
+            }
+        }
+    }
+
+    private func saveProgress(completed: Bool) {
+        if let offlineController {
+            offlineController.flushProgress(viewModel: viewModel, engine: engine, completed: completed)
+            return
+        }
+        recordStopReceipt(completed: completed)
+        Task { @MainActor [viewModel] in
+            _ = await viewModel.qosReporter.sendHeartbeatOnce(
+                overrideState: completed ? "stopped" : "paused",
+                completed: completed
+            )
+        }
+    }
+
+    private func recordStopReceipt(completed: Bool) {
+        let snapshot = viewModel.sessionController.captureStopSnapshot()
+        guard let itemId = snapshot.itemId, !itemId.isEmpty else { return }
+        store.recordPlaybackStopReceipt(PlaybackStopReceipt(
+            itemId: itemId,
+            tmdbId: snapshot.tmdbId,
+            mediaType: snapshot.mediaType,
+            seasonNumber: snapshot.seasonNumber,
+            episodeNumber: snapshot.episodeNumber,
+            positionSeconds: completed ? max(snapshot.finalPos, snapshot.finalDur) : snapshot.finalPos,
+            durationSeconds: snapshot.finalDur,
+            completed: completed,
+            recordedAt: Date()
+        ))
+    }
+
+    /// The Picture in Picture window was closed without returning to the app.
+    func flushForBackgroundClose() {
+        if let offlineController {
+            let ended = viewModel.playbackPhase == .ended
+                && !offlineController.isInterruptedEnd(viewModel: viewModel, engine: engine)
+            offlineController.flushProgress(viewModel: viewModel, engine: engine, completed: ended)
+        } else {
+            Task { @MainActor [viewModel] in
+                _ = await viewModel.qosReporter.sendHeartbeatOnce(overrideState: "paused")
+            }
+        }
+    }
+
+    // MARK: - Close and Teardown
+
+    func close() {
+        guard let pipCoordinator else {
+            onDismiss()
+            return
+        }
+        guard !pipCoordinator.isStartingPictureInPicture else { return }
+        if pipCoordinator.didDismissFullscreenForPiP {
+            pipCoordinator.stopAndFinalizeActivePiPIfNeeded(ifDifferentFrom: nil)
+            return
+        }
+        pipCoordinator.prepareForExplicitClose(targetID: target.id)
+        if !isOfflineMode {
+            viewModel.prepareForDismissal()
+        }
+        onDismiss()
+    }
+
+    func teardown() {
+        guard !didTeardown else { return }
+        didTeardown = true
+        viewModel.sleepTimer.cancelTasks()
+        UIApplication.shared.isIdleTimerDisabled = false
+        if let offlineController {
+            offlineController.finalizeAndStop(viewModel: viewModel, engine: engine)
+            return
+        }
+        store.core.unregisterActivePlayerEventHandler(token: eventToken)
+        let store = store
+        let epochAtDisappear = store.pairingEpoch
+        let invalidatedItemId = viewModel.activeSession?.item.itemId ?? request?.itemId
+        let invalidatedTmdbId = viewModel.activeSession?.item.ids.tmdb ?? request?.preparedSession?.item.ids.tmdb
+        let hadActiveSession = viewModel.activeSession != nil
+        if hadActiveSession {
+            ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
+        }
+        viewModel.teardownAndStop(
+            forceResetDisplayCriteria: true,
+            onComplete: {
+                guard store.pairingEpoch == epochAtDisappear, hadActiveSession else { return }
+                ItemDetailMemoryCache.invalidate(itemId: invalidatedItemId, tmdbId: invalidatedTmdbId)
+                store.notifyContentMutated()
+            },
+            onStopReceipt: { receipt in
+                guard store.pairingEpoch == epochAtDisappear else { return }
+                store.recordPlaybackStopReceipt(receipt)
+            }
+        )
+    }
+}

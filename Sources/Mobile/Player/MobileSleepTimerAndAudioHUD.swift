@@ -1,106 +1,10 @@
 import Foundation
-import Observation
 import SwiftUI
 import UIKit
 import LunaEngine
 
-@MainActor
-@Observable
-final class MobileSleepTimerController {
-    private(set) var stateMachine = SleepTimerStateMachine()
-    private(set) var remainingBadgeText: String? = nil
-
-    @ObservationIgnored var onTimedExpiration: (@MainActor () -> Void)?
-    @ObservationIgnored var onAfterEpisodeCompleted: (@MainActor () -> Void)?
-    @ObservationIgnored var setIdleTimerDisabled: @MainActor (Bool) -> Void = {
-        UIApplication.shared.isIdleTimerDisabled = $0
-    }
-    @ObservationIgnored private var tickTask: Task<Void, Never>?
-
-    var selection: SleepTimerOption { stateMachine.selection }
-    var isActive: Bool { stateMachine.isActive }
-    var suppressesAutoPlayNextEpisode: Bool { stateMachine.suppressesAutoPlayNextEpisode }
-
-    func select(_ option: SleepTimerOption, now: Date = Date()) {
-        stopTicker()
-        stateMachine.select(option, now: now)
-        remainingBadgeText = stateMachine.formattedRemainingBadge(at: now)
-        if option.durationSeconds != nil {
-            startTicker()
-        }
-    }
-
-    @discardableResult
-    func evaluateTick(now: Date = Date()) -> SleepTimerExpirationAction {
-        let action = stateMachine.evaluateTick(now: now)
-        remainingBadgeText = stateMachine.formattedRemainingBadge(at: now)
-        if action == .pauseAndFlushProgress {
-            stopTicker()
-            setIdleTimerDisabled(false)
-            onTimedExpiration?()
-        }
-        return action
-    }
-
-    @discardableResult
-    func handlePlaybackEnded() -> SleepTimerExpirationAction {
-        let action = stateMachine.evaluatePlaybackEnded()
-        if action == .completeEpisodeAndDismiss {
-            stopTicker()
-            remainingBadgeText = nil
-            setIdleTimerDisabled(false)
-            onAfterEpisodeCompleted?()
-        }
-        return action
-    }
-
-    func syncIdleTimer(
-        for phase: LunaPlaybackPhase,
-        isForegroundActive: Bool,
-        isResolving: Bool,
-        isScrubbing: Bool,
-        isPiPActive: Bool
-    ) {
-        guard isForegroundActive && !isPiPActive else {
-            setIdleTimerDisabled(false)
-            return
-        }
-        switch phase {
-        case .playing, .loading, .seeking, .rebuffering, .stalled:
-            setIdleTimerDisabled(true)
-        case .paused, .idle, .ended, .error:
-            setIdleTimerDisabled(isResolving || isScrubbing)
-        }
-    }
-
-    func cancel() {
-        stopTicker()
-        stateMachine.cancel()
-        remainingBadgeText = nil
-    }
-
-    private func startTicker() {
-        stopTicker()
-        tickTask = Task { @MainActor [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                guard !Task.isCancelled, let self else { return }
-                let action = self.evaluateTick(now: Date())
-                if action != .none || !self.stateMachine.isActive {
-                    return
-                }
-            }
-        }
-    }
-
-    private func stopTicker() {
-        tickTask?.cancel()
-        tickTask = nil
-    }
-}
-
 struct MobileSleepTimerSection: View {
-    let controller: MobileSleepTimerController
+    let controller: PlayerSleepTimerController
 
     private let columns = [
         GridItem(.adaptive(minimum: 94), spacing: 8),

@@ -282,11 +282,30 @@ final class MobileOfflinePlaybackController {
         }
     }
 
+    /// An end of stream well before the end of the file means the download is incomplete or damaged,
+    /// so it must not be saved (and synced) as watched.
+    func isInterruptedEnd(viewModel: PlayerViewModel, engine: LunaPlaybackEngine) -> Bool {
+        NextEpisodeAutoAdvancePolicy.isPrematureEnd(
+            lastPositionSeconds: lastPosition(viewModel: viewModel, engine: engine),
+            engineDurationSeconds: engine.duration
+        )
+    }
+
+    private func lastPosition(viewModel: PlayerViewModel, engine: LunaPlaybackEngine) -> Double {
+        let observed = viewModel.sessionController.lastObservedPosition
+            .flatMap { $0.sessionId == viewModel.activeSession?.sessionId ? $0.seconds : nil }
+        return max(0, observed ?? engine.currentTime)
+    }
+
     func recordPhaseChange(_ phase: LunaPlaybackPhase, viewModel: PlayerViewModel, engine: LunaPlaybackEngine) {
         if phase == .paused {
             recordCurrentProgress(engine: engine, viewModel: viewModel, completed: false)
         } else if phase == .ended {
-            recordCurrentProgress(engine: engine, viewModel: viewModel, completed: true)
+            let interrupted = isInterruptedEnd(viewModel: viewModel, engine: engine)
+            recordCurrentProgress(engine: engine, viewModel: viewModel, completed: !interrupted)
+            if interrupted {
+                viewModel.fatalError = "Den nedlastede filen stoppet før slutt. Slett den og last ned på nytt."
+            }
         }
     }
 
@@ -306,6 +325,7 @@ final class MobileOfflinePlaybackController {
         periodicSaveTask?.cancel()
         periodicSaveTask = nil
         let completed = viewModel.playbackPhase == .ended
+            && !isInterruptedEnd(viewModel: viewModel, engine: engine)
         recordCurrentProgress(engine: engine, viewModel: viewModel, completed: completed)
         UIApplication.shared.isIdleTimerDisabled = false
         viewModel.cancelAllSessionTasks()
@@ -340,7 +360,10 @@ final class MobileOfflinePlaybackController {
         completed: Bool,
         isPeriodic: Bool = false
     ) {
-        let pos = max(0, engine.currentTime)
+        // After an end of stream the clock can already have jumped to the full duration.
+        let pos = viewModel.playbackPhase == .ended && !completed
+            ? lastPosition(viewModel: viewModel, engine: engine)
+            : max(0, engine.currentTime)
         let dur = max(0, max(viewModel.trackController.durationSeconds, manifest.mediaMetadata.runtimeSeconds ?? 0))
         guard completed || pos > 5 else { return }
         queue.recordProgress(

@@ -10,9 +10,12 @@ final class PlayerSleepTimerController {
     private(set) var remainingBadgeText: String?
 
     @ObservationIgnored weak var host: PlayerViewModel?
+    /// Lets a host save its own progress after a timed expiry has paused playback.
+    @ObservationIgnored var onTimedExpiration: (@MainActor () -> Void)?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
 
     var selection: SleepTimerOption { stateMachine.selection }
+    var isActive: Bool { stateMachine.isActive }
     var suppressesAutoPlayNextEpisode: Bool { stateMachine.suppressesAutoPlayNextEpisode }
 
     func select(_ option: SleepTimerOption, now: Date = Date()) {
@@ -40,6 +43,7 @@ final class PlayerSleepTimerController {
         host.restoreController.lastForegroundPlaybackWasPlaying = false
         host.transport.pause()
         host.qosReporter.showTransientBanner("Sovetimer · satt på pause")
+        onTimedExpiration?()
         Task { @MainActor [weak host] in
             await host?.qosReporter.sendHeartbeatOnce(overrideState: "paused")
         }

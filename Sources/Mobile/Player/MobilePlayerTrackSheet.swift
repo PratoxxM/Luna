@@ -4,7 +4,6 @@ import LunaEngine
 struct MobilePlayerTrackSheet: View {
     let viewModel: PlayerViewModel
     @Bindable var comfort: ComfortPreferences
-    let sleepTimerController: MobileSleepTimerController
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -34,7 +33,7 @@ struct MobilePlayerTrackSheet: View {
 
     private var bedroomAndDiagnosticsSection: some View {
         sectionCard("Soverom & diagnose") {
-            MobileSleepTimerSection(controller: sleepTimerController)
+            MobileSleepTimerSection(controller: viewModel.sleepTimer)
             Divider().overlay(LunaTheme.warmSpecular.opacity(0.08))
             Toggle(isOn: $comfort.showNerdHUD) {
                 Text("Teknisk oversikt (NerdHUD)")

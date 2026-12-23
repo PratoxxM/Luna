@@ -88,9 +88,20 @@ final class MobilePlayerAndPiPTests: XCTestCase {
         let onlineTarget = MobilePlayerLaunchTarget.online(
             PlaybackLaunchRequest(itemId: "movie:tmdb:603", title: "The Matrix")
         )
-        let mockTransport = MobileMockTransport()
-        let vm = PlayerViewModel(engine: engine, comfort: comfort, transport: mockTransport, bindOnInit: false)
-        let sleep = MobileSleepTimerController()
+        func makePlayback(_ target: MobilePlayerLaunchTarget) -> MobilePlayerSession {
+            MobilePlayerSession(
+                target: target,
+                request: nil,
+                offlineManifest: nil,
+                store: AppSessionStore(defaults: defaults),
+                engine: engine,
+                pipCoordinator: coordinator,
+                downloadManager: .shared,
+                progressQueue: OfflineProgressQueue(),
+                syncCoordinator: OfflineSyncCoordinator(queue: OfflineProgressQueue()),
+                onDismiss: {}
+            )
+        }
 
         var dismissCount = 0
         var restoreCount = 0
@@ -99,9 +110,7 @@ final class MobilePlayerAndPiPTests: XCTestCase {
 
         coordinator.attachActivePlayback(
             target: onlineTarget,
-            viewModel: vm,
-            offlineController: nil,
-            sleepTimerController: sleep,
+            playback: makePlayback(onlineTarget),
             onDismissFullscreen: { dismissCount += 1 },
             onRestoreFullscreen: { _ in restoreCount += 1 },
             onBackgroundCloseFlush: { bgFlushCount += 1 },
@@ -145,9 +154,7 @@ final class MobilePlayerAndPiPTests: XCTestCase {
         var offlineTeardown = 0
         coordinator.attachActivePlayback(
             target: offlineTarget,
-            viewModel: vm,
-            offlineController: nil,
-            sleepTimerController: sleep,
+            playback: makePlayback(offlineTarget),
             onDismissFullscreen: { offlineDismiss += 1 },
             onRestoreFullscreen: { _ in },
             onBackgroundCloseFlush: { offlineFlush += 1 },
@@ -165,49 +172,30 @@ final class MobilePlayerAndPiPTests: XCTestCase {
         XCTAssertNil(coordinator.retainedTarget)
     }
 
-    func testSleepTimerExpirationAndAfterEpisodeReleaseIdleTimer() {
-        let controller = MobileSleepTimerController()
-        var idleStates: [Bool] = []
-        controller.setIdleTimerDisabled = { idleStates.append($0) }
+    func testSharedSleepTimerWaitsForLoadThenPausesAndNotifiesHost() throws {
+        let (comfort, suite, defaults) = try makeIsolatedComfort()
+        defer { defaults.removePersistentDomain(forName: suite) }
 
-        var timedExpiredCount = 0
-        var afterEpisodeCount = 0
-        controller.onTimedExpiration = { timedExpiredCount += 1 }
-        controller.onAfterEpisodeCompleted = { afterEpisodeCount += 1 }
-
-        controller.syncIdleTimer(
-            for: .playing,
-            isForegroundActive: true,
-            isResolving: false,
-            isScrubbing: false,
-            isPiPActive: false
-        )
-        XCTAssertEqual(idleStates.last, true)
-
-        controller.syncIdleTimer(
-            for: .paused,
-            isForegroundActive: true,
-            isResolving: false,
-            isScrubbing: false,
-            isPiPActive: false
-        )
-        XCTAssertEqual(idleStates.last, false)
+        let engine = try LunaPlaybackEngine()
+        let transport = MobileMockTransport()
+        transport.state = .playing
+        let vm = PlayerViewModel(engine: engine, comfort: comfort, transport: transport, bindOnInit: false)
+        var expired = 0
+        vm.sleepTimer.onTimedExpiration = { expired += 1 }
 
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)
-        controller.select(.minutes15, now: t0)
-        XCTAssertEqual(controller.evaluateTick(now: t0.addingTimeInterval(300)), .none)
-        XCTAssertEqual(timedExpiredCount, 0)
-        XCTAssertEqual(controller.evaluateTick(now: t0.addingTimeInterval(900)), .pauseAndFlushProgress)
-        XCTAssertEqual(timedExpiredCount, 1)
-        XCTAssertEqual(idleStates.last, false)
+        vm.sleepTimer.select(.minutes15, now: t0)
+        vm.isResolving = true
+        vm.sleepTimer.evaluateTick(now: t0.addingTimeInterval(901))
+        XCTAssertEqual(expired, 0)
+        XCTAssertEqual(transport.pauseCallCount, 0)
 
-        controller.select(.afterEpisode, now: t0)
-        XCTAssertTrue(controller.suppressesAutoPlayNextEpisode)
-        XCTAssertEqual(controller.remainingBadgeText, "Etter episoden")
-        XCTAssertEqual(controller.handlePlaybackEnded(), .completeEpisodeAndDismiss)
-        XCTAssertEqual(afterEpisodeCount, 1)
-        XCTAssertEqual(idleStates.last, false)
-        XCTAssertNil(controller.remainingBadgeText)
+        vm.isResolving = false
+        vm.sleepTimer.evaluateTick(now: t0.addingTimeInterval(902))
+        XCTAssertEqual(expired, 1)
+        XCTAssertEqual(transport.pauseCallCount, 1)
+        XCTAssertFalse(vm.sleepTimer.isActive)
+        vm.cancelAllSessionTasks()
     }
 
     func testSonosAceDisconnectAutoPausesPlaybackAndShowsBanner() async throws {

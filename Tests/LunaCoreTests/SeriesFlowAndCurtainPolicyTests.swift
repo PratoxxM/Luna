@@ -638,4 +638,36 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
             )
         )
     }
+
+    func testEndOfStreamActionAndScreenAwakeRules() {
+        func action(
+            inFlight: Bool = false, restoring: Bool = false, premature: Bool = false,
+            sleeps: Bool = false, autoPlay: Bool = true, next: Bool = true
+        ) -> PlaybackEndAction {
+            PlaybackEndPolicy.resolve(
+                isTransitionInFlight: inFlight, isRestoringFromBackground: restoring,
+                endedPrematurely: premature, sleepsAfterEpisode: sleeps,
+                autoPlayEnabled: autoPlay, hasNextEpisode: next
+            )
+        }
+        XCTAssertEqual(action(), .playNext)
+        XCTAssertEqual(action(autoPlay: false), .close)
+        XCTAssertEqual(action(next: false), .close)
+        XCTAssertEqual(action(sleeps: true), .completeForSleepTimer)
+        XCTAssertEqual(action(premature: true, sleeps: true), .stay)
+        XCTAssertEqual(action(inFlight: true), .stay)
+        XCTAssertEqual(action(restoring: true), .stay)
+
+        func awake(_ phase: LunaPlaybackPhase, foreground: Bool = true, scrubbing: Bool = false, pip: Bool = false) -> Bool {
+            ScreenAwakePolicy.shouldKeepAwake(
+                phase: phase, isForegroundActive: foreground, isResolving: false,
+                isScrubbing: scrubbing, isPictureInPictureActive: pip
+            )
+        }
+        XCTAssertTrue(awake(.playing))
+        XCTAssertFalse(awake(.paused))
+        XCTAssertTrue(awake(.paused, scrubbing: true))
+        XCTAssertFalse(awake(.playing, foreground: false))
+        XCTAssertFalse(awake(.playing, pip: true))
+    }
 }
