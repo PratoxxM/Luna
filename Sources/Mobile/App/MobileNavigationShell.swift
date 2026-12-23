@@ -58,7 +58,7 @@ struct MobileNavigationShell: View {
     let onRetryConnection: () -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    @State private var selectedTab: MobileTab = .home
+    @State private var selectedTab: MobileTab
     @State private var iPadDetailPath = NavigationPath()
     @State private var showSettingsSheet = false
     @State private var activeOfflineManifest: OfflineDownloadManifest?
@@ -77,7 +77,8 @@ struct MobileNavigationShell: View {
         downloadManager: OfflineDownloadManager,
         progressQueue: OfflineProgressQueue,
         syncCoordinator: OfflineSyncCoordinator,
-        onRetryConnection: @escaping () -> Void
+        onRetryConnection: @escaping () -> Void,
+        initialTab: MobileTab = .home
     ) {
         self.session = session
         self.playbackEngine = playbackEngine
@@ -85,6 +86,7 @@ struct MobileNavigationShell: View {
         self.progressQueue = progressQueue
         self.syncCoordinator = syncCoordinator
         self.onRetryConnection = onRetryConnection
+        _selectedTab = State(initialValue: initialTab)
         _pipCoordinator = State(initialValue: MobilePiPCoordinator(engine: playbackEngine))
     }
 
@@ -177,7 +179,8 @@ struct MobileNavigationShell: View {
                     },
                     onRestoreFromPiP: { restoredTarget in
                         restoreTargetFromPiP(restoredTarget)
-                    }
+                    },
+                    onPlayNextOffline: playNextOffline
                 )
                 .interactiveDismissDisabled()
             }
@@ -223,6 +226,15 @@ struct MobileNavigationShell: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             routeClassification = PlayerAudioSessionCoordinator.shared.activeRouteClassification()
+        }
+    }
+
+    /// The finished cover must be gone before the next one can be presented.
+    private func playNextOffline(_ manifest: OfflineDownloadManifest) {
+        activeOfflineManifest = nil
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            activeOfflineManifest = manifest
         }
     }
 

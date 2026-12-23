@@ -26,6 +26,7 @@ final class MobilePlayerSession {
     private let progressQueue: OfflineProgressQueue
     private let syncCoordinator: OfflineSyncCoordinator
     private let onDismiss: @MainActor () -> Void
+    private let onPlayNextOffline: (@MainActor (OfflineDownloadManifest) -> Void)?
     private let eventToken = UUID()
     private var handledPhase: LunaPlaybackPhase = .idle
     private var didStart = false
@@ -43,7 +44,8 @@ final class MobilePlayerSession {
         downloadManager: OfflineDownloadManager,
         progressQueue: OfflineProgressQueue,
         syncCoordinator: OfflineSyncCoordinator,
-        onDismiss: @escaping @MainActor () -> Void
+        onDismiss: @escaping @MainActor () -> Void,
+        onPlayNextOffline: (@MainActor (OfflineDownloadManifest) -> Void)? = nil
     ) {
         self.target = target
         self.request = request
@@ -55,6 +57,7 @@ final class MobilePlayerSession {
         self.progressQueue = progressQueue
         self.syncCoordinator = syncCoordinator
         self.onDismiss = onDismiss
+        self.onPlayNextOffline = onPlayNextOffline
         // Views create throwaway instances on every re-evaluation, so publishers bind in `start`.
         self.viewModel = PlayerViewModel(engine: engine, comfort: store.comfort, bindOnInit: false)
     }
@@ -151,6 +154,7 @@ final class MobilePlayerSession {
 
     private func handleEndOfStream() {
         let next = isOfflineMode ? nil : viewModel.activeSession?.nextEpisode
+        let nextOffline = nextDownloadedEpisode
         let action = PlaybackEndPolicy.resolve(
             isTransitionInFlight: viewModel.isResolving || viewModel.isSwitchingSource,
             isRestoringFromBackground: viewModel.isRestoringFromBackground,
@@ -158,7 +162,7 @@ final class MobilePlayerSession {
                 || offlineController?.isInterruptedEnd(viewModel: viewModel, engine: engine) == true,
             sleepsAfterEpisode: viewModel.sleepTimer.suppressesAutoPlayNextEpisode,
             autoPlayEnabled: store.comfort.autoPlayNextEpisode,
-            hasNextEpisode: next != nil
+            hasNextEpisode: next != nil || nextOffline != nil
         )
         switch action {
         case .stay:
@@ -169,10 +173,23 @@ final class MobilePlayerSession {
             saveProgress(completed: true)
             close()
         case .playNext:
-            if let next { viewModel.playNextEpisode(next) }
+            if let next {
+                viewModel.playNextEpisode(next)
+            } else if let nextOffline, let onPlayNextOffline {
+                saveProgress(completed: true)
+                close()
+                onPlayNextOffline(nextOffline)
+            }
         case .close:
             close()
         }
+    }
+
+    /// Only while the player is on screen: Picture in Picture has no view to open the next file.
+    private var nextDownloadedEpisode: OfflineDownloadManifest? {
+        guard let offlineManifest, onPlayNextOffline != nil,
+              pipCoordinator?.didDismissFullscreenForPiP != true else { return nil }
+        return OfflineLibraryLookup.nextEpisode(after: offlineManifest, in: downloadManager.completedManifests)
     }
 
     // MARK: - Sleep Timer and Progress

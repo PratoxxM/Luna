@@ -399,6 +399,14 @@ final class OfflineDownloadAndSyncTests: XCTestCase {
     }
 
     func testDownloadPolicyFailuresQueueSpaceAndIntegrity() {
+        let episodes = [3, 1, 2].map {
+            TvEpisodeCard(itemId: "e\($0)", seasonNumber: 1, episodeNumber: $0, title: "E\($0)", watched: $0 == 1)
+        }
+        let pick = { (count: Int?) in
+            OfflineDownloadPolicy.nextEpisodesToDownload(episodes, count: count) { $0.itemId == "e3" }.map(\.itemId)
+        }
+        XCTAssertEqual(pick(nil), ["e2"])
+        XCTAssertEqual(pick(0), [])
         XCTAssertFalse(OfflineDownloadPolicy.isVisibleProgressChange(previousBytes: 100, newBytes: 105, totalBytes: 1_000))
         XCTAssertTrue(OfflineDownloadPolicy.isVisibleProgressChange(previousBytes: 100, newBytes: 110, totalBytes: 1_000))
         XCTAssertFalse(OfflineDownloadPolicy.isVisibleProgressChange(previousBytes: 0, newBytes: 4_000_000, totalBytes: 0))

@@ -48,6 +48,7 @@ final class OfflineDownloadManager {
     @ObservationIgnored var activeClientProvider: (() -> LunaCoreClient?)?
     @ObservationIgnored let serverHostLock = Mutex<String?>(nil)
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var ranOutOfSpace = false
     @ObservationIgnored private var usedBytesTask: Task<Void, Never>?
 
     init(
@@ -146,6 +147,7 @@ final class OfflineDownloadManager {
         serverHostLock.withLock { $0 = client.baseURL.host?.lowercased() }
         guard preparingItemIds.insert(itemId).inserted else { return false }
         activeErrorBanner = nil
+        ranOutOfSpace = false
         defer { preparingItemIds.remove(itemId) }
         do {
             let resolved = try await client.resolveOfflineDownload(
@@ -168,6 +170,7 @@ final class OfflineDownloadManager {
                 marginBytes: OfflineStorageStore.defaultSafetyMarginBytes
             ) else {
                 let needed = LunaByteFormatter.formatBinarySize(bytes: resolved.sizeBytes, gbDecimals: 1) ?? "—"
+                ranOutOfSpace = true
                 activeErrorBanner = "Ikke nok ledig plass på enheten (trenger minst \(needed) + 1 GB margin)."
                 return false
             }
@@ -225,17 +228,13 @@ final class OfflineDownloadManager {
     func enqueueNextUnwatchedEpisodes(
         detail: TvItemDetail,
         episodes: [TvEpisodeCard],
-        count: Int = 3,
+        count: Int? = 3,
         qualityProfile: OfflineQualityProfile,
         client: LunaCoreClient
     ) async -> Int {
-        let targets = episodes
-            .filter { !$0.watched && $0.isUpcoming != true && manifest(forItemId: $0.itemId) == nil }
-            .sorted {
-                if $0.seasonNumber != $1.seasonNumber { return $0.seasonNumber < $1.seasonNumber }
-                return $0.episodeNumber < $1.episodeNumber
-            }
-            .prefix(max(1, count))
+        let targets = OfflineDownloadPolicy.nextEpisodesToDownload(episodes, count: count) {
+            manifest(forItemId: $0.itemId) != nil
+        }
 
         var enqueued = 0
         for ep in targets {
@@ -253,6 +252,11 @@ final class OfflineDownloadManager {
                 client: client
             )
             if ok { enqueued += 1 }
+            if ranOutOfSpace {
+                // The rest will not fit either; say how far it got.
+                activeErrorBanner = "Lagt i kø: \(enqueued) av \(targets.count). Resten får ikke plass."
+                break
+            }
         }
         return enqueued
     }

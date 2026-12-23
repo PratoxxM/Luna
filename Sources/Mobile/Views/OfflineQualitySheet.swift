@@ -43,6 +43,13 @@ struct OfflineQualitySheet: View {
 
                 storageInfoRow
 
+                if request.isBatch, let availableBytes,
+                   selectedProfile.estimatedUpperBytes(isEpisode: true) * Int64(request.batchCount) > availableBytes {
+                    Text("Alle får kanskje ikke plass. Episodene lastes ned i rekkefølge så langt det går.")
+                        .font(LunaTheme.Font.caption)
+                        .foregroundStyle(LunaTheme.terracottaAlert)
+                }
+
                 Spacer(minLength: 8)
 
                 MobilePrimaryButton(

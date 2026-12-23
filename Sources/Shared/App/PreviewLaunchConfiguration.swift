@@ -149,9 +149,17 @@ public struct PreviewLaunchConfiguration: Equatable, Sendable {
     public let screen: PreviewScreenTarget
     public let focusDirection: PreviewFocusDirection?
 
-    public init(screen: PreviewScreenTarget, focusDirection: PreviewFocusDirection? = nil) {
+    /// The raw `-uiSnapshotState` value; several mobile states share one screen.
+    public let snapshotState: String?
+
+    public init(
+        screen: PreviewScreenTarget,
+        focusDirection: PreviewFocusDirection? = nil,
+        snapshotState: String? = nil
+    ) {
         self.screen = screen
         self.focusDirection = focusDirection
+        self.snapshotState = snapshotState
     }
 
     public static let current: PreviewLaunchConfiguration? = {
@@ -165,8 +173,13 @@ public struct PreviewLaunchConfiguration: Equatable, Sendable {
 
     /// Maps a `-uiSnapshotState <state>` value to its mock-data screen.
     public static func snapshot(state: String?) -> PreviewLaunchConfiguration? {
-        let screens: [String: PreviewScreenTarget] = ["home": .home, "detail": .detailMovie, "playback503": .playback503]
-        return state.flatMap { screens[$0] }.map { PreviewLaunchConfiguration(screen: $0) }
+        let screens: [String: PreviewScreenTarget] = [
+            "home": .home, "detail": .detailMovie, "playback503": .playback503,
+            "browse": .catalog, "library": .library, "search": .search, "downloads": .home,
+            "settings": .settings, "series": .detailSeasons, "offline": .home, "player-osd": .playerOsd
+        ]
+        guard let state, let screen = screens[state] else { return nil }
+        return PreviewLaunchConfiguration(screen: screen, snapshotState: state)
     }
 
     /// True only when a DEBUG build was launched for a screenshot.

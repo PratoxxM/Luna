@@ -96,6 +96,19 @@ public enum OfflineDownloadPolicy: Sendable {
         return availableBytes >= needed
     }
 
+    /// Unwatched, released episodes not downloaded yet, in order. `count == nil` means all of them.
+    public static func nextEpisodesToDownload(
+        _ episodes: [TvEpisodeCard],
+        count: Int?,
+        isDownloaded: (TvEpisodeCard) -> Bool
+    ) -> [TvEpisodeCard] {
+        let pending = episodes
+            .filter { !$0.watched && $0.isUpcoming != true && !isDownloaded($0) }
+            .sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
+        guard let count else { return pending }
+        return Array(pending.prefix(max(0, count)))
+    }
+
     /// Views only need a new value when the shown percentage moves.
     public static func isVisibleProgressChange(previousBytes: Int64, newBytes: Int64, totalBytes: Int64) -> Bool {
         guard totalBytes > 0 else { return abs(newBytes - previousBytes) >= 5_000_000 }

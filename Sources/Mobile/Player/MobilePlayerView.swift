@@ -41,7 +41,8 @@ struct MobilePlayerView: View {
         progressQueue: OfflineProgressQueue,
         syncCoordinator: OfflineSyncCoordinator,
         onDismiss: @escaping @MainActor () -> Void,
-        onRestoreFromPiP: @escaping @MainActor (MobilePlayerLaunchTarget) -> Void = { _ in }
+        onRestoreFromPiP: @escaping @MainActor (MobilePlayerLaunchTarget) -> Void = { _ in },
+        onPlayNextOffline: (@MainActor (OfflineDownloadManifest) -> Void)? = nil
     ) {
         self.request = request
         self.offlineManifest = offlineManifest
@@ -78,7 +79,8 @@ struct MobilePlayerView: View {
                 downloadManager: downloadManager,
                 progressQueue: progressQueue,
                 syncCoordinator: syncCoordinator,
-                onDismiss: onDismiss
+                onDismiss: onDismiss,
+                onPlayNextOffline: onPlayNextOffline
             ))
         }
     }

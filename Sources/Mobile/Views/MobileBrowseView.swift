@@ -6,6 +6,7 @@ struct MobileBrowseView: View {
     @Bindable var seriesViewModel: CatalogBrowseViewModel
 
     @State private var selectedKind: String = "movie"
+    @State private var showGenrePicker = false
 
     private var activeVM: CatalogBrowseViewModel {
         selectedKind == "series" ? seriesViewModel : moviesViewModel
@@ -25,33 +26,48 @@ struct MobileBrowseView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
+                        if !activeVM.realGenres.isEmpty {
+                            MobileFilterPill(
+                                title: activeVM.selectedGenreLabel.map(LunaCopy.localizedGenreLabel) ?? "Sjanger",
+                                isSelected: activeVM.selectedGenreSlug != nil
+                            ) {
+                                showGenrePicker = true
+                            }
+                        }
+                        MobileFilterPill(
+                            title: "Norsk",
+                            isSelected: activeVM.norskOnly
+                        ) {
+                            activeVM.norskOnly.toggle()
+                            reload()
+                        }
                         MobileFilterPill(
                             title: "Populært",
                             isSelected: activeVM.selectedSort == "popular"
                         ) {
                             activeVM.selectedSort = "popular"
-                            Task { await activeVM.handleActivation(session: session, isActive: true) }
+                            reload()
                         }
                         MobileFilterPill(
                             title: "Nyeste",
                             isSelected: activeVM.selectedSort == "newest"
                         ) {
                             activeVM.selectedSort = "newest"
-                            Task { await activeVM.handleActivation(session: session, isActive: true) }
+                            reload()
                         }
                         MobileFilterPill(
                             title: "Usett",
                             isSelected: activeVM.unwatchedOnly
                         ) {
                             activeVM.unwatchedOnly.toggle()
-                            Task { await activeVM.handleActivation(session: session, isActive: true) }
+                            reload()
                         }
                         MobileFilterPill(
                             title: "Lokalt",
                             isSelected: activeVM.localOnly
                         ) {
                             activeVM.localOnly.toggle()
-                            Task { await activeVM.handleActivation(session: session, isActive: true) }
+                            reload()
                         }
                     }
                     .padding(.horizontal, 16)
@@ -107,8 +123,27 @@ struct MobileBrowseView: View {
         .background(MobileAmbientBackground())
         .navigationTitle("Utforsk")
         .navigationBarTitleDisplayMode(.inline)
+        .refreshable {
+            await activeVM.loadFirstPage(forceNetwork: true, session: session)
+        }
+        .onChange(of: session.catalogRefreshNonce) { _, nonce in
+            activeVM.handleHomeRefreshNonceChange(nonce, isActiveTab: true, session: session)
+        }
+        .sheet(isPresented: $showGenrePicker) {
+            MobileGenrePickerSheet(viewModel: activeVM, session: session) { chip in
+                activeVM.selectedGenreSlug = chip?.slug
+                activeVM.selectedGenreLabel = chip?.label
+                reload()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationBackground(LunaTheme.surfacePanel)
+        }
         .task(id: selectedKind) {
             await activeVM.handleActivation(session: session, isActive: true)
         }
+    }
+
+    private func reload() {
+        Task { await activeVM.handleActivation(session: session, isActive: true) }
     }
 }

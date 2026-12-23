@@ -69,6 +69,7 @@ struct LunaMobileApp: App {
     private func snapshotRoot(_ preview: PreviewLaunchConfiguration) -> some View {
         MobileSnapshotRootView(
             screen: preview.screen,
+            state: preview.snapshotState,
             session: session,
             playbackEngine: playbackEngine,
             downloadManager: downloadManager,

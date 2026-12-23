@@ -11,6 +11,7 @@ struct MobileDetailView: View {
 
     @State var viewModel: MediaDetailViewModel
     @State private var qualityRequest: OfflineQualityRequest?
+    @State private var showBatchChoice = false
     @State var handoff: TVHandoffController?
     @State private var showHandoffSheet = false
 
@@ -263,28 +264,7 @@ struct MobileDetailView: View {
                         }
                     )
                 } else {
-                    MobileSecondaryButton(
-                        title: "Last ned neste 3 usette",
-                        systemImage: "arrow.down.circle"
-                    ) {
-                        qualityRequest = OfflineQualityRequest(
-                            title: detail.title,
-                            isEpisode: true,
-                            isBatch: true,
-                            batchCount: 3
-                        ) { profile in
-                            guard let client = session.makeClient() else { return }
-                            Task {
-                                await downloadManager.enqueueNextUnwatchedEpisodes(
-                                    detail: detail,
-                                    episodes: viewModel.episodes,
-                                    count: 3,
-                                    qualityProfile: profile,
-                                    client: client
-                                )
-                            }
-                        }
-                    }
+                    batchDownloadButton(detail)
                 }
 
                 if let overview = detail.overviewNo ?? detail.overview ?? detail.overviewEn,
@@ -299,6 +279,44 @@ struct MobileDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 32)
+        }
+    }
+
+    private func batchDownloadButton(_ detail: TvItemDetail) -> some View {
+        let pending = OfflineDownloadPolicy.nextEpisodesToDownload(viewModel.episodes, count: nil) {
+            downloadManager.manifest(forItemId: $0.itemId) != nil
+        }.count
+        return MobileSecondaryButton(title: "Last ned episoder…", systemImage: "arrow.down.circle") {
+            showBatchChoice = true
+        }
+        .disabled(pending == 0)
+        .confirmationDialog("Last ned usette episoder", isPresented: $showBatchChoice, titleVisibility: .visible) {
+            ForEach([3, 5, 10].filter { $0 < pending }, id: \.self) { count in
+                Button("Neste \(count)") { requestBatch(detail, count: count) }
+            }
+            if pending > 0 {
+                Button("Resten av sesongen (\(pending))") { requestBatch(detail, count: pending) }
+            }
+        }
+    }
+
+    private func requestBatch(_ detail: TvItemDetail, count: Int) {
+        qualityRequest = OfflineQualityRequest(
+            title: detail.title,
+            isEpisode: true,
+            isBatch: true,
+            batchCount: count
+        ) { profile in
+            guard let client = session.makeClient() else { return }
+            Task {
+                await downloadManager.enqueueNextUnwatchedEpisodes(
+                    detail: detail,
+                    episodes: viewModel.episodes,
+                    count: count,
+                    qualityProfile: profile,
+                    client: client
+                )
+            }
         }
     }
 

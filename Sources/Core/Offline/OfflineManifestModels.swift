@@ -27,6 +27,16 @@ public enum OfflineQualityProfile: String, Codable, CaseIterable, Identifiable, 
         }
     }
 
+    /// Upper end of the range in `estimatedSizeRangeLabel`, for warning before a batch.
+    public func estimatedUpperBytes(isEpisode: Bool) -> Int64 {
+        switch (self, isEpisode) {
+        case (.travel, false): return 7_000_000_000
+        case (.travel, true): return 2_500_000_000
+        case (.oledHdr, false): return 22_000_000_000
+        case (.oledHdr, true): return 6_000_000_000
+        }
+    }
+
     public func estimatedSizeRangeLabel(isEpisode: Bool) -> String {
         switch (self, isEpisode) {
         case (.travel, false): return "Ca. 3–7 GB per film"

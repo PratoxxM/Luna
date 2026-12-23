@@ -38,6 +38,8 @@ final class PreviewFixturesAndRoutesTests: XCTestCase {
         XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "home")?.screen, .home)
         XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "detail")?.screen, .detailMovie)
         XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "playback503")?.screen, .playback503)
+        XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "downloads")?.snapshotState, "downloads")
+        XCTAssertEqual(PreviewLaunchConfiguration.snapshot(state: "player-osd")?.screen, .playerOsd)
         XCTAssertNil(PreviewLaunchConfiguration.snapshot(state: nil))
         XCTAssertNil(PreviewLaunchConfiguration.snapshot(state: "tull"))
     }
