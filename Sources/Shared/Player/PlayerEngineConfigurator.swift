@@ -178,6 +178,7 @@ enum PlayerEngineConfigurator {
         options.recognizesBitmapSubtitleText = comfort.recognizesBitmapSubtitleText
         options.serveIFramePlaylist = false
         options.declaredDurationSeconds = cfg.declaredDurationSeconds ?? session.stream.declaredDurationSeconds
+        options.sharesSourceBytes = cfg.sharesSourceBytes ?? false
 
         profile.apply(to: &options)
 

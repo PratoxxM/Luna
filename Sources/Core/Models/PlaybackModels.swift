@@ -215,6 +215,7 @@ public struct TvAetherConfig: Codable, Equatable, Sendable {
     public let generatesBackgroundScrubPreviews: Bool?
     public let maxConcurrentSourceRequests: Int?
     public let declaredDurationSeconds: Double?
+    public let sharesSourceBytes: Bool?
 
     public init(
         preferDualLayerDolbyVision: Bool,
@@ -234,8 +235,10 @@ public struct TvAetherConfig: Codable, Equatable, Sendable {
         lowResUpscaleMode: String? = nil,
         upscalesFullHDVideo: Bool? = nil,
         autoPlayNextEpisode: Bool? = nil,
-        smartNordicSubtitleRule: Bool? = nil
+        smartNordicSubtitleRule: Bool? = nil,
+        sharesSourceBytes: Bool? = nil
     ) {
+        self.sharesSourceBytes = sharesSourceBytes
         self.preferDualLayerDolbyVision = preferDualLayerDolbyVision
         self.foldsDolbyVisionFEL = foldsDolbyVisionFEL
         self.dolbyVisionHandling = dolbyVisionHandling

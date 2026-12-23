@@ -184,6 +184,7 @@ public struct LunaLoadConfiguration: Equatable, Sendable {
     public var confirmAtmos: Bool = false
     public var maxConcurrentSourceRequests: Int?
     public var declaredDurationSeconds: Double?
+    public var sharesSourceBytes: Bool = false
     public var untaggedVideoColor: LunaUntaggedVideoColor = .standard
     public var inverseTelecine: LunaInverseTelecineMode = .off
     public var upscalesLowResolutionVideo: Bool = false

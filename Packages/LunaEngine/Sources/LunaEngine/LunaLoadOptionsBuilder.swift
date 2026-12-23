@@ -32,7 +32,7 @@ internal enum LunaLoadOptionsBuilder {
         // lossless TrueHD Atmos / DTS:X height-channel reconstruction and AudioShaping.
         options.audioBitstreamPassthroughCodecs = []
         options.audioBitstreamDTSHDHighBitRate = false
-        options.sharesSourceBytes = false
+        options.sharesSourceBytes = config.sharesSourceBytes
         options.audioDelaySeconds = config.audioDelaySeconds
         options.audioShaping = config.audioShaping.toAether()
         switch config.objectAudioRendering {
