@@ -8,6 +8,14 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Require an Apple silicon runner
+      shell: bash
+      run: |
+        if [ "$(uname -m)" != "arm64" ]; then
+          echo "::error::AetherEngine needs Apple silicon, but this runner is $(uname -m)."
+          exit 1
+        fi
+
     - name: Select newest Xcode (26.2+ / 27) with requested SDK
       shell: bash
       env:

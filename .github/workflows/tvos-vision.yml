@@ -7,14 +7,17 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "GitHub-hosted macOS runner label (default: xcode-27)"
+        description: "GitHub-hosted Apple silicon runner (AetherEngine does not build on Intel)"
         required: false
         default: "xcode-27"
-        type: string
+        type: choice
+        options:
+          - xcode-27
+          - macos-26
       screens:
-        description: "Comma-separated screen list (default: 6 core screens) or 'all' for all preview screens"
+        description: "Comma-separated screen list (default: 11 core screens) or 'all' for all preview screens"
         required: false
-        default: "home,catalog,library,details,player-osd,settings"
+        default: "home,catalog,catalog-scrolled,search,search-results,library,details,detail-movie,settings,player-osd,player-sleep"
         type: string
       preview_focus:
         description: "Optional --preview-focus direction (up, down, left, right, select)"
@@ -47,27 +50,14 @@ jobs:
   linux-core-tests:
     name: LunaCoreTests (Linux Swift 6.2)
     runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/swift:6.2
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Cache Linux SwiftPM build artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .build
-            Packages/LunaEngineCore/.build
-          key: linux-spm-${{ hashFiles('Package.swift', 'Packages/LunaEngineCore/Package.swift') }}
-          restore-keys: |
-            linux-spm-
-
       - name: Run LunaCoreTests on Linux
-        run: |
-          swift test --package-path Packages/LunaEngineCore
-          swift test
+        uses: ./.github/actions/linux-core-tests
 
   tvos-screenshots:
     name: Build & Capture 4K (@2x) Simulator Screens
@@ -174,7 +164,7 @@ jobs:
           mkdir -p .ci-screenshots
           BUNDLE_ID="local.lunacore.luna"
 
-          DEFAULT_SCREENS="home,catalog,library,details,player-osd,settings"
+          DEFAULT_SCREENS="home,catalog,catalog-scrolled,search,search-results,library,details,detail-movie,settings,player-osd,player-sleep"
           COMMIT_MSG="$(git log -1 --pretty=%B 2>/dev/null || true)"
           RAW_SCREENS="${INPUT_SCREENS}"
           if [ -z "$RAW_SCREENS" ]; then
@@ -185,7 +175,7 @@ jobs:
             fi
           fi
 
-          ALL_SCREENS="onboarding home home-poster catalog catalog-series custom-row person library search details detail-movie detail-source-picker detail-seasons detail-more detail-overview detail-delete settings settings-subtitles settings-audio settings-diagnostics player-curtain player-nerd-hud player-osd player-scrub player-subtitles player-audio player-source player-picture player-next-episode player-error"
+          ALL_SCREENS="onboarding home home-poster catalog catalog-series custom-row person library search details detail-movie detail-source-picker detail-seasons detail-more detail-overview detail-delete settings settings-subtitles settings-audio settings-diagnostics player-curtain player-nerd-hud player-osd player-scrub player-subtitles player-audio player-source player-picture player-next-episode player-error playback503"
           RUN_ALL=0
           if [ "$(printf '%s' "$RAW_SCREENS" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" = "all" ]; then
             RUN_ALL=1
@@ -232,20 +222,29 @@ jobs:
             ls -lh "$out_file"
           }
 
+          # Some captures are a screen plus one move of focus.
+          capture_named() {
+            case "$1" in
+              search-focused)   capture_screen "search" "select" "$1" ;;
+              search-results)   capture_screen "search" "down" "$1" ;;
+              catalog-scrolled) capture_screen "catalog" "down" "$1" ;;
+              player-sleep)     capture_screen "player-audio" "select" "$1" ;;
+              *)                capture_screen "$1" "$PREVIEW_FOCUS" "$1" ;;
+            esac
+          }
+
           for SCREEN in $SCREEN_LIST; do
             if ! [[ "$SCREEN" =~ ^[a-z0-9_-]+$ ]]; then
               echo "::error::Invalid preview screen identifier: $SCREEN"
               exit 1
             fi
-            if [ "$SCREEN" = "search-focused" ]; then
-              capture_screen "search" "select" "search-focused"
-            else
-              capture_screen "$SCREEN" "$PREVIEW_FOCUS" "$SCREEN"
-            fi
+            capture_named "$SCREEN"
           done
 
           if [ "$RUN_ALL" -eq 1 ] && [ -z "$PREVIEW_FOCUS" ]; then
-            capture_screen "search" "select" "search-focused"
+            for SCREEN in search-focused search-results catalog-scrolled player-sleep; do
+              capture_named "$SCREEN"
+            done
           fi
 
           xcrun simctl terminate "$TVOS_SIM_UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true

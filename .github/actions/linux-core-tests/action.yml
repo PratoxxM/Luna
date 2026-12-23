@@ -1,0 +1,33 @@
+name: "Linux Swift 6.2 core tests"
+description: "Runs LunaEngineCore + LunaCore tests in the official Swift image, pulled with retries and a second registry."
+runs:
+  using: "composite"
+  steps:
+    - name: Cache Linux SwiftPM build artifacts
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .build-linux
+        key: linux-spm-v2-${{ hashFiles('Package.swift', 'Packages/LunaEngineCore/Package.swift') }}
+        restore-keys: |
+          linux-spm-v2-
+
+    - name: Pull Swift image
+      shell: bash
+      run: |
+        set -euo pipefail
+        for DELAY in 10 30 60 0; do
+          for IMAGE in public.ecr.aws/docker/library/swift:6.2 docker.io/library/swift:6.2; do
+            if docker pull --quiet "$IMAGE"; then
+              docker tag "$IMAGE" swift:6.2
+              exit 0
+            fi
+            echo "::warning::Could not pull ${IMAGE}"
+          done
+          sleep "$DELAY"
+        done
+        echo "::error::The Swift image is unavailable from both registries"
+        exit 1
+
+    - name: Run LunaCoreTests on Linux
+      shell: bash
+      run: ./scripts/test-core.sh

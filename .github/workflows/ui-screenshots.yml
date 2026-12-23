@@ -1,13 +1,17 @@
 name: UI Screenshots
 
+# iPhone and iPad only. tvOS screens come from tvos-vision.yml.
 on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "GitHub-hosted macOS runner label (default: xcode-27)"
+        description: "GitHub-hosted Apple silicon runner (AetherEngine does not build on Intel)"
         required: false
         default: "xcode-27"
-        type: string
+        type: choice
+        options:
+          - xcode-27
+          - macos-26
 
 permissions:
   contents: read
@@ -18,75 +22,60 @@ concurrency:
 
 jobs:
   screenshots:
-    name: ${{ matrix.platform }} screenshots
+    name: iPhone & iPad screenshots
     runs-on: ${{ inputs.runner || 'xcode-27' }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - platform: tvOS
-            scheme: Luna
-            sdk: appletvos
-            device: Apple TV 4K
-            products: Debug-appletvsimulator
-            app: Luna.app
-          - platform: iOS
-            scheme: LunaMobile
-            sdk: iphoneos
-            device: 'iPhone \d+'
-            products: Debug-iphonesimulator
-            app: LunaMobile.app
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Setup Xcode & XcodeGen
+      - name: Setup iOS Xcode & XcodeGen
         uses: ./.github/actions/setup-tvos-xcode
         with:
-          sdk: ${{ matrix.sdk }}
+          sdk: iphoneos
+
+      - name: Cache SwiftPM & Compilation Cache (iOS Simulator)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm
+            build/SourcePackages
+            build-ios-tests/CompilationCache.noindex
+            ~/Library/Developer/Xcode/DerivedData/CompilationCache.noindex
+          key: ios-sim-cache-${{ runner.os }}-${{ hashFiles('Packages/LunaEngine/Package.swift', 'Packages/LunaEngineCore/Package.swift', 'project.yml') }}
+          restore-keys: |
+            ios-sim-cache-${{ runner.os }}-
 
       - name: Generate Luna.xcodeproj from project.yml
         run: xcodegen generate
 
-      - name: Build unsigned for Simulator
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          SCHEME: ${{ matrix.scheme }}
-          DEVICE: ${{ matrix.device }}
+      - name: Create iPhone and iPad simulators
         run: |
           set -euo pipefail
-          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, os, re, sys
-          found = []
-          for runtime, devices in json.load(sys.stdin)["devices"].items():
-              if os.environ["PLATFORM"] not in runtime:
-                  continue
-              version = tuple(int(x) for x in re.findall(r"\d+", runtime))
-              for dev in devices:
-                  name = dev.get("name", "")
-                  if dev.get("isAvailable") and re.match(os.environ["DEVICE"], name) and "1080p" not in name:
-                      found.append((version, name, dev["udid"]))
-          found.sort(reverse=True)
-          print(found[0][2] if found else "")
-          ')
-          if [ -z "$SIM_UDID" ]; then
-            echo "::error::No available ${DEVICE} simulator on runner"
-            exit 1
-          fi
-          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+          xcrun simctl list -j > simctl.json
+          for FAMILY in iphone ipad; do
+            CHOICE="$(python3 ci/pick_ios_simulator.py "$FAMILY" < simctl.json)"
+            IFS='|' read -r TYPE RUNTIME NAME <<< "$CHOICE"
+            UDID="$(xcrun simctl create "Luna screenshots ${FAMILY}" "$TYPE" "$RUNTIME")"
+            echo "::notice::${FAMILY}: ${NAME} on ${RUNTIME##*.}"
+            echo "${FAMILY}_udid=${UDID}" >> "$GITHUB_ENV"
+          done
 
+      - name: Build unsigned for Simulator
+        run: |
+          set -euo pipefail
           set +e
           xcodebuild build \
             -project Luna.xcodeproj \
-            -scheme "$SCHEME" \
+            -scheme LunaMobile \
             -configuration Debug \
-            -destination "platform=${PLATFORM} Simulator,id=${SIM_UDID}" \
-            -derivedDataPath build-vision \
+            -destination "platform=iOS Simulator,id=${iphone_udid}" \
+            -derivedDataPath build-ios-tests \
             -clonedSourcePackagesDirPath build/SourcePackages \
             COMPILER_INDEX_STORE_ENABLE=NO \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            COMPILATION_CACHE_ENABLE_CACHING=YES \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO > xcodebuild-screens.log 2>&1
@@ -98,29 +87,65 @@ jobs:
           fi
 
       - name: Capture one PNG per state
-        env:
-          PLATFORM: ${{ matrix.platform }}
-          APP_PATH: build-vision/Build/Products/${{ matrix.products }}/${{ matrix.app }}
         run: |
           set -euo pipefail
           BUNDLE_ID="local.lunacore.luna"
-          xcrun simctl shutdown all >/dev/null 2>&1 || true
-          xcrun simctl boot "$SIM_UDID"
-          xcrun simctl bootstatus "$SIM_UDID" -b
-          xcrun simctl install booted "$APP_PATH"
+          APP_PATH="build-ios-tests/Build/Products/Debug-iphonesimulator/LunaMobile.app"
           mkdir -p .ci-screenshots
-          for STATE in home detail playback503; do
-            xcrun simctl terminate booted "$BUNDLE_ID" >/dev/null 2>&1 || true
-            xcrun simctl launch booted "$BUNDLE_ID" -uiSnapshotState "$STATE"
-            sleep 6
-            xcrun simctl io booted screenshot ".ci-screenshots/${PLATFORM}-${STATE}.png"
-          done
-          xcrun simctl shutdown "$SIM_UDID"
+
+          prepare() {
+            xcrun simctl boot "$1"
+            xcrun simctl bootstatus "$1" -b
+            xcrun simctl status_bar "$1" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3
+            xcrun simctl install "$1" "$APP_PATH"
+          }
+
+          # capture <udid> <family> <portrait|landscape> <states...>
+          capture() {
+            local udid="$1" family="$2" orientation="$3"
+            shift 3
+            local sideways=NO suffix=""
+            if [ "$orientation" = "landscape" ]; then sideways=YES; suffix="-landscape"; fi
+            for STATE in "$@"; do
+              local file=".ci-screenshots/${family}-${STATE}${suffix}.png"
+              xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
+              xcrun simctl launch "$udid" "$BUNDLE_ID" -uiSnapshotState "$STATE" -uiSnapshotLandscape "$sideways"
+              sleep 6
+              xcrun simctl io "$udid" screenshot "$file"
+              local width height
+              width="$(sips -g pixelWidth "$file" | awk '/pixelWidth:/ {print $2}')"
+              height="$(sips -g pixelHeight "$file" | awk '/pixelHeight:/ {print $2}')"
+              # The simulator hands over the panel as it is mounted, not as it is held.
+              if [ "$sideways" = "YES" ] && [ "$width" -lt "$height" ]; then
+                sips -r 270 "$file" >/dev/null
+              fi
+              echo "Captured ${file}: ${width}x${height}"
+            done
+            xcrun simctl terminate "$udid" "$BUNDLE_ID" >/dev/null 2>&1 || true
+          }
+
+          prepare "$iphone_udid"
+          capture "$iphone_udid" iphone portrait \
+            home browse library search downloads settings detail series offline player-osd playback503 handoff
+          capture "$iphone_udid" iphone landscape player-osd
+          xcrun simctl shutdown "$iphone_udid"
+
+          prepare "$ipad_udid"
+          capture "$ipad_udid" ipad portrait home browse library downloads settings detail series player-osd handoff
+          # A resizable iPad app cannot always turn itself, so turn the simulated device as well.
+          open -a Simulator --args -CurrentDeviceUDID "$ipad_udid" || true
+          sleep 10
+          osascript -e 'tell application "System Events" to tell process "Simulator" to click menu item "Rotate Left" of menu "Device" of menu bar 1' \
+            || echo "::warning::Could not rotate the iPad simulator from the menu"
+          sleep 3
+          capture "$ipad_udid" ipad landscape home browse library search settings series player-osd
+          xcrun simctl shutdown "$ipad_udid"
 
       - name: Upload screenshots
-        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-screenshots-${{ matrix.platform }}
+          name: ui-screenshots-iOS
           path: .ci-screenshots/*.png
           include-hidden-files: true
           if-no-files-found: error

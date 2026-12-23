@@ -18,13 +18,19 @@ on:
       - ".github/workflows/build-ios.yml"
       - ".github/workflows/testflight.yml"
       - ".github/workflows/tvos-vision.yml"
+      - ".github/workflows/ui-screenshots.yml"
+      - "Package.swift"
+      - "ci/pick_ios_simulator.py"
   workflow_dispatch:
     inputs:
       runner:
-        description: "GitHub-hosted macOS runner label (default: xcode-27)"
+        description: "GitHub-hosted Apple silicon runner (AetherEngine does not build on Intel)"
         required: false
         default: "xcode-27"
-        type: string
+        type: choice
+        options:
+          - xcode-27
+          - macos-26
       build_number:
         description: "Optional CFBundleVersion override (defaults to <commit-count>.<run-number>)"
         required: false
@@ -58,27 +64,14 @@ jobs:
   linux-core-tests:
     name: LunaCoreTests (Linux Swift 6.2)
     runs-on: ubuntu-latest
-    container: public.ecr.aws/docker/library/swift:6.2
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Cache Linux SwiftPM build artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            .build
-            Packages/LunaEngineCore/.build
-          key: linux-spm-${{ hashFiles('Package.swift', 'Packages/LunaEngineCore/Package.swift') }}
-          restore-keys: |
-            linux-spm-
-
       - name: Run LunaCoreTests on Linux
-        run: |
-          swift test --package-path Packages/LunaEngineCore
-          swift test
+        uses: ./.github/actions/linux-core-tests
 
   testflight-ios:
     name: Archive, Sign & Upload iOS IPA to TestFlight
