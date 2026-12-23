@@ -35,7 +35,7 @@ jobs:
           - platform: iOS
             scheme: LunaMobile
             sdk: iphoneos
-            device: iPhone
+            device: 'iPhone \d+'
             products: Debug-iphonesimulator
             app: LunaMobile.app
 
@@ -67,7 +67,7 @@ jobs:
               version = tuple(int(x) for x in re.findall(r"\d+", runtime))
               for dev in devices:
                   name = dev.get("name", "")
-                  if dev.get("isAvailable") and os.environ["DEVICE"] in name and "1080p" not in name:
+                  if dev.get("isAvailable") and re.match(os.environ["DEVICE"], name) and "1080p" not in name:
                       found.append((version, name, dev["udid"]))
           found.sort(reverse=True)
           print(found[0][2] if found else "")
