@@ -124,7 +124,9 @@ struct LunaMobileApp: App {
         syncCoordinator.onUnauthorized = { [weak sessionStore] in
             sessionStore?.unpairDevice()
         }
+        let downloads = downloadManager
         networkMonitor.onBecameSatisfied = {
+            downloads.handleNetworkBecameAvailable()
             Task { await refreshReachabilityAndSync() }
         }
     }

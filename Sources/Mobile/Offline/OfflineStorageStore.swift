@@ -80,10 +80,6 @@ struct OfflineStorageStore: Sendable {
         downloadDirectory(for: manifest.downloadId).appendingPathComponent(manifest.localVideoFilename)
     }
 
-    func partialVideoFileURL(for manifest: OfflineDownloadManifest) -> URL {
-        downloadDirectory(for: manifest.downloadId).appendingPathComponent("partial.\(manifest.localVideoFilename)")
-    }
-
     func posterFileURL(for manifest: OfflineDownloadManifest) -> URL? {
         guard let name = manifest.localPosterFilename, !name.isEmpty else { return nil }
         return downloadDirectory(for: manifest.downloadId).appendingPathComponent(name)
@@ -138,32 +134,6 @@ struct OfflineStorageStore: Sendable {
         applyExcludeFromBackup(to: destination)
     }
 
-    func appendPartialFile(from tempLocation: URL, to destination: URL) throws -> Int64 {
-        let parent = destination.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        applyExcludeFromBackup(to: parent)
-
-        if !FileManager.default.fileExists(atPath: destination.path) {
-            try FileManager.default.moveItem(at: tempLocation, to: destination)
-            applyExcludeFromBackup(to: destination)
-            return fileSizeBytes(at: destination)
-        }
-
-        let inHandle = try FileHandle(forReadingFrom: tempLocation)
-        let outHandle = try FileHandle(forWritingTo: destination)
-        defer {
-            try? inHandle.close()
-            try? outHandle.close()
-            try? FileManager.default.removeItem(at: tempLocation)
-        }
-        try outHandle.seekToEnd()
-        while let chunk = try inHandle.read(upToCount: 1_048_576), !chunk.isEmpty {
-            try outHandle.write(contentsOf: chunk)
-        }
-        applyExcludeFromBackup(to: destination)
-        return fileSizeBytes(at: destination)
-    }
-
     func fileSizeBytes(at url: URL) -> Int64 {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
               let num = attrs[.size] as? NSNumber else {
@@ -197,6 +167,24 @@ struct OfflineStorageStore: Sendable {
             let lhs = OfflineDateCodec.parse($0.createdAt) ?? .distantPast
             let rhs = OfflineDateCodec.parse($1.createdAt) ?? .distantPast
             return lhs > rhs
+        }
+    }
+
+    /// Removes folders left behind without a manifest, for example by a cancelled download.
+    func removeOrphanDirectories() {
+        let entries = (try? FileManager.default.contentsOfDirectory(
+            at: rootDirectory,
+            includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        for entry in entries {
+            let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .contentModificationDateKey])
+            // A download being prepared writes its poster and subtitles before its manifest.
+            let isStale = values?.contentModificationDate.map { Date().timeIntervalSince($0) > 3600 } ?? false
+            let manifest = entry.appendingPathComponent("manifest.json")
+            if values?.isDirectory == true && isStale && !FileManager.default.fileExists(atPath: manifest.path) {
+                try? FileManager.default.removeItem(at: entry)
+            }
         }
     }
 

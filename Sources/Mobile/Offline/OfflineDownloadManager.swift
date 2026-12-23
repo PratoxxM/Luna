@@ -22,19 +22,23 @@ final class OfflineDownloadManager {
         }
     }
 
+    // Transfer bookkeeping, shared with `OfflineDownloadManager+Transfers`.
+    @ObservationIgnored let delegate = OfflineDownloadSessionDelegate()
+    @ObservationIgnored let enableBackgroundURLSession: Bool
+    @ObservationIgnored var bgSession: URLSession?
+    @ObservationIgnored var activeTasksById: [String: URLSessionDownloadTask] = [:]
+    @ObservationIgnored var finishedTaskIds: Set<Int> = []
+    @ObservationIgnored var retryTasksById: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var waitingForNetworkIds: Set<String> = []
+    /// Paused or renewing: the previous task or link must be done with before a new one starts.
+    @ObservationIgnored var settlingIds: Set<String> = []
+    @ObservationIgnored var renewedOnceIds: Set<String> = []
+    @ObservationIgnored var lastProgressWriteById: [String: Date] = [:]
+    @ObservationIgnored var didReattachTasks = false
+    @ObservationIgnored var backgroundEventsCompletion: (() -> Void)?
+    @ObservationIgnored var activeClientProvider: (() -> LunaCoreClient?)?
+    @ObservationIgnored let serverHostLock = Mutex<String?>(nil)
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let delegate = OfflineDownloadSessionDelegate()
-    @ObservationIgnored private let enableBackgroundURLSession: Bool
-    @ObservationIgnored private var bgSession: URLSession?
-    @ObservationIgnored private var activeTasksById: [String: URLSessionDownloadTask] = [:]
-    @ObservationIgnored private var rangeResumeIds: Set<String> = []
-    @ObservationIgnored private var pendingCompletionIds: Set<String> = []
-    @ObservationIgnored private var retryTasksById: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private var renewedOnceIds: Set<String> = []
-    @ObservationIgnored private var lastProgressWriteById: [String: Date] = [:]
-    @ObservationIgnored private var backgroundEventsCompletion: (() -> Void)?
-    @ObservationIgnored private var activeClientProvider: (() -> LunaCoreClient?)?
-    @ObservationIgnored private let serverHostLock = Mutex<String?>(nil)
 
     init(
         storage: OfflineStorageStore = OfflineStorageStore(),
@@ -48,13 +52,14 @@ final class OfflineDownloadManager {
         self.delegate.handler = self
         reloadFromDisk()
         if enableBackgroundURLSession {
-            _ = ensureBackgroundSession()
+            reattachBackgroundTasks()
         }
     }
 
     func bindClientProvider(_ provider: @escaping () -> LunaCoreClient?) {
         activeClientProvider = provider
         serverHostLock.withLock { $0 = provider()?.baseURL.host?.lowercased() }
+        scheduleNextDownloadsIfPossible()
     }
 
     func handleBackgroundSessionEvents(identifier: String, completionHandler: @escaping () -> Void) {
@@ -68,19 +73,6 @@ final class OfflineDownloadManager {
         }
     }
 
-    private func ensureBackgroundSession() -> URLSession {
-        if let bgSession { return bgSession }
-        let config = URLSessionConfiguration.background(withIdentifier: Self.backgroundSessionIdentifier)
-        config.isDiscretionary = false
-        config.sessionSendsLaunchEvents = true
-        config.allowsCellularAccess = true
-        config.timeoutIntervalForRequest = 60
-        config.timeoutIntervalForResource = 60 * 60 * 12
-        let session = URLSession(configuration: config, delegate: delegate, delegateQueue: nil)
-        bgSession = session
-        return session
-    }
-
     func reloadFromDisk() {
         let activeSnapshot = Dictionary(
             uniqueKeysWithValues: manifests.compactMap { m in
@@ -91,8 +83,6 @@ final class OfflineDownloadManager {
         for idx in loaded.indices {
             if let live = activeSnapshot[loaded[idx].downloadId] {
                 loaded[idx] = live
-            } else if loaded[idx].status == .downloading && activeTasksById[loaded[idx].downloadId] == nil {
-                loaded[idx].status = .paused
             }
         }
         manifests = loaded
@@ -152,7 +142,12 @@ final class OfflineDownloadManager {
                 qualityProfile: qualityProfile
             )
 
-            guard storage.hasSufficientDiskSpace(requiredBytes: resolved.sizeBytes) else {
+            guard OfflineDownloadPolicy.hasSpace(
+                requiredBytes: resolved.sizeBytes,
+                reservedBytes: OfflineDownloadPolicy.reservedBytes(manifests),
+                availableBytes: storage.availableImportantCapacityBytes(),
+                marginBytes: OfflineStorageStore.defaultSafetyMarginBytes
+            ) else {
                 let needed = LunaByteFormatter.formatBinarySize(bytes: resolved.sizeBytes, gbDecimals: 1) ?? "—"
                 activeErrorBanner = "Ikke nok ledig plass på enheten (trenger minst \(needed) + 1 GB margin)."
                 return false
@@ -244,58 +239,60 @@ final class OfflineDownloadManager {
     }
 
     func pauseDownload(downloadId: String) {
-        retryTasksById[downloadId]?.cancel()
-        retryTasksById[downloadId] = nil
+        cancelRetry(for: downloadId)
+        waitingForNetworkIds.remove(downloadId)
         if let task = activeTasksById.removeValue(forKey: downloadId) {
+            settlingIds.insert(downloadId)
             task.cancel { [weak self] data in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    if let data, !data.isEmpty {
+                    if let data, !data.isEmpty, self.manifests.contains(where: { $0.downloadId == downloadId }) {
                         self.storage.saveResumeData(data, for: downloadId)
                     }
+                    self.settlingIds.remove(downloadId)
+                    self.scheduleNextDownloadsIfPossible()
                 }
             }
         }
-        rangeResumeIds.remove(downloadId)
         updateManifest(downloadId: downloadId) { m in
             guard m.status != .completed else { return }
             m.status = .paused
-            m.updatedAt = OfflineDateCodec.format(Date())
+            m.errorMessage = nil
         }
         scheduleNextDownloadsIfPossible()
     }
 
     func resumeDownload(downloadId: String) {
-        retryTasksById[downloadId]?.cancel()
-        retryTasksById[downloadId] = nil
+        cancelRetry(for: downloadId)
+        waitingForNetworkIds.remove(downloadId)
         renewedOnceIds.remove(downloadId)
         updateManifest(downloadId: downloadId) { m in
             guard m.status != .completed else { return }
             m.status = .queued
             m.errorMessage = nil
-            m.updatedAt = OfflineDateCodec.format(Date())
         }
         scheduleNextDownloadsIfPossible()
     }
 
     func cancelDownload(downloadId: String) {
-        retryTasksById[downloadId]?.cancel()
-        retryTasksById[downloadId] = nil
-        activeTasksById.removeValue(forKey: downloadId)?.cancel()
-        rangeResumeIds.remove(downloadId)
-        pendingCompletionIds.remove(downloadId)
-        renewedOnceIds.remove(downloadId)
         deleteDownload(downloadId: downloadId)
         scheduleNextDownloadsIfPossible()
     }
 
     func deleteDownload(downloadId: String) {
-        retryTasksById[downloadId]?.cancel()
-        retryTasksById[downloadId] = nil
+        cancelRetry(for: downloadId)
+        waitingForNetworkIds.remove(downloadId)
+        settlingIds.remove(downloadId)
+        renewedOnceIds.remove(downloadId)
+        lastProgressWriteById[downloadId] = nil
         activeTasksById.removeValue(forKey: downloadId)?.cancel()
         storage.deleteDownload(downloadId: downloadId)
         manifests.removeAll { $0.downloadId == downloadId }
         totalUsedBytes = storage.totalUsedBytes()
+    }
+
+    func cancelRetry(for downloadId: String) {
+        retryTasksById.removeValue(forKey: downloadId)?.cancel()
     }
 
     func removeFinishedWatchedDownloads(queue: OfflineProgressQueue) -> Int {
@@ -308,131 +305,6 @@ final class OfflineDownloadManager {
         return toDelete.count
     }
 
-    private func scheduleNextDownloadsIfPossible() {
-        guard enableBackgroundURLSession else { return }
-        while activeTasksById.count < Self.maxConcurrentDownloads {
-            guard let next = manifests.first(where: { $0.status == .queued && activeTasksById[$0.downloadId] == nil }) else {
-                break
-            }
-            startDownloadTask(for: next)
-        }
-    }
-
-    private func startDownloadTask(for manifest: OfflineDownloadManifest) {
-        guard let client = activeClientProvider?(),
-              let url = client.buildAbsoluteURL(manifest.downloadUrl) else {
-            updateManifest(downloadId: manifest.downloadId) { m in
-                m.status = .failed
-                m.errorMessage = "Mangler tilkobling til LunaCore for å starte nedlasting."
-                m.updatedAt = OfflineDateCodec.format(Date())
-            }
-            return
-        }
-
-        let session = ensureBackgroundSession()
-        let task: URLSessionDownloadTask
-        let partialURL = storage.partialVideoFileURL(for: manifest)
-        let partialBytes = storage.fileSizeBytes(at: partialURL)
-
-        if partialBytes > 0 {
-            var req = URLRequest(url: url)
-            req.httpMethod = "GET"
-            req.allowsCellularAccess = allowCellularDownloads
-            req.setValue("bytes=\(partialBytes)-", forHTTPHeaderField: "Range")
-            if !manifest.etag.isEmpty {
-                req.setValue(manifest.etag, forHTTPHeaderField: "If-Range")
-            }
-            rangeResumeIds.insert(manifest.downloadId)
-            task = session.downloadTask(with: req)
-        } else if let resumeData = storage.loadResumeData(for: manifest.downloadId) {
-            rangeResumeIds.remove(manifest.downloadId)
-            task = session.downloadTask(withResumeData: resumeData)
-        } else {
-            var req = URLRequest(url: url)
-            req.httpMethod = "GET"
-            req.allowsCellularAccess = allowCellularDownloads
-            rangeResumeIds.remove(manifest.downloadId)
-            task = session.downloadTask(with: req)
-        }
-
-        task.taskDescription = manifest.downloadId
-        activeTasksById[manifest.downloadId] = task
-        updateManifest(downloadId: manifest.downloadId) { m in
-            m.status = .downloading
-            m.errorMessage = nil
-            m.updatedAt = OfflineDateCodec.format(Date())
-        }
-        task.resume()
-    }
-
-    private func handleExpiredTokenRenewal(for downloadId: String) {
-        guard !renewedOnceIds.contains(downloadId),
-              let manifest = manifests.first(where: { $0.downloadId == downloadId }),
-              let client = activeClientProvider?() else {
-            updateManifest(downloadId: downloadId) { m in
-                m.status = .failed
-                m.errorMessage = "Nedlastingslenken utløp og kunne ikke fornyes."
-                m.updatedAt = OfflineDateCodec.format(Date())
-            }
-            scheduleNextDownloadsIfPossible()
-            return
-        }
-
-        renewedOnceIds.insert(downloadId)
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            do {
-                let meta = manifest.mediaMetadata
-                let renewed = try await client.resolveOfflineDownload(
-                    itemId: meta.itemId,
-                    mediaType: meta.mediaType,
-                    tmdbId: meta.tmdbId,
-                    imdbId: meta.imdbId,
-                    tvdbId: meta.tvdbId,
-                    season: meta.season,
-                    episode: meta.episode,
-                    title: meta.title,
-                    seriesTitle: meta.seriesTitle,
-                    qualityProfile: manifest.qualityProfile,
-                    sourceId: manifest.sourceId
-                )
-                self.storage.deleteResumeData(for: downloadId)
-                self.updateManifest(downloadId: downloadId) { m in
-                    m.downloadUrl = renewed.downloadUrl
-                    m.tokenExpiresAt = renewed.tokenExpiresAt
-                    m.etag = renewed.etag
-                    m.status = .queued
-                    m.errorMessage = nil
-                    m.updatedAt = OfflineDateCodec.format(Date())
-                }
-                self.scheduleNextDownloadsIfPossible()
-            } catch {
-                self.updateManifest(downloadId: downloadId) { m in
-                    m.status = .failed
-                    m.errorMessage = "Kunne ikke fornye nedlastingslenke: \(LunaCopy.friendlyErrorMessage(error))"
-                    m.updatedAt = OfflineDateCodec.format(Date())
-                }
-                self.scheduleNextDownloadsIfPossible()
-            }
-        }
-    }
-
-    private func scheduleRateLimitedRetry(for downloadId: String, delaySeconds: TimeInterval) {
-        retryTasksById[downloadId]?.cancel()
-        updateManifest(downloadId: downloadId) { m in
-            m.status = .queued
-            m.errorMessage = "Venter på ledig kapasitet på serveren…"
-            m.updatedAt = OfflineDateCodec.format(Date())
-        }
-        let clampedDelay = max(2.0, min(120.0, delaySeconds))
-        retryTasksById[downloadId] = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(clampedDelay * 1_000_000_000))
-            guard !Task.isCancelled, let self else { return }
-            self.retryTasksById[downloadId] = nil
-            self.scheduleNextDownloadsIfPossible()
-        }
-    }
-
     private func upsertManifest(_ manifest: OfflineDownloadManifest) {
         if let idx = manifests.firstIndex(where: { $0.downloadId == manifest.downloadId }) {
             manifests[idx] = manifest
@@ -442,179 +314,26 @@ final class OfflineDownloadManager {
         totalUsedBytes = storage.totalUsedBytes()
     }
 
-    private func updateManifest(downloadId: String, mutate: (inout OfflineDownloadManifest) -> Void) {
+    func updateManifest(downloadId: String, mutate: (inout OfflineDownloadManifest) -> Void) {
         guard let idx = manifests.firstIndex(where: { $0.downloadId == downloadId }) else { return }
         var copy = manifests[idx]
         mutate(&copy)
+        copy.updatedAt = OfflineDateCodec.format(Date())
         manifests[idx] = copy
         try? storage.writeManifest(copy)
         totalUsedBytes = storage.totalUsedBytes()
     }
-}
 
-extension OfflineDownloadManager: OfflineDownloadDelegateHandling {
-    nonisolated func configuredServerHostForTrust() -> String? {
-        serverHostLock.withLock { $0 }
-    }
-
-    nonisolated func stageTemporaryDownloadFile(from tempLocation: URL, downloadId: String) throws -> URL {
-        let stagingURL = storage.downloadDirectory(for: downloadId).appendingPathComponent("incoming.tmp")
-        try storage.moveDownloadedTempFile(from: tempLocation, to: stagingURL)
-        return stagingURL
-    }
-
-    nonisolated func didWriteData(
-        taskIdentifier: Int,
-        downloadId: String,
-        totalBytesWritten: Int64,
-        totalBytesExpectedToWrite: Int64
-    ) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let now = Date()
-            if let last = self.lastProgressWriteById[downloadId], now.timeIntervalSince(last) < 0.25 {
-                return
-            }
-            self.lastProgressWriteById[downloadId] = now
-            guard let idx = self.manifests.firstIndex(where: { $0.downloadId == downloadId }) else { return }
-            if totalBytesWritten > 0 {
-                self.renewedOnceIds.remove(downloadId)
-            }
-            let partialOffset = self.rangeResumeIds.contains(downloadId)
-                ? self.storage.fileSizeBytes(at: self.storage.partialVideoFileURL(for: self.manifests[idx]))
-                : 0
-            self.manifests[idx].bytesDownloaded = partialOffset + totalBytesWritten
-            if self.manifests[idx].sizeBytes <= 0 && totalBytesExpectedToWrite > 0 {
-                self.manifests[idx].sizeBytes = partialOffset + totalBytesExpectedToWrite
-            }
+    /// Progress ticks only live in memory.
+    func applyProgress(downloadId: String, bytesDownloaded: Int64, expectedBytes: Int64) {
+        guard let idx = manifests.firstIndex(where: { $0.downloadId == downloadId }) else { return }
+        manifests[idx].bytesDownloaded = bytesDownloaded
+        if manifests[idx].sizeBytes <= 0 && expectedBytes > 0 {
+            manifests[idx].sizeBytes = expectedBytes
         }
     }
 
-    nonisolated func didFinishDownloadingTo(
-        taskIdentifier: Int,
-        downloadId: String,
-        httpStatusCode: Int?,
-        retryAfterSeconds: TimeInterval?,
-        stagedFileURL: URL?,
-        error: Error?
-    ) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.activeTasksById.removeValue(forKey: downloadId)
-            self.pendingCompletionIds.insert(downloadId)
-
-            if httpStatusCode == 410 {
-                self.handleExpiredTokenRenewal(for: downloadId)
-                return
-            }
-            if httpStatusCode == 429 {
-                self.scheduleRateLimitedRetry(for: downloadId, delaySeconds: retryAfterSeconds ?? 15.0)
-                return
-            }
-            if let httpStatusCode, httpStatusCode >= 400 {
-                self.updateManifest(downloadId: downloadId) { m in
-                    m.status = .failed
-                    m.errorMessage = "Server svarte HTTP \(httpStatusCode)"
-                    m.updatedAt = OfflineDateCodec.format(Date())
-                }
-                self.scheduleNextDownloadsIfPossible()
-                return
-            }
-            guard let stagedFileURL, error == nil,
-                  let manifest = self.manifests.first(where: { $0.downloadId == downloadId }) else {
-                self.updateManifest(downloadId: downloadId) { m in
-                    m.status = .failed
-                    m.errorMessage = error?.localizedDescription ?? "Nedlasting feilet."
-                    m.updatedAt = OfflineDateCodec.format(Date())
-                }
-                self.scheduleNextDownloadsIfPossible()
-                return
-            }
-
-            let finalURL = self.storage.videoFileURL(for: manifest)
-            let partialURL = self.storage.partialVideoFileURL(for: manifest)
-            let wasRangeAppend = self.rangeResumeIds.remove(downloadId) != nil && httpStatusCode == 206
-            do {
-                if wasRangeAppend {
-                    let total = try self.storage.appendPartialFile(from: stagedFileURL, to: partialURL)
-                    try self.storage.moveDownloadedTempFile(from: partialURL, to: finalURL)
-                    self.storage.deleteResumeData(for: downloadId)
-                    self.updateManifest(downloadId: downloadId) { m in
-                        m.status = .completed
-                        m.sizeBytes = max(m.sizeBytes, total)
-                        m.bytesDownloaded = max(m.sizeBytes, total)
-                        m.errorMessage = nil
-                        m.updatedAt = OfflineDateCodec.format(Date())
-                    }
-                } else {
-                    try? FileManager.default.removeItem(at: partialURL)
-                    try self.storage.moveDownloadedTempFile(from: stagedFileURL, to: finalURL)
-                    let finalSize = self.storage.fileSizeBytes(at: finalURL)
-                    self.storage.deleteResumeData(for: downloadId)
-                    self.updateManifest(downloadId: downloadId) { m in
-                        m.status = .completed
-                        m.sizeBytes = max(m.sizeBytes, finalSize)
-                        m.bytesDownloaded = max(m.sizeBytes, finalSize)
-                        m.errorMessage = nil
-                        m.updatedAt = OfflineDateCodec.format(Date())
-                    }
-                }
-            } catch {
-                self.updateManifest(downloadId: downloadId) { m in
-                    m.status = .failed
-                    m.errorMessage = "Kunne ikke lagre videofil: \(error.localizedDescription)"
-                    m.updatedAt = OfflineDateCodec.format(Date())
-                }
-            }
-            self.scheduleNextDownloadsIfPossible()
-        }
-    }
-
-    nonisolated func didCompleteWithError(
-        taskIdentifier: Int,
-        downloadId: String,
-        httpStatusCode: Int?,
-        retryAfterSeconds: TimeInterval?,
-        resumeData: Data?,
-        error: Error?
-    ) {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.activeTasksById.removeValue(forKey: downloadId)
-            if self.pendingCompletionIds.remove(downloadId) != nil {
-                return
-            }
-            if let resumeData, !resumeData.isEmpty {
-                self.storage.saveResumeData(resumeData, for: downloadId)
-            }
-            guard let error else { return }
-            if (error as NSError).code == NSURLErrorCancelled {
-                return
-            }
-            if httpStatusCode == 410 {
-                self.handleExpiredTokenRenewal(for: downloadId)
-                return
-            }
-            if httpStatusCode == 429 {
-                self.scheduleRateLimitedRetry(for: downloadId, delaySeconds: retryAfterSeconds ?? 15.0)
-                return
-            }
-            self.updateManifest(downloadId: downloadId) { m in
-                guard m.status != .completed else { return }
-                m.status = resumeData != nil ? .paused : .failed
-                m.errorMessage = resumeData != nil ? nil : error.localizedDescription
-                m.updatedAt = OfflineDateCodec.format(Date())
-            }
-            self.scheduleNextDownloadsIfPossible()
-        }
-    }
-
-    nonisolated func didFinishBackgroundEvents() {
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            let completion = self.backgroundEventsCompletion
-            self.backgroundEventsCompletion = nil
-            completion?()
-        }
+    func replaceManifests(_ updated: [OfflineDownloadManifest]) {
+        manifests = updated
     }
 }

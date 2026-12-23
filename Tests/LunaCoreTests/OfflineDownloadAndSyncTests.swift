@@ -397,4 +397,51 @@ final class OfflineDownloadAndSyncTests: XCTestCase {
         ])
         XCTAssertEqual(syncRes.appliedCount, 1)
     }
+
+    func testDownloadPolicyFailuresQueueSpaceAndIntegrity() {
+        func action(_ status: Int?, _ code: URLError.Code? = nil, retry: TimeInterval? = nil) -> OfflineDownloadFailureAction {
+            OfflineDownloadPolicy.failureAction(httpStatus: status, retryAfterSeconds: retry, urlErrorCode: code?.rawValue)
+        }
+        XCTAssertEqual(action(410), .renewLink)
+        XCTAssertEqual(action(404), .renewLink, "A restarted server forgets its links")
+        XCTAssertEqual(action(429, retry: 7), .retryAfter(7))
+        XCTAssertEqual(action(503), .retryAfter(OfflineDownloadPolicy.defaultRetryDelaySeconds))
+        XCTAssertEqual(action(500), .fail)
+        XCTAssertEqual(action(nil, .cancelled), .ignore)
+        XCTAssertEqual(action(206, .networkConnectionLost), .waitForNetwork)
+        XCTAssertEqual(action(nil, .cannotWriteToFile), .fail)
+
+        XCTAssertEqual(OfflineDownloadPolicy.reconciledStatus(stored: .downloading, hasRunningTask: false), .queued)
+        XCTAssertEqual(OfflineDownloadPolicy.reconciledStatus(stored: .paused, hasRunningTask: true), .downloading)
+        XCTAssertEqual(OfflineDownloadPolicy.reconciledStatus(stored: .paused, hasRunningTask: false), .paused)
+        XCTAssertEqual(OfflineDownloadPolicy.reconciledStatus(stored: .completed, hasRunningTask: true), .completed)
+
+        func manifest(_ id: String, _ status: OfflineDownloadStatus, size: Int64 = 100, done: Int64 = 0) -> OfflineDownloadManifest {
+            OfflineDownloadManifest(
+                downloadId: id, status: status, downloadUrl: "/d", tokenExpiresAt: "", sourceId: "s",
+                etag: "", filename: "a.mkv", sizeBytes: size, bytesDownloaded: done,
+                qualityProfile: .travel, qualitySummary: "", sourceTier: "nvme",
+                mediaMetadata: OfflineMediaMetadata(itemId: id, mediaType: "movie", title: id)
+            )
+        }
+        let newestFirst = [manifest("c", .queued), manifest("b", .queued), manifest("a", .queued)]
+        XCTAssertEqual(
+            OfflineDownloadPolicy.downloadsToStart(manifests: newestFirst, activeIds: [], blockedIds: ["a"], limit: 2),
+            ["b", "c"]
+        )
+        XCTAssertEqual(
+            OfflineDownloadPolicy.downloadsToStart(manifests: newestFirst, activeIds: ["x", "y"], blockedIds: [], limit: 2),
+            []
+        )
+        XCTAssertEqual(
+            OfflineDownloadPolicy.reservedBytes([manifest("a", .downloading, done: 40), manifest("b", .completed), manifest("c", .failed)]),
+            60
+        )
+        XCTAssertTrue(OfflineDownloadPolicy.hasSpace(requiredBytes: 50, reservedBytes: 40, availableBytes: 100, marginBytes: 10))
+        XCTAssertFalse(OfflineDownloadPolicy.hasSpace(requiredBytes: 50, reservedBytes: 41, availableBytes: 100, marginBytes: 10))
+        XCTAssertFalse(OfflineDownloadPolicy.hasSpace(requiredBytes: .max, reservedBytes: 1, availableBytes: .max, marginBytes: 1))
+        XCTAssertTrue(OfflineDownloadPolicy.isCompleteFile(expectedBytes: 1000, actualBytes: 990))
+        XCTAssertFalse(OfflineDownloadPolicy.isCompleteFile(expectedBytes: 1000, actualBytes: 700))
+        XCTAssertFalse(OfflineDownloadPolicy.isCompleteFile(expectedBytes: 0, actualBytes: 0))
+    }
 }

@@ -58,6 +58,7 @@ let package = Package(
                 "Core/Config/DeviceHardwareCapabilities.swift",
                 "Core/Config/PlaybackPreferenceStore.swift",
                 "Core/Config/ServerFailoverPolicy.swift",
+                "Core/Offline/OfflineDownloadPolicy.swift",
                 "Core/Playback/PlaybackEndPolicy.swift",
                 "Core/Playback/PlaybackFailurePresentation.swift",
                 "Core/Config/ServerSessionCore+DeviceEvents.swift",
