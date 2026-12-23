@@ -424,6 +424,12 @@ private enum UIKitNavigationBackdropApplier {
         if tab.tabBar.alpha != 0 {
             tab.tabBar.alpha = 0
         }
+        if let focusSystem = UIFocusSystem.focusSystem(for: tab),
+           let focusedView = focusSystem.focusedItem as? UIView,
+           focusedView.isDescendant(of: tab.tabBar) {
+            focusSystem.requestFocusUpdate(to: tab)
+            focusSystem.updateFocusIfNeeded()
+        }
         for childVC in tab.viewControllers ?? [] {
             if childVC.viewIfLoaded?.backgroundColor != color {
                 childVC.viewIfLoaded?.backgroundColor = color

@@ -371,13 +371,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             shouldFocusSearchBarOnAppear = true
             return
         }
-        if let focusSystem = UIFocusSystem.focusSystem(for: self) {
-            focusSystem.requestFocusUpdate(to: self)
-            focusSystem.updateFocusIfNeeded()
-        } else {
-            setNeedsFocusUpdate()
-            updateFocusIfNeeded()
-        }
+        requestFocusUpdateRoutingThroughCommonAncestor(to: self)
         isSearchHeaderFocused = resolveCurrentHeaderFocusState()
         NativeTVSearchChromeStyler.styleSearchTextFields(
             in: searchController.searchBar,
@@ -399,13 +393,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         let target: any UIFocusEnvironment = (resultsHostingController.viewIfLoaded?.window != nil)
             ? resultsHostingController
             : self
-        if let focusSystem = UIFocusSystem.focusSystem(for: self) {
-            focusSystem.requestFocusUpdate(to: target)
-            focusSystem.updateFocusIfNeeded()
-        } else {
-            setNeedsFocusUpdate()
-            updateFocusIfNeeded()
-        }
+        requestFocusUpdateRoutingThroughCommonAncestor(to: target)
         isSearchHeaderFocused = resolveCurrentHeaderFocusState()
         NativeTVSearchChromeStyler.styleSearchTextFields(
             in: searchController.searchBar,
@@ -506,6 +494,47 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if !tab.tabBar.isHidden { tab.tabBar.isHidden = true }
         if tab.tabBar.isUserInteractionEnabled { tab.tabBar.isUserInteractionEnabled = false }
         if tab.tabBar.alpha != 0 { tab.tabBar.alpha = 0 }
+        if let focusSystem = UIFocusSystem.focusSystem(for: tab),
+           let focusedView = focusSystem.focusedItem as? UIView,
+           focusedView.isDescendant(of: tab.tabBar) {
+            focusSystem.requestFocusUpdate(to: tab)
+            focusSystem.updateFocusIfNeeded()
+        }
+    }
+
+    private func requestFocusUpdateRoutingThroughCommonAncestor(to preferredTarget: any UIFocusEnvironment) {
+        guard let focusSystem = UIFocusSystem.focusSystem(for: self) else {
+            setNeedsFocusUpdate()
+            updateFocusIfNeeded()
+            return
+        }
+        let anchor: any UIFocusEnvironment
+        if let focused = focusSystem.focusedItem {
+            if Self.environment(preferredTarget, contains: focused) { anchor = preferredTarget }
+            else if Self.environment(self, contains: focused) { anchor = self }
+            else if let nav = navigationController, Self.environment(nav, contains: focused) { anchor = nav }
+            else if let tab = tabBarController, Self.environment(tab, contains: focused) { anchor = tab }
+            else if let window = view.window { anchor = window }
+            else { anchor = preferredTarget }
+        } else {
+            anchor = tabBarController ?? view.window ?? preferredTarget
+        }
+        focusSystem.requestFocusUpdate(to: anchor)
+        focusSystem.updateFocusIfNeeded()
+    }
+
+    private static func environment(
+        _ ancestor: any UIFocusEnvironment,
+        contains descendant: any UIFocusEnvironment
+    ) -> Bool {
+        let ancestorRef = ancestor as AnyObject
+        var current: (any UIFocusEnvironment)? = descendant
+        for _ in 0..<48 {
+            guard let env = current else { return false }
+            if (env as AnyObject) === ancestorRef { return true }
+            current = env.parentFocusEnvironment
+        }
+        return false
     }
 
     private func installTopFocusEscapeBridge() {

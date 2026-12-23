@@ -379,14 +379,26 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         var searchContainer: ObsidianSearchContainerViewController?
         for _ in 0..<50 {
             window.layoutIfNeeded()
-            let containers = TestViewTree.collectViewControllers(includingRoot: true, of: host)
-                .compactMap { $0 as? ObsidianSearchContainerViewController }
+            let allVCs = TestViewTree.collectViewControllers(includingRoot: true, of: host)
+            let containers = allVCs.compactMap { $0 as? ObsidianSearchContainerViewController }
+            let tabs = allVCs.compactMap { $0 as? UITabBarController }
+            let focusedInTabBar: Bool = {
+                guard let focusedView = UIFocusSystem.focusSystem(for: window)?.focusedItem as? UIView else { return false }
+                return tabs.contains { focusedView.isDescendant(of: $0.tabBar) }
+            }()
+            if let container = containers.first,
+               let resultsView = container.resultsHostingController.viewIfLoaded,
+               resultsView.window != nil,
+               !resultsView.isHidden,
+               !focusedInTabBar {
+                searchContainer = container
+                break
+            }
             if let container = containers.first,
                let resultsView = container.resultsHostingController.viewIfLoaded,
                resultsView.window != nil,
                !resultsView.isHidden {
                 searchContainer = container
-                break
             }
             try? await Task.sleep(nanoseconds: 50_000_000)
         }
@@ -414,7 +426,10 @@ final class HomeAndBrowseViewsTests: XCTestCase {
 
         if let focusedView = UIFocusSystem.focusSystem(for: window)?.focusedItem as? UIView {
             for tab in tabControllers {
-                XCTAssertFalse(focusedView.isDescendant(of: tab.tabBar))
+                XCTAssertFalse(
+                    focusedView.isDescendant(of: tab.tabBar),
+                    "Focus remained in UITabBar: class=\(type(of: focusedView)) frame=\(focusedView.frame) tabBar.isHidden=\(tab.tabBar.isHidden) isTabBarHidden=\(tab.isTabBarHidden)"
+                )
             }
         }
     }
