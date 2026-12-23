@@ -314,7 +314,7 @@ final class PlayerRestoreController {
                 }
             }
             host.trackController.isWirelessAudioRouteActive = PlayerAudioSessionCoordinator.currentOutputUsesWirelessCompensation()
-            host.trackController.isBinauralAudioRouteActive = PlayerAudioSessionCoordinator.currentOutputUsesBinauralAudio()
+            host.trackController.isBinauralAudioRouteActive = PlayerAudioSessionCoordinator.shared.currentOutputUsesBinauralAudioWithPreferences()
             let currentSession = host.sessionController.activeSession
             host.sessionController.cancelFirstFrameFallbackWatchdog()
             try await host.trackController.reloadEngineWithCurrentComfort(

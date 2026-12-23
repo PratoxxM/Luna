@@ -58,6 +58,37 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
 
     // MARK: - SeriesFlowEligibility: Duration, Resume Banner, Credits Prompt & Post-Credits Stingers
 
+    func testAutomaticEpisodeChangeOnlyNearTheRealEndOfTheFile() {
+        // Credits → «Next on» → credits: the card may show early, the countdown must not run.
+        let chapters = [
+            PlaybackChapter(id: "c1", index: 0, title: "End Credits", startSeconds: 3969, endSeconds: 4057, kind: .credits),
+            PlaybackChapter(id: "n", index: 1, title: "Next on", startSeconds: 4057, endSeconds: 4197, kind: .chapter),
+            PlaybackChapter(id: "c2", index: 2, title: "End Credits", startSeconds: 4197, endSeconds: 4497.5, kind: .credits),
+        ]
+        func allowed(_ time: Double, _ list: [PlaybackChapter] = chapters, duration: Double = 4497.5) -> Bool {
+            NextEpisodeAutoAdvancePolicy.isCountdownAllowed(currentTime: time, engineDurationSeconds: duration, chapters: list)
+        }
+        XCTAssertFalse(allowed(4030))
+        XCTAssertFalse(allowed(4200), "Five minutes of credits left")
+        XCTAssertTrue(allowed(4460))
+        XCTAssertFalse(allowed(4020, duration: 4060), "Non-credits material follows these credits")
+        XCTAssertFalse(allowed(4470, []), "Unmarked endings wait until the countdown ends with the file")
+        XCTAssertTrue(allowed(4486, []))
+        XCTAssertFalse(allowed(4460, duration: 0), "Declared runtime never drives an automatic change")
+
+        XCTAssertTrue(NextEpisodeAutoAdvancePolicy.isPrematureEnd(lastPositionSeconds: 2300, engineDurationSeconds: 2700))
+        XCTAssertFalse(NextEpisodeAutoAdvancePolicy.isPrematureEnd(lastPositionSeconds: 2695, engineDurationSeconds: 2700))
+        XCTAssertFalse(NextEpisodeAutoAdvancePolicy.isPrematureEnd(lastPositionSeconds: 2695, engineDurationSeconds: 2700, declaredDurationSeconds: 3600))
+        XCTAssertFalse(NextEpisodeAutoAdvancePolicy.isPrematureEnd(lastPositionSeconds: 10, engineDurationSeconds: 0))
+    }
+
+    func testSleepTimerRowStepsThroughItsChoices() {
+        XCTAssertEqual(SleepTimerOption.off.next(includesAfterEpisode: true), .minutes15)
+        XCTAssertEqual(SleepTimerOption.minutes60.next(includesAfterEpisode: true), .afterEpisode)
+        XCTAssertEqual(SleepTimerOption.minutes60.next(includesAfterEpisode: false), .off)
+        XCTAssertEqual(SleepTimerOption.afterEpisode.next(includesAfterEpisode: false), .off)
+    }
+
     func testSeriesFlowEligibilityDurationResumeCreditsAndStingers() throws {
         XCTAssertEqual(SeriesFlowEligibility.authoritativeStreamDurationSeconds(engineDurationSeconds: 2642.5, declaredStreamDurationSeconds: 2640.0), 2642.5)
         XCTAssertEqual(SeriesFlowEligibility.authoritativeStreamDurationSeconds(engineDurationSeconds: 0, declaredStreamDurationSeconds: 2640.0), 2640.0)
@@ -355,7 +386,6 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertEqual(VideoDynamicRangeFormatter.sourceProfileBadge(for: foldedFEL), "DV P7 FEL")
         XCTAssertEqual(VideoDynamicRangeFormatter.outputRangeBadge(for: foldedFEL), "DV P8.1 (FEL-fold)")
         XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: foldedFEL), "DV P7 FEL → DV P8.1 (FEL-fold)")
-        XCTAssertEqual(VideoDynamicRangeFormatter.compactOutputAnnotation(for: foldedFEL), "DV P8.1")
 
         // 2. DV P7 FEL converted to plain P8.1 without active fold
         let plainP81 = VideoDynamicRangeFormatter.Snapshot(
@@ -372,7 +402,6 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
             dynamicRangeState: .unconfirmedSent(.dolbyVision)
         )
         XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: unconfirmed), "DV P7 FEL → DV P8.1 (FEL-fold) (venter på TV)")
-        XCTAssertEqual(VideoDynamicRangeFormatter.compactOutputAnnotation(for: unconfirmed), "DV P8.1")
 
         // 4. DV P7 FEL played as HDR10 base-layer (Stua)
         let stuaBaseLayer = VideoDynamicRangeFormatter.Snapshot(
@@ -381,7 +410,6 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
             dynamicRangeState: .confirmed(.hdr10)
         )
         XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: stuaBaseLayer), "DV P7 FEL → HDR10")
-        XCTAssertEqual(VideoDynamicRangeFormatter.compactOutputAnnotation(for: stuaBaseLayer), "HDR10")
 
         // 5. DV P7 FEL via software dual-layer composer
         let swComposer = VideoDynamicRangeFormatter.Snapshot(
@@ -405,14 +433,12 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
             dynamicRangeState: .confirmed(.hdr10Plus)
         )
         XCTAssertEqual(VideoDynamicRangeFormatter.hudDynamicRangeSummary(for: hdr10Plus), "HDR10+")
-        XCTAssertNil(VideoDynamicRangeFormatter.compactOutputAnnotation(for: hdr10Plus))
 
         let unprobedDV = VideoDynamicRangeFormatter.Snapshot(
             sourceDVProfile: nil, sourceVideoRangeType: "DolbyVision", sourceVideoHeight: 2160,
             conversion: nil, foldState: nil, route: .loopback,
             dynamicRangeState: .confirmed(.hdr10Plus)
         )
-        XCTAssertNil(VideoDynamicRangeFormatter.compactOutputAnnotation(for: unprobedDV))
     }
 
     func testHeldStillCurtainTransitionOSDAndPostCreditsPauseSafeTimers() {

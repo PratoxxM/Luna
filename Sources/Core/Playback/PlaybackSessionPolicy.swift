@@ -18,6 +18,13 @@ public enum PlaybackSessionPolicy: Sendable {
         return "movie"
     }
 
+    /// A session that LunaCore drops shortly after accepting a heartbeat is far inside its lease, so it
+    /// was ended on purpose (for example the same title started on another device) and stays ended.
+    public static func isDeliberateSessionEnd(secondsSinceLastAcceptedHeartbeat: Double?) -> Bool {
+        guard let seconds = secondsSinceLastAcceptedHeartbeat else { return false }
+        return seconds >= 0 && seconds < 300
+    }
+
     public static func isPlaybackCompleted(
         positionSeconds: Double,
         durationSeconds: Double,

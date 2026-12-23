@@ -94,7 +94,10 @@ extension PlayerSessionController {
                    rawMessage: rawMessage
                ) {
                 triggerAutomaticFailover(
-                    reason: PlaybackFailoverPolicy.serverReason(for: category),
+                    reason: PlaybackFailoverPolicy.serverReason(
+                        for: category,
+                        underlyingCode: errorInfo?.underlyingCode
+                    ),
                     fallbackErrorMessage: friendlyMessage
                 )
                 return
@@ -105,6 +108,7 @@ extension PlayerSessionController {
             isSwitchingSource = false
             isAutomaticFailoverInProgress = false
             if fatalError == nil {
+                failureKind = errorInfo?.underlyingCode == 503 ? .temporarilyUnavailable : .generic
                 fatalError = friendlyMessage
             }
             if let expectedSessionId = activeSession?.sessionId {
@@ -120,6 +124,7 @@ extension PlayerSessionController {
             evaluateAndManageStallWatchdog(phase: phase)
 
         case .paused, .ended:
+            if phase == .ended, recoverFromPrematureEnd() { return }
             failoverPolicy.clearWatchdog()
             stopStallWatchdog()
             guard !host.restoreController.isRestoringFromBackground,
@@ -137,6 +142,7 @@ extension PlayerSessionController {
             )
 
         case .playing:
+            didPlaybackEndPrematurely = false
             failoverPolicy.clearWatchdog()
             stopStallWatchdog()
             guard previousPhase != .playing,
@@ -165,6 +171,7 @@ extension PlayerSessionController {
 
     func observePlaybackClockTick(_ currentTime: Double) {
         guard let host else { return }
+        recordObservedPosition(currentTime)
         switch host.qosReporter.playbackPhase {
         case .stalled, .rebuffering:
             _ = evaluateStallWatchdog(
@@ -244,7 +251,11 @@ extension PlayerSessionController {
         }
     }
 
-    private func triggerAutomaticFailover(reason: String, fallbackErrorMessage: String) {
+    func triggerAutomaticFailover(
+        reason: String,
+        fallbackErrorMessage: String,
+        overrideFrozenPosition: Double? = nil
+    ) {
         stopStallWatchdog()
         failoverPolicy.clearWatchdog()
         resolveTask?.cancel(); resolveTask = nil
@@ -257,7 +268,8 @@ extension PlayerSessionController {
         failoverTask = Task { @MainActor [weak self] in
             await self?.attemptAutomaticStreamFailover(
                 reason: reason,
-                fallbackErrorMessage: fallbackErrorMessage
+                fallbackErrorMessage: fallbackErrorMessage,
+                overrideFrozenPosition: overrideFrozenPosition
             )
         }
     }
@@ -298,7 +310,7 @@ extension PlayerSessionController {
 
         let shouldAutoplay = autoplayOverride
             ?? (transport.state != .paused && host.qosReporter.playbackPhase != .paused)
-        let forceBaseLayer = (comfort.dualLayerOverride == .forceOff) || (comfort.roomProfileLock == .stua)
+        let forceBaseLayer = comfort.forcesDolbyVisionBaseLayerOnly
         let outgoingRange = host.qosReporter.currentNextEpisodeDynamicRange(
             outgoingSession: currentSession,
             forceBaseLayerOnly: forceBaseLayer
@@ -334,6 +346,39 @@ extension PlayerSessionController {
 
         var terminalErrorMessage = fallbackErrorMessage
         var didRefundAlreadySwitched = false
+        var terminalKind: PlaybackFailureKind = .generic
+
+        if failoverPolicy.claimSameSourceRetry(reason: reason) {
+            do {
+                try await mountSwitchedSession(
+                    currentSession,
+                    client: client,
+                    overrideStartPosition: frozenPosition,
+                    autoplay: shouldAutoplay,
+                    trackIntent: capturedIntent,
+                    switchGeneration: switchGeneration,
+                    resetsSwitchingFlagsOnError: false,
+                    outgoingDynamicRange: outgoingRange,
+                    outgoingFrameRate: outgoingFps,
+                    alreadyStoppedOutgoing: true,
+                    maxAutomaticColdStartRetries: 0
+                )
+                host.qosReporter.showTransientBanner("Tilkoblingen er gjenopprettet")
+                return
+            } catch where LunaCoreError.isCancellation(error) {
+                return
+            } catch {
+                guard !Task.isCancelled, !isDismissing, !didTeardown,
+                      activeSwitchGeneration == switchGeneration else {
+                    return
+                }
+                isReplacingSourceItem = true
+                hasFirstFrameReadyForDisplay = false
+                firstFrameFallbackUnlocked = false
+                transport.stop(resetDisplayCriteria: false, finalTeardown: false)
+                transport.discardSessionCaches(preservePrewarmedSources: true)
+            }
+        }
 
         while failoverPolicy.canAttemptAutomaticFailover {
             guard !Task.isCancelled, !isDismissing, !didTeardown,
@@ -386,6 +431,9 @@ extension PlayerSessionController {
                         alreadyStoppedOutgoing: true,
                         maxAutomaticColdStartRetries: 0
                     )
+                    host.qosReporter.showTransientBanner(
+                        "Fortsetter med \(switchResponse.playbackSession.selectedCandidate.displayHeadline)"
+                    )
                     return
                 } catch where LunaCoreError.isCancellation(error) {
                     return
@@ -397,6 +445,7 @@ extension PlayerSessionController {
                     let mountErrInfo = engine.errorInfo
                     let mountCategory = mountErrInfo?.kind ?? .unknown
                     let underlyingCode = mountErrInfo?.underlyingCode ?? (error as? URLError)?.errorCode
+                    terminalKind = underlyingCode == 503 ? .temporarilyUnavailable : PlaybackFailureKind(error: error)
                     terminalErrorMessage = PlayerResolvePipeline.friendlyEngineFailure(
                         error,
                         engineErrorInfo: mountErrInfo
@@ -446,7 +495,13 @@ extension PlayerSessionController {
                       activeSwitchGeneration == switchGeneration else {
                     return
                 }
+                terminalKind = PlaybackFailureKind(error: error)
                 terminalErrorMessage = LunaCopy.friendlyErrorMessage(error, fallback: fallbackErrorMessage)
+                // A briefly unavailable server gets one more request within the same attempt budget.
+                if terminalKind == .temporarilyUnavailable, failoverPolicy.canAttemptAutomaticFailover {
+                    try? await Task.sleep(nanoseconds: 2_000_000_000)
+                    continue
+                }
                 break
             }
         }
@@ -462,6 +517,7 @@ extension PlayerSessionController {
         isSwitchingSource = false
         isAutomaticFailoverInProgress = false
         if fatalError == nil {
+            failureKind = terminalKind
             fatalError = terminalErrorMessage
         }
         await host.qosReporter.sendHeartbeatOnce(overrideState: "stopped")

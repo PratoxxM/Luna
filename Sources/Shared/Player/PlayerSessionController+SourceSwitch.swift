@@ -55,7 +55,7 @@ extension PlayerSessionController {
             }
         }
 
-        let forceBaseLayer = (comfort.dualLayerOverride == .forceOff) || (comfort.roomProfileLock == .stua)
+        let forceBaseLayer = comfort.forcesDolbyVisionBaseLayerOnly
         skipDisplaySwitchWaitForSourceSwitch = NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayModeForSourceSwitch(
             outgoingDynamicRange: outgoingDynamicRange,
             outgoingFrameRate: outgoingFrameRate,
@@ -119,7 +119,7 @@ extension PlayerSessionController {
         cancelFirstFrameFallbackWatchdog()
         host.trackController.flushPendingAudioDelayCommitIfNeeded()
         let capturedIntent = host.trackController.captureCurrentTrackIntent()
-        let forceBaseLayer = (comfort.dualLayerOverride == .forceOff) || (comfort.roomProfileLock == .stua)
+        let forceBaseLayer = comfort.forcesDolbyVisionBaseLayerOnly
         let outgoingRange = host.qosReporter.currentNextEpisodeDynamicRange(
             outgoingSession: activeSession,
             forceBaseLayerOnly: forceBaseLayer
@@ -188,6 +188,7 @@ extension PlayerSessionController {
                 guard !Task.isCancelled, !isDismissing, !didTeardown, activeSwitchGeneration == switchGeneration else { return }
             }
         }
+        failureKind = PlaybackFailureKind(error: error)
         fatalError = "Utgavebytte feilet: \(msg)"
     }
 

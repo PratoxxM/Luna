@@ -138,10 +138,6 @@ final class PlayerAudioSessionCoordinator {
         currentRouteClassification().isWirelessCompensated
     }
 
-    nonisolated static func isBinauralAudioRoute(portTypes: [AVAudioSession.Port]) -> Bool {
-        portTypes.contains { portKind(for: $0).isHeadphoneEligible }
-    }
-
     nonisolated static func currentOutputUsesBinauralAudio(
         preferenceStore: AudioBinauralPreferenceStore? = nil
     ) -> Bool {

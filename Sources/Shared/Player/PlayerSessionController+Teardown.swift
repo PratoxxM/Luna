@@ -38,7 +38,7 @@ extension PlayerSessionController {
         cancelFirstFrameFallbackWatchdog()
         isSwitchingSource = false
         isReplacingSourceItem = false
-        let forceBaseLayer = (comfort.dualLayerOverride == .forceOff) || (comfort.roomProfileLock == .stua)
+        let forceBaseLayer = comfort.forcesDolbyVisionBaseLayerOnly
         skipDisplaySwitchWaitForContinuousNextEpisode = handoff.preparedSession.map {
             NextEpisodeDisplayContinuityPolicy.shouldPreserveDisplayMode(
                 outgoingDynamicRange: host.qosReporter.currentNextEpisodeDynamicRange(
@@ -83,7 +83,7 @@ extension PlayerSessionController {
         let finalDur = max(0, effectiveDurationSeconds)
         let isCompleted = PlaybackSessionPolicy.isPlaybackCompleted(
             positionSeconds: finalPos, durationSeconds: finalDur,
-            playbackEnded: host.qosReporter.playbackPhase == .ended,
+            playbackEnded: didPlaybackEndNaturally,
             chapters: host.trackController.chapters
         )
         activeSession = nil
@@ -272,7 +272,7 @@ extension PlayerSessionController {
         let priorFinalDur = priorSession != nil ? max(0, effectiveDurationSeconds) : 0
         let priorCompleted = priorSession != nil && PlaybackSessionPolicy.isPlaybackCompleted(
             positionSeconds: priorFinalPos, durationSeconds: priorFinalDur,
-            playbackEnded: host?.qosReporter.playbackPhase == .ended,
+            playbackEnded: didPlaybackEndNaturally,
             chapters: host?.trackController.chapters ?? []
         )
         let priorPrewarmSid = host?.nextEpisodePrewarmer.prewarmedNextEpisodeSessionId
@@ -343,7 +343,7 @@ extension PlayerSessionController {
         let finalDur = hasActive ? max(0, effectiveDurationSeconds) : 0
         let isCompleted = hasActive && PlaybackSessionPolicy.isPlaybackCompleted(
             positionSeconds: finalPos, durationSeconds: finalDur,
-            playbackEnded: host?.qosReporter.playbackPhase == .ended,
+            playbackEnded: didPlaybackEndNaturally,
             chapters: host?.trackController.chapters ?? []
         )
         let stoppedForHandoff = wasStoppedForHandoff || (currentSessionId.map { handedOffSessionIDs.contains($0) } ?? false)

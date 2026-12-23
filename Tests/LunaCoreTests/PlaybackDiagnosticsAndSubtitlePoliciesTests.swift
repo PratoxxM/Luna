@@ -336,6 +336,18 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         XCTAssertEqual(PlaybackFailoverPolicy.serverReason(forWatchdog: .stalled), "stall_timeout")
         XCTAssertEqual(PlaybackFailoverPolicy.serverReason(forWatchdog: .rebuffering), "rebuffering_timeout")
 
+        XCTAssertEqual(PlaybackFailoverPolicy.serverReason(for: .sourceOpenFailed, underlyingCode: 503), "http_503")
+        XCTAssertEqual(PlaybackFailoverPolicy.serverReason(for: .vodSourceFailed, underlyingCode: -1005), "network_error")
+        XCTAssertEqual(PlaybackFailoverPolicy.serverReason(for: .vodSourceFailed, underlyingCode: 404), "vod_source_failed")
+
+        var retry = PlaybackFailoverPolicy()
+        XCTAssertFalse(retry.claimSameSourceRetry(reason: "vod_source_failed"))
+        XCTAssertTrue(retry.claimSameSourceRetry(reason: "early_eof"))
+        XCTAssertFalse(retry.claimSameSourceRetry(reason: "http_503"))
+        XCTAssertTrue(retry.canAttemptAutomaticFailover)
+        retry.reset()
+        XCTAssertTrue(retry.claimSameSourceRetry(reason: "network_error"))
+
         var policy = PlaybackFailoverPolicy()
         XCTAssertTrue(policy.canAttemptAutomaticFailover)
         XCTAssertNil(policy.evaluateStallWatchdog(kind: .stalled, clockSeconds: 120, nowSeconds: 10.0, isBlocked: false))

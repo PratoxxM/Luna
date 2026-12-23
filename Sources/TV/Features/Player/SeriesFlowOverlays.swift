@@ -39,6 +39,7 @@ struct SeriesFlowOverlays: View {
     @State var activeStingerChapter: PlaybackChapter?
     @State var activeStingerTargetSeconds: Double?
     @State var showNextButton: Bool = false
+    @State var isCountdownAllowed: Bool = false
     @State var countdownState = NextEpisodeCountdownState()
     @State var lastOverlayKind: ActiveSeriesOverlayKind = .none
     @State var autoFocusTarget: SeriesPromptControl?
@@ -114,7 +115,7 @@ struct SeriesFlowOverlays: View {
                             seriesTitle: viewModel.activeSession?.item.seriesTitle,
                             client: client ?? viewModel.activeClient,
                             autoPlayEnabled: viewModel.comfort.autoPlayNextEpisode,
-                            remainingCountdownSeconds: countdownState.remainingSeconds,
+                            remainingCountdownSeconds: isCountdownAllowed ? countdownState.remainingSeconds : nil,
                             focusBinding: $focusedPromptControl,
                             onPlayNow: {
                                 triggerPlayNextEpisode(next)
@@ -177,13 +178,18 @@ struct SeriesFlowOverlays: View {
                 }
                 syncOverlayAndPromptFlags()
             }
-            .onChange(of: showNextButton) { _, visible in
-                if visible {
+            .onChange(of: isCountdownAllowed) { _, allowed in
+                if allowed {
                     countdownState.beginIfNeeded(
                         autoPlayEnabled: viewModel.comfort.autoPlayNextEpisode,
                         startSeconds: initialCountdownStartSeconds
                     )
                 } else {
+                    countdownState.hideWithoutCancellingSession()
+                }
+            }
+            .onChange(of: showNextButton) { _, visible in
+                if !visible {
                     countdownState.hideWithoutCancellingSession()
                     if focusedPromptControl == .playNext || focusedPromptControl == .dismissNext {
                         clearPromptFocus()
@@ -193,7 +199,7 @@ struct SeriesFlowOverlays: View {
                 syncOverlayAndPromptFlags()
             }
             .onChange(of: viewModel.comfort.autoPlayNextEpisode) { _, enabled in
-                if showNextButton {
+                if isCountdownAllowed {
                     countdownState.beginIfNeeded(
                         autoPlayEnabled: enabled,
                         startSeconds: initialCountdownStartSeconds
@@ -228,16 +234,16 @@ struct SeriesFlowOverlays: View {
                     }
                 }
             }
-            .task(id: showNextButton ? "\(viewModel.activeSession?.sessionId ?? "")#\(viewModel.comfort.autoPlayNextEpisode)" : "off") {
-                guard showNextButton, viewModel.comfort.autoPlayNextEpisode else { return }
+            .task(id: isCountdownAllowed ? "\(viewModel.activeSession?.sessionId ?? "")#\(viewModel.comfort.autoPlayNextEpisode)" : "off") {
+                guard isCountdownAllowed, viewModel.comfort.autoPlayNextEpisode else { return }
                 if viewModel.previewPlayheadOverrideSeconds != nil {
                     countdownState.beginIfNeeded(autoPlayEnabled: true, startSeconds: initialCountdownStartSeconds)
                     return
                 }
                 countdownState.beginIfNeeded(autoPlayEnabled: true, startSeconds: initialCountdownStartSeconds)
-                while !Task.isCancelled && showNextButton {
+                while !Task.isCancelled && isCountdownAllowed {
                     try? await Task.sleep(nanoseconds: 1_000_000_000)
-                    guard !Task.isCancelled, showNextButton, let next = viewModel.activeSession?.nextEpisode else {
+                    guard !Task.isCancelled, isCountdownAllowed, let next = viewModel.activeSession?.nextEpisode else {
                         return
                     }
                     let shouldAdvance = countdownState.tickOneSecond(
@@ -274,6 +280,9 @@ struct SeriesFlowOverlays: View {
                 evaluateContinuityState(at: clockBox.currentTime)
             }
             .onChange(of: viewModel.durationSeconds) { _, _ in
+                evaluateContinuityState(at: clockBox.currentTime)
+            }
+            .onChange(of: viewModel.sleepTimer.selection) { _, _ in
                 evaluateContinuityState(at: clockBox.currentTime)
             }
             .onChange(of: viewModel.playbackPhase) { _, _ in

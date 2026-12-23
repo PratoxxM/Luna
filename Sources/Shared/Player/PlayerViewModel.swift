@@ -21,6 +21,7 @@ final class PlayerViewModel {
     let qosReporter: PlayerQoSReporter
     let remoteCommandHandler: PlayerRemoteCommandHandler
     let nextEpisodePrewarmer: PlayerNextEpisodePrewarmer
+    let sleepTimer = PlayerSleepTimerController()
 
     @ObservationIgnored var cancellables = Set<AnyCancellable>()
     @ObservationIgnored var didBindEnginePublishers: Bool = false
@@ -67,6 +68,7 @@ final class PlayerViewModel {
         self.qosReporter.bindHost(self)
         self.remoteCommandHandler.bindHost(self)
         self.nextEpisodePrewarmer.bindHost(self)
+        self.sleepTimer.host = self
 
         if bindOnInit { bindEnginePublishersIfNeeded() }
     }
@@ -116,6 +118,7 @@ final class PlayerViewModel {
     }
     func start(request: PlaybackLaunchRequest, client: LunaCoreClient?) { sessionController.start(request: request, client: client) }
     func playNextEpisode(_ next: TvNextEpisodeSummary) { sessionController.playNextEpisode(next) }
+    var didPlaybackEndPrematurely: Bool { sessionController.didPlaybackEndPrematurely }
     func loadAlternatives(forceRefresh: Bool = false) async {
         await sessionController.loadAlternatives(forceRefresh: forceRefresh)
     }
@@ -238,6 +241,7 @@ final class PlayerViewModel {
         qosReporter.cancelTasks()
         remoteCommandHandler.cancelTasks()
         nextEpisodePrewarmer.cancelTasks()
+        sleepTimer.cancelTasks()
     }
 
     // MARK: - Static Restore Helpers

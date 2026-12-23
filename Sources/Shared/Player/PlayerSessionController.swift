@@ -23,6 +23,8 @@ final class PlayerSessionController {
             }
         }
     }
+    var didPlaybackEndPrematurely: Bool = false
+    @ObservationIgnored var lastObservedPosition: (sessionId: String, seconds: Double)?
     var currentRequest: PlaybackLaunchRequest?
     var activeSession: TvPlaybackSession?
     var alternatives: [TvCandidateInfo] = []

@@ -261,7 +261,12 @@ final class PlayerOSDCoordinator {
         guard newPhase == .ended,
               !viewModel.isResolving,
               !viewModel.isSwitchingSource,
-              !viewModel.isRestoringFromBackground else {
+              !viewModel.isRestoringFromBackground,
+              !viewModel.didPlaybackEndPrematurely else {
+            return
+        }
+        if viewModel.sleepTimer.consumeEpisodeEnd() {
+            onClosePlayer()
             return
         }
         if let next = viewModel.activeSession?.nextEpisode,

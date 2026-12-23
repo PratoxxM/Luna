@@ -24,6 +24,16 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
 
     public init() {}
 
+    /// One remount of the current source per item before asking the server for another one.
+    public private(set) var didRetrySameSource = false
+
+    public mutating func claimSameSourceRetry(reason: String) -> Bool {
+        guard !didRetrySameSource, Self.isTransientDeliveryReason(reason) else { return false }
+        didRetrySameSource = true
+        clearWatchdog()
+        return true
+    }
+
     public var canAttemptAutomaticFailover: Bool {
         automaticAttemptCount < Self.maxAutomaticAttempts
     }
@@ -31,6 +41,7 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
     public mutating func reset() {
         automaticAttemptCount = 0
         triedCandidateIds.removeAll(keepingCapacity: false)
+        didRetrySameSource = false
         clearWatchdog()
     }
 
@@ -222,7 +233,26 @@ public struct PlaybackFailoverPolicy: Equatable, Sendable {
         }
     }
 
-    public static func serverReason(for category: LunaPlaybackErrorKind) -> String {
+    public static let prematureEndReason = "early_eof"
+
+    private static let transientStatusCodes: Set<Int> = [401, 403, 408, 429, 500, 502, 503, 504]
+    private static let transientURLErrorCodes: Set<Int> = [-1001, -1004, -1005, -1011]
+
+    /// Delivery hiccups (network, HTTP or a briefly unavailable server) say nothing about the source
+    /// file, so LunaCore never blacklists a candidate for them.
+    public static func isTransientDeliveryReason(_ reason: String) -> Bool {
+        if reason == "network_error" || reason == prematureEndReason || reason == "source_rate_limited" {
+            return true
+        }
+        guard reason.hasPrefix("http_"), let code = Int(reason.dropFirst(5)) else { return false }
+        return transientStatusCodes.contains(code)
+    }
+
+    public static func serverReason(for category: LunaPlaybackErrorKind, underlyingCode: Int? = nil) -> String {
+        if let code = underlyingCode {
+            if transientStatusCodes.contains(code) { return "http_\(code)" }
+            if transientURLErrorCodes.contains(code) { return "network_error" }
+        }
         switch category {
         case .sourceOpenFailed: return "source_open_failed"
         case .sourceRefused: return "source_refused"

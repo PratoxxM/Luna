@@ -29,6 +29,13 @@ public enum SleepTimerOption: String, CaseIterable, Equatable, Hashable, Identif
         self != .off
     }
 
+    /// The choice after this one when a single row steps through them.
+    public func next(includesAfterEpisode: Bool) -> SleepTimerOption {
+        let options = Self.allCases.filter { includesAfterEpisode || $0 != .afterEpisode }
+        guard let index = options.firstIndex(of: self) else { return .off }
+        return options[(index + 1) % options.count]
+    }
+
     public var displayTitle: String {
         switch self {
         case .off:
@@ -43,23 +50,6 @@ public enum SleepTimerOption: String, CaseIterable, Equatable, Hashable, Identif
             return "60 min"
         case .afterEpisode:
             return "Etter episoden"
-        }
-    }
-
-    public var shortLabel: String {
-        switch self {
-        case .off:
-            return "Av"
-        case .minutes15:
-            return "15 m"
-        case .minutes30:
-            return "30 m"
-        case .minutes45:
-            return "45 m"
-        case .minutes60:
-            return "60 m"
-        case .afterEpisode:
-            return "Etter ep."
         }
     }
 }

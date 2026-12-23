@@ -23,6 +23,7 @@ extension SeriesFlowOverlays {
     func triggerPlayNextEpisode(_ next: TvNextEpisodeSummary) {
         clearPromptFocus()
         showNextButton = false
+        isCountdownAllowed = false
         hasActivePrompt = false
         activeOverlayKind = .none
         viewModel.playNextEpisode(next)
@@ -103,6 +104,7 @@ extension SeriesFlowOverlays {
         activeStingerChapter = nil
         activeStingerTargetSeconds = nil
         showNextButton = false
+        isCountdownAllowed = false
         focusedPromptControl = nil
         isPromptFocused = false
         hasActivePrompt = false
@@ -149,6 +151,10 @@ extension SeriesFlowOverlays {
         if showNextButton != nextVisible {
             showNextButton = nextVisible
         }
+        let allowed = nextVisible && computeCountdownAllowed(at: t)
+        if isCountdownAllowed != allowed {
+            isCountdownAllowed = allowed
+        }
         syncOverlayAndPromptFlags()
     }
 
@@ -186,6 +192,17 @@ extension SeriesFlowOverlays {
         )
     }
 
+    func computeCountdownAllowed(at timeSeconds: Double) -> Bool {
+        if viewModel.previewPlayheadOverrideSeconds != nil { return true }
+        guard !viewModel.isItemTransitionInFlight,
+              !viewModel.sleepTimer.suppressesAutoPlayNextEpisode else { return false }
+        return NextEpisodeAutoAdvancePolicy.isCountdownAllowed(
+            currentTime: timeSeconds,
+            engineDurationSeconds: viewModel.durationSeconds,
+            chapters: viewModel.chapters
+        )
+    }
+
     func computeShouldShowNextEpisodeButton(at timeSeconds: Double, isWindowEligible: Bool) -> Bool {
         guard isWindowEligible, let session = viewModel.activeSession else { return false }
         let authoritativeDuration = SeriesFlowEligibility.authoritativeStreamDurationSeconds(
@@ -194,8 +211,9 @@ extension SeriesFlowOverlays {
         )
         let remaining = authoritativeDuration - timeSeconds
         let isNextCardFocused = (focusedPromptControl == .playNext || focusedPromptControl == .dismissNext)
+        let willCountDown = viewModel.comfort.autoPlayNextEpisode && computeCountdownAllowed(at: timeSeconds)
         if remaining > 30.0,
-           !viewModel.comfort.autoPlayNextEpisode,
+           !willCountDown,
            !isNextCardFocused,
            !isBottomBarVisible,
            clockBox.passiveMediaTracker.accumulatedMediaSeconds > SeriesFlowEligibility.passiveCreditsDisplayCapSeconds {
@@ -284,6 +302,7 @@ extension SeriesFlowOverlays {
             countdownState.cancelForSession()
             dismissedNextForSessionID = sid
             showNextButton = false
+            isCountdownAllowed = false
         } else if let stinger = activeStingerChapter {
             dismissedStingerChapterIDs.insert(stinger.id)
             activeStingerChapter = nil

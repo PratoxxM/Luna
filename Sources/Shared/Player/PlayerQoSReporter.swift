@@ -42,6 +42,7 @@ final class PlayerQoSReporter {
     @ObservationIgnored var lastReportedServerState: String?
     @ObservationIgnored var lastSyncedSubtitleDelayMs: Int?
     @ObservationIgnored var didObserveEndedSessionOnServer: Bool = false
+    @ObservationIgnored private var lastAcceptedHeartbeat: (sessionId: String, at: Date)?
     @ObservationIgnored var lastTelemetrySnapshot: LunaTelemetrySnapshot?
     @ObservationIgnored private var dvFallbackPolicy = DolbyVisionFallbackPolicy()
     @ObservationIgnored private var stallCounter = PlaybackStallCounter()
@@ -345,6 +346,7 @@ final class PlayerQoSReporter {
                 return false
             }
             lastReportedServerState = stateString
+            lastAcceptedHeartbeat = (session.sessionId, Date())
             if stateString != "stopped" {
                 if let persisted = hb.subtitleDelayMs {
                     lastSyncedSubtitleDelayMs = PlaybackSyncTimingPolicy.clampSubtitleDelayMs(persisted)
@@ -410,6 +412,20 @@ final class PlayerQoSReporter {
             }
             didObserveEndedSessionOnServer = true
             let sc = host.sessionController
+            let sinceAccepted = lastAcceptedHeartbeat.flatMap {
+                $0.sessionId == session.sessionId ? Date().timeIntervalSince($0.at) : nil
+            }
+            if overrideState != "stopped",
+               !completed,
+               !sc.wasStoppedForHandoff,
+               !sc.isResolving,
+               !sc.isSwitchingSource,
+               PlaybackSessionPolicy.isDeliberateSessionEnd(secondsSinceLastAcceptedHeartbeat: sinceAccepted) {
+                sc.markStoppedForHandoff(sessionId: session.sessionId)
+                transport.pause()
+                sc.fatalError = "Avspillingen ble avsluttet fra et annet sted."
+                return false
+            }
             if overrideState != "stopped",
                !completed,
                !sc.wasStoppedForHandoff,

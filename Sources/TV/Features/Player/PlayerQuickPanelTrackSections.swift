@@ -332,6 +332,30 @@ extension PlayerQuickPanelView {
             onReset: { track.resetAudioDelay() },
             onPlus: { track.adjustAudioDelay(byMs: PlaybackSyncTimingPolicy.audioStepMs) }
         )
+
+        sleepTimerRow
+    }
+
+    private var sleepTimerRow: some View {
+        let timer = viewModel.sleepTimer
+        return LunaSelectableRow(
+            title: "Sovetimer",
+            subtitle: timer.selection.isActive ? timer.selection.displayTitle : nil,
+            leadingSystemImage: "moon.zzz",
+            trailingText: timer.remainingBadgeText ?? SleepTimerOption.off.displayTitle,
+            compact: true,
+            hdrSafe: true,
+            externalIsFocused: focusedItemID == "aud-sleep"
+        ) {
+            timer.select(timer.selection.next(includesAfterEpisode: viewModel.activeSession?.nextEpisode != nil))
+        }
+        .id("aud-sleep")
+        .focused($focusedItemID, equals: "aud-sleep")
+        .quickPanelRowTabSwitch(
+            enabled: canSwitchTabs,
+            focusedItemID: focusedItemID,
+            onSwitchTab: onSwitchTab
+        )
     }
 
     // MARK: - Unified Millisecond Sync Row

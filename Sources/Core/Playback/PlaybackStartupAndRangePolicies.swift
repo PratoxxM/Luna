@@ -200,23 +200,6 @@ public enum VideoDynamicRangeFormatter: Sendable {
         return output
     }
 
-    public static func compactOutputAnnotation(for snapshot: Snapshot) -> String? {
-        guard snapshot.route != .none,
-              snapshot.sourceDVProfile != nil || snapshot.conversion == .profile7ToProfile81 else {
-            return nil
-        }
-        let source = sourceProfileBadge(for: snapshot)
-        let compactOutput = outputRangeBadge(
-            for: snapshot,
-            includeFoldDetail: false,
-            includeConfirmationHint: false
-        )
-        guard shouldDisplaySourceToOutputArrow(snapshot: snapshot, source: source, output: compactOutput) else {
-            return nil
-        }
-        return compactOutput
-    }
-
     private static func shouldDisplaySourceToOutputArrow(
         snapshot: Snapshot,
         source: String,

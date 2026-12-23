@@ -36,6 +36,11 @@ public final class ComfortPreferences {
         }
     }
 
+    /// Room lock «Stua» or an explicit override keeps Dolby Vision on its HDR10 base layer.
+    public var forcesDolbyVisionBaseLayerOnly: Bool {
+        dualLayerOverride == .forceOff || roomProfileLock == .stua
+    }
+
     public var dualLayerOverride: DualLayerOverrideMode {
         didSet {
             guard oldValue != dualLayerOverride else { return }

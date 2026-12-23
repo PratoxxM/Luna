@@ -108,6 +108,7 @@ let package = Package(
                 "Core/Playback/PlaybackTrickplayPolicy.swift",
                 "Core/Playback/PlayerOSDVisibilityPolicy.swift",
                 "Core/Playback/PlayerStartupState.swift",
+                "Core/Playback/NextEpisodeAutoAdvancePolicy.swift",
                 "Core/Playback/PlayerTimelinePolicy.swift",
                 "Core/Playback/RemoteScrubMath.swift",
                 "Core/Playback/SeriesFlowEligibility.swift",
