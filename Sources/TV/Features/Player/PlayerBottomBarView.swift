@@ -111,8 +111,10 @@ struct PlayerBottomBarView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .frame(maxWidth: .infinity)
-            .frame(height: 560)
+            .frame(height: 604)
+            // Pin to the bottom of the full screen; a fixed-height view alone is centred in the
+            // expanded region and leaves a strip of undimmed picture below it.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .ignoresSafeArea(edges: [.bottom, .horizontal])
             .allowsHitTesting(false)
 

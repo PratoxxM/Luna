@@ -26,6 +26,11 @@ on:
         required: false
         default: ""
         type: string
+      focus_log:
+        description: "Print the UIKit focus log for each screen"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -151,6 +156,7 @@ jobs:
           TVOS_SIM_UDID: ${{ steps.sim.outputs.udid }}
           INPUT_SCREENS: ${{ inputs.screens || '' }}
           PREVIEW_FOCUS: ${{ inputs.preview_focus || '' }}
+          FOCUS_LOG: ${{ inputs.focus_log || false }}
         run: |
           set -euo pipefail
           APP_PATH="build-vision/Build/Products/Debug-appletvsimulator/Luna.app"
@@ -164,6 +170,8 @@ jobs:
           xcrun simctl install "$TVOS_SIM_UDID" "$APP_PATH"
 
           mkdir -p .ci-screenshots
+          touch .ci-screenshots/.started
+          MISSING_SCREENS=""
           BUNDLE_ID="local.lunacore.luna"
 
           DEFAULT_SCREENS="home,catalog,catalog-scrolled,search,search-results,library,details,detail-movie,settings,player-osd,player-sleep"
@@ -187,33 +195,43 @@ jobs:
           fi
           echo "Capturing Simulator screens (RUN_ALL=${RUN_ALL}): ${SCREEN_LIST}"
 
+          # grep -c reads all input; grep -q would end the pipe early and fail it under pipefail.
+          luna_is_running() {
+            xcrun simctl spawn "$TVOS_SIM_UDID" launchctl list | grep -c "$BUNDLE_ID" >/dev/null
+          }
+
           capture_screen() {
             local screen_arg="$1"
             local focus_arg="$2"
             local out_name="$3"
             echo "==> Launching ${BUNDLE_ID} --preview-screen ${screen_arg}${focus_arg:+ --preview-focus ${focus_arg}}..."
             xcrun simctl terminate "$TVOS_SIM_UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
+            local launch_args=(--preview-screen "$screen_arg")
             if [ -n "$focus_arg" ]; then
-              xcrun simctl launch "$TVOS_SIM_UDID" "$BUNDLE_ID" \
-                --preview-screen "$screen_arg" --preview-focus "$focus_arg"
-            else
-              xcrun simctl launch "$TVOS_SIM_UDID" "$BUNDLE_ID" \
-                --preview-screen "$screen_arg"
+              launch_args+=(--preview-focus "$focus_arg")
             fi
+            if [ "$FOCUS_LOG" = "true" ]; then
+              launch_args+=(-UIFocusLoggingEnabled YES)
+            fi
+            xcrun simctl launch "$TVOS_SIM_UDID" "$BUNDLE_ID" "${launch_args[@]}"
 
             local active=0
             for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
-              if xcrun simctl spawn "$TVOS_SIM_UDID" launchctl list | grep -q "$BUNDLE_ID"; then
+              if luna_is_running; then
                 active=1
                 break
               fi
               sleep 0.25
             done
             if [ "$active" -ne 1 ]; then
-              echo "::warning::${BUNDLE_ID} not active in launchctl within 3s for screen=${screen_arg}; checking DiagnosticReports..."
-              ls -lt ~/Library/Logs/DiagnosticReports/*Luna* 2>/dev/null | head -n 5 || true
+              echo "::warning::${BUNDLE_ID} not active in launchctl within 3s for screen=${screen_arg}"
             fi
             sleep 1.5
+            if ! luna_is_running; then
+              echo "::error::Luna is not running for ${out_name}; the image would show the Home Screen"
+              MISSING_SCREENS="${MISSING_SCREENS} ${out_name}"
+              return 0
+            fi
 
             local out_file=".ci-screenshots/${out_name}.png"
             xcrun simctl io "$TVOS_SIM_UDID" screenshot "$out_file"
@@ -221,6 +239,10 @@ jobs:
             width=$(sips -g pixelWidth "$out_file" | awk '/pixelWidth:/ {print $2}')
             height=$(sips -g pixelHeight "$out_file" | awk '/pixelHeight:/ {print $2}')
             echo "Captured ${out_file}: ${width}x${height}"
+            if [ "$FOCUS_LOG" = "true" ]; then
+              xcrun simctl spawn "$TVOS_SIM_UDID" log show --last 6s --info --debug --style compact \
+                --predicate 'process == "Luna" AND category CONTAINS[c] "focus"' | cut -c1-400 | head -n 400 || true
+            fi
             ls -lh "$out_file"
           }
 
@@ -251,7 +273,15 @@ jobs:
 
           xcrun simctl terminate "$TVOS_SIM_UDID" "$BUNDLE_ID" >/dev/null 2>&1 || true
 
+          if [ -n "$MISSING_SCREENS" ]; then
+            sleep 5
+            python3 ci/summarize_crash_reports.py .ci-screenshots/.started
+            echo "::error::Missing screens:${MISSING_SCREENS}"
+            exit 1
+          fi
+
       - name: Upload tvos-screenshots artifact
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tvos-screenshots
