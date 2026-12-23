@@ -38,25 +38,11 @@ public struct CatalogGenreModalOption: Identifiable, Equatable, Sendable {
 
 extension CatalogBrowseViewModel {
     public static let maxCatalogPageLimit: Int = 60
-    public static let maxAutoPaginationPages: Int = 20
-    public static let combinedNorskMinimumInitialItems: Int = 18
 
     public nonisolated static func isNorwegianGenreChip(_ chip: TvGenreChip) -> Bool {
         let slug = chip.slug.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let label = chip.label.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return slug == "norsk" || label == "norsk"
-    }
-
-    public nonisolated static func matchesNorwegianFilter(
-        _ card: TvMediaCard,
-        norskItemIDs: Set<String>
-    ) -> Bool {
-        if norskItemIDs.contains(card.id) {
-            return true
-        }
-        return card.badges?.contains {
-            $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare("Norsk") == .orderedSame
-        } == true
     }
 
     public nonisolated static func extractExplicitTotalCount(from rawData: Data) -> Int? {
@@ -127,10 +113,6 @@ extension CatalogBrowseViewModel {
             }
             return lhs.localizedLabel.localizedCaseInsensitiveCompare(rhs.localizedLabel) == .orderedAscending
         }
-    }
-
-    internal func norskScopeKey() -> String {
-        "\(mediaType)#\(localOnly)#\(unwatchedOnly)"
     }
 
     internal func genreCountsScope() -> String {

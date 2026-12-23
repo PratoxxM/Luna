@@ -147,10 +147,6 @@ public extension TvCandidateInfo {
         return nil
     }
 
-    var humanQualitySummary: String {
-        formattedSourceHeadline
-    }
-
     /// Unified source headline used by both Detail `Velg utgave` and In-Player `Velg utgave`:
     /// `<Resolution> <SourceType> · <HDR/DV> · <Audio>` (never duplicates `4K` + `4K UHD`).
     var formattedSourceHeadline: String {
@@ -195,10 +191,6 @@ public extension TvCandidateInfo {
         parts.append(compactSourceStorageLabel)
         if let activeLabel, !activeLabel.isEmpty { parts.append(activeLabel) }
         return parts.joined(separator: "\u{00A0}· ")
-    }
-
-    func inPlayerQuickRowSubtitle(isRecommended: Bool, activeLabel: String?) -> String {
-        richRowSubtitle(isRecommended: isRecommended, activeLabel: activeLabel, compactForQuickPanel: true)
     }
 
     var trimmedReleaseGroup: String? {

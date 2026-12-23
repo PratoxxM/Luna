@@ -4,7 +4,6 @@ import SwiftUI
 /// engineered for locked 60 fps scrolling inside `LazyVGrid` and `LazyHStack` containers.
 struct LunaSmokedBadge: View {
     nonisolated static let defaultBaseOpacity: Double = 0.78
-    nonisolated static let defaultSpecularOpacity: Double = 0.07
 
     let text: String
     let dotColor: Color?
@@ -67,58 +66,5 @@ struct LunaSmokedBadge: View {
                     .fill(LunaTheme.surfaceCard.opacity(baseOpacity))
             )
         }
-    }
-}
-
-private struct LunaSmokedSurfaceModifier: ViewModifier {
-    let cornerRadius: CGFloat
-    let isCapsule: Bool
-    let baseOpacity: Double
-    let specularOpacity: Double
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if isCapsule {
-            apply(content: content, shape: Capsule())
-        } else {
-            apply(content: content, shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        }
-    }
-
-    private func apply<S: InsettableShape>(content: Content, shape: S) -> some View {
-        content
-            .background(
-                ZStack {
-                    shape.fill(LunaTheme.surfacePanel.opacity(baseOpacity))
-                    shape.fill(LunaTheme.warmSpecular.opacity(specularOpacity))
-                }
-            )
-            .overlay(
-                shape
-                    .strokeBorder(
-                        LunaTheme.topLitBorderGradient,
-                        lineWidth: LunaTheme.topLitBorderWidth
-                    )
-                    .allowsHitTesting(false)
-            )
-    }
-}
-
-extension View {
-    /// Applies the GPU-safe Tier 2 smoked surface (`#211A14` + subtle top-lit edge, zero live blur).
-    func lunaSmokedSurface(
-        cornerRadius: CGFloat = 10,
-        isCapsule: Bool = false,
-        baseOpacity: Double = LunaSmokedBadge.defaultBaseOpacity,
-        specularOpacity: Double = LunaSmokedBadge.defaultSpecularOpacity
-    ) -> some View {
-        modifier(
-            LunaSmokedSurfaceModifier(
-                cornerRadius: cornerRadius,
-                isCapsule: isCapsule,
-                baseOpacity: baseOpacity,
-                specularOpacity: specularOpacity
-            )
-        )
     }
 }

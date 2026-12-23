@@ -168,15 +168,6 @@ public enum PlayerQuickPanelTab: String, CaseIterable, Identifiable, Sendable {
             focusID.hasPrefix("aud-sync-") ||
             focusID.hasPrefix("pic-hud-")
     }
-
-    public var fallbackTriggerMinX: Double {
-        switch self {
-        case .subtitles: return 90
-        case .audio: return 242
-        case .source: return 384
-        case .picture: return 548
-        }
-    }
 }
 
 public enum TvCandidateTagTone: Equatable, Hashable, Sendable {

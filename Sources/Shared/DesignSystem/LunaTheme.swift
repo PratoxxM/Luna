@@ -342,8 +342,6 @@ enum LunaTheme {
     static let controlFocusedBorderColor: Color = specularRimTop.opacity(0.78)
     static let controlFocusedBorderWidth: CGFloat = 1.25
 
-    static let controlSelectedBorderColor: Color = champagneLight.opacity(0.32)
-    static let controlSelectedBorderWidth: CGFloat = 1.0
     static let controlRestingBorderColor: Color = warmSpecular.opacity(0.11)
 
     static let destructiveFocusedSurface: Color = destructiveFocusedTop
@@ -356,8 +354,6 @@ enum LunaTheme {
     static let toggleOnThumbResting = Color(red: 230.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
     static let toggleOnThumbHDRSafe = Color(red: 214.0 / 255.0, green: 202.0 / 255.0, blue: 186.0 / 255.0)
     static let toggleOffTrack = surfaceCard
-    /// Calm `#D6B77A` @ 16% border for floating player cards (e.g. `Neste episode`).
-    static let playerCardBorderColor: Color = champagneLight.opacity(0.16)
 
     static var topLitBorderGradient: LinearGradient {
         LinearGradient(
