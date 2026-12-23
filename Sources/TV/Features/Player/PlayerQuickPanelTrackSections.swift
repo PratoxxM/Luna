@@ -333,6 +333,9 @@ extension PlayerQuickPanelView {
             onPlus: { track.adjustAudioDelay(byMs: PlaybackSyncTimingPolicy.audioStepMs) }
         )
 
+        LunaSelectableRowDivider()
+            .padding(.vertical, 6)
+
         sleepTimerRow
     }
 
@@ -341,7 +344,6 @@ extension PlayerQuickPanelView {
         return LunaSelectableRow(
             title: "Sovetimer",
             subtitle: timer.selection.isActive ? timer.selection.displayTitle : nil,
-            leadingSystemImage: "moon.zzz",
             trailingText: timer.remainingBadgeText ?? SleepTimerOption.off.displayTitle,
             compact: true,
             hdrSafe: true,

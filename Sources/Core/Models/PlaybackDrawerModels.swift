@@ -235,21 +235,11 @@ public struct PlayerDrawerAudioOption: Identifiable, Equatable, Sendable {
         return "Spor \(id + 1)"
     }
 
+    /// Drops the engine's speaker-position qualifier: `5.1(side)` is `5.1` to a viewer.
     public static func formatChannelLayout(_ raw: String?) -> String? {
         guard let raw else { return nil }
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        var formatted = ""
-        formatted.reserveCapacity(trimmed.count + 2)
-        var previousWasWhitespace = true
-        for ch in trimmed {
-            if ch == "(", !previousWasWhitespace {
-                formatted.append(" ")
-            }
-            formatted.append(ch)
-            previousWasWhitespace = ch.isWhitespace
-        }
-        return formatted
+        let layout = raw.prefix { $0 != "(" }.trimmingCharacters(in: .whitespacesAndNewlines)
+        return layout.isEmpty ? nil : layout
     }
 
     public var humanFormatSubtitle: String {

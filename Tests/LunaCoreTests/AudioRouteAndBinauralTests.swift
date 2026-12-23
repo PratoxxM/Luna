@@ -41,6 +41,8 @@ final class AudioRouteAndBinauralTests: XCTestCase {
         XCTAssertFalse(spkClass.isHeadphoneOutput)
         XCTAssertFalse(spkClass.effectiveBinauralEnabled)
         XCTAssertEqual(spkClass.shortBadgeLabel, "Høyttaler")
+        XCTAssertFalse(spkClass.isWorthAnnouncing)
+        XCTAssertTrue(offClass.isWorthAnnouncing)
         XCTAssertTrue(
             AudioRouteClassifier.classify(outputs: [speaker], overrideMode: .alwaysOn).effectiveBinauralEnabled
         )

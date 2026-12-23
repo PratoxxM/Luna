@@ -129,6 +129,12 @@ public extension TvMediaCard {
         return formattedSubtitle
     }
 
+    /// Second line under a resume card on iPhone and iPad. LunaCore words phone hand-offs for the TV
+    /// («Klar fra iPhone …») and sends no device id, so that text never belongs on a handheld.
+    var handheldContinueSubtitle: String? {
+        remainingMinutesLabel ?? nonGenericEpisodeTitle ?? (origin == "phone" ? nil : contextSubtitle)
+    }
+
     var cleanUpcomingSubtitle: String {
         let code = spacedEpisodeCode
         if let epName = nonGenericEpisodeTitle {
@@ -158,6 +164,14 @@ public struct TvShelfRow: Codable, Identifiable, Equatable, Hashable, Sendable {
 
     public var id: String { rowId }
 
+    public var isContinueRow: Bool {
+        rowId.lowercased().contains("continue") || rowStyle.lowercased() == "backdrop"
+    }
+
+    public var isUpcomingRow: Bool {
+        rowStyle.lowercased().contains("upcoming") || sourceKind?.lowercased().contains("upcoming") == true
+    }
+
     public init(
         rowId: String, title: String, rowStyle: String = "poster",
         sourceKind: String? = nil, listMode: String? = nil,
@@ -166,6 +180,31 @@ public struct TvShelfRow: Codable, Identifiable, Equatable, Hashable, Sendable {
         self.rowId = rowId; self.title = title; self.rowStyle = rowStyle
         self.sourceKind = sourceKind; self.listMode = listMode
         self.hasMore = hasMore; self.nextPath = nextPath; self.items = items
+    }
+}
+
+public extension Array where Element == TvShelfRow {
+    /// Lifts one title out as the spotlight, so it is not repeated as a resume card right below.
+    /// The row's own card wins over `preferred`: it carries the newest progress.
+    func liftingSpotlight(preferred: TvMediaCard?) -> (spotlight: TvMediaCard?, rows: [TvShelfRow]) {
+        guard let candidate = preferred ?? first?.items.first else { return (nil, self) }
+        guard let index = firstIndex(where: \.isContinueRow),
+              let card = self[index].items.first(where: { $0.itemId == candidate.itemId }) else {
+            return (candidate, self)
+        }
+        let row = self[index]
+        let remaining = row.items.filter { $0.itemId != card.itemId }
+        var rows = self
+        if remaining.isEmpty {
+            rows.remove(at: index)
+        } else {
+            rows[index] = TvShelfRow(
+                rowId: row.rowId, title: row.title, rowStyle: row.rowStyle,
+                sourceKind: row.sourceKind, listMode: row.listMode,
+                hasMore: row.hasMore, nextPath: row.nextPath, items: remaining
+            )
+        }
+        return (card, rows)
     }
 }
 

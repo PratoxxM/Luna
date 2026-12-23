@@ -172,7 +172,7 @@ struct MobilePlayerTrackSheet: View {
     }
 
     private var sourceSection: some View {
-        sectionCard(MobileOfflinePlaybackAdapter.isOfflineSession(viewModel.activeSession) ? "Lokal fil" : "Kilde") {
+        sectionCard(MobileOfflinePlaybackAdapter.isOfflineSession(viewModel.activeSession) ? "Lokal fil" : "Utgave") {
             if MobileOfflinePlaybackAdapter.isOfflineSession(viewModel.activeSession),
                let active = viewModel.activeSession?.selectedCandidate {
                 VStack(alignment: .leading, spacing: 4) {
@@ -187,7 +187,7 @@ struct MobilePlayerTrackSheet: View {
             } else if viewModel.isLoadingAlternatives && viewModel.alternatives.isEmpty {
                 ProgressView().tint(LunaTheme.champagneLight)
             } else if viewModel.alternatives.isEmpty {
-                Text("Ingen alternative kilder tilgjengelig.")
+                Text("Ingen andre utgaver tilgjengelig.")
                     .font(LunaTheme.Font.caption)
                     .foregroundStyle(LunaTheme.sandMuted)
             } else {

@@ -18,7 +18,7 @@ enum MobileTab: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "Hjem"
         case .browse: return "Utforsk"
-        case .library: return "Bibliotek"
+        case .library: return "Huskeliste"
         case .downloads: return "Nedlastinger"
         case .search: return "Søk"
         case .settings: return "Innstillinger"
@@ -289,25 +289,26 @@ struct MobileNavigationShell: View {
 
     private var iPadSplitShell: some View {
         NavigationSplitView {
-            List(MobileTab.allCases, selection: Binding(
-                get: { Optional(selectedTab) },
-                set: { if let next = $0 { selectedTab = next } }
-            )) { tab in
-                Label(tab.title, systemImage: tab.systemImage)
-                    .font(LunaTheme.Font.tabTitle)
-                    .foregroundStyle(selectedTab == tab ? LunaTheme.champagneLight : LunaTheme.linenPrimary)
-                    .listRowBackground(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .fill(selectedTab == tab ? LunaTheme.emphasizedSelectedPillFill : Color.clear)
-                    )
-                    .tag(tab)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    MobileBrandMark()
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 14)
+                    ForEach(MobileTab.allCases) { tab in
+                        sidebarRow(tab)
+                    }
+                }
+                .padding(.horizontal, 12)
             }
-            .scrollContentBackground(.hidden)
             .background(MobileAmbientBackground())
             .navigationTitle("Luna")
+            .toolbar(removing: .title)
+            .navigationSplitViewColumnWidth(240)
             .safeAreaInset(edge: .bottom) {
-                MobileAudioRouteBadge(classification: routeClassification)
-                    .padding(.bottom, 12)
+                if routeClassification.isWorthAnnouncing {
+                    MobileAudioRouteBadge(classification: routeClassification)
+                        .padding(.bottom, 12)
+                }
             }
         } detail: {
             NavigationStack(path: $iPadDetailPath) {
@@ -328,6 +329,33 @@ struct MobileNavigationShell: View {
         .onChange(of: selectedTab) { _, _ in
             iPadDetailPath = NavigationPath()
         }
+    }
+
+    /// Plain buttons: a selectable `List` draws the system focus ring around its rows.
+    private func sidebarRow(_ tab: MobileTab) -> some View {
+        let isSelected = selectedTab == tab
+        return Button {
+            selectedTab = tab
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: tab.systemImage)
+                    .frame(width: 24)
+                Text(tab.title)
+                Spacer(minLength: 0)
+            }
+            .font(LunaTheme.Font.tabTitle)
+            .foregroundStyle(isSelected ? LunaTheme.champagneLight : LunaTheme.linenPrimary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 46)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isSelected ? LunaTheme.emphasizedSelectedPillFill : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     @ViewBuilder

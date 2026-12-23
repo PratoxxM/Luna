@@ -77,14 +77,14 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
         defer { h.cleanup() }
         let engine = h.engine, comfort = h.comfort
 
-        // SubtitleOverlayView & PlayerPreviewCinemaStageView with .standard vs .cinemaLow placement
+        // SubtitleOverlayView & PlayerPreviewSubtitleView with .standard vs .cinemaLow placement
         for (mode, expectedBottomInset) in [(SubtitlePlacementMode.standard, 74.0), (.cinemaLow, 28.0)] {
             comfort.subtitlePlacement = mode
             let placement = SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .none, placementMode: comfort.subtitlePlacement)
             XCTAssertEqual(placement.bottomInset, expectedBottomInset)
             let overlayFit = UIHostingController(
                 rootView: ZStack {
-                    PlayerPreviewCinemaStageView(client: nil, backdropPath: nil, comfort: comfort, activeQuickPanel: nil, isBottomBarShown: false, isQuickPanelOpen: false)
+                    PlayerPreviewSubtitleView(comfort: comfort, activeQuickPanel: nil, isBottomBarShown: false, isQuickPanelOpen: false)
                     SubtitleOverlayView(engine: engine, comfort: comfort)
                 }
             ).sizeThatFits(in: CGSize(width: 1920, height: 1080))

@@ -31,7 +31,7 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         ])
         XCTAssertEqual(filtered.map(\.rowId), ["upcoming-episodes"])
 
-        // 6-column poster row, 3-column & 4-column backdrop geometry inside 80 pt gutters
+        // 6-column poster row, 3-column Continue & 4-column compact backdrop geometry inside 80 pt gutters
         let posterRowWidth = 2 * LunaTheme.horizontalGutter + 6 * ShelfRowView.posterCardWidth + 5 * ShelfRowView.posterCardSpacing
         XCTAssertEqual(posterRowWidth, 1920.0, accuracy: 0.1)
         XCTAssertEqual(ShelfRowView.posterCardWidth, LunaTokens.Layout.gridPosterW, accuracy: 0.1)
@@ -39,20 +39,14 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         XCTAssertEqual(ShelfRowView.posterTrailingClearTailWidth, 50.0, accuracy: 0.1)
         XCTAssertEqual(ShelfRowView.posterTrailingFadeWidth, 14.0, accuracy: 0.1)
         XCTAssertEqual(ShelfRowView.headerToShelfSpacing, 17.0, accuracy: 0.1)
-        XCTAssertEqual(HomeView.contentTopPadding, 130.0, accuracy: 0.1)
-        XCTAssertEqual(HomeView.rowStackSpacing, 12.0, accuracy: 0.1)
+        XCTAssertEqual(HomeView.contentTopPadding, 140.0, accuracy: 0.1)
+        XCTAssertEqual(HomeView.rowStackSpacing, 20.0, accuracy: 0.1)
         XCTAssertEqual(CustomRowBrowseView.headerToGridSpacing, 26.0, accuracy: 0.1)
 
         XCTAssertEqual(ShelfRowView.continueBackdropWidth, 564)
         XCTAssertEqual(ShelfRowView.continueBackdropHeight, 317)
         XCTAssertEqual(ShelfRowView.continueCardSpacing, 34)
         XCTAssertEqual(2 * LunaTheme.horizontalGutter + 3 * ShelfRowView.continueBackdropWidth + 2 * ShelfRowView.continueCardSpacing, 1920)
-        let threeCol = ShelfRowView.resolvedCompactBackdropMetrics(itemCount: 3)
-        let fourCol = ShelfRowView.resolvedCompactBackdropMetrics(itemCount: 4)
-        XCTAssertEqual(2 * LunaTheme.horizontalGutter + 3 * threeCol.width + 2 * threeCol.spacing, 1920.0, accuracy: 0.1)
-        XCTAssertLessThan(threeCol.height, ShelfRowView.continueBackdropHeight)
-        XCTAssertEqual(fourCol.width, ShelfRowView.compactBackdropWidth, accuracy: 0.1)
-        XCTAssertEqual(fourCol.height, ShelfRowView.compactBackdropHeight, accuracy: 0.1)
         XCTAssertEqual(2 * LunaTheme.horizontalGutter + 4 * ShelfRowView.compactBackdropWidth + 3 * ShelfRowView.compactBackdropSpacing, 1920)
 
         let newRow = TvShelfRow(rowId: "new-episodes", title: "Nye episoder", sourceKind: "active_series", items: [])

@@ -103,7 +103,8 @@ struct MobileSnapshotRootView: View {
         }
     }
 
-    /// A small library in a temporary folder: two finished titles and one paused transfer.
+    /// A small library in a temporary folder: three finished titles and one paused transfer.
+    /// «Kon-Tiki» has no progress on the mock server, so offline mode fills both of its sections.
     private static func makeDownloadFixtures() -> OfflineDownloadManager {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("luna-snapshot-downloads")
         try? FileManager.default.removeItem(at: root)
@@ -112,6 +113,9 @@ struct MobileSnapshotRootView: View {
             fixture("movie", OfflineMediaMetadata(
                 itemId: "movie:tmdb:693134", mediaType: "movie", tmdbId: 693134, title: "Dune: Part Two"
             ), status: .completed, bytes: 5_400_000_000, poster: "sand"),
+            fixture("saved", OfflineMediaMetadata(
+                itemId: "movie:tmdb:27205", mediaType: "movie", tmdbId: 27205, title: "Kon-Tiki"
+            ), status: .completed, bytes: 3_100_000_000, poster: "ochre"),
             fixture("episode", OfflineMediaMetadata(
                 itemId: "episode:tmdb:246810:s28:e1", mediaType: "episode", tmdbId: 246810,
                 title: "Ny start i Drammen", seriesTitle: "Luksusfellen", season: 28, episode: 1

@@ -21,6 +21,15 @@ struct MobileRouteItem: Hashable, Identifiable {
     }
 }
 
+enum MobilePosterGrid {
+    /// Three columns on iPhone and five on an iPad in landscape beside the sidebar.
+    static func columns(for sizeClass: UserInterfaceSizeClass?) -> [GridItem] {
+        sizeClass == .regular
+            ? [GridItem(.adaptive(minimum: 144), spacing: 18, alignment: .top)]
+            : [GridItem(.adaptive(minimum: 118), spacing: 14, alignment: .top)]
+    }
+}
+
 struct MobilePosterCard: View {
     let card: TvMediaCard
     let client: LunaCoreClient?
@@ -81,11 +90,6 @@ struct MobilePosterCard: View {
                 .padding(6)
                 .background(Circle().fill(LunaTokens.Surface.canvas.opacity(0.75)))
                 .padding(6)
-        } else if card.availability?.isPhysicalLocal == true {
-            Circle()
-                .fill(LunaTokens.Tier.nvme)
-                .frame(width: 7, height: 7)
-                .padding(8)
         }
     }
 
@@ -112,9 +116,11 @@ struct MobilePosterCard: View {
     }
 }
 
+/// Landscape card for resume and upcoming episodes.
 struct MobileContinueCard: View {
     let card: TvMediaCard
     let client: LunaCoreClient?
+    var isUpcoming = false
     var width: CGFloat = 256
 
     private var height: CGFloat { (width * 9.0 / 16.0).rounded() }
@@ -147,19 +153,21 @@ struct MobileContinueCard: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        if let label = episodeLabel {
+                        if let label = isUpcoming ? card.upcomingPillText : episodeLabel {
                             Text(label)
                                 .font(LunaTheme.Font.badge)
                                 .foregroundStyle(LunaTheme.champagneLight)
                         }
                         Spacer()
-                        Image(systemName: "play.fill")
-                            .font(LunaTheme.Font.badge)
-                            .foregroundStyle(LunaTheme.linenPrimary)
-                            .padding(6)
-                            .background(Circle().fill(LunaTokens.Surface.canvas.opacity(0.68)))
+                        if !isUpcoming {
+                            Image(systemName: "play.fill")
+                                .font(LunaTheme.Font.badge)
+                                .foregroundStyle(LunaTheme.linenPrimary)
+                                .padding(6)
+                                .background(Circle().fill(LunaTokens.Surface.canvas.opacity(0.68)))
+                        }
                     }
-                    if let pct = card.progress?.percent, pct > 1 {
+                    if !isUpcoming, let pct = card.progress?.percent, pct > 1 {
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(Color.white.opacity(0.20))
@@ -179,8 +187,8 @@ struct MobileContinueCard: View {
                     .font(LunaTheme.Font.subtitle)
                     .foregroundStyle(LunaTheme.linenPrimary)
                     .lineLimit(1)
-                if let remaining = remainingLabel {
-                    Text(remaining)
+                if let subtitle = isUpcoming ? card.cleanUpcomingSubtitle : card.handheldContinueSubtitle {
+                    Text(subtitle)
                         .font(LunaTheme.Font.caption)
                         .foregroundStyle(LunaTheme.sandMuted)
                         .lineLimit(1)
@@ -200,30 +208,19 @@ struct MobileContinueCard: View {
         }
         return nil
     }
-
-    private var remainingLabel: String? {
-        guard let pos = card.progress?.positionSeconds,
-              let dur = card.progress?.durationSeconds,
-              dur > pos else {
-            return card.episodeTitle ?? card.contextSubtitle
-        }
-        let mins = max(1, Int(((dur - pos) / 60.0).rounded()))
-        return "\(mins) min igjen"
-    }
 }
 
 struct MobileShelfSection: View {
     let row: TvShelfRow
     let client: LunaCoreClient?
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
-    private var isContinueRow: Bool {
-        row.rowId.lowercased().contains("continue") || row.rowStyle.lowercased() == "backdrop"
-    }
+    private var isWide: Bool { sizeClass == .regular }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(row.title)
-                .font(LunaTheme.Font.sectionTitle)
+                .font(LunaTheme.Font.sectionSerif)
                 .foregroundStyle(LunaTheme.linenPrimary)
                 .padding(.horizontal, 16)
 
@@ -231,10 +228,12 @@ struct MobileShelfSection: View {
                 LazyHStack(alignment: .top, spacing: 14) {
                     ForEach(row.items) { card in
                         NavigationLink(value: MobileRouteItem(card: card)) {
-                            if isContinueRow {
-                                MobileContinueCard(card: card, client: client)
+                            if row.isUpcomingRow {
+                                MobileContinueCard(card: card, client: client, isUpcoming: true, width: isWide ? 256 : 212)
+                            } else if row.isContinueRow {
+                                MobileContinueCard(card: card, client: client, width: isWide ? 300 : 256)
                             } else {
-                                MobilePosterCard(card: card, client: client)
+                                MobilePosterCard(card: card, client: client, width: isWide ? 156 : 132)
                             }
                         }
                         .buttonStyle(.plain)

@@ -13,10 +13,10 @@ struct MobileSourcePickerSheet: View {
         NavigationStack {
             Group {
                 if viewModel.isLoading && viewModel.candidates.isEmpty {
-                    MobileLoadingView(message: "Henter tilgjengelige kilder…")
+                    MobileLoadingView(message: "Henter utgaver…")
                 } else if let err = viewModel.errorMessage, viewModel.candidates.isEmpty {
                     MobileStateView(
-                        title: "Ingen kilder funnet",
+                        title: "Ingen utgaver funnet",
                         message: err,
                         systemImage: "opticaldisc",
                         retryTitle: "Prøv igjen"
@@ -60,7 +60,7 @@ struct MobileSourcePickerSheet: View {
                 }
             }
             .background(MobileAmbientBackground())
-            .navigationTitle("Velg kilde")
+            .navigationTitle("Velg utgave")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

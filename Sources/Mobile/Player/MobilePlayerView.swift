@@ -137,7 +137,7 @@ struct MobilePlayerView: View {
                     MobileLoadingView(
                         message: isOfflineMode
                             ? "Åpner lokal fil…"
-                            : (viewModel.isSwitchingSource ? "Bytter kilde…" : "Klargjør strøm…")
+                            : (viewModel.isSwitchingSource ? "Bytter utgave…" : "Klargjør strøm…")
                     )
                     .background(LunaTheme.oledBlack.opacity(0.65))
                 } else if let fatal = viewModel.fatalError {

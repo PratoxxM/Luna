@@ -299,8 +299,8 @@ enum PreviewMockFixtures {
                 hardwareProfile: previewHardwareProfile,
                 equipmentLabel: LunaCopy.roomEquipmentLabel(hardwareProfile: previewHardwareProfile),
                 atmosphere: "living",
-                reason: "phone_handoff",
-                reasonLabel: "Fra iPhone",
+                reason: "next_episode",
+                reasonLabel: "Fortsett der dere slapp",
                 preparedFromPhone: lykkelandCard,
                 item: dunePartTwoCard
             ),

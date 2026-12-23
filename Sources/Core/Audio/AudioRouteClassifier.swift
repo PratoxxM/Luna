@@ -76,6 +76,12 @@ public struct AudioRouteClassification: Equatable, Sendable {
     public let shortBadgeLabel: String
     public let routeSummaryLabel: String
 
+    /// The built-in speaker is the default and not worth a badge.
+    public var isWorthAnnouncing: Bool {
+        guard let primaryOutput else { return false }
+        return primaryOutput.portKind != .builtInSpeaker
+    }
+
     public init(
         primaryOutput: AudioOutputRouteDescriptor?,
         isSonosAce: Bool,

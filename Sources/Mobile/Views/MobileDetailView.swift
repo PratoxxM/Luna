@@ -14,6 +14,9 @@ struct MobileDetailView: View {
     @State private var showBatchChoice = false
     @State var handoff: TVHandoffController?
     @State private var showHandoffSheet = false
+    /// The bar repeats the title only once the hero's own title has scrolled away.
+    @State private var showsBarTitle = false
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     init(
         mediaType: String,
@@ -78,8 +81,14 @@ struct MobileDetailView: View {
                 .frame(minHeight: 360)
             }
         }
+        .onScrollGeometryChange(for: Bool.self) { [titleOffset = heroHeight - 90] geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > titleOffset
+        } action: { _, isPastHero in
+            showsBarTitle = isPastHero
+        }
+        .ignoresSafeArea(edges: viewModel.detail == nil ? [] : .top)
         .background(MobileAmbientBackground())
-        .navigationTitle(viewModel.detail?.title ?? initialTitle)
+        .navigationTitle(showsBarTitle ? (viewModel.detail?.title ?? initialTitle) : "")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $viewModel.sourcePickerContext) { ctx in
             MobileSourcePickerSheet(
@@ -141,12 +150,14 @@ struct MobileDetailView: View {
         }
     }
 
+    private var heroHeight: CGFloat { sizeClass == .regular ? 460 : 360 }
+
     private func detailContent(_ detail: TvItemDetail) -> some View {
         let client = session.makeClient()
         return VStack(alignment: .leading, spacing: 20) {
             ZStack(alignment: .bottomLeading) {
                 Color.clear
-                    .frame(height: 240)
+                    .frame(height: heroHeight)
                     .overlay {
                         CachedArtworkView(
                             url: client?.resolveArtworkURL(
@@ -154,20 +165,24 @@ struct MobileDetailView: View {
                                 target: .landscape2x
                             ),
                             client: client,
-                            maxPixelSize: 1280,
+                            maxPixelSize: sizeClass == .regular ? 1920 : 1280,
                             blurHash: detail.blurHash,
                             dominantColor: detail.dominantColor,
                             placeholderSymbol: "film"
                         )
                     }
                     .clipped()
-                    .overlay(
+                    .mask {
                         LinearGradient(
-                            colors: [.clear, LunaTokens.Surface.canvas.opacity(0.95)],
+                            stops: [
+                                .init(color: .black, location: 0),
+                                .init(color: .black, location: 0.42),
+                                .init(color: .clear, location: 1),
+                            ],
                             startPoint: .top,
                             endPoint: .bottom
                         )
-                    )
+                    }
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text(detail.title)
@@ -176,7 +191,6 @@ struct MobileDetailView: View {
                     metadataStrip(detail)
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 14)
             }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -207,23 +221,25 @@ struct MobileDetailView: View {
                         viewModel.launchPrimaryPlayback()
                     }
                 }
+                .frame(maxWidth: actionWidth)
 
-                MobileFlowLayout(spacing: 10) {
+                HStack(spacing: 8) {
                     if handoff?.isAvailable == true {
-                        MobileSecondaryButton(title: "Spill på TV", systemImage: "appletv") {
+                        MobileActionTile(title: "Spill på TV", systemImage: "appletv") {
                             showHandoffSheet = true
                         }
                     }
 
-                    MobileSecondaryButton(
-                        title: detail.inWatchlist ? "I huskelisten" : "Huskeliste",
-                        systemImage: detail.inWatchlist ? "bookmark.fill" : "bookmark"
+                    MobileActionTile(
+                        title: "Huskeliste",
+                        systemImage: detail.inWatchlist ? "bookmark.fill" : "bookmark",
+                        isActive: detail.inWatchlist
                     ) {
                         Task { await viewModel.toggleWatchlist() }
                     }
-                    MobileSecondaryButton(
-                        title: "Kilde",
-                        systemImage: "slider.horizontal.3"
+                    MobileActionTile(
+                        title: "Utgave",
+                        systemImage: "film.stack"
                     ) {
                         viewModel.openPrimarySourcePicker()
                     }
@@ -267,6 +283,7 @@ struct MobileDetailView: View {
                         batchDownloadButton(detail)
                     }
                 }
+                .frame(maxWidth: actionWidth)
 
                 if let overview = detail.overviewNo ?? detail.overview ?? detail.overviewEn,
                    !overview.isEmpty {
@@ -280,17 +297,22 @@ struct MobileDetailView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 32)
+            .mobileReadableWidth(752, alignment: .leading)
         }
     }
+
+    private var actionWidth: CGFloat { sizeClass == .regular ? 460 : .infinity }
 
     private func batchDownloadButton(_ detail: TvItemDetail) -> some View {
         let pending = OfflineDownloadPolicy.nextEpisodesToDownload(viewModel.episodes, count: nil) {
             downloadManager.manifest(forItemId: $0.itemId) != nil
         }.count
-        return MobileSecondaryButton(title: "Last ned episoder…", systemImage: "arrow.down.circle") {
+        return MobileActionTile(title: "Last ned", systemImage: "arrow.down.circle") {
             showBatchChoice = true
         }
         .disabled(pending == 0)
+        .opacity(pending == 0 ? 0.45 : 1)
+        .accessibilityLabel("Last ned episoder")
         .confirmationDialog("Last ned usette episoder", isPresented: $showBatchChoice, titleVisibility: .visible) {
             ForEach([3, 5, 10].filter { $0 < pending }, id: \.self) { count in
                 Button("Neste \(count)") { requestBatch(detail, count: count) }
@@ -363,18 +385,7 @@ struct MobileDetailView: View {
 
     private func seasonsSection(_ detail: TvItemDetail, seasons: [TvSeasonSummary]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(seasons, id: \.seasonNumber) { season in
-                        MobileFilterPill(
-                            title: season.seasonNumber == 0 ? "Spesialer" : "Sesong \(season.seasonNumber)",
-                            isSelected: viewModel.selectedSeasonNumber == season.seasonNumber
-                        ) {
-                            viewModel.scheduleSelectSeason(season.seasonNumber)
-                        }
-                    }
-                }
-            }
+            seasonPicker(seasons)
 
             if viewModel.isLoadingEpisodes {
                 ProgressView()
@@ -388,6 +399,41 @@ struct MobileDetailView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func seasonPicker(_ seasons: [TvSeasonSummary]) -> some View {
+        let title = Text(Self.seasonTitle(viewModel.selectedSeasonNumber))
+            .font(LunaTheme.Font.sectionSerif)
+            .foregroundStyle(LunaTheme.linenPrimary)
+        if seasons.count > 1 {
+            Menu {
+                Picker("Sesong", selection: Binding(
+                    get: { viewModel.selectedSeasonNumber },
+                    set: { viewModel.scheduleSelectSeason($0) }
+                )) {
+                    ForEach(seasons, id: \.seasonNumber) { season in
+                        Text(Self.seasonTitle(season.seasonNumber)).tag(season.seasonNumber)
+                    }
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    title
+                    Image(systemName: "chevron.down")
+                        .font(LunaTheme.Font.microChevron)
+                        .foregroundStyle(LunaTheme.champagneLight)
+                }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .accessibilityHint("Velger sesong")
+        } else {
+            title
+        }
+    }
+
+    private static func seasonTitle(_ number: Int) -> String {
+        number == 0 ? "Spesialer" : "Sesong \(number)"
     }
 
     private func episodeRow(detail: TvItemDetail, ep: TvEpisodeCard) -> some View {

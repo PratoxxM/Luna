@@ -123,6 +123,27 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         let specialUpcoming = TvMediaCard(itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Show", nextUp: TvNextUpPointer(season: 0, episode: 2))
         XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "S0 · E2\u{00A0}· Neste episode")
+
+        // Handheld resume line: never «Klar fra iPhone» on the phone itself
+        XCTAssertEqual(inProgressSeries.handheldContinueSubtitle, "30 min igjen")
+        XCTAssertEqual(namedContinue.handheldContinueSubtitle, "Finaleuke")
+        let phoneReady = TvMediaCard(itemId: "movie:tmdb:108", mediaType: "movie", ids: TvMediaIds(tmdb: 108), title: "Film", contextSubtitle: "Klar fra iPhone", origin: "phone")
+        XCTAssertNil(phoneReady.handheldContinueSubtitle)
+        let serverWorded = TvMediaCard(itemId: "movie:tmdb:109", mediaType: "movie", ids: TvMediaIds(tmdb: 109), title: "Film", contextSubtitle: "Fortsett")
+        XCTAssertEqual(serverWorded.handheldContinueSubtitle, "Fortsett")
+
+        // Spotlight: the resume row's card (newest progress) is lifted out and not repeated below
+        let continueRow = TvShelfRow(rowId: "medialogg-continue", title: "Fortsett å se", rowStyle: "continue_backdrop", items: [namedContinue, inProgressSeries])
+        let upcomingRow = TvShelfRow(rowId: "upcoming-episodes", title: "Kommende", rowStyle: "upcoming_backdrop", items: [upcomingUrgent])
+        XCTAssertTrue(continueRow.isContinueRow && !continueRow.isUpcomingRow)
+        XCTAssertTrue(upcomingRow.isUpcomingRow && !upcomingRow.isContinueRow)
+        let staleSpotlight = TvMediaCard(itemId: inProgressSeries.itemId, mediaType: "series", ids: inProgressSeries.ids, title: "Luksusfellen")
+        let lifted = [continueRow, upcomingRow].liftingSpotlight(preferred: staleSpotlight)
+        XCTAssertEqual(lifted.spotlight, inProgressSeries)
+        XCTAssertEqual(lifted.rows.map { $0.items.map(\.itemId) }, [[namedContinue.itemId], [upcomingUrgent.itemId]])
+        XCTAssertEqual([TvShelfRow(rowId: "medialogg-continue", title: "Fortsett å se", items: [namedContinue]), upcomingRow].liftingSpotlight(preferred: nil).rows, [upcomingRow])
+        XCTAssertEqual([upcomingRow].liftingSpotlight(preferred: phoneReady).rows, [upcomingRow])
+        XCTAssertNil([TvShelfRow]().liftingSpotlight(preferred: nil).spotlight)
     }
 
     // MARK: - Detail, Cast, Ratings, Heartbeat, Library & Delete Models

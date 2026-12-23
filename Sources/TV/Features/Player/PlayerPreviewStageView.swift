@@ -1,13 +1,34 @@
 import SwiftUI
 import LunaEngine
 
-struct PlayerPreviewCinemaStageView: View {
+struct PlayerPreviewBackdropView: View {
+    let client: LunaCoreClient?
+    let backdropPath: String?
+
+    var body: some View {
+        ZStack {
+            if let backdropURL = client?.resolveArtworkURL(backdropPath, target: .backdrop) {
+                CachedArtworkView(
+                    url: backdropURL,
+                    client: client,
+                    maxPixelSize: ArtworkDecodeTargets.detailHeroMaxPixelSize,
+                    placeholderSymbol: "film",
+                    contentMode: .fill,
+                    reuseAnyCachedSize: true,
+                    retainDuringPlayback: true
+                )
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Stands in for `SubtitleOverlayView` in previews, on the same layer and with the same placement.
+struct PlayerPreviewSubtitleView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let previewTwoLineCue = "Velkommen tilbake til avdelingen.\nHele etasjen har ventet på dere i hele kveld."
 
-    let client: LunaCoreClient?
-    let backdropPath: String?
     let comfort: ComfortPreferences
     let activeQuickPanel: PlayerQuickPanelTab?
     let isBottomBarShown: Bool
@@ -28,45 +49,32 @@ struct PlayerPreviewCinemaStageView: View {
             placementMode: comfort.subtitlePlacement
         )
         let subtitleOpacity = PlayerOSDVisibilityPolicy.liveSubtitleOpacity(activeQuickPanel: activeQuickPanel)
-        ZStack {
-            if let backdropURL = client?.resolveArtworkURL(backdropPath, target: .backdrop) {
-                CachedArtworkView(
-                    url: backdropURL,
-                    client: client,
-                    maxPixelSize: ArtworkDecodeTargets.detailHeroMaxPixelSize,
-                    placeholderSymbol: "film",
-                    contentMode: .fill,
-                    reuseAnyCachedSize: true,
-                    retainDuringPlayback: true
-                )
+        VStack {
+            if !placement.relocateToTop {
+                Spacer()
             }
-            VStack {
-                if !placement.relocateToTop {
-                    Spacer()
-                }
-                SubtitleOverlayView.previewCueView(
-                    text: Self.previewTwoLineCue,
-                    comfort: comfort,
-                    rangeMode: rangeMode,
-                    roomProfile: roomProfile
-                )
-                .padding(.leading, placement.relocateToTop ? placement.leadingInset : 120)
-                .padding(.trailing, placement.relocateToTop ? placement.trailingInset : 120)
-                .padding(.top, placement.relocateToTop ? placement.topInset : 0)
-                .padding(.bottom, placement.relocateToTop ? 0 : placement.bottomInset)
-                if placement.relocateToTop {
-                    Spacer()
-                }
-            }
-            .opacity(subtitleOpacity)
-            .animation(
-                LunaFocusStyle.calmEaseOut(
-                    duration: PlayerOSDVisibilityPolicy.subtitlePopoverFadeDurationSeconds,
-                    reduceMotion: reduceMotion
-                ),
-                value: subtitleOpacity
+            SubtitleOverlayView.previewCueView(
+                text: Self.previewTwoLineCue,
+                comfort: comfort,
+                rangeMode: rangeMode,
+                roomProfile: roomProfile
             )
+            .padding(.leading, placement.relocateToTop ? placement.leadingInset : 120)
+            .padding(.trailing, placement.relocateToTop ? placement.trailingInset : 120)
+            .padding(.top, placement.relocateToTop ? placement.topInset : 0)
+            .padding(.bottom, placement.relocateToTop ? 0 : placement.bottomInset)
+            if placement.relocateToTop {
+                Spacer()
+            }
         }
+        .opacity(subtitleOpacity)
+        .animation(
+            LunaFocusStyle.calmEaseOut(
+                duration: PlayerOSDVisibilityPolicy.subtitlePopoverFadeDurationSeconds,
+                reduceMotion: reduceMotion
+            ),
+            value: subtitleOpacity
+        )
         .allowsHitTesting(false)
     }
 }

@@ -290,7 +290,7 @@ private struct LunaPillLabel: View {
         .overlay(alignment: .bottom) {
             if let frac = progressFraction, frac > 0.02, frac < 0.95 {
                 GeometryReader { geo in
-                    let trackWidth = max(0, geo.size.width - 40)
+                    let trackWidth = max(0, geo.size.width - 56)
                     ZStack(alignment: .leading) {
                         Capsule()
                             .fill(LunaTheme.warmSpecular.opacity(0.14))
@@ -300,7 +300,7 @@ private struct LunaPillLabel: View {
                     }
                     .frame(width: trackWidth, height: 2.5)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 3.5)
+                    .padding(.bottom, 7)
                 }
                 .allowsHitTesting(false)
             }

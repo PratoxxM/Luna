@@ -9,6 +9,7 @@ struct MobileHomeView: View {
     let syncCoordinator: OfflineSyncCoordinator
     let onOpenDownloads: () -> Void
     let onPlayOffline: (OfflineDownloadManifest) -> Void
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var displayedRows: [TvShelfRow] {
         OfflineProgressQueue.mergeIntoContinueWatching(
@@ -30,9 +31,7 @@ struct MobileHomeView: View {
         // Merged once per update, not once per place it is used.
         let rows = displayedRows
         return ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                headerRow
-
+            VStack(alignment: .leading, spacing: 26) {
                 if offlineOnlyMode {
                     offlineLandingSection(rows: rows)
                 } else if viewModel.isInitialColdFetch && rows.isEmpty {
@@ -58,17 +57,34 @@ struct MobileHomeView: View {
                     }
                     .frame(minHeight: 320)
                 } else {
-                    if let spotlight = viewModel.homePayload?.tonight?.item ?? rows.first?.items.first {
+                    let lifted = rows.liftingSpotlight(preferred: viewModel.homePayload?.tonight?.item)
+                    if let spotlight = lifted.spotlight {
                         spotlightBanner(spotlight)
                     }
-                    ForEach(rows) { row in
+                    ForEach(lifted.rows) { row in
                         MobileShelfSection(row: row, client: session.makeClient())
                     }
                 }
             }
+            .padding(.top, 8)
             .padding(.bottom, 28)
         }
         .background(MobileAmbientBackground())
+        .navigationTitle(sizeClass == .regular ? MobileTab.home.title : "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The iPad sidebar already carries the brand and the audio route.
+            if sizeClass != .regular {
+                ToolbarItem(placement: .topBarLeading) { MobileBrandMark() }
+                    .sharedBackgroundVisibility(.hidden)
+                if routeClassification.isWorthAnnouncing {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        MobileAudioRouteBadge(classification: routeClassification)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
+                }
+            }
+        }
         .refreshable {
             await viewModel.revalidateHome(forceUnconditional: true, session: session)
         }
@@ -106,11 +122,13 @@ struct MobileHomeView: View {
 
     private func offlineLandingSection(rows: [TvShelfRow]) -> some View {
         let continueEntries = offlineContinueManifests(rows: rows)
+        let continueIds = Set(continueEntries.map(\.manifest.downloadId))
+        let otherManifests = downloadManager.completedManifests.filter { !continueIds.contains($0.downloadId) }
         return VStack(alignment: .leading, spacing: 18) {
             if !continueEntries.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Fortsett å se")
-                        .font(LunaTheme.Font.sectionTitle)
+                        .font(LunaTheme.Font.sectionSerif)
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .padding(.horizontal, 16)
 
@@ -127,23 +145,24 @@ struct MobileHomeView: View {
                     systemImage: "airplane"
                 )
                 .frame(minHeight: 260)
-            } else {
+            } else if !otherManifests.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text("Lagret på denne enheten")
-                            .font(LunaTheme.Font.sectionTitle)
+                            .font(LunaTheme.Font.sectionSerif)
                             .foregroundStyle(LunaTheme.linenPrimary)
                         Spacer()
                         MobileFilterPill(title: "Se alle", isSelected: true, action: onOpenDownloads)
                     }
                     .padding(.horizontal, 16)
 
-                    ForEach(downloadManager.completedManifests.prefix(8)) { manifest in
+                    ForEach(otherManifests.prefix(8)) { manifest in
                         offlineDirectPlayCard(manifest, progress: nil)
                     }
                 }
             }
         }
+        .mobileReadableWidth()
     }
 
     private func offlineDirectPlayCard(
@@ -155,24 +174,26 @@ struct MobileHomeView: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
-                    Image(systemName: "play.circle.fill")
-                        .font(LunaTheme.Font.cardPlaceholderIcon)
-                        .foregroundStyle(LunaTheme.champagneLight)
+                    MobileLocalPosterView(
+                        url: downloadManager.storage.posterFileURL(for: manifest),
+                        placeholderSymbol: manifest.mediaMetadata.isEpisode ? "tv" : "film"
+                    )
                     VStack(alignment: .leading, spacing: 2) {
                         Text(manifest.mediaMetadata.displayGroupTitle)
                             .font(LunaTheme.Font.subtitle)
                             .foregroundStyle(LunaTheme.linenPrimary)
                             .lineLimit(1)
-                        Text(manifest.mediaMetadata.episodeCodeLabel ?? manifest.qualitySummary)
+                        Text([manifest.mediaMetadata.episodeCodeLabel, manifest.qualityProfile.compactLabel]
+                            .compactMap { $0 }
+                            .joined(separator: " · "))
                             .font(LunaTheme.Font.caption)
                             .foregroundStyle(LunaTheme.sandMuted)
                             .lineLimit(1)
                     }
                     Spacer()
-                    MobileChipBadge(
-                        text: manifest.qualityProfile.compactLabel,
-                        highlighted: manifest.qualityProfile == .oledHdr
-                    )
+                    Image(systemName: "play.circle.fill")
+                        .font(LunaTheme.Font.cardPlaceholderIcon)
+                        .foregroundStyle(LunaTheme.champagneLight)
                 }
                 if let progress, !progress.completed, progress.positionSeconds > 15 {
                     ProgressView(value: progress.progressFraction)
@@ -189,28 +210,16 @@ struct MobileHomeView: View {
         .padding(.horizontal, 16)
     }
 
-    private var headerRow: some View {
-        HStack {
-            HStack(spacing: 8) {
-                LunaCrescentShape()
-                    .fill(LunaTheme.champagneLight)
-                    .frame(width: 22, height: 22)
-                Text("Luna")
-                    .font(LunaTheme.Font.titleSerif)
-                    .foregroundStyle(LunaTheme.linenPrimary)
-            }
-            Spacer()
-            MobileAudioRouteBadge(classification: routeClassification)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+    private func spotlightLine(_ card: TvMediaCard) -> String? {
+        let parts = [card.year.map(String.init), card.episodeCode, card.handheldContinueSubtitle].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func spotlightBanner(_ card: TvMediaCard) -> some View {
         NavigationLink(value: MobileRouteItem(card: card)) {
             ZStack(alignment: .bottomLeading) {
                 Color.clear
-                    .frame(height: 220)
+                    .frame(height: sizeClass == .regular ? 340 : 230)
                     .overlay {
                         CachedArtworkView(
                             url: session.makeClient()?.resolveArtworkURL(card.preferredLandscapePath ?? card.posterUrl, target: .landscape2x),
@@ -243,15 +252,17 @@ struct MobileHomeView: View {
                         .font(LunaTheme.Font.titleSerif)
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(2)
-                    HStack(spacing: 8) {
-                        if let year = card.year {
-                            Text(String(year))
-                                .font(LunaTheme.Font.caption)
-                                .foregroundStyle(LunaTheme.sandMuted)
-                        }
-                        if card.availability?.isPhysicalLocal == true {
-                            MobileChipBadge(text: "Klar nå", highlighted: false)
-                        }
+                    if let line = spotlightLine(card) {
+                        Text(line)
+                            .font(LunaTheme.Font.caption)
+                            .foregroundStyle(LunaTheme.linenPrimary.opacity(0.82))
+                            .lineLimit(1)
+                    }
+                    if let percent = card.progress?.percent, percent > 1, percent < 99 {
+                        ProgressView(value: percent / 100)
+                            .tint(LunaTheme.champagneLight)
+                            .frame(maxWidth: 260)
+                            .padding(.top, 2)
                     }
                 }
                 .padding(16)

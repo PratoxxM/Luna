@@ -103,9 +103,11 @@ struct PlayerContainerView: View {
             }
 
             if isPreviewMode && viewModel.isPictureReadyForReveal && viewModel.fatalError == nil {
-                PlayerPreviewCinemaStageView(
-                    client: client,
-                    backdropPath: initialRequest.backdropUrl,
+                PlayerPreviewBackdropView(client: client, backdropPath: initialRequest.backdropUrl)
+                    .ignoresSafeArea()
+                    .zIndex(0.5)
+
+                PlayerPreviewSubtitleView(
                     comfort: comfort,
                     activeQuickPanel: osd.activeQuickPanel,
                     isBottomBarShown: isBottomBarShown,
@@ -117,7 +119,14 @@ struct PlayerContainerView: View {
                     isScrubbing: viewModel.isScrubbing
                 )
                 .ignoresSafeArea()
-                .zIndex(0.5)
+                .zIndex(1)
+            }
+
+            // 0.8 Bottom bar shade, below the subtitles so they keep full brightness while the bar is up
+            if isBottomBarShown && viewModel.isPictureReadyForReveal && viewModel.fatalError == nil {
+                PlayerBottomShadeView()
+                    .transition(.opacity)
+                    .zIndex(0.8)
             }
 
             // 1. Leaf-isolated Lampelys Subtitle Overlay

@@ -49,6 +49,15 @@ struct LunaMobileApp: App {
         _syncCoordinator = State(initialValue: OfflineSyncCoordinator(queue: queue))
         _session = State(initialValue: Self.makeSession())
         Self.configureAudioSession()
+        Self.applyWarmControlAppearance()
+    }
+
+    /// SwiftUI has no colour control for segmented pickers; the default is a cold grey.
+    private static func applyWarmControlAppearance() {
+        let control = UISegmentedControl.appearance()
+        control.selectedSegmentTintColor = UIColor(LunaTheme.emphasizedSelectedPillFill)
+        control.setTitleTextAttributes([.foregroundColor: UIColor(LunaTheme.sandMuted)], for: .normal)
+        control.setTitleTextAttributes([.foregroundColor: UIColor(LunaTheme.linenPrimary)], for: .selected)
     }
 
     var body: some Scene {

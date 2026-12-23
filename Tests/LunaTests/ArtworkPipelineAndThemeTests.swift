@@ -243,7 +243,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
     // MARK: - LunaTheme, Tokens, WCAG Contrast & Warm Lampelys Surfaces
 
     func testTokensTypographyFloorWarmPaletteContrastAndAssetHygiene() throws {
-        XCTAssertEqual(6.0 * LunaTokens.Layout.gridPosterW + 5.0 * LunaTokens.Layout.gridCardGap, 1740.0)
+        XCTAssertEqual(6.0 * LunaTokens.Layout.gridPosterW + 5.0 * LunaTokens.Layout.gridCardGap, 1760.0)
         XCTAssertGreaterThanOrEqual(LunaTheme.Font.minimumPointSizeFloor, 22.0)
         XCTAssertFalse(LunaTheme.Font.allFixedPointSizes.isEmpty)
         for (role, size) in LunaTheme.Font.allFixedPointSizes {

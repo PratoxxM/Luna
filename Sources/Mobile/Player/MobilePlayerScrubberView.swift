@@ -1,7 +1,8 @@
 import SwiftUI
 import LunaEngine
 
-/// Leaf clock subscriber updating scrub slider progress without re-rendering the player shell.
+/// Leaf clock subscriber drawing the timeline without re-rendering the player shell.
+/// Dragging moves relative to the current position, so a stray tap never seeks.
 struct MobilePlayerScrubberView: View {
     let engine: LunaPlaybackEngine
     let viewModel: PlayerViewModel
@@ -9,6 +10,9 @@ struct MobilePlayerScrubberView: View {
 
     @State private var currentTime: Double = 0
     @State private var dragValue: Double? = nil
+    @State private var dragOrigin: Double = 0
+    /// Resets even when the system cancels the gesture, unlike `onEnded`.
+    @GestureState private var isDragging = false
 
     private var duration: Double {
         max(1, viewModel.effectiveDurationSeconds)
@@ -20,28 +24,14 @@ struct MobilePlayerScrubberView: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Slider(
-                value: Binding(
-                    get: { displayedTime },
-                    set: { dragValue = $0 }
-                ),
-                in: 0...duration,
-                onEditingChanged: { editing in
-                    onScrubbingChanged(editing)
-                    if !editing, let target = dragValue {
-                        dragValue = nil
-                        viewModel.seekToPosition(target, exact: true)
-                    }
-                }
-            )
-            .tint(LunaTheme.champagneLight)
+            timeline
 
             HStack {
                 Text(formatClock(displayedTime))
                     .font(LunaTheme.Font.roundedTimeBadge)
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                 Spacer()
-                Text("-\(formatClock(max(0, duration - displayedTime)))")
+                Text("−\(formatClock(max(0, duration - displayedTime)))")
                     .font(LunaTheme.Font.roundedTimeBadge)
                     .foregroundStyle(LunaTheme.sandMuted)
             }
@@ -51,6 +41,54 @@ struct MobilePlayerScrubberView: View {
                 currentTime = max(0, time)
             }
         }
+        .onChange(of: isDragging) { _, dragging in
+            onScrubbingChanged(dragging)
+            if !dragging, let target = dragValue {
+                seek(to: target)
+                dragValue = nil
+            }
+        }
+    }
+
+    private var timeline: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(LunaTheme.hdrSafeTextPrimary.opacity(0.24))
+                Capsule()
+                    .fill(LunaTheme.champagneLight)
+                    .frame(width: geo.size.width * CGFloat(displayedTime / duration))
+            }
+            .frame(height: isDragging ? 10 : 5)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2)
+                    .updating($isDragging) { _, state, _ in state = true }
+                    .onChanged { value in
+                        if dragValue == nil { dragOrigin = currentTime }
+                        let delta = Double(value.translation.width / max(1, geo.size.width)) * duration
+                        dragValue = min(duration, max(0, dragOrigin + delta))
+                    }
+            )
+        }
+        .frame(height: 30)
+        .animation(.easeOut(duration: 0.15), value: isDragging)
+        .accessibilityElement()
+        .accessibilityLabel("Tidslinje")
+        .accessibilityValue(formatClock(displayedTime))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: seek(to: displayedTime + 15)
+            case .decrement: seek(to: displayedTime - 15)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func seek(to seconds: Double) {
+        let target = min(duration, max(0, seconds))
+        currentTime = target
+        viewModel.seekToPosition(target, exact: true)
     }
 
     private func formatClock(_ seconds: Double) -> String {

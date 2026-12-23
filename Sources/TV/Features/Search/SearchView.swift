@@ -69,10 +69,10 @@ struct SearchView: View {
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
     nonisolated static let rootHostTopOffsetAdjustment: CGFloat = 30.0
-    nonisolated static let activeSearchSectionSpacing: CGFloat = 10.0
-    nonisolated static let idleSearchSectionSpacing: CGFloat = 16.0
-    /// Room for the focus lift of the first pill row inside the `.clipped()` results scroll view.
-    nonisolated static let resultsFocusLiftInset: CGFloat = 8.0
+    nonisolated static let activeSearchSectionSpacing: CGFloat = 24.0
+    nonisolated static let idleSearchSectionSpacing: CGFloat = 28.0
+    /// Puts the first pill row on the title-safe line (60 pt) once the native keyboard has scrolled away.
+    nonisolated static let resultsTopInset: CGFloat = 34.0
     nonisolated static let clearRecentHistoryIconName: String = "xmark.circle"
 
     nonisolated static func shouldShowKindFilterRow(trimmedQuery: String) -> Bool {
@@ -301,7 +301,7 @@ struct SearchView: View {
                 viewModel: viewModel,
                 sessionStore: sessionStore,
                 focusSignal: focusSignal,
-                topInset: Self.resultsFocusLiftInset,
+                topInset: Self.resultsTopInset,
                 previewFocusSearchField: previewFocusSearchField,
                 previewFocusFirstResult: previewFocusFirstResult,
                 onClearSearchKeepingFieldFocus: {

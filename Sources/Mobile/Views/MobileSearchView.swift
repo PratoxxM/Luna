@@ -4,7 +4,9 @@ struct MobileSearchView: View {
     let session: AppSessionStore
     @Bindable var viewModel: SearchViewModel
 
-    private let columns = [GridItem(.adaptive(minimum: 118), spacing: 14, alignment: .top)]
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var columns: [GridItem] { MobilePosterGrid.columns(for: sizeClass) }
 
     var body: some View {
         ScrollView {
@@ -91,8 +93,8 @@ struct MobileSearchView: View {
     private var recentSearchesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Nylige søk")
-                    .font(LunaTheme.Font.sectionTitle)
+                Text(LunaCopy.searchRecentSectionTitle)
+                    .font(LunaTheme.Font.sectionSerif)
                     .foregroundStyle(LunaTheme.linenPrimary)
                 Spacer()
                 Button {
@@ -104,7 +106,7 @@ struct MobileSearchView: View {
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Tøm nylige søk")
+                .accessibilityLabel("Tøm tidligere søk")
             }
             .padding(.horizontal, 16)
 
@@ -123,8 +125,8 @@ struct MobileSearchView: View {
 
     private var popularSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Populært nå")
-                .font(LunaTheme.Font.sectionTitle)
+            Text(LunaCopy.popularNowTitle)
+                .font(LunaTheme.Font.sectionSerif)
                 .foregroundStyle(LunaTheme.linenPrimary)
                 .padding(.horizontal, 16)
 

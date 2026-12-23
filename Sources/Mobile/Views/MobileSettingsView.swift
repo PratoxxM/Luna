@@ -17,6 +17,7 @@ struct MobileSettingsView: View {
             }
             .padding(16)
             .padding(.bottom, 28)
+            .mobileReadableWidth()
         }
         .background(MobileAmbientBackground())
         .navigationTitle("Innstillinger")
@@ -108,7 +109,7 @@ struct MobileSettingsView: View {
 
             Divider().overlay(LunaTheme.warmSpecular.opacity(0.08))
 
-            Toggle("Spill neste episode automatisk", isOn: Bindable(session.comfort).autoPlayNextEpisode)
+            Toggle(LunaCopy.autoPlayNextEpisodeTitle, isOn: Bindable(session.comfort).autoPlayNextEpisode)
                 .font(LunaTheme.Font.subtitle)
                 .foregroundStyle(LunaTheme.linenPrimary)
                 .tint(LunaTheme.champagneLight)
@@ -169,7 +170,7 @@ struct MobileSettingsView: View {
     private func settingsCard<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title)
-                .font(LunaTheme.Font.sectionTitle)
+                .font(LunaTheme.Font.sectionSerif)
                 .foregroundStyle(LunaTheme.linenPrimary)
             content()
         }

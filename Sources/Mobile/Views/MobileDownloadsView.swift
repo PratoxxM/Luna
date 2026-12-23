@@ -66,7 +66,7 @@ struct MobileDownloadsView: View {
             }
 
             if !downloadManager.activeOrQueuedManifests.isEmpty {
-                Section("Pågår & i kø") {
+                Section {
                     ForEach(downloadManager.activeOrQueuedManifests) { manifest in
                         activeDownloadRow(manifest)
                             .listRowBackground(LunaTheme.surfacePanel)
@@ -76,11 +76,13 @@ struct MobileDownloadsView: View {
                                 }
                             }
                     }
+                } header: {
+                    sectionHeader("Pågår og i kø")
                 }
             }
 
             if !completedMovies.isEmpty {
-                Section("Filmer") {
+                Section {
                     ForEach(completedMovies) { manifest in
                         completedRow(manifest)
                             .listRowBackground(LunaTheme.surfacePanel)
@@ -90,11 +92,13 @@ struct MobileDownloadsView: View {
                                 }
                             }
                     }
+                } header: {
+                    sectionHeader("Filmer")
                 }
             }
 
             ForEach(completedSeriesGroups, id: \.title) { group in
-                Section(group.title) {
+                Section {
                     ForEach(group.episodes) { manifest in
                         completedRow(manifest)
                             .listRowBackground(LunaTheme.surfacePanel)
@@ -104,6 +108,8 @@ struct MobileDownloadsView: View {
                                 }
                             }
                     }
+                } header: {
+                    sectionHeader(group.title)
                 }
             }
 
@@ -123,12 +129,20 @@ struct MobileDownloadsView: View {
         .listStyle(.insetGrouped)
         .contentMargins(.top, 8, for: .scrollContent)
         .scrollContentBackground(.hidden)
+        .mobileReadableWidth(760)
         .background(MobileAmbientBackground())
         .navigationTitle("Nedlastinger")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             downloadManager.reloadFromDisk()
         }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(LunaTheme.Font.sectionSerif)
+            .foregroundStyle(LunaTheme.linenPrimary)
+            .textCase(nil)
     }
 
     private var storageHeaderCard: some View {
@@ -139,7 +153,7 @@ struct MobileDownloadsView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Lagring offline")
-                        .font(LunaTheme.Font.sectionTitle)
+                        .font(LunaTheme.Font.sectionSerif)
                         .foregroundStyle(LunaTheme.linenPrimary)
                     Text("Brukt: \(usedStr) · Ledig: \(freeStr)")
                         .font(LunaTheme.Font.caption)
@@ -199,12 +213,9 @@ struct MobileDownloadsView: View {
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
-                        MobileChipBadge(text: manifest.qualityProfile.compactLabel, highlighted: manifest.qualityProfile == .oledHdr)
-                        Text(statusLabel(for: manifest))
-                            .font(LunaTheme.Font.caption)
-                            .foregroundStyle(manifest.status == .failed ? LunaTheme.terracottaAlert : LunaTheme.sandMuted)
-                    }
+                    Text("\(manifest.qualityProfile.compactLabel) · \(statusLabel(for: manifest))")
+                        .font(LunaTheme.Font.caption)
+                        .foregroundStyle(manifest.status == .failed ? LunaTheme.terracottaAlert : LunaTheme.sandMuted)
                     if let err = manifest.errorMessage, !err.isEmpty {
                         Text(err)
                             .font(LunaTheme.Font.badge)
@@ -280,17 +291,13 @@ struct MobileDownloadsView: View {
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 6) {
-                        MobileChipBadge(text: manifest.qualityProfile.compactLabel, highlighted: manifest.qualityProfile == .oledHdr)
-                        Text(sizeStr)
-                            .font(LunaTheme.Font.caption)
-                            .foregroundStyle(LunaTheme.sandMuted)
-                        if !manifest.subtitles.isEmpty {
-                            Text("· \(manifest.subtitles.count) tekst")
-                                .font(LunaTheme.Font.caption)
-                                .foregroundStyle(LunaTheme.sandMuted)
-                        }
-                    }
+                    Text([
+                        manifest.qualityProfile.compactLabel,
+                        sizeStr,
+                        manifest.subtitles.isEmpty ? nil : "\(manifest.subtitles.count) tekst"
+                    ].compactMap { $0 }.joined(separator: " · "))
+                        .font(LunaTheme.Font.caption)
+                        .foregroundStyle(LunaTheme.sandMuted)
                     if let localProg, !localProg.completed, localProg.positionSeconds > 15 {
                         ProgressView(value: localProg.progressFraction)
                             .tint(LunaTheme.champagneLight)

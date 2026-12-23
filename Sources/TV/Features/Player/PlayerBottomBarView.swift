@@ -18,6 +18,33 @@ struct QuickActionAnchorFramesKey: PreferenceKey {
     }
 }
 
+/// Shade behind the bottom bar. A separate layer below `SubtitleOverlayView`: subtitles are lifted
+/// above the bar but still sit inside the shade, so drawing it on top would dim them.
+struct PlayerBottomShadeView: View {
+    var body: some View {
+        LinearGradient(
+            stops: [
+                .init(color: LunaTheme.pureBlack.opacity(0.00), location: 0.00),
+                .init(color: LunaTheme.pureBlack.opacity(0.04), location: 0.14),
+                .init(color: LunaTheme.pureBlack.opacity(0.18), location: 0.30),
+                .init(color: LunaTheme.pureBlack.opacity(0.48), location: 0.44),
+                .init(color: LunaTheme.pureBlack.opacity(0.82), location: 0.56),
+                .init(color: LunaTheme.pureBlack.opacity(0.88), location: 0.68),
+                .init(color: LunaTheme.pureBlack.opacity(0.94), location: 0.82),
+                .init(color: LunaTheme.pureBlack.opacity(0.98), location: 1.00),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 604)
+        // Pin to the bottom of the full screen; a fixed-height view alone is centred in the
+        // expanded region and leaves a strip of undimmed picture below it.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
+}
+
 /// Evening-cinema transport OSD with bottom quick-action strip (`Tekst · Lyd · Utgave · Bilde`).
 /// Leaf timeline & clock observers remain isolated so 10 Hz engine ticks and 60 Hz scrub updates
 /// never re-render `PlayerBottomBarView` or `PlayerContainerView`.
@@ -97,27 +124,6 @@ struct PlayerBottomBarView: View {
         let formatBadges = viewModel.qosReporter.hudFormatBadges
 
         ZStack(alignment: .bottom) {
-            LinearGradient(
-                stops: [
-                    .init(color: LunaTheme.pureBlack.opacity(0.00), location: 0.00),
-                    .init(color: LunaTheme.pureBlack.opacity(0.04), location: 0.14),
-                    .init(color: LunaTheme.pureBlack.opacity(0.18), location: 0.30),
-                    .init(color: LunaTheme.pureBlack.opacity(0.48), location: 0.44),
-                    .init(color: LunaTheme.pureBlack.opacity(0.82), location: 0.56),
-                    .init(color: LunaTheme.pureBlack.opacity(0.88), location: 0.68),
-                    .init(color: LunaTheme.pureBlack.opacity(0.94), location: 0.82),
-                    .init(color: LunaTheme.pureBlack.opacity(0.98), location: 1.00),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 604)
-            // Pin to the bottom of the full screen; a fixed-height view alone is centred in the
-            // expanded region and leaves a strip of undimmed picture below it.
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .ignoresSafeArea(edges: [.bottom, .horizontal])
-            .allowsHitTesting(false)
-
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .lastTextBaseline, spacing: 24) {
                     VStack(alignment: .leading, spacing: 4) {

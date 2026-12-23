@@ -4,7 +4,9 @@ struct MobileLibraryView: View {
     let session: AppSessionStore
     @Bindable var viewModel: LibraryViewModel
 
-    private let columns = [GridItem(.adaptive(minimum: 118), spacing: 14, alignment: .top)]
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var columns: [GridItem] { MobilePosterGrid.columns(for: sizeClass) }
 
     var body: some View {
         ScrollView {
@@ -30,11 +32,11 @@ struct MobileLibraryView: View {
                 }
 
                 if viewModel.isLoading && viewModel.activeMediaCards.isEmpty {
-                    MobileLoadingView(message: "Laster bibliotek…")
+                    MobileLoadingView(message: "Laster huskelisten…")
                         .frame(minHeight: 280)
                 } else if let err = viewModel.errorMessage, viewModel.activeMediaCards.isEmpty {
                     MobileStateView(
-                        title: "Kunne ikke laste bibliotek",
+                        title: "Kunne ikke laste huskelisten",
                         message: err,
                         systemImage: "bookmark",
                         retryTitle: "Prøv igjen"
@@ -65,7 +67,7 @@ struct MobileLibraryView: View {
             .padding(.bottom, 28)
         }
         .background(MobileAmbientBackground())
-        .navigationTitle("Bibliotek")
+        .navigationTitle("Huskeliste")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable {
             await viewModel.loadLibrary(forceNetwork: true, session: session)

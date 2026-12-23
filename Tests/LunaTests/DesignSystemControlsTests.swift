@@ -256,7 +256,7 @@ final class DesignSystemControlsTests: XCTestCase {
         XCTAssertEqual(SettingsView.sidebarRowIconColor(isFocused: false, isSelected: true), LunaTheme.primaryRestingIconColor)
 
         // 5. Home rhythm, Search shelf tail clipping, Season underline tab & Overview sheet
-        XCTAssertEqual(HomeView.contentTopPadding, 130, accuracy: 0.1)
+        XCTAssertEqual(HomeView.contentTopPadding, 140, accuracy: 0.1)
         XCTAssertEqual(ShelfRowView.backdropTrailingClearTailWidth, 50, accuracy: 0.1)
         XCTAssertEqual(LunaUnderlineTabButton.restingUnderlineHeight, 2.0, accuracy: 0.01)
         XCTAssertEqual(LunaUnderlineTabButton.resolveChevronColor(isFocused: false, isActive: true), LunaTheme.primaryRestingIconColor)

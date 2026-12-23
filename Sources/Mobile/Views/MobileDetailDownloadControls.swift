@@ -11,32 +11,33 @@ struct MobileMovieDownloadButton: View {
         if let manifest {
             switch manifest.status {
             case .completed:
-                MobileSecondaryButton(title: "Lagret offline", systemImage: "checkmark.circle.fill") {
+                MobileActionTile(title: "Nedlastet", systemImage: "checkmark.circle.fill", isActive: true) {
                     onPlayOffline(manifest)
                 }
             case .downloading:
                 let pct = Int((manifest.progressFraction * 100.0).rounded())
-                MobileSecondaryButton(title: "Laster \(pct)%", systemImage: "pause.circle") {
+                MobileActionTile(title: "\(pct) %", systemImage: "pause.circle") {
                     onPauseResume(manifest)
                 }
+                .accessibilityLabel("Pause nedlasting, \(pct) prosent")
             case .paused:
-                MobileSecondaryButton(title: "Gjenoppta", systemImage: "arrow.down.circle") {
+                MobileActionTile(title: "Gjenoppta", systemImage: "arrow.down.circle") {
                     onPauseResume(manifest)
                 }
             case .queued:
-                MobileSecondaryButton(title: "I kø…", systemImage: "clock") {
+                MobileActionTile(title: "I kø…", systemImage: "clock") {
                     onPauseResume(manifest)
                 }
             case .failed:
-                MobileSecondaryButton(title: "Prøv igjen", systemImage: "arrow.clockwise.circle", isDestructive: true) {
+                MobileActionTile(title: "Prøv igjen", systemImage: "arrow.clockwise.circle", isDestructive: true) {
                     onPauseResume(manifest)
                 }
             }
         } else if isPreparing {
-            MobileSecondaryButton(title: "Klargjør…", systemImage: "hourglass") {}
+            MobileActionTile(title: "Klargjør…", systemImage: "hourglass") {}
                 .disabled(true)
         } else {
-            MobileSecondaryButton(title: "Last ned", systemImage: "arrow.down.circle") {
+            MobileActionTile(title: "Last ned", systemImage: "arrow.down.circle") {
                 onStartDownload()
             }
         }

@@ -25,9 +25,12 @@ struct MobilePlayerControlsOverlay: View {
             Spacer()
             centerControls
             Spacer()
-            MobilePlayerScrubberView(engine: engine, viewModel: viewModel, onScrubbingChanged: onScrubbingChanged)
-                .padding(.horizontal, 20)
-                .padding(.bottom, 18)
+            VStack(alignment: .leading, spacing: 8) {
+                titleBlock
+                MobilePlayerScrubberView(engine: engine, viewModel: viewModel, onScrubbingChanged: onScrubbingChanged)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 18)
         }
         .background(
             LinearGradient(
@@ -49,19 +52,6 @@ struct MobilePlayerControlsOverlay: View {
         HStack(spacing: 10) {
             circleIconButton(systemImage: "xmark", label: "Lukk spilleren", action: onClose)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(LunaTheme.Font.cardTitle)
-                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
-                    .lineLimit(1)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(LunaTheme.Font.caption)
-                        .foregroundStyle(LunaTheme.sandMuted)
-                        .lineLimit(1)
-                }
-            }
-
             Spacer(minLength: 8)
 
             if let sleepTimerBadgeText {
@@ -80,6 +70,23 @@ struct MobilePlayerControlsOverlay: View {
         }
         .padding(.horizontal, 20)
         .padding(.top, 16)
+    }
+
+    /// Above the timeline, where the whole width is free for long episode names.
+    private var titleBlock: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(LunaTheme.Font.cardTitle)
+                .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
+                .lineLimit(1)
+            if let subtitle {
+                Text(subtitle)
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.hdrSafeTextPrimary.opacity(0.78))
+                    .lineLimit(1)
+            }
+        }
+        .allowsHitTesting(false)
     }
 
     private func circleIconButton(

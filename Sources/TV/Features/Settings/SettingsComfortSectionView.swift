@@ -105,7 +105,7 @@ struct SettingsAudioVideoSectionView: View {
             SettingsSectionPanel(title: "Avspilling") {
                 bindFocus(
                     SettingsToggleRowButton(
-                        title: "Auto-spill neste episode",
+                        title: LunaCopy.autoPlayNextEpisodeTitle,
                         subtitle: LunaCopy.autoPlayNextEpisodeSubtitle,
                         isOn: $comfort.autoPlayNextEpisode,
                         externalIsFocused: focus == nil ? nil : isRowFocused(.autoPlayNext)

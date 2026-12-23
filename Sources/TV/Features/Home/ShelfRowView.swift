@@ -4,12 +4,9 @@ struct ShelfRowView: View {
     static let continueBackdropWidth: CGFloat = 564
     static let continueBackdropHeight: CGFloat = 317
     static let continueCardSpacing: CGFloat = 34
-    static let compactBackdropWidth: CGFloat = 416
-    static let compactBackdropHeight: CGFloat = 234
-    static let compactBackdropSpacing: CGFloat = 32
-    nonisolated static let compactThreeColumnBackdropWidth: CGFloat = 564
-    nonisolated static let compactThreeColumnBackdropHeight: CGFloat = 252
-    nonisolated static let compactThreeColumnBackdropSpacing: CGFloat = 34
+    nonisolated static let compactBackdropWidth: CGFloat = 416
+    nonisolated static let compactBackdropHeight: CGFloat = 234
+    nonisolated static let compactBackdropSpacing: CGFloat = 32
     nonisolated static let posterCardWidth: CGFloat = LunaTokens.Layout.gridPosterW
     nonisolated static let posterCardHeight: CGFloat = LunaTokens.Layout.gridPosterH
     nonisolated static let posterCardSpacing: CGFloat = LunaTokens.Layout.cardGap
@@ -19,21 +16,6 @@ struct ShelfRowView: View {
     nonisolated static let backdropTrailingClearTailWidth: CGFloat = 50
     nonisolated static let posterTrailingFadeWidth: CGFloat = 14
     nonisolated static let posterTrailingClearTailWidth: CGFloat = 50
-
-    nonisolated static func resolvedCompactBackdropMetrics(itemCount: Int) -> (width: CGFloat, height: CGFloat, spacing: CGFloat) {
-        if itemCount == 3 {
-            return (
-                width: compactThreeColumnBackdropWidth,
-                height: compactThreeColumnBackdropHeight,
-                spacing: compactThreeColumnBackdropSpacing
-            )
-        }
-        return (
-            width: compactBackdropWidth,
-            height: compactBackdropHeight,
-            spacing: compactBackdropSpacing
-        )
-    }
 
     nonisolated static func isNewEpisodesRow(_ row: TvShelfRow) -> Bool {
         let lowerId = row.rowId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -124,9 +106,8 @@ struct ShelfRowView: View {
         )
         let isBackdrop = isContinue || isUpcoming || row.rowStyle == "backdrop"
         let isNewEpisodes = Self.isNewEpisodesRow(row)
-        let compactMetrics = Self.resolvedCompactBackdropMetrics(itemCount: row.items.count)
-        let backdropWidth = isContinue ? Self.continueBackdropWidth : compactMetrics.width
-        let backdropHeight = isContinue ? Self.continueBackdropHeight : compactMetrics.height
+        let backdropWidth = isContinue ? Self.continueBackdropWidth : Self.compactBackdropWidth
+        let backdropHeight = isContinue ? Self.continueBackdropHeight : Self.compactBackdropHeight
         let seeAllHeight = isContinue
             ? Self.continueBackdropHeight
             : (isBackdrop ? backdropHeight : Self.posterCardHeight)
@@ -140,7 +121,7 @@ struct ShelfRowView: View {
 
         let rowSpacing: CGFloat = isContinue
             ? Self.continueCardSpacing
-            : (isBackdrop ? compactMetrics.spacing : Self.posterCardSpacing)
+            : (isBackdrop ? Self.compactBackdropSpacing : Self.posterCardSpacing)
 
         VStack(alignment: .leading, spacing: Self.headerToShelfSpacing) {
             LunaSectionHeader(

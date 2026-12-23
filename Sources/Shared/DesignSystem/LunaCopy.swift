@@ -132,8 +132,12 @@ public enum LunaCopy: Sendable {
     public static let searchClearActionTitle = "Tøm søk"
     public static let searchClearHistoryActionTitle = "Tøm historikk"
     public static let searchPeopleSectionTitle = "Personer"
-    public static let searchTitlesSectionTitle = "Titler"
+    public nonisolated static func searchResultsSectionTitle(query: String) -> String {
+        "Treff på «\(query)»"
+    }
+    public static let popularNowTitle = "Populært nå"
     public static let searchRecentSectionTitle = "Tidligere søk"
+    public static let autoPlayNextEpisodeTitle = "Spill neste episode automatisk"
     public static let personFilterAllTitle = "Alle"
     public static let personFilterMoviesTitle = "Filmer"
     public static let personFilterSeriesTitle = "Serier"

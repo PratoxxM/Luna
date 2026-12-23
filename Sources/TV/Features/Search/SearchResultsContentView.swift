@@ -77,7 +77,11 @@ struct SearchResultsContentView: View {
     @Namespace private var searchKindFocusNamespace
 
     private let columns = Array(
-        repeating: GridItem(.fixed(412), spacing: 30, alignment: .top),
+        repeating: GridItem(
+            .fixed(ShelfRowView.compactBackdropWidth),
+            spacing: ShelfRowView.compactBackdropSpacing,
+            alignment: .top
+        ),
         count: 4
     )
 
@@ -358,7 +362,7 @@ struct SearchResultsContentView: View {
 
     private func popularShelfSection(items: [TvMediaCard], client: LunaCoreClient?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            LunaSectionHeader(title: "Populært akkurat nå", usesSerif: true)
+            LunaSectionHeader(title: LunaCopy.popularNowTitle, usesSerif: true)
                 .padding(.horizontal, LunaTheme.horizontalGutter)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -406,7 +410,7 @@ struct SearchResultsContentView: View {
     }
 
     private func peopleSection(people: [TvCastMember], client: LunaCoreClient?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 12) {
             LunaSectionHeader(
                 title: LunaCopy.searchPeopleSectionTitle,
                 metaText: LunaCopy.plural(people.count, "person", "personer"),
@@ -441,10 +445,10 @@ struct SearchResultsContentView: View {
     }
 
     private func titlesGridSection(results: [TvMediaCard], client: LunaCoreClient?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 14) {
             LunaSectionHeader(
-                title: LunaCopy.searchTitlesSectionTitle,
-                metaText: viewModel.resultsSummaryText,
+                title: LunaCopy.searchResultsSectionTitle(query: viewModel.trimmedQuery),
+                metaText: LunaCopy.titlesCount(results.count),
                 usesSerif: true
             )
             .padding(.horizontal, LunaTheme.horizontalGutter)
@@ -455,7 +459,7 @@ struct SearchResultsContentView: View {
                         card: card,
                         client: client,
                         variant: .standard,
-                        width: 412,
+                        width: ShelfRowView.compactBackdropWidth,
                         focusRequestNonce: focusHandoff.nonce(for: card.id),
                         onFocusChanged: { focused in
                             cardFocus.update(key: card.id, isFocused: focused)
@@ -511,9 +515,8 @@ struct SearchResultsContentView: View {
                 }
             }
             .scrollTargetLayout()
-            .padding(.top, 2)
             .padding(.horizontal, LunaTheme.horizontalGutter)
-            .padding(.bottom, 72)
+            .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
             .focusSection()
         }

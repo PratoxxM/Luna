@@ -12,7 +12,9 @@ struct MobileBrowseView: View {
         selectedKind == "series" ? seriesViewModel : moviesViewModel
     }
 
-    private let columns = [GridItem(.adaptive(minimum: 118), spacing: 14, alignment: .top)]
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private var columns: [GridItem] { MobilePosterGrid.columns(for: sizeClass) }
 
     var body: some View {
         ScrollView {

@@ -1,11 +1,11 @@
-// Generated from design/tokens.json (sha256: 26ba103abc2b298cbfd78c197316256e7b5c900b273e9e064f6fef8242e5f26d) — DO NOT EDIT MANUALLY.
+// Generated from design/tokens.json (sha256: 227a93ca68b6a0dd89a583d91de826d71e6bfb34dce3aacd93f0d1cdc4deff9b) — DO NOT EDIT MANUALLY.
 // Regenerate via: ./ops/bin/luna-design-tokens --sync
 
 import CoreGraphics
 import SwiftUI
 
 public enum LunaTokens {
-    public static let tokensSha256 = "26ba103abc2b298cbfd78c197316256e7b5c900b273e9e064f6fef8242e5f26d"
+    public static let tokensSha256 = "227a93ca68b6a0dd89a583d91de826d71e6bfb34dce3aacd93f0d1cdc4deff9b"
 
     public enum Surface {
         public static let canvas = Color(red: 10.0 / 255.0, green: 9.0 / 255.0, blue: 8.0 / 255.0)
@@ -149,7 +149,7 @@ public enum LunaTokens {
         public static let episodeW: CGFloat = 420.0
         public static let episodeH: CGFloat = 236.0
         public static let cardGap: CGFloat = 40.0
-        public static let gridCardGap: CGFloat = 36.0
+        public static let gridCardGap: CGFloat = 40.0
         public static let playBadgeSize: CGFloat = 48.0
         public static let controlH: CGFloat = 56.0
         public static let compactControlH: CGFloat = 48.0

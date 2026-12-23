@@ -16,8 +16,8 @@ struct HomeView: View {
     @Environment(\.lunaContentEntryFocusNonce) private var contentEntryFocusNonce
     @Environment(\.lunaHandoffDismissNonce) private var handoffDismissNonce
 
-    nonisolated static let contentTopPadding: CGFloat = 130
-    nonisolated static let rowStackSpacing: CGFloat = 12
+    nonisolated static let contentTopPadding: CGFloat = 140
+    nonisolated static let rowStackSpacing: CGFloat = 20
 
     let isActiveTab: Bool
     var previewFocusPosterRow: Bool = false

@@ -139,9 +139,10 @@ struct DetailHeroHeaderView: View {
         let isMovie = (item.mediaType == "movie")
         let formatBadges = Array(displayedBadges.prefix(4))
         let originalTitleLine = Self.distinctOriginalTitle(for: item)
-        let creditsLine = item.compactCreditsLine
+        // A series hero shares the screen with its episodes; the overview sheet still lists the credits.
+        let creditsLine = isMovie ? item.compactCreditsLine : nil
 
-        VStack(alignment: .leading, spacing: isMovie ? 16 : 10) {
+        VStack(alignment: .leading, spacing: isMovie ? 16 : 12) {
             DetailHeroTitleLogoView(
                 logoURL: logoURL,
                 fallbackTitle: item.title,
@@ -151,7 +152,7 @@ struct DetailHeroHeaderView: View {
                 maxHeight: isMovie ? 150 : 112
             )
 
-            // Single calm metadata line with champagne star
+            // What the title is; time and status sit in `heroStatusLine` above the buttons
             heroMetadataView
                 .frame(maxWidth: 1360, alignment: .leading)
 
@@ -223,6 +224,9 @@ struct DetailHeroHeaderView: View {
                     .frame(maxWidth: 960, alignment: .leading)
             }
 
+            heroStatusLine
+                .padding(.top, isMovie ? 8 : 4)
+
             DetailHeroActionsRow(
                 item: item,
                 primaryPlayTitle: primaryPlayTitle,
@@ -242,7 +246,7 @@ struct DetailHeroHeaderView: View {
                 onPickSource: onPickSource,
                 onOpenMore: onOpenMore
             )
-            .padding(.top, isMovie ? 12 : 8)
+            .padding(.top, isMovie ? 4 : 2)
         }
         .padding(.top, isMovie ? 120 : 132)
         .padding(.bottom, isMovie ? 44 : 0)
@@ -446,46 +450,44 @@ struct DetailHeroHeaderView: View {
         return result
     }
 
-    @ViewBuilder
     private var heroMetadataView: some View {
         let baseParts = Self.detailLeadingMetadataParts(for: item)
-        let trailingParts = Self.detailTrailingMetadataParts(
+        return HStack(spacing: 0) {
+            if !baseParts.isEmpty {
+                Text(baseParts.joined(separator: "\u{00A0}· "))
+            }
+            if let disp = item.displayRating {
+                if !baseParts.isEmpty {
+                    Text("\u{00A0}· ")
+                }
+                Text("★")
+                    .foregroundStyle(LunaTheme.champagneLight)
+                Text(" \(LunaCopy.formatDecimal(disp.value, decimals: 1))")
+            }
+        }
+        .font(LunaTheme.Font.subtitle.monospacedDigit())
+        .foregroundStyle(LunaTheme.sandMuted)
+        .lineLimit(1)
+        .truncationMode(.tail)
+    }
+
+    /// Time left, end time and next episode: what decides whether to press play, so it sits by the buttons.
+    @ViewBuilder
+    private var heroStatusLine: some View {
+        let parts = Self.detailTrailingMetadataParts(
             for: item,
             episodes: episodes,
             referenceDate: referenceDate,
             timeZone: referenceTimeZone
         )
-        let hasBase = !baseParts.isEmpty
-        let hasRating = item.displayRating != nil
-        let hasTrailing = !trailingParts.isEmpty
-
-        HStack(spacing: 0) {
-            if hasBase {
-                Text(baseParts.joined(separator: "\u{00A0}· "))
-                    .foregroundStyle(LunaTheme.sandMuted)
-            }
-            if let disp = item.displayRating {
-                if hasBase {
-                    Text("\u{00A0}· ")
-                        .foregroundStyle(LunaTheme.sandMuted)
-                }
-                Text("★")
-                    .foregroundStyle(LunaTheme.champagneLight)
-                Text(" \(LunaCopy.formatDecimal(disp.value, decimals: 1))")
-                    .foregroundStyle(LunaTheme.sandMuted)
-            }
-            if hasTrailing {
-                if hasBase || hasRating {
-                    Text("\u{00A0}· ")
-                        .foregroundStyle(LunaTheme.sandMuted)
-                }
-                Text(trailingParts.joined(separator: "\u{00A0}· "))
-                    .foregroundStyle(LunaTheme.sandMuted)
-            }
+        if !parts.isEmpty {
+            Text(parts.joined(separator: "\u{00A0}· "))
+                .font(LunaTheme.Font.subtitle.monospacedDigit())
+                .foregroundStyle(LunaTheme.linenPrimary.opacity(0.88))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: 960, alignment: .leading)
         }
-        .font(LunaTheme.Font.subtitle.monospacedDigit())
-        .lineLimit(1)
-        .truncationMode(.tail)
     }
 }
 

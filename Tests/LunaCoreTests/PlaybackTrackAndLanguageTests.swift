@@ -580,13 +580,13 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(options.first(where: { $0.id == 2 })?.optionalSpecialSubtitle, "Hørselshemmede (SDH)")
         XCTAssertEqual(SpeakerLayoutOverrideMode.quickPanelCases, [.auto, .atmos512, .atmos714, .stereo])
 
-        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("5.1(side)"), "5.1 (side)")
-        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("7.1(wide)"), "7.1 (wide)")
-        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("5.1 (side)"), "5.1 (side)")
+        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("5.1(side)"), "5.1")
+        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("7.1(wide)"), "7.1")
+        XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("5.1 (side)"), "5.1")
         XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("7.1.4"), "7.1.4")
         let sideTrack = PlayerDrawerAudioOption(id: 1, languageCode: "nob", codec: "eac3", channelLayout: "5.1(side)", channels: 6)
-        XCTAssertEqual(sideTrack.humanFormatSubtitle, "Dolby Digital+ 5.1 (side)")
-        XCTAssertEqual(sideTrack.quickPanelSingleLineTitle, "Norsk\u{00A0}· Dolby Digital+ 5.1 (side)")
+        XCTAssertEqual(sideTrack.humanFormatSubtitle, "Dolby Digital+ 5.1")
+        XCTAssertEqual(sideTrack.quickPanelSingleLineTitle, "Norsk\u{00A0}· Dolby Digital+ 5.1")
 
         XCTAssertEqual(PlayerDrawerSubtitleOption.filteredForQuickPanel(options, activeTrackID: nil).map(\.id), [6, 8, 4, 5, 2])
         XCTAssertEqual(PlayerDrawerSubtitleOption.filteredForQuickPanel(options, activeTrackID: 7).map(\.id), [6, 8, 4, 5, 2, 7])

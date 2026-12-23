@@ -23,11 +23,11 @@
 
 | Token (`platform.tvos.dimensions`) | Verdi | Bruk |
 | --- | ---: | --- |
-| `gutter` | 90 | Action-safe horisontalt (6 × 260 + 5 × 36 = 1740) |
+| `gutter` | 90 | Action-safe horisontalt |
 | `safeTop` / `safeBottom` | 60 / 60 | Topp-/bunnmarg (`LunaTopBarView` fra `top: 60`) |
 | `contentTop` / `subpageTop` | 162 / 60 | Innholdsstart under toppbar (60 + 56 + 14 + 32) / undersider |
 | `sectionGap` / `headerGap` / `blockGap` / `gridRowGap` | 32 / 16 / 24 / 32 | Vertikal rytme mellom hyller, hoder, filtre og rutenett |
-| `gridPosterW × H` (`gridCardGap`) | 260 × 390 (36) | 6-kolonners rutenett |
+| `gridPosterW × H` (`gridCardGap`) | 260 × 390 (40) | 6-kolonners rutenett (6 × 260 + 5 × 40 = 1760) |
 | `posterW × H` (`cardGap`) | 280 × 420 (40) | Horisontal plakatrad (sjette plakat stikker frem); hylle = rolig kunst (`showRestingTitle: false`), rutenett = titler |
 | `backdropW × H` / `episodeW × H` | 520 × 293 / 420 × 236 | Landskapskort og episodekort |
 | `controlH` / `compactControlH` / `iconButton` | 56 / 48 / 56 | `.regular`, `.compact` (filter, sesong, spillerstripe) og ikonsirkel |
@@ -35,7 +35,7 @@
 | `sheetPadding` / `sheetNarrowW` / `sheetWideW` | 48 / 880 / 1240 | Arkpadding og to arkbredder |
 | `quickPanelW` / `quickPanelWideW` | 740 / 920 | Hurtigpanel i spiller (Tekst/Lyd/Utgave/Bilde) |
 
-Fokusskala `1.03` på et `260 pt`-kort gir `3.9 pt` vekst per side (`x = 86.1 > 60`), innenfor `36 pt` kortmellomrom og `90 pt` sidemarg. Alle horisontale rader beholder `.scrollClipDisabled()`.
+Fokusskala `1.03` på et `260 pt`-kort gir `3.9 pt` vekst per side (`x = 86.1 > 60`), innenfor `40 pt` kortmellomrom og `90 pt` sidemarg. Alle horisontale rader beholder `.scrollClipDisabled()`.
 
 ### 1.3 Typografi (`>= 22 pt` gulv, 9 tekstroller)
 
@@ -52,7 +52,7 @@ Fokusskala `1.03` på et `260 pt`-kort gir `3.9 pt` vekst per side (`x = 86.1 > 
 | `badge` | 22 semibold | sans | Kunst-badge, panel-badge |
 
 - Ikonroller (`tabIcon` 24, `pillIcon` 22, `primaryPlayIcon` 24, `largeStatusIcon` 52, `pairingCode` 88) og pilleetiketter (`pillLabel` 25, `compactPillLabel` 23) holdes i `LunaThemeTypography.swift`, og `allFixedPointSizes` håndhever `22 pt`-gulvet (låst i `ArtworkPipelineAndThemeTests`).
-- **Forbudt:** `.uppercased()` og `.tracking(...)` på synlig UI-tekst. Tall bruker `.monospacedDigit()`. Serif brukes **kun** til navn på innhold og ordmerket; all chrome er sans.
+- **Forbudt:** `.uppercased()` og `.tracking(...)` på synlig UI-tekst. Tall bruker `.monospacedDigit()`. Serif brukes **kun** til navn på innhold, ordmerket og seksjonstitler (`sectionSerif`); all annen chrome er sans.
 
 ### 1.4 Flater, kanter og fokusstil (`Nordic Cinema Lounge` / `LunaFocusStyle`)
 

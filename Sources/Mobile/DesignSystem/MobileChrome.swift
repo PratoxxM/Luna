@@ -19,6 +19,29 @@ struct MobileAmbientBackground: View {
     }
 }
 
+struct MobileBrandMark: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            LunaCrescentShape()
+                .fill(LunaTheme.champagneLight)
+                .frame(width: 20, height: 20)
+            Text("Luna")
+                .font(LunaTheme.Font.brandSerif)
+                .foregroundStyle(LunaTheme.linenPrimary)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension View {
+    /// Keeps text, settings and lists at a comfortable line length on iPad.
+    func mobileReadableWidth(_ width: CGFloat = 720, alignment: Alignment = .center) -> some View {
+        frame(maxWidth: width, alignment: alignment)
+            .frame(maxWidth: .infinity, alignment: alignment)
+    }
+}
+
 struct MobileAudioRouteBadge: View {
     let classification: AudioRouteClassification
 
@@ -184,6 +207,43 @@ struct MobileSecondaryButton: View {
     }
 }
 
+/// Icon over label. Tiles share the row equally, so the row stays on one line on every width.
+struct MobileActionTile: View {
+    let title: String
+    let systemImage: String
+    var isActive: Bool = false
+    var isDestructive: Bool = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: systemImage)
+                    .font(LunaTheme.Font.listRowIcon)
+                    .frame(height: 22)
+                Text(title)
+                    .font(LunaTheme.Font.caption)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+            }
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity, minHeight: 60)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(LunaTheme.surfaceCard)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+    }
+
+    private var tint: Color {
+        if isDestructive { return LunaTheme.terracottaAlert }
+        return isActive ? LunaTheme.champagneLight : LunaTheme.linenPrimary
+    }
+}
+
 struct MobileStateView: View {
     let title: String
     var message: String? = nil
@@ -197,7 +257,7 @@ struct MobileStateView: View {
                 .font(LunaTheme.Font.largeStatusIcon)
                 .foregroundStyle(LunaTheme.champagneLight.opacity(0.85))
             Text(title)
-                .font(LunaTheme.Font.sectionTitle)
+                .font(LunaTheme.Font.sectionSerif)
                 .foregroundStyle(LunaTheme.linenPrimary)
                 .multilineTextAlignment(.center)
             if let message, !message.isEmpty {
