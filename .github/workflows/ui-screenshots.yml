@@ -1,0 +1,127 @@
+name: UI Screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "GitHub-hosted macOS runner label (default: xcode-27)"
+        required: false
+        default: "xcode-27"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: ${{ matrix.platform }} screenshots
+    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - platform: tvOS
+            scheme: Luna
+            sdk: appletvos
+            device: Apple TV 4K
+            products: Debug-appletvsimulator
+            app: Luna.app
+          - platform: iOS
+            scheme: LunaMobile
+            sdk: iphoneos
+            device: iPhone
+            products: Debug-iphonesimulator
+            app: LunaMobile.app
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Xcode & XcodeGen
+        uses: ./.github/actions/setup-tvos-xcode
+        with:
+          sdk: ${{ matrix.sdk }}
+
+      - name: Generate Luna.xcodeproj from project.yml
+        run: xcodegen generate
+
+      - name: Build unsigned for Simulator
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          SCHEME: ${{ matrix.scheme }}
+          DEVICE: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          SIM_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, os, re, sys
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              if os.environ["PLATFORM"] not in runtime:
+                  continue
+              version = tuple(int(x) for x in re.findall(r"\d+", runtime))
+              for dev in devices:
+                  name = dev.get("name", "")
+                  if dev.get("isAvailable") and os.environ["DEVICE"] in name and "1080p" not in name:
+                      found.append((version, name, dev["udid"]))
+          found.sort(reverse=True)
+          print(found[0][2] if found else "")
+          ')
+          if [ -z "$SIM_UDID" ]; then
+            echo "::error::No available ${DEVICE} simulator on runner"
+            exit 1
+          fi
+          echo "SIM_UDID=$SIM_UDID" >> "$GITHUB_ENV"
+
+          set +e
+          xcodebuild build \
+            -project Luna.xcodeproj \
+            -scheme "$SCHEME" \
+            -configuration Debug \
+            -destination "platform=${PLATFORM} Simulator,id=${SIM_UDID}" \
+            -derivedDataPath build-vision \
+            -clonedSourcePackagesDirPath build/SourcePackages \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO > xcodebuild-screens.log 2>&1
+          RC=$?
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            grep -E 'error:|fatal error:' xcodebuild-screens.log | head -35
+            exit "$RC"
+          fi
+
+      - name: Capture one PNG per state
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          APP_PATH: build-vision/Build/Products/${{ matrix.products }}/${{ matrix.app }}
+        run: |
+          set -euo pipefail
+          BUNDLE_ID="local.lunacore.luna"
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
+          xcrun simctl boot "$SIM_UDID"
+          xcrun simctl bootstatus "$SIM_UDID" -b
+          xcrun simctl install booted "$APP_PATH"
+          mkdir -p .ci-screenshots
+          for STATE in home detail playback503; do
+            xcrun simctl terminate booted "$BUNDLE_ID" >/dev/null 2>&1 || true
+            xcrun simctl launch booted "$BUNDLE_ID" -uiSnapshotState "$STATE"
+            sleep 6
+            xcrun simctl io booted screenshot ".ci-screenshots/${PLATFORM}-${STATE}.png"
+          done
+          xcrun simctl shutdown "$SIM_UDID"
+
+      - name: Upload screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots-${{ matrix.platform }}
+          path: .ci-screenshots/*.png
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
