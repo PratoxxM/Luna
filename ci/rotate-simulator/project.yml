@@ -1,0 +1,20 @@
+# Turns a simulator to landscape for ui-screenshots.yml. simctl cannot rotate a device, but XCUIDevice can.
+name: RotateSimulator
+targets:
+  RotateSimulator:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources: [RotateSimulatorTests.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: local.lunacore.rotate-simulator
+      GENERATE_INFOPLIST_FILE: "YES"
+      SWIFT_VERSION: "6.2"
+      TARGETED_DEVICE_FAMILY: "1,2"
+schemes:
+  RotateSimulator:
+    build:
+      targets:
+        RotateSimulator: [test]
+    test:
+      targets: [RotateSimulator]

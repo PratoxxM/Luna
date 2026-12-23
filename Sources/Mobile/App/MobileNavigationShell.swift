@@ -302,8 +302,6 @@ struct MobileNavigationShell: View {
                     )
                     .tag(tab)
             }
-            // Selection follows keyboard focus here, so the square system ring adds nothing.
-            .focusEffectDisabled()
             .scrollContentBackground(.hidden)
             .background(MobileAmbientBackground())
             .navigationTitle("Luna")

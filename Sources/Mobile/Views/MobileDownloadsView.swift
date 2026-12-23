@@ -198,6 +198,7 @@ struct MobileDownloadsView: View {
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
                         MobileChipBadge(text: manifest.qualityProfile.compactLabel, highlighted: manifest.qualityProfile == .oledHdr)
                         Text(statusLabel(for: manifest))
@@ -278,6 +279,7 @@ struct MobileDownloadsView: View {
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
                         MobileChipBadge(text: manifest.qualityProfile.compactLabel, highlighted: manifest.qualityProfile == .oledHdr)
                         Text(sizeStr)

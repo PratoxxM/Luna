@@ -149,11 +149,14 @@ jobs:
 
           prepare "$ipad_udid"
           capture "$ipad_udid" ipad portrait home browse library downloads settings detail series player-osd handoff
-          # iPadOS ignores rotation requests from a resizable app, and the runner has no Simulator window
-          # to turn. A full-screen copy of the same build may turn itself.
-          /usr/libexec/PlistBuddy -c "Set :UIRequiresFullScreen true" "$APP_PATH/Info.plist"
-          codesign --force --sign - --preserve-metadata=entitlements "$APP_PATH"
-          xcrun simctl install "$ipad_udid" "$APP_PATH"
+          # iPadOS ignores rotation requests from a resizable app, so turn the simulated device itself.
+          xcodegen generate --spec ci/rotate-simulator/project.yml
+          if ! xcodebuild test -project ci/rotate-simulator/RotateSimulator.xcodeproj -scheme RotateSimulator \
+            -destination "id=$ipad_udid" -derivedDataPath build-rotate-simulator \
+            CODE_SIGNING_ALLOWED=NO > xcodebuild-rotate.log 2>&1; then
+            tail -40 xcodebuild-rotate.log
+            echo "::warning::Could not turn the iPad simulator to landscape"
+          fi
           capture "$ipad_udid" ipad landscape home browse library search settings series player-osd
           xcrun simctl shutdown "$ipad_udid"
 
