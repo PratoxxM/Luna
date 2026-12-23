@@ -266,9 +266,12 @@ struct CatalogBrowseView: View {
                   PreviewLaunchConfiguration.current?.screen == .catalog,
                   PreviewLaunchConfiguration.current?.focusDirection == .down,
                   !viewModel.items.isEmpty else { return }
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            guard !Task.isCancelled else { return }
-            focusHandoff.handoff(to: viewModel.items[min(12, viewModel.items.count - 1)].id)
+            // One row at a time: the grid is lazy, so a card further down is not mounted yet.
+            for index in [6, 12] where index < viewModel.items.count {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled else { return }
+                focusHandoff.handoff(to: viewModel.items[index].id)
+            }
         }
         .onChange(of: scrollToTopNonce) { _, _ in
             guard isRootTab, isActiveTab else { return }
