@@ -300,10 +300,10 @@ struct MobileNavigationShell: View {
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .fill(selectedTab == tab ? LunaTheme.emphasizedSelectedPillFill : Color.clear)
                     )
-                    // Selection follows keyboard focus here, so the square system ring adds nothing.
-                    .focusEffectDisabled()
                     .tag(tab)
             }
+            // Selection follows keyboard focus here, so the square system ring adds nothing.
+            .focusEffectDisabled()
             .scrollContentBackground(.hidden)
             .background(MobileAmbientBackground())
             .navigationTitle("Luna")

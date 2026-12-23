@@ -17,7 +17,7 @@ struct MobileOfflineBanner: View {
                 Text(subtitleText)
                     .font(LunaTheme.Font.caption)
                     .foregroundStyle(LunaTheme.sandMuted)
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 8)

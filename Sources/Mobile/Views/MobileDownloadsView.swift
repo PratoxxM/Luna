@@ -60,7 +60,7 @@ struct MobileDownloadsView: View {
 
             Section {
                 storageHeaderCard
-                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
             }
@@ -121,6 +121,7 @@ struct MobileDownloadsView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.top, 8, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(MobileAmbientBackground())
         .navigationTitle("Nedlastinger")
@@ -196,7 +197,7 @@ struct MobileDownloadsView: View {
                     Text(displayTitle(for: manifest))
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.linenPrimary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     HStack(spacing: 6) {
                         MobileChipBadge(text: manifest.qualityProfile.compactLabel, highlighted: manifest.qualityProfile == .oledHdr)
                         Text(statusLabel(for: manifest))
@@ -276,7 +277,7 @@ struct MobileDownloadsView: View {
                     Text(displayTitle(for: manifest))
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.linenPrimary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                     HStack(spacing: 6) {
                         MobileChipBadge(text: manifest.qualityProfile.compactLabel, highlighted: manifest.qualityProfile == .oledHdr)
                         Text(sizeStr)
