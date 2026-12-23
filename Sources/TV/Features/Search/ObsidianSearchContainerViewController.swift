@@ -23,6 +23,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
     private let topEscapeSentinel = TopFocusEscapeSentinelView()
     private let topEscapeGuide = UIFocusGuide()
     private var deferredStripTask: Task<Void, Never>?
+    private var resultsFocusRetryTask: Task<Void, Never>?
 
     /// Only a root tab has a top bar to escape to; arming the sentinel on a pushed search page
     /// would strand focus on an invisible 2 pt view.
@@ -98,7 +99,7 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         if shouldFocusSearchBarOnAppear { shouldFocusSearchBarOnAppear = false; focusSearchBar() }
         else if shouldFocusResultsOnAppear { shouldFocusResultsOnAppear = false; focusResults() }
     }
-    override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); deferredStripTask?.cancel(); deferredStripTask = nil }
+    override func viewWillDisappear(_ animated: Bool) { super.viewWillDisappear(animated); deferredStripTask?.cancel(); deferredStripTask = nil; resultsFocusRetryTask?.cancel() }
 
     override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
         super.didUpdateFocus(in: context, with: coordinator)
@@ -251,6 +252,20 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
             isHeaderFocused: isSearchHeaderFocused
         )
         scheduleDeferredChromeStrip()
+        retryResultsFocusUntilLanded()
+    }
+
+    /// The first request can arrive before any result card can take focus. `shouldPreferResultsFocus`
+    /// drops as soon as focus lands in the results or the search header, which ends the retries.
+    private func retryResultsFocusUntilLanded() {
+        resultsFocusRetryTask?.cancel()
+        resultsFocusRetryTask = Task { @MainActor [weak self] in
+            for delayNs: UInt64 in [60_000_000, 150_000_000, 300_000_000, 600_000_000] {
+                try? await Task.sleep(nanoseconds: delayNs)
+                guard !Task.isCancelled, let self, self.shouldPreferResultsFocus, self.view.window != nil else { return }
+                self.requestFocusUpdateRoutingThroughCommonAncestor(to: self.resultsHostingController)
+            }
+        }
     }
 
     func updatePlaceholder(_ placeholder: String) {

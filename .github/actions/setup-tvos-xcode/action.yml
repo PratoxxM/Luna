@@ -25,8 +25,18 @@ runs:
         echo "Installed Xcode bundles (looking for ${TARGET_SDK} >= 26.0):"
         ls -d /Applications/Xcode*.app || true
 
+        # Release and release-candidate versions first: App Store Connect may refuse an outdated beta.
+        STABLE=""
+        BETAS=""
+        for app in $(ls -d /Applications/Xcode*.app | sort -V -r); do
+          case "$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$app" | tr '[:upper:]' '[:lower:]')" in
+            *beta*) BETAS="$BETAS $app" ;;
+            *) STABLE="$STABLE $app" ;;
+          esac
+        done
+
         SELECTED_XCODE=""
-        for candidate in $(ls -d /Applications/Xcode*.app | sort -V -r); do
+        for candidate in $STABLE $BETAS; do
           if [ -x "$candidate/Contents/Developer/usr/bin/xcodebuild" ]; then
             SDK_VER=$("$candidate/Contents/Developer/usr/bin/xcodebuild" -version -sdk "$TARGET_SDK" SDKVersion 2>/dev/null || echo "0")
             MAJOR="${SDK_VER%%.*}"
@@ -47,6 +57,7 @@ runs:
         sudo xcode-select -s "$SELECTED_XCODE"
         xcodebuild -version
         swift --version
+        xcrun simctl list runtimes
 
     - name: Ensure XcodeGen is installed
       shell: bash
