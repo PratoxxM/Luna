@@ -669,5 +669,8 @@ final class SeriesFlowAndCurtainPolicyTests: XCTestCase {
         XCTAssertTrue(awake(.paused, scrubbing: true))
         XCTAssertFalse(awake(.playing, foreground: false))
         XCTAssertFalse(awake(.playing, pip: true))
+        XCTAssertTrue(BackgroundPlaybackPolicy.needsServerLink(phase: .playing, isPictureInPictureActive: false))
+        XCTAssertTrue(BackgroundPlaybackPolicy.needsServerLink(phase: .paused, isPictureInPictureActive: true))
+        XCTAssertFalse(BackgroundPlaybackPolicy.needsServerLink(phase: .paused, isPictureInPictureActive: false))
     }
 }

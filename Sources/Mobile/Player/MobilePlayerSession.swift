@@ -115,8 +115,33 @@ final class MobilePlayerSession {
     private func handlePhase(_ phase: LunaPlaybackPhase) {
         guard phase != handledPhase else { return }
         handledPhase = phase
+        updateBackgroundLink()
         offlineController?.recordPhaseChange(phase, viewModel: viewModel, engine: engine)
         if phase == .ended { handleEndOfStream() }
+    }
+
+    private var needsServerLink: Bool {
+        BackgroundPlaybackPolicy.needsServerLink(
+            phase: viewModel.playbackPhase,
+            isPictureInPictureActive: pipCoordinator?.isPictureInPictureActive == true
+        )
+    }
+
+    private func updateBackgroundLink() {
+        guard !isOfflineMode, !didTeardown else { return }
+        store.core.setBackgroundPlaybackActive(needsServerLink)
+    }
+
+    /// Scene changes while the player view is on screen.
+    func handleScenePhaseChange(_ phase: ScenePhase) {
+        guard !isOfflineMode else { return }
+        updateBackgroundLink()
+        viewModel.handleScenePhaseChange(phase)
+        // The shared player stops heartbeats in the background, as on a TV. A phone keeps
+        // playing behind the lock screen, so the server must keep hearing from it.
+        if phase == .background, needsServerLink {
+            viewModel.qosReporter.startHeartbeatLoop()
+        }
     }
 
     private func handleEndOfStream() {
@@ -231,6 +256,7 @@ final class MobilePlayerSession {
             return
         }
         store.core.unregisterActivePlayerEventHandler(token: eventToken)
+        store.core.setBackgroundPlaybackActive(false)
         let store = store
         let epochAtDisappear = store.pairingEpoch
         let invalidatedItemId = viewModel.activeSession?.item.itemId ?? request?.itemId

@@ -7,9 +7,21 @@ extension ServerSessionCore {
         syncDeviceEventSocketState()
     }
 
+    /// Keeps the device socket open while something plays in Picture in Picture or behind the
+    /// lock screen, so remote pause and handoff still reach the app.
+    public func setBackgroundPlaybackActive(_ active: Bool) {
+        guard isBackgroundPlaybackActive != active else { return }
+        isBackgroundPlaybackActive = active
+        syncDeviceEventSocketState()
+    }
+
+    internal var shouldRunDeviceEventSocket: Bool {
+        isPaired && !isPreviewSession && isDeviceRealtimeWsSupported
+            && (isAppForegroundActive || isBackgroundPlaybackActive)
+    }
+
     public func syncDeviceEventSocketState(forceReconnect: Bool = false) {
-        let shouldRun = isPaired && !isPreviewSession && isAppForegroundActive && isDeviceRealtimeWsSupported
-        guard shouldRun else {
+        guard shouldRunDeviceEventSocket else {
             deviceEventSocket?.stop()
             return
         }

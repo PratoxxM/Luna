@@ -280,9 +280,7 @@ struct MobilePlayerView: View {
         }
         .onChange(of: scenePhase) { _, next in
             pipCoordinator.isAppInBackground = (next == .background)
-            if !isOfflineMode {
-                viewModel.handleScenePhaseChange(next)
-            }
+            playback.handleScenePhaseChange(next)
             syncIdleTimer()
         }
         .onDisappear {

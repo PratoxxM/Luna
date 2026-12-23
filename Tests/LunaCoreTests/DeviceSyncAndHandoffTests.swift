@@ -198,6 +198,12 @@ final class DeviceSyncAndHandoffTests: XCTestCase {
                 core.setAppForegroundActive(false)
                 core.unpairDevice()
             }
+            core.setBackgroundPlaybackActive(true)
+            core.setAppForegroundActive(false)
+            XCTAssertTrue(core.shouldRunDeviceEventSocket, "Background playback keeps the socket")
+            core.setBackgroundPlaybackActive(false)
+            XCTAssertFalse(core.shouldRunDeviceEventSocket)
+            core.setAppForegroundActive(true)
 
             // Wait for device.hello (initial serverRev=10 should not falsely invalidate caches)
             for _ in 0..<100 where !(core.deviceEventSocket?.isConnected == true && core.lastKnownServerRev == 10) {

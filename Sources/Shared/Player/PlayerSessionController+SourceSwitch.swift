@@ -282,7 +282,7 @@ extension PlayerSessionController {
         }
         let priorSession = activeSession
         let prep = prepareManualSwitch(
-            host: host, stageLabel: "Bytter utgave valgt fra iPhone…", percent: 65,
+            host: host, stageLabel: "Bytter til utgave valgt på en annen enhet…", percent: 65,
             targetHeadline: switchedSession.selectedCandidate.displayHeadline
         )
         let switchGeneration = prep.generation

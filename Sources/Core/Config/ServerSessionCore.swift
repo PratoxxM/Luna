@@ -128,6 +128,7 @@ public final class ServerSessionCore {
     @ObservationIgnored internal var deviceEventSocket: DeviceEventSocket?
     @ObservationIgnored internal let deviceEventTransport: any DeviceEventWebSocketTransport
     @ObservationIgnored internal var isAppForegroundActive: Bool = false
+    @ObservationIgnored internal var isBackgroundPlaybackActive: Bool = false
     @ObservationIgnored internal var deviceWebsocketPath: String = "/api/tv/v2/ws/device"
     @ObservationIgnored internal var isDeviceRealtimeWsSupported: Bool = true
     @ObservationIgnored internal var commandDeduplicator = DeviceCommandDeduplicator()

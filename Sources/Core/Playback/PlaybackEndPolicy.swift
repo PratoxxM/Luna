@@ -44,3 +44,17 @@ public enum ScreenAwakePolicy: Sendable {
         }
     }
 }
+
+/// Whether playback still needs its server connection (heartbeats and remote commands) when the
+/// app is not in front.
+public enum BackgroundPlaybackPolicy: Sendable {
+    public static func needsServerLink(phase: LunaPlaybackPhase, isPictureInPictureActive: Bool) -> Bool {
+        if isPictureInPictureActive { return true }
+        switch phase {
+        case .playing, .loading, .seeking, .rebuffering, .stalled:
+            return true
+        case .paused, .idle, .ended, .error:
+            return false
+        }
+    }
+}

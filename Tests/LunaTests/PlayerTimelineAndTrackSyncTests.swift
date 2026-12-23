@@ -506,7 +506,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         let newerRevSession = PlayerTestFixtures.makeMovieSession(sessionId: "sess-sub-1", streamToken: "tok-2-secret-1234", streamURL: "/api/tv/v2/stream/sess-sub-1/tok-2/rev-bbbb2222__movie.mkv", candidateId: "cand-2")
         await vm.remoteCommandHandler.handleRemoteCommand(TvPendingCommand(type: "reload_switched_stream", playbackSession: newerRevSession), expectedSessionId: vm.activeSession?.sessionId, client: h.client, currentPosition: 100, alreadyClaimed: false)
         await vm.sessionController.switchSourceTask?.value
-        XCTAssertEqual(vm.remoteCommandToastMessage, "Byttet utgave fra iPhone")
+        XCTAssertEqual(vm.remoteCommandToastMessage, "Byttet utgave fra en annen enhet")
         XCTAssertEqual(vm.activeSession?.stream.url, newerRevSession.stream.url)
         XCTAssertEqual(transport.events.filter { $0.hasPrefix("loadStream") }.count, loadsBefore + 1)
     }

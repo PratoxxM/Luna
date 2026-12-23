@@ -140,7 +140,7 @@ final class PlayerRemoteCommandHandler {
             ) else {
                 return
             }
-            showRemoteCommandToast("Byttet utgave fra iPhone")
+            showRemoteCommandToast("Byttet utgave fra en annen enhet")
             host.sessionController.triggerServerSwitchedSession(
                 switchedSession,
                 client: client,
@@ -148,7 +148,7 @@ final class PlayerRemoteCommandHandler {
             )
         case "next_episode":
             guard let next = host.sessionController.activeSession?.nextEpisode else { return }
-            showRemoteCommandToast("Neste episode fra iPhone")
+            showRemoteCommandToast("Neste episode fra en annen enhet")
             host.sessionController.playNextEpisode(next)
         case "subtitles_on":
             let liveTracks = host.sessionController.engine.subtitleTracks
@@ -160,7 +160,7 @@ final class PlayerRemoteCommandHandler {
                 in: host.trackController.effectiveSubtitleDescriptors()
             ) {
                 host.trackController.selectSubtitleManually(selectedId)
-                showRemoteCommandToast("Undertekst slått på fra iPhone")
+                showRemoteCommandToast("Undertekst slått på fra en annen enhet")
             } else {
                 showRemoteCommandToast("Ingen undertekster tilgjengelig")
             }
@@ -190,7 +190,7 @@ final class PlayerRemoteCommandHandler {
         if host.restoreController.isRestoringFromBackground || host.restoreController.isFallbackRestoreInFlight {
             host.restoreController.userDesiredPlayingDuringRestore = false
             host.restoreController.lastForegroundPlaybackWasPlaying = false
-            showRemoteCommandToast("Satt på pause fra iPhone")
+            showRemoteCommandToast("Satt på pause fra en annen enhet")
             return
         }
         if host.scrubController.scrubCommitTask != nil {
@@ -200,14 +200,14 @@ final class PlayerRemoteCommandHandler {
             transport.pause()
         }
         host.restoreController.lastForegroundPlaybackWasPlaying = false
-        showRemoteCommandToast("Satt på pause fra iPhone")
+        showRemoteCommandToast("Satt på pause fra en annen enhet")
     }
 
     private func applyRemotePlay(host: PlayerViewModel) {
         if host.restoreController.isRestoringFromBackground || host.restoreController.isFallbackRestoreInFlight {
             host.restoreController.userDesiredPlayingDuringRestore = true
             host.restoreController.lastForegroundPlaybackWasPlaying = true
-            showRemoteCommandToast("Avspilling startet fra iPhone")
+            showRemoteCommandToast("Avspilling startet fra en annen enhet")
             return
         }
         let sc = host.sessionController
@@ -226,14 +226,14 @@ final class PlayerRemoteCommandHandler {
                 preferredCandidateId: candidateId,
                 autoplay: true
             )
-            showRemoteCommandToast("Avspilling startet fra iPhone")
+            showRemoteCommandToast("Avspilling startet fra en annen enhet")
             return
         }
         if transport.state != .playing {
             transport.play()
         }
         host.restoreController.lastForegroundPlaybackWasPlaying = true
-        showRemoteCommandToast("Avspilling startet fra iPhone")
+        showRemoteCommandToast("Avspilling startet fra en annen enhet")
     }
 
     func showRemoteCommandToast(_ message: String) {
