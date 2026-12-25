@@ -327,6 +327,18 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
                 supportsDolbyVision: true
             )
         )
+        // Leaving before the first picture keeps the film's range for the menus, on screens that have it
+        let dvPanel = LunaDisplayCapabilities(supportsHDR: true, supportsDolbyVision: true, supportsHDR10: true, supportsHLG: true)
+        let hdrPanel = LunaDisplayCapabilities(supportsHDR: true, supportsDolbyVision: false, supportsHDR10: true, supportsHLG: true)
+        func menuFormat(_ output: LunaVideoFormat, _ source: LunaVideoFormat, _ panel: LunaDisplayCapabilities) -> LunaVideoFormat {
+            PlayerAudioSessionCoordinator.menuVideoFormatOnPlayerExit(outputFormat: output, sourceFormat: source, capabilities: panel)
+        }
+        XCTAssertEqual(menuFormat(.sdr, .dolbyVision, dvPanel), .dolbyVision)
+        XCTAssertEqual(menuFormat(.sdr, .dolbyVision, hdrPanel), .hdr10)
+        XCTAssertEqual(menuFormat(.sdr, .hdr10Plus, hdrPanel), .hdr10Plus)
+        XCTAssertEqual(menuFormat(.sdr, .hdr10, .sdrOnly), .sdr)
+        XCTAssertEqual(menuFormat(.sdr, .sdr, dvPanel), .sdr)
+        XCTAssertEqual(menuFormat(.hdr10, .dolbyVision, dvPanel), .hdr10)
         // dv_60hz keeps display criteria active on DV panels and falls back safely on non-DV panels
         XCTAssertFalse(
             PlayerAudioSessionCoordinator.shouldResetDisplayCriteriaOnPlayerExit(

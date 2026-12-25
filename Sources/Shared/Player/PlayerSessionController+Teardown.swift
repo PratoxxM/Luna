@@ -437,6 +437,12 @@ extension PlayerSessionController {
             ArtworkPipeline.shared.exitPlaybackMemoryMode()
             PlayerNowPlayingCoordinator.clear(engine: engine)
             let supportsDV = LunaPlaybackEngine.displayCapabilities.supportsDolbyVision
+            // Read before `stop`, which clears the source format.
+            let menuVideoFormat = PlayerAudioSessionCoordinator.menuVideoFormatOnPlayerExit(
+                outputFormat: host.qosReporter.effectiveOutputVideoFormat,
+                sourceFormat: engine.sourceVideoFormat,
+                capabilities: LunaPlaybackEngine.displayCapabilities
+            )
             let hadMountedVideoRoute = hasFirstFrameReadyForDisplay || (snapshot.sessionId != nil && !isResolving)
             let resetOnExit = forceResetDisplayCriteria || PlayerAudioSessionCoordinator.shouldResetDisplayCriteriaOnPlayerExit(
                 menuDisplayMode: comfort.menuDisplayMode,
@@ -452,7 +458,7 @@ extension PlayerSessionController {
             } else {
                 PlayerAudioSessionCoordinator.shared.applyMenu60HzCriteriaForMode(
                     comfort.menuDisplayMode,
-                    outgoingVideoFormat: host.qosReporter.effectiveOutputVideoFormat,
+                    outgoingVideoFormat: menuVideoFormat,
                     supportsDolbyVision: supportsDV
                 )
                 PlayerAudioSessionCoordinator.shared.holdDisplayCriteriaUntilBackground(engine: engine)

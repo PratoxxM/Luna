@@ -77,6 +77,17 @@ final class PlayerAudioSessionCoordinator {
         #endif
     }
 
+    /// The range to keep in the menus. Leaving before the first picture, the output still reads SDR
+    /// although the screen is already switching to the film's HDR mode.
+    nonisolated static func menuVideoFormatOnPlayerExit(
+        outputFormat: LunaVideoFormat,
+        sourceFormat: LunaVideoFormat,
+        capabilities: LunaDisplayCapabilities
+    ) -> LunaVideoFormat {
+        guard outputFormat == .sdr, sourceFormat != .sdr, capabilities.supportsHDR else { return outputFormat }
+        return sourceFormat == .dolbyVision && !capabilities.supportsDolbyVision ? .hdr10 : sourceFormat
+    }
+
     nonisolated static func shouldFlushDeferredResetOnDetailDisappear(
         isLaunchingPlayback: Bool,
         isShowingSourcePicker: Bool,

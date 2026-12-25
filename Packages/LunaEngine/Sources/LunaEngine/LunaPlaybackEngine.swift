@@ -42,6 +42,8 @@ public final class LunaPlaybackEngine: ObservableObject {
     @LunaEngineState public var duration: Double
 
     @LunaEngineState public var videoFormat: LunaVideoFormat
+    /// What the file carries, known before the first picture. `videoFormat` is what the screen shows.
+    @LunaEngineState public var sourceVideoFormat: LunaVideoFormat
     @LunaEngineState public var dynamicRangeState: LunaDynamicRangeState
     @LunaEngineState public var sourceDVProfile: Int?
     @LunaEngineState public var dolbyVisionConversion: LunaDolbyVisionConversion?
@@ -157,6 +159,7 @@ public final class LunaPlaybackEngine: ObservableObject {
         _activeUpscale = LunaEngineState(wrappedValue: existingEngine.activeUpscale?.toLuna())
         _duration = LunaEngineState(wrappedValue: existingEngine.duration)
         _videoFormat = LunaEngineState(wrappedValue: existingEngine.videoFormat.toLuna())
+        _sourceVideoFormat = LunaEngineState(wrappedValue: existingEngine.sourceVideoFormat.toLuna())
         _dynamicRangeState = LunaEngineState(wrappedValue: existingEngine.dynamicRangeState.toLuna())
         _sourceDVProfile = LunaEngineState(wrappedValue: existingEngine.sourceDVProfile)
         _dolbyVisionConversion = LunaEngineState(wrappedValue: existingEngine.dolbyVisionConversion?.toLuna())
@@ -205,6 +208,7 @@ public final class LunaPlaybackEngine: ObservableObject {
         bind(e.$duration, to: _duration) { $0 }
 
         bind(e.$videoFormat, to: _videoFormat) { $0.toLuna() }
+        bind(e.$sourceVideoFormat, to: _sourceVideoFormat) { $0.toLuna() }
         bind(e.$dynamicRangeState, to: _dynamicRangeState) { $0.toLuna() }
         bind(e.$sourceDVProfile, to: _sourceDVProfile) { $0 }
         bind(e.$dolbyVisionConversion, to: _dolbyVisionConversion) { $0?.toLuna() }
