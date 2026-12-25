@@ -157,6 +157,7 @@ struct LunaControlRow<Controls: View, SubtitleContent: View>: View {
     private var labelBlock: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
+                .accessibilityLabel(EpisodeTitleFormatter.spoken(title))
                 .font(LunaTheme.Font.cardTitle)
                 .foregroundStyle(LunaTheme.linenPrimary)
                 .fixedSize(horizontal: false, vertical: true)

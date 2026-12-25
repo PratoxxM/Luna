@@ -209,9 +209,22 @@ public struct OfflineMediaMetadata: Codable, Equatable, Sendable {
         )
     }
 
-    public var episodeCodeLabel: String? {
-        guard isEpisode, let season, let episode else { return nil }
-        return String(format: "S%02dE%02d", season, episode)
+    /// `S02E05` for fields shared with the server.
+    public var episodeCode: String? {
+        isEpisode ? EpisodeTitleFormatter.formatEpisodeCode(season: season, episode: episode) : nil
+    }
+
+    /// `S2 E5` for the screen.
+    public var episodeDisplayCode: String? {
+        isEpisode ? EpisodeTitleFormatter.displayCode(season: season, episode: episode) : nil
+    }
+
+    /// `S2 E5 · Trojas hest` for episodes, the title for films.
+    public var displayTitle: String {
+        guard isEpisode else { return title }
+        return EpisodeTitleFormatter.episodeLine(
+            title: title, seriesTitle: seriesTitle, season: season, episode: episode
+        ) ?? title
     }
 
     public var displayGroupTitle: String {

@@ -152,6 +152,7 @@ struct MobilePrimaryButton: View {
                 }
                 Text(title)
                     .font(LunaTheme.Font.primaryPlayLabel)
+                    .accessibilityLabel(EpisodeTitleFormatter.spoken(title))
             }
             .foregroundStyle(LunaTokens.Text.onAccent)
             .padding(.horizontal, 20)

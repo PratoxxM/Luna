@@ -276,7 +276,8 @@ struct MobileDownloadsView: View {
             HStack(spacing: 12) {
                 localPosterView(manifest)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(displayTitle(for: manifest))
+                    Text(manifest.mediaMetadata.displayTitle)
+                        .accessibilityLabel(EpisodeTitleFormatter.spoken(manifest.mediaMetadata.displayTitle))
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(2)
@@ -354,7 +355,8 @@ struct MobileDownloadsView: View {
             HStack(spacing: 12) {
                 localPosterView(manifest)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(displayTitle(for: manifest))
+                    Text(manifest.mediaMetadata.displayTitle)
+                        .accessibilityLabel(EpisodeTitleFormatter.spoken(manifest.mediaMetadata.displayTitle))
                         .font(LunaTheme.Font.subtitle)
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(2)
@@ -390,14 +392,6 @@ struct MobileDownloadsView: View {
             url: downloadManager.storage.posterFileURL(for: manifest),
             placeholderSymbol: manifest.mediaMetadata.isEpisode ? "tv" : "film"
         )
-    }
-
-    private func displayTitle(for manifest: OfflineDownloadManifest) -> String {
-        let meta = manifest.mediaMetadata
-        if meta.isEpisode, let code = meta.episodeCodeLabel {
-            return "\(code) · \(meta.title)"
-        }
-        return meta.title
     }
 
     private func statusLabel(for manifest: OfflineDownloadManifest) -> String {

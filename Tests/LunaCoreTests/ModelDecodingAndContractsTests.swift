@@ -82,7 +82,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         // Front-page continue & upcoming subtitle formatting
         let genericContinue = TvMediaCard(itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Kompani Lauritzen", episodeCode: "S05E13", episodeTitle: "Episode 13", nextUp: TvNextUpPointer(season: 5, episode: 13))
         XCTAssertNil(genericContinue.nonGenericEpisodeTitle)
-        XCTAssertEqual(genericContinue.cleanContinueSubtitle, "S5 · E13\u{00A0}· Neste episode")
+        XCTAssertEqual(genericContinue.cleanContinueSubtitle, "S5 E13\u{00A0}· Neste episode")
         XCTAssertEqual(genericContinue.continueTopBadge?.label, "Neste episode")
         XCTAssertEqual(genericContinue.continueTopBadge?.showsAmberDot, false)
 
@@ -95,21 +95,21 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(phoneContinue.continueTopBadge?.showsAmberDot, false)
 
         let namedContinue = TvMediaCard(itemId: "series:tmdb:103", mediaType: "series", ids: TvMediaIds(tmdb: 103), title: "Kompani Lauritzen", episodeCode: "S05E13", episodeTitle: "Finaleuke", nextUp: TvNextUpPointer(season: 5, episode: 13))
-        XCTAssertEqual(namedContinue.cleanContinueSubtitle, "S5 · E13\u{00A0}· Neste episode")
+        XCTAssertEqual(namedContinue.cleanContinueSubtitle, "S5 E13\u{00A0}· Neste episode")
 
         let inProgressSeries = TvMediaCard(itemId: "series:tmdb:104", mediaType: "series", ids: TvMediaIds(tmdb: 104), title: "Luksusfellen", episodeCode: "S28E05", episodeTitle: "Episode 5", nextUp: TvNextUpPointer(season: 28, episode: 5), progress: TvWatchProgress(positionSeconds: 900, durationSeconds: 2700, percent: 33.3, season: 28, episode: 5, watched: false))
-        XCTAssertEqual(inProgressSeries.cleanContinueSubtitle, "S28 · E5\u{00A0}· 30 min igjen")
+        XCTAssertEqual(inProgressSeries.cleanContinueSubtitle, "S28 E5\u{00A0}· 30 min igjen")
 
         let upcomingGeneric = TvMediaCard(itemId: "series:tmdb:105", mediaType: "series", ids: TvMediaIds(tmdb: 105), title: "Dexter: Resurrection", daysUntil: 2, episodeCode: "S02E03", episodeTitle: "Episode 3", airDateBadge: "På søndag · S02E03", nextUp: TvNextUpPointer(season: 2, episode: 3))
         XCTAssertEqual(upcomingGeneric.upcomingPillText, "På søndag")
-        XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "S2 · E3\u{00A0}· Neste episode")
+        XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "S2 E3\u{00A0}· Neste episode")
 
         let upcomingUrgent = TvMediaCard(itemId: "series:tmdb:106", mediaType: "series", ids: TvMediaIds(tmdb: 106), title: "Dexter: Resurrection", daysUntil: 1, episodeCode: "S02E06", episodeTitle: "Finaleuke", airDateBadge: "I morgen · S02E06", nextUp: TvNextUpPointer(season: 2, episode: 6))
         XCTAssertEqual(upcomingUrgent.upcomingPillText, "I morgen")
-        XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2 · E6\u{00A0}· Finaleuke")
+        XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2 E6\u{00A0}· Finaleuke")
 
         let specialUpcoming = TvMediaCard(itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Show", nextUp: TvNextUpPointer(season: 0, episode: 2))
-        XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "S0 · E2\u{00A0}· Neste episode")
+        XCTAssertEqual(specialUpcoming.cleanUpcomingSubtitle, "Spesial 2\u{00A0}· Neste episode")
 
         // Handheld resume line: never «Klar fra iPhone» on the phone itself
         XCTAssertEqual(inProgressSeries.handheldContinueSubtitle, "30 min igjen")
@@ -308,7 +308,7 @@ final class ModelDecodingAndContractsTests: XCTestCase {
             progress: TvWatchProgress(positionSeconds: 60, durationSeconds: 3480, percent: 2, season: 2, episode: 2, watched: false),
             nextUp: TvNextUpPointer(season: 2, episode: 2)
         )
-        XCTAssertEqual(detailVM.primaryPlayLabel(nextEpSeries), "Fortsett S2E2")
+        XCTAssertEqual(detailVM.primaryPlayLabel(nextEpSeries), "Fortsett S2 E2")
         XCTAssertNil(nextEpSeries.compactCreditsLine)
         let bootJSON = #"{"ok":true,"device":{"deviceId":"tv-1","deviceName":"Stua","roomName":"Stua","hardwareProfile":"hdr10-512"},"storage":{"nvme":{"usedBytes":1400000000000,"totalBytes":2000000000000,"freeBytes":600000000000,"usedPct":70.0},"archive":{"usedBytes":12800000000000,"totalBytes":20000000000000,"freeBytes":7200000000000,"usedPct":64.0}}}"#
         let boot = try decode(TvBootstrapResponse.self, bootJSON)
@@ -446,10 +446,6 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(LunaCopy.searchHits(1), "1 treff")
         XCTAssertEqual(LunaCopy.episodesCount(6), "6 episoder")
         XCTAssertEqual(LunaCopy.seasonsCount(3), "3 sesonger")
-        XCTAssertEqual(LunaCopy.formatListEpisodeCode("S28E06"), "S28 · E6")
-        XCTAssertEqual(LunaCopy.formatListEpisodeCode(season: 0, episode: 2), "S0 · E2")
-        XCTAssertEqual(LunaCopy.formatCompactEpisodeCode("S28E06"), "S28E6")
-        XCTAssertEqual(LunaCopy.formatCompactEpisodeCode(season: 0, episode: 2), "S0E2")
         XCTAssertEqual(LunaCopy.formatShortNorwegianDate("14. des. · S04E12"), "14. des.")
         XCTAssertEqual(LunaCopy.formatShortNorwegianDate("20. desember"), "20. des.")
         XCTAssertEqual(LunaCopy.formatShortNorwegianDate("I dag"), "I dag")

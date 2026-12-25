@@ -175,9 +175,9 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
         if let rating = imdbRating, rating > 0 {
             parts.append(LunaCopy.formatRating(rating))
         }
-        if let code = LunaCopy.formatListEpisodeCode(episodeCode) {
+        if let code = EpisodeTitleFormatter.displayCode(episodeCode) {
             parts.append(code)
-        } else if let nextUp, let code = LunaCopy.formatListEpisodeCode(season: nextUp.season, episode: nextUp.episode) {
+        } else if let nextUp, let code = EpisodeTitleFormatter.displayCode(season: nextUp.season, episode: nextUp.episode) {
             parts.append(code)
         }
         return parts.joined(separator: " · ")
@@ -260,7 +260,7 @@ public struct TvMediaCard: Codable, Identifiable, Equatable, Hashable, Sendable 
                 copy.episodeTitle = nil
             }
         } else if let nextEp = response.nextEpisode {
-            let code = String(format: "S%02dE%02d", nextEp.season, nextEp.episode)
+            let code = EpisodeTitleFormatter.formatEpisodeCode(season: nextEp.season, episode: nextEp.episode)
             copy.nextUp = TvNextUpPointer(season: nextEp.season, episode: nextEp.episode)
             copy.directPlayTarget = TvDirectPlayTarget(
                 itemId: nextEp.itemId,

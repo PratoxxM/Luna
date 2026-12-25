@@ -121,7 +121,7 @@ private struct EpisodeCardFocusContentView: View {
                     VStack(spacing: 0) {
                         HStack {
                             if upcoming {
-                                LunaArtBadge(label: episode.airDateBadge ?? "Kommer")
+                                LunaArtBadge(label: EpisodeTitleFormatter.airDate(fromBadge: episode.airDateBadge) ?? "Kommer")
                             }
 
                             Spacer(minLength: 4)
@@ -157,7 +157,7 @@ private struct EpisodeCardFocusContentView: View {
                 onFocusChanged?(focused)
             }
             .zIndex(isFocused ? EpisodeCardView.artworkFocusedZIndex : 0)
-            .accessibilityLabel(displayTitle)
+            .accessibilityLabel(EpisodeTitleFormatter.spoken(displayTitle))
             .onPlayPauseCommand {
                 if !upcoming {
                     onPlay()

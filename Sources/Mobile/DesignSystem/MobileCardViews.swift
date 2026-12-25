@@ -157,6 +157,7 @@ struct MobileContinueCard: View {
                             Text(label)
                                 .font(LunaTheme.Font.badge)
                                 .foregroundStyle(LunaTheme.champagneLight)
+                                .accessibilityLabel(EpisodeTitleFormatter.spoken(label))
                         }
                         Spacer()
                         if !isUpcoming {
@@ -192,6 +193,7 @@ struct MobileContinueCard: View {
                         .font(LunaTheme.Font.caption)
                         .foregroundStyle(LunaTheme.sandMuted)
                         .lineLimit(1)
+                        .accessibilityLabel(EpisodeTitleFormatter.spoken(subtitle))
                 }
             }
             .frame(width: width, alignment: .leading)
@@ -199,14 +201,10 @@ struct MobileContinueCard: View {
     }
 
     private var episodeLabel: String? {
-        if let code = card.episodeCode, !code.isEmpty {
-            return code
-        }
-        if let s = card.progress?.season ?? card.nextUp?.season ?? card.directPlayTarget?.season,
-           let e = card.progress?.episode ?? card.nextUp?.episode ?? card.directPlayTarget?.episode {
-            return String(format: "S%02dE%02d", s, e)
-        }
-        return nil
+        card.displayEpisodeCode ?? EpisodeTitleFormatter.displayCode(
+            season: card.directPlayTarget?.season,
+            episode: card.directPlayTarget?.episode
+        )
     }
 }
 

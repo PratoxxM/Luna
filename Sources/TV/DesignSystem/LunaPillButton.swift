@@ -250,11 +250,13 @@ private struct LunaPillLabel: View {
                     .font(labelFont(isCompact: isCompact))
                     .foregroundStyle(labelForegroundColor)
                     .lineLimit(1)
+                    .accessibilityLabel(EpisodeTitleFormatter.spoken(title))
             }
             if let badgeText, !badgeText.isEmpty {
                 Text(badgeText)
                     .font(LunaTheme.Font.badge.monospacedDigit())
                     .foregroundStyle(badgeForegroundColor)
+                    .accessibilityLabel(EpisodeTitleFormatter.spoken(badgeText))
                     .lineLimit(1)
                     .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 9)

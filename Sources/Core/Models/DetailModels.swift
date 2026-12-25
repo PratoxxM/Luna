@@ -52,10 +52,6 @@ public struct TvEpisodeCard: Codable, Identifiable, Equatable, Hashable, Sendabl
 
     public var id: String { itemId }
 
-    public var codeLabel: String {
-        String(format: "E%02d", episodeNumber)
-    }
-
     public var seasonEpisodeCode: String {
         String(format: "S%02dE%02d", seasonNumber, episodeNumber)
     }

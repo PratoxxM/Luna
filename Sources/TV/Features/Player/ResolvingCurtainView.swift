@@ -88,6 +88,7 @@ struct ResolvingCurtainView: View {
 
                         if let episodeContext = display.mainLine {
                             Text(episodeContext)
+                                .accessibilityLabel(EpisodeTitleFormatter.spoken(episodeContext))
                                 .font(LunaTheme.Font.cardTitle)
                                 .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
                         }
@@ -100,6 +101,7 @@ struct ResolvingCurtainView: View {
                             }
                             if let mainTitle = display.mainLine {
                                 Text(mainTitle)
+                                    .accessibilityLabel(EpisodeTitleFormatter.spoken(mainTitle))
                                     .font(LunaTheme.Font.titleSerif)
                                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                                     .multilineTextAlignment(.center)

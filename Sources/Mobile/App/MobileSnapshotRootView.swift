@@ -183,7 +183,7 @@ private struct MobilePlayerOSDSnapshotView: View {
                 engine: engine,
                 viewModel: viewModel,
                 title: "Luksusfellen",
-                subtitle: "S28E02 · Drømmebilen som sprakk",
+                subtitle: "S28 E2 · Drømmebilen som sprakk",
                 skipStep: session.comfort.skipStep,
                 sleepTimerBadgeText: nil,
                 isPictureInPicturePossible: true,

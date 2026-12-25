@@ -64,6 +64,7 @@ struct LunaSheetContainer<Content: View>: View {
 
                         if let subtitle, !subtitle.isEmpty {
                             Text(subtitle)
+                                .accessibilityLabel(EpisodeTitleFormatter.spoken(subtitle))
                                 .font(LunaTheme.Font.subtitle)
                                 .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
                                 .lineLimit(1)

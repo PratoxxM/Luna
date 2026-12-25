@@ -210,26 +210,12 @@ public enum EpisodeTitleFormatter: Sendable {
         )
 
         if isEpisode {
-            let code = formatEpisodeCode(season: resolved.season, episode: resolved.episode)
-            let cleanEp = nonGenericEpisodeTitle(
-                title,
+            let formattedEpisodeLine = episodeLine(
+                title: title,
                 seriesTitle: cleanSeries,
                 season: resolved.season,
-                episode: resolved.episode,
-                episodeCode: code
+                episode: resolved.episode
             )
-            let formattedEpisodeLine: String? = {
-                switch (code, cleanEp) {
-                case let (.some(c), .some(t)):
-                    return "\(c) · \(t)"
-                case let (.some(c), .none):
-                    return c
-                case let (.none, .some(t)):
-                    return t
-                case (.none, .none):
-                    return nil
-                }
-            }()
 
             if hasLogo {
                 return (nil, formattedEpisodeLine)
@@ -249,7 +235,7 @@ public enum EpisodeTitleFormatter: Sendable {
         return (nil, (cleanMovie?.isEmpty == false) ? cleanMovie : nil)
     }
 
-    /// Formatting for `PlayerBottomBarView` so `S01E04` and generic titles never appear twice.
+    /// Formatting for `PlayerBottomBarView` so the code and generic titles never appear twice.
     public static func bottomBarLabels(
         sessionItem: TvPlaybackItemContext?,
         request: PlaybackLaunchRequest
@@ -271,13 +257,13 @@ public enum EpisodeTitleFormatter: Sendable {
         )
 
         if isEpisode {
-            let code = formatEpisodeCode(season: resolved.season, episode: resolved.episode)
+            let code = displayCode(season: resolved.season, episode: resolved.episode)
             let cleanEp = nonGenericEpisodeTitle(
                 rawTitle,
                 seriesTitle: seriesTitle,
                 season: resolved.season,
                 episode: resolved.episode,
-                episodeCode: code
+                episodeCode: formatEpisodeCode(season: resolved.season, episode: resolved.episode)
             )
             let nonEmptySeries = (seriesTitle?.isEmpty == false) ? seriesTitle : nil
             if let cleanEp {
@@ -317,10 +303,12 @@ public enum EpisodeTitleFormatter: Sendable {
         ) {
             return episode.episodeNumber > 0 ? "\(episode.episodeNumber). \(clean)" : clean
         }
-        return episode.episodeNumber > 0 ? "Episode \(episode.episodeNumber)" : episode.codeLabel
+        // Season 0 has no season number to lean on, so its placeholder says what kind of episode it is.
+        let season = episode.seasonNumber == 0 ? 0 : nil
+        return displayCode(season: season, episode: episode.episodeNumber) ?? "Episode"
     }
 
-    /// Header subject for `SourcePickerSheetView` (always includes `S01E04` for episodes).
+    /// Header subject for `SourcePickerSheetView` (always includes `S1 E4` for episodes).
     public static func sourcePickerSubject(
         title: String?,
         seriesTitle: String?,
@@ -338,13 +326,13 @@ public enum EpisodeTitleFormatter: Sendable {
         )
 
         if isEpisode {
-            let code = formatEpisodeCode(season: resolved.season, episode: resolved.episode)
+            let code = displayCode(season: resolved.season, episode: resolved.episode)
             let cleanEp = nonGenericEpisodeTitle(
                 title,
                 seriesTitle: cleanSeries,
                 season: resolved.season,
                 episode: resolved.episode,
-                episodeCode: code
+                episodeCode: formatEpisodeCode(season: resolved.season, episode: resolved.episode)
             )
             var parts: [String] = []
             if let cleanSeries, !cleanSeries.isEmpty { parts.append(cleanSeries) }
@@ -374,13 +362,13 @@ public enum EpisodeTitleFormatter: Sendable {
         )
 
         if isEpisode {
-            let code = formatEpisodeCode(season: resolved.season, episode: resolved.episode)
+            let code = displayCode(season: resolved.season, episode: resolved.episode)
             let cleanEp = nonGenericEpisodeTitle(
                 item.title,
                 seriesTitle: cleanSeries,
                 season: resolved.season,
                 episode: resolved.episode,
-                episodeCode: code
+                episodeCode: formatEpisodeCode(season: resolved.season, episode: resolved.episode)
             )
             let artist = (cleanSeries?.isEmpty == false) ? cleanSeries : nil
 

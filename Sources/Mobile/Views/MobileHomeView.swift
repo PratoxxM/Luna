@@ -169,7 +169,10 @@ struct MobileHomeView: View {
         _ manifest: OfflineDownloadManifest,
         progress: OfflineProgressEvent?
     ) -> some View {
-        Button {
+        let offlineLine = [manifest.mediaMetadata.episodeDisplayCode, manifest.qualityProfile.compactLabel]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+        return Button {
             onPlayOffline(manifest)
         } label: {
             VStack(alignment: .leading, spacing: 8) {
@@ -183,12 +186,11 @@ struct MobileHomeView: View {
                             .font(LunaTheme.Font.subtitle)
                             .foregroundStyle(LunaTheme.linenPrimary)
                             .lineLimit(1)
-                        Text([manifest.mediaMetadata.episodeCodeLabel, manifest.qualityProfile.compactLabel]
-                            .compactMap { $0 }
-                            .joined(separator: " · "))
+                        Text(offlineLine)
                             .font(LunaTheme.Font.caption)
                             .foregroundStyle(LunaTheme.sandMuted)
                             .lineLimit(1)
+                            .accessibilityLabel(EpisodeTitleFormatter.spoken(offlineLine))
                     }
                     Spacer()
                     Image(systemName: "play.circle.fill")
@@ -211,7 +213,7 @@ struct MobileHomeView: View {
     }
 
     private func spotlightLine(_ card: TvMediaCard) -> String? {
-        let parts = [card.year.map(String.init), card.episodeCode, card.handheldContinueSubtitle].compactMap { $0 }
+        let parts = [card.year.map(String.init), card.displayEpisodeCode, card.handheldContinueSubtitle].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -257,6 +259,7 @@ struct MobileHomeView: View {
                             .font(LunaTheme.Font.caption)
                             .foregroundStyle(LunaTheme.linenPrimary.opacity(0.82))
                             .lineLimit(1)
+                            .accessibilityLabel(EpisodeTitleFormatter.spoken(line))
                     }
                     if let percent = card.progress?.percent, percent > 1, percent < 99 {
                         ProgressView(value: percent / 100)

@@ -42,7 +42,7 @@ extension MobileDetailView {
     }
 
     private func offlineTitle(_ manifest: OfflineDownloadManifest) -> String {
-        guard let code = manifest.mediaMetadata.episodeCodeLabel else { return "Spill av offline" }
+        guard let code = manifest.mediaMetadata.episodeDisplayCode else { return "Spill av offline" }
         return "Spill \(code) offline"
     }
 

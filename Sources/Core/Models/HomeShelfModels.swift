@@ -46,20 +46,10 @@ public extension TvMediaCard {
         return nil
     }
 
-    var spacedEpisodeCode: String? {
-        if let episodeCode,
-           let formatted = LunaCopy.formatListEpisodeCode(episodeCode) {
-            return formatted
-        }
-        if let nextUp,
-           let formatted = LunaCopy.formatListEpisodeCode(season: nextUp.season, episode: nextUp.episode) {
-            return formatted
-        }
-        if let prog = progress,
-           let formatted = LunaCopy.formatListEpisodeCode(season: prog.season, episode: prog.episode) {
-            return formatted
-        }
-        return nil
+    var displayEpisodeCode: String? {
+        EpisodeTitleFormatter.displayCode(episodeCode)
+            ?? EpisodeTitleFormatter.displayCode(season: nextUp?.season, episode: nextUp?.episode)
+            ?? EpisodeTitleFormatter.displayCode(season: progress?.season, episode: progress?.episode)
     }
 
     private var isResumeContinue: Bool {
@@ -75,14 +65,14 @@ public extension TvMediaCard {
             let trimmed = (originLabel ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return (trimmed.isEmpty ? "I kveld" : trimmed, false)
         }
-        if mediaType == "series" && !isResumeContinue && spacedEpisodeCode != nil {
+        if mediaType == "series" && !isResumeContinue && displayEpisodeCode != nil {
             return ("Neste episode", false)
         }
         return nil
     }
 
     var cleanContinueSubtitle: String {
-        let code = spacedEpisodeCode
+        let code = displayEpisodeCode
 
         if mediaType == "movie" {
             if let rem = remainingMinutesLabel {
@@ -130,17 +120,12 @@ public extension TvMediaCard {
     }
 
     var cleanUpcomingSubtitle: String {
-        let code = spacedEpisodeCode
+        let code = displayEpisodeCode
         if let epName = nonGenericEpisodeTitle {
             return code.map { "\($0)\u{00A0}· \(epName)" } ?? epName
         }
         if let code {
             return "\(code)\u{00A0}· Neste episode"
-        }
-        if let nextUp, nextUp.season >= 0, nextUp.episode > 0 {
-            return nextUp.season == 0
-                ? "Spesialer\u{00A0}· Episode \(nextUp.episode)"
-                : "S\(nextUp.season) · E\(nextUp.episode)\u{00A0}· Neste episode"
         }
         return airDate.map { "Sendes \(LunaCopy.formatShortNorwegianDate($0))" } ?? "Kommende episode"
     }

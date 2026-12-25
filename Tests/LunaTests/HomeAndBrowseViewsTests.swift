@@ -68,8 +68,8 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         let newSeriesCard = TvMediaCard(itemId: "series:tmdb:1001", mediaType: "series", ids: TvMediaIds(tmdb: 1001), title: "Eksempelserie", year: 2024, imdbRating: 8.2, hasNewEpisode: true)
         XCTAssertEqual(PosterCardView.resolvedLeadingMetaPrefix(for: newSeriesCard, showTechnicalMeta: false, preferEpisodeMeta: true), "Ny episode")
         let newEpWithCode = TvMediaCard(itemId: "series:tmdb:1002", mediaType: "series", ids: TvMediaIds(tmdb: 1002), title: "Eksempelserie 2", episodeCode: "S02E05", hasNewEpisode: true)
-        XCTAssertEqual(PosterCardView.resolvedLeadingMetaPrefix(for: newEpWithCode, showTechnicalMeta: false, preferEpisodeMeta: true), "Ny · S2E5")
-        XCTAssertEqual(PosterCardView.resolvedLeadingMetaPrefix(for: newEpWithCode, showTechnicalMeta: false, preferEpisodeMeta: true, suppressNewLabel: true), "S2 · E5")
+        XCTAssertEqual(PosterCardView.resolvedLeadingMetaPrefix(for: newEpWithCode, showTechnicalMeta: false, preferEpisodeMeta: true), "Ny · S2 E5")
+        XCTAssertEqual(PosterCardView.resolvedLeadingMetaPrefix(for: newEpWithCode, showTechnicalMeta: false, preferEpisodeMeta: true, suppressNewLabel: true), "S2 E5")
         let movieCard = TvMediaCard(itemId: "movie:tmdb:2001", mediaType: "movie", ids: TvMediaIds(tmdb: 2001), title: "Eksempelfilm", year: 2025, imdbRating: 8.0)
         XCTAssertNil(PosterCardView.resolvedLeadingMetaPrefix(for: movieCard, showTechnicalMeta: false, preferEpisodeMeta: true))
 

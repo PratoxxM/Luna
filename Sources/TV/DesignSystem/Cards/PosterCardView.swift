@@ -43,19 +43,12 @@ struct PosterCardView: View {
         guard preferEpisodeMeta, card.mediaType == "series" else {
             return nil
         }
-        if suppressNewLabel {
-            return LunaCopy.formatListEpisodeCode(card.episodeCode)
-                ?? LunaCopy.formatListEpisodeCode(season: card.nextUp?.season, episode: card.nextUp?.episode)
+        let code = EpisodeTitleFormatter.displayCode(card.episodeCode)
+            ?? EpisodeTitleFormatter.displayCode(season: card.nextUp?.season, episode: card.nextUp?.episode)
+        if !suppressNewLabel, card.hasNewEpisode == true {
+            return code.map { "Ny · \($0)" } ?? "Ny episode"
         }
-        let compactCode = LunaCopy.formatCompactEpisodeCode(card.episodeCode)
-            ?? LunaCopy.formatCompactEpisodeCode(season: card.nextUp?.season, episode: card.nextUp?.episode)
-        if card.hasNewEpisode == true {
-            if let compactCode {
-                return "Ny · \(compactCode)"
-            }
-            return "Ny episode"
-        }
-        return compactCode
+        return code
     }
 
     @State private var urlMemo = ArtworkURLMemoBox()

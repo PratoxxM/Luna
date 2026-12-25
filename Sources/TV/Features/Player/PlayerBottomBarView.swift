@@ -131,6 +131,7 @@ struct PlayerBottomBarView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         if let seriesLine = titles.seriesLine {
                             Text(seriesLine)
+                                .accessibilityLabel(EpisodeTitleFormatter.spoken(seriesLine))
                                 .font(LunaTheme.Font.caption)
                                 .foregroundStyle(LunaTheme.sandMuted.opacity(0.84))
                                 .lineLimit(1)
@@ -139,6 +140,7 @@ struct PlayerBottomBarView: View {
 
                         HStack(alignment: .center, spacing: 12) {
                             Text(titles.titleLine)
+                                .accessibilityLabel(EpisodeTitleFormatter.spoken(titles.titleLine))
                                 .font(LunaTheme.Font.titleSerif)
                                 .foregroundStyle(LunaTheme.hdrSafeTextPrimary)
                                 .lineLimit(1)
@@ -278,7 +280,7 @@ struct PlayerBottomBarView: View {
                 LunaPillButton(
                     "Neste episode",
                     systemImage: "forward.end.fill",
-                    badgeText: "S\(next.season)E\(next.episode)",
+                    badgeText: EpisodeTitleFormatter.displayCode(season: next.season, episode: next.episode),
                     prominence: .glassPill,
                     size: .compact,
                     hdrSafe: true

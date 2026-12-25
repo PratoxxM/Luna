@@ -109,7 +109,7 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
             hasLogo: true
         )
         XCTAssertNil(withLogoGeneric.seriesLine)
-        XCTAssertEqual(withLogoGeneric.mainLine, "S01E04")
+        XCTAssertEqual(withLogoGeneric.mainLine, "S1 E4")
 
         let noLogoNumeric = EpisodeTitleFormatter.curtainLabels(
             title: "401 Unauthorized",
@@ -120,7 +120,7 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
             hasLogo: false
         )
         XCTAssertEqual(noLogoNumeric.seriesLine, "Mr. Robot")
-        XCTAssertEqual(noLogoNumeric.mainLine, "S04E01 · 401 Unauthorized")
+        XCTAssertEqual(noLogoNumeric.mainLine, "S4 E1 · 401 Unauthorized")
 
         let movieNoLogo = EpisodeTitleFormatter.curtainLabels(
             title: "1917",
@@ -153,7 +153,7 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
         )
         let genericBottom = EpisodeTitleFormatter.bottomBarLabels(sessionItem: genericItem, request: genericRequest)
         XCTAssertEqual(genericBottom.seriesLine, "Severance")
-        XCTAssertEqual(genericBottom.titleLine, "S01E04")
+        XCTAssertEqual(genericBottom.titleLine, "S1 E4")
 
         let namedItem = TvPlaybackItemContext(
             itemId: "episode:tmdb:62560:s4:e1",
@@ -165,7 +165,7 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
             episode: 1
         )
         let namedBottom = EpisodeTitleFormatter.bottomBarLabels(sessionItem: namedItem, request: genericRequest)
-        XCTAssertEqual(namedBottom.seriesLine, "Mr. Robot · S04E01")
+        XCTAssertEqual(namedBottom.seriesLine, "Mr. Robot · S4 E1")
         XCTAssertEqual(namedBottom.titleLine, "401 Unauthorized")
 
         let genericEp = TvEpisodeCard(itemId: "episode:tmdb:95396:s1:e4", seasonNumber: 1, episodeNumber: 4, title: "E04", watched: false)
@@ -174,10 +174,10 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
         XCTAssertEqual(EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: namedEp, seriesTitle: "Mr. Robot"), "1. 401 Unauthorized")
 
         let genericPicker = SourcePickerContext(itemId: "episode:tmdb:95396:s1:e4", title: "Episode 4", seriesTitle: "Severance")
-        XCTAssertEqual(genericPicker.displaySubject, "Severance · S01E04")
+        XCTAssertEqual(genericPicker.displaySubject, "Severance · S1 E4")
         XCTAssertEqual(genericPicker.apiTitle, "")
         let namedPicker = SourcePickerContext(itemId: "episode:tmdb:62560:s4:e1", title: "401 Unauthorized", seriesTitle: "Mr. Robot", season: 4, episode: 1)
-        XCTAssertEqual(namedPicker.displaySubject, "Mr. Robot · S04E01 · 401 Unauthorized")
+        XCTAssertEqual(namedPicker.displaySubject, "Mr. Robot · S4 E1 · 401 Unauthorized")
         XCTAssertEqual(namedPicker.apiTitle, "401 Unauthorized")
 
         XCTAssertEqual(EpisodeTitleFormatter.apiEpisodeTitle(rawTitle: "Ukjent", seriesTitle: "Severance", itemId: "episode:tmdb:95396:s1:e4", season: 1, episode: 4), "")
@@ -185,6 +185,35 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
     }
 
     // MARK: - Chapter Classification, Post-Credits, Coincident Merge & Overflow/NaN Safety
+
+    func testEpisodeCodeOnScreenAndInVoiceOver() {
+        XCTAssertEqual(EpisodeTitleFormatter.displayCode(season: 2, episode: 5), "S2 E5")
+        XCTAssertEqual(EpisodeTitleFormatter.displayCode(season: 0, episode: 2), "Spesial 2")
+        XCTAssertEqual(EpisodeTitleFormatter.displayCode(season: nil, episode: 5), "Episode 5")
+        XCTAssertNil(EpisodeTitleFormatter.displayCode(season: 2, episode: nil))
+        XCTAssertNil(EpisodeTitleFormatter.displayCode(season: 2, episode: 0))
+        for (raw, shown) in [("S02E05", "S2 E5"), ("S00E02", "Spesial 2"), (" 2x05 ", "S2 E5"), ("Pilot", "Pilot")] {
+            XCTAssertEqual(EpisodeTitleFormatter.displayCode(raw), shown)
+        }
+        XCTAssertNil(EpisodeTitleFormatter.displayCode(" "))
+
+        XCTAssertEqual(EpisodeTitleFormatter.spoken("Fortsett S2 E5"), "Fortsett Sesong 2, episode 5")
+        XCTAssertEqual(EpisodeTitleFormatter.spoken("Skam · Spesial 2 · Jul"), "Skam · Spesialepisode 2 · Jul")
+        XCTAssertEqual(EpisodeTitleFormatter.spoken("Spesialist 2"), "Spesialist 2")
+
+        func line(_ title: String) -> String? {
+            EpisodeTitleFormatter.episodeLine(title: title, seriesTitle: "Skam", season: 1, episode: 2)
+        }
+        XCTAssertEqual(line("S01E02"), "S1 E2")
+        XCTAssertEqual(line("Du er sykt lettlurt"), "S1 E2 · Du er sykt lettlurt")
+
+        XCTAssertEqual(EpisodeTitleFormatter.airDate(fromBadge: "I morgen · S02E05"), "I morgen")
+        XCTAssertEqual(EpisodeTitleFormatter.airDate(fromBadge: "På søndag"), "På søndag")
+        XCTAssertNil(EpisodeTitleFormatter.airDate(fromBadge: "S02E05"))
+
+        let special = TvEpisodeCard(itemId: "s", seasonNumber: 0, episodeNumber: 2, title: "Episode 2", watched: false)
+        XCTAssertEqual(EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: special), "Spesial 2")
+    }
 
     func testSeasonListHidesOnlyUntouchedEpisodesAndShowsProgressForStartedOnes() {
         func card(percent: Double? = nil, watched: Bool = false, upcoming: Bool = false) -> TvEpisodeCard {

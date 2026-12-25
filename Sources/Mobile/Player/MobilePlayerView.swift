@@ -364,19 +364,19 @@ struct MobilePlayerView: View {
 
     private var activeSubtitle: String? {
         if let manifest = offlineManifest {
-            if let code = manifest.mediaMetadata.episodeCodeLabel {
-                return "\(code) · \(manifest.mediaMetadata.title)"
-            }
-            return "Offline · \(manifest.qualityProfile.compactLabel)"
+            return manifest.mediaMetadata.isEpisode
+                ? manifest.mediaMetadata.displayTitle
+                : "Offline · \(manifest.qualityProfile.compactLabel)"
         }
-        if let s = viewModel.activeSession?.item.season ?? request?.season,
-           let e = viewModel.activeSession?.item.episode ?? request?.episode {
-            let epTitle = viewModel.activeSession?.item.title ?? request?.title ?? ""
-            return epTitle.isEmpty
-                ? String(format: "S%02dE%02d", s, e)
-                : String(format: "S%02dE%02d · %@", s, e, epTitle)
-        }
-        return nil
+        let item = viewModel.activeSession?.item
+        return EpisodeTitleFormatter.curtainLabels(
+            title: item?.title ?? request?.title,
+            seriesTitle: item?.seriesTitle ?? request?.seriesTitle,
+            itemId: item?.itemId ?? request?.itemId,
+            season: item?.season ?? request?.season,
+            episode: item?.episode ?? request?.episode,
+            hasLogo: true
+        ).mainLine
     }
 
     private func toggleOSD() {

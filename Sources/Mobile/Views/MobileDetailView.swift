@@ -411,7 +411,9 @@ struct MobileDetailView: View {
 
     private func requestDownload(of episode: TvEpisodeCard, in detail: TvItemDetail) {
         qualityRequest = OfflineQualityRequest(
-            title: "\(detail.title) · \(episode.seasonEpisodeCode)",
+            title: [detail.title, EpisodeTitleFormatter.displayCode(season: episode.seasonNumber, episode: episode.episodeNumber)]
+                .compactMap { $0 }
+                .joined(separator: " · "),
             isEpisode: true,
             isBatch: false,
             batchCount: 1

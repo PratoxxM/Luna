@@ -49,12 +49,12 @@ final class PlayerLifecycleAndRestoreTests: XCTestCase {
         // NowPlaying metadata for generic episode code vs named episode
         let genericEp = PlayerTestFixtures.makeEpisodeSession(title: "S02E03")
         let genericNP = PlayerNowPlayingCoordinator.makeBaseInfo(for: genericEp)
-        XCTAssertEqual(genericNP[MPMediaItemPropertyTitle] as? String, "S02E03")
+        XCTAssertEqual(genericNP[MPMediaItemPropertyTitle] as? String, "S2 E3")
         XCTAssertEqual(genericNP[MPMediaItemPropertyAlbumTitle] as? String, "Severance")
         XCTAssertEqual(genericNP[MPMediaItemPropertyMediaType] as? UInt, MPMediaType.tvShow.rawValue)
 
         let namedEp = PlayerTestFixtures.makeEpisodeSession(title: "401 Unauthorized")
-        XCTAssertEqual(PlayerNowPlayingCoordinator.makeBaseInfo(for: namedEp)[MPMediaItemPropertyAlbumTitle] as? String, "Severance · S02E03")
+        XCTAssertEqual(PlayerNowPlayingCoordinator.makeBaseInfo(for: namedEp)[MPMediaItemPropertyAlbumTitle] as? String, "Severance · S2 E3")
 
         // A19 8 GB LoadOptions, active reserve clamp, HDR10/DV panel gating, 1080p Lanczos & Vision OCR
         let a19Profile = DeviceMemoryProfile(physicalMemoryBytes: 8 * 1_073_741_824, activeProcessorCount: 6)

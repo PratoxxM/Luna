@@ -121,7 +121,7 @@ private struct MobileEpisodeRowLabel: View {
     let client: LunaCoreClient?
 
     private var metaLine: String? {
-        presentation.isUpcoming ? (episode.airDateBadge ?? "Kommer") : episode.cardMetaDurationLabel
+        presentation.isUpcoming ? (EpisodeTitleFormatter.airDate(fromBadge: episode.airDateBadge) ?? "Kommer") : episode.cardMetaDurationLabel
     }
 
     var body: some View {
@@ -162,7 +162,9 @@ private struct MobileEpisodeRowLabel: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            [title, metaLine, episode.watched ? "Sett" : nil, synopsis].compactMap { $0 }.joined(separator: ", ")
+            EpisodeTitleFormatter.spoken(
+                [title, metaLine, episode.watched ? "Sett" : nil, synopsis].compactMap { $0 }.joined(separator: ", ")
+            )
         )
     }
 

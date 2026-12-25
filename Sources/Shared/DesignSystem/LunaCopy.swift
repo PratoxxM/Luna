@@ -214,36 +214,6 @@ public enum LunaCopy: Sendable {
         return seasonNumber > 0 ? "Sesong \(seasonNumber)" : "Spesialer"
     }
 
-    public nonisolated static func formatListEpisodeCode(season: Int?, episode: Int?) -> String? {
-        guard let season, let episode, season >= 0, episode > 0 else { return nil }
-        return "S\(season) · E\(episode)"
-    }
-
-    public nonisolated static func formatListEpisodeCode(_ rawCode: String?) -> String? {
-        guard let rawCode else { return nil }
-        let trimmed = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if let parsed = EpisodeTitleFormatter.parseEpisodeCode(trimmed) {
-            return "S\(parsed.season) · E\(parsed.episode)"
-        }
-        return trimmed
-    }
-
-    public nonisolated static func formatCompactEpisodeCode(season: Int?, episode: Int?) -> String? {
-        guard let season, let episode, season >= 0, episode > 0 else { return nil }
-        return "S\(season)E\(episode)"
-    }
-
-    public nonisolated static func formatCompactEpisodeCode(_ rawCode: String?) -> String? {
-        guard let rawCode else { return nil }
-        let trimmed = rawCode.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if let parsed = EpisodeTitleFormatter.parseEpisodeCode(trimmed) {
-            return "S\(parsed.season)E\(parsed.episode)"
-        }
-        return trimmed
-    }
-
     private static let norwegianShortMonths: [String] = [
         "jan.", "feb.", "mar.", "apr.", "mai", "jun.",
         "jul.", "aug.", "sep.", "okt.", "nov.", "des."

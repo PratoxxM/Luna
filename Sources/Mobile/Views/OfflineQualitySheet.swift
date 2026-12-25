@@ -25,6 +25,7 @@ struct OfflineQualitySheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(request.title)
+                        .accessibilityLabel(EpisodeTitleFormatter.spoken(request.title))
                         .font(LunaTheme.Font.sectionSerif)
                         .foregroundStyle(LunaTheme.linenPrimary)
                         .lineLimit(2)

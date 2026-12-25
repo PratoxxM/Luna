@@ -252,7 +252,7 @@ private struct BackdropCardFocusContentView: View {
             }
             .lunaRequestDirectFocus(nonce: focusRequestNonce, isFocused: $isFocused)
             .zIndex(isFocused ? BackdropCardView.artworkFocusedZIndex : 0)
-            .accessibilityLabel(card.title)
+            .accessibilityLabel(EpisodeTitleFormatter.spoken("\(card.title), \(subtitleLine)"))
             .onPlayPauseCommand {
                 switch variant {
                 case .continueWatching, .upcomingEpisode:

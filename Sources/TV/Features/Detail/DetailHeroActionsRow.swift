@@ -30,11 +30,8 @@ struct DetailHeroActionsRow: View {
             return "Marker som usett"
         }
         if item.mediaType == "series", let next = item.nextUp {
-            let code = LunaCopy.formatCompactEpisodeCode(
-                season: next.season,
-                episode: next.episode
-            ) ?? "S\(next.season)E\(next.episode)"
-            return "Marker \(code) som sett"
+            let code = EpisodeTitleFormatter.displayCode(season: next.season, episode: next.episode) ?? "neste episode"
+            return EpisodeTitleFormatter.spoken("Marker \(code) som sett")
         }
         return "Marker som sett"
     }

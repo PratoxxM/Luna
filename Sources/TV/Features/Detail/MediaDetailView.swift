@@ -510,10 +510,7 @@ struct MediaDetailView: View {
             return "Marker som usett"
         }
         if detail.mediaType == "series", let next = detail.nextUp {
-            let code = LunaCopy.formatCompactEpisodeCode(
-                season: next.season,
-                episode: next.episode
-            ) ?? "S\(next.season)E\(next.episode)"
+            let code = EpisodeTitleFormatter.displayCode(season: next.season, episode: next.episode) ?? "neste episode"
             return "Marker \(code) som sett"
         }
         return "Marker som sett"

@@ -371,7 +371,7 @@ public final class OfflineProgressQueue {
             posterUrl: meta.posterUrl,
             backdropUrl: meta.backdropUrl ?? meta.posterUrl,
             cardBackdropUrl: meta.backdropUrl ?? meta.posterUrl,
-            episodeCode: meta.episodeCodeLabel,
+            episodeCode: meta.episodeCode,
             episodeTitle: meta.isEpisode ? meta.title : nil,
             origin: "offline",
             originLabel: "Nedlastet",

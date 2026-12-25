@@ -113,7 +113,7 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         await s0VM.handleTaskAppearance(scopeKey: s0VM.currentScopeKey, sessionContext: context)
         XCTAssertEqual(s0VM.selectedSeasonNumber, 0)
         let loadedS0 = try XCTUnwrap(s0VM.detail)
-        XCTAssertEqual(s0VM.primaryPlayLabel(loadedS0), "Spill S0E1")
+        XCTAssertEqual(s0VM.primaryPlayLabel(loadedS0), "Spill Spesial 1")
         await s0VM.markLocalMutationAndReload()
         XCTAssertEqual(s0VM.selectedSeasonNumber, 0)
 

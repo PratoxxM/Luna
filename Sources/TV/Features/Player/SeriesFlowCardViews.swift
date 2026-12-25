@@ -90,7 +90,10 @@ struct SeriesNextEpisodeCardView: View {
     }
 
     nonisolated static func headerMetadataLabel(for next: TvNextEpisodeSummary) -> String {
-        var parts = ["Neste episode", "S\(next.season) E\(next.episode)"]
+        var parts = ["Neste episode"]
+        if let code = EpisodeTitleFormatter.displayCode(season: next.season, episode: next.episode) {
+            parts.append(code)
+        }
         if let runtime = next.runtimeSeconds, runtime.isFinite, runtime >= 60 {
             let mins = Int((runtime / 60.0).rounded())
             parts.append("\(mins) min")
@@ -154,6 +157,7 @@ struct SeriesNextEpisodeCardView: View {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(epLabel)
+                        .accessibilityLabel(EpisodeTitleFormatter.spoken(epLabel))
                         .font(LunaTheme.Font.caption.monospacedDigit())
                         .foregroundStyle(LunaTheme.sandMuted.opacity(0.76))
                         .lineLimit(1)
