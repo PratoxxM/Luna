@@ -186,6 +186,33 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
 
     // MARK: - Chapter Classification, Post-Credits, Coincident Merge & Overflow/NaN Safety
 
+    func testSeasonListHidesOnlyUntouchedEpisodesAndShowsProgressForStartedOnes() {
+        func card(percent: Double? = nil, watched: Bool = false, upcoming: Bool = false) -> TvEpisodeCard {
+            TvEpisodeCard(
+                itemId: "e", seasonNumber: 1, episodeNumber: 5, title: "Trojas hest", overview: " Hemmelig ",
+                isUpcoming: upcoming, watched: watched,
+                progress: percent.map { TvWatchProgress(positionSeconds: 60, durationSeconds: 600, percent: $0) }
+            )
+        }
+        func synopsis(_ episode: TvEpisodeCard, hiding: Bool = true) -> String? {
+            EpisodeCardPresentation(episode: episode, hideSpoilers: hiding).synopsis(for: episode)
+        }
+        XCTAssertEqual(synopsis(card()), LunaCopy.episodeSpoilerHiddenCopy)
+        XCTAssertEqual(synopsis(card(percent: 1)), LunaCopy.episodeSpoilerHiddenCopy)
+        for visible in [card(percent: 40), card(watched: true), card(upcoming: true)] {
+            XCTAssertEqual(synopsis(visible), "Hemmelig")
+        }
+        XCTAssertEqual(synopsis(card(), hiding: false), "Hemmelig")
+
+        func showsBar(_ episode: TvEpisodeCard) -> Bool {
+            EpisodeCardPresentation(episode: episode, hideSpoilers: false).showsProgressBar
+        }
+        XCTAssertTrue(showsBar(card(percent: 40)))
+        for hidden in [card(), card(percent: 2), card(percent: 95), card(percent: 40, watched: true), card(percent: .nan)] {
+            XCTAssertFalse(showsBar(hidden))
+        }
+    }
+
     func testChapterClassificationPostCreditsAndCoincidentTheIntroDbMerging() throws {
         XCTAssertEqual(TvChapterKind.classify(title: "Recap", startSeconds: 0, durationSeconds: 2700), .recap)
         XCTAssertEqual(TvChapterKind.classify(title: "Tidligere i serien", startSeconds: 10, durationSeconds: 2700), .recap)

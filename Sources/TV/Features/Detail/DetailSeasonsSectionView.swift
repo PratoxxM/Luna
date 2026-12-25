@@ -196,17 +196,7 @@ struct DetailSeasonsSectionView: View {
         for episode: TvEpisodeCard?,
         hideSpoilers: Bool
     ) -> String? {
-        guard let episode else { return nil }
-        let pct = min(100.0, max(0.0, episode.progress?.percent ?? 0))
-        let hasProgress = pct > 2 && pct < 95 && !episode.watched && episode.isUpcoming != true
-        if hideSpoilers && !episode.watched && episode.isUpcoming != true && !hasProgress {
-            return LunaCopy.episodeSpoilerHiddenCopy
-        }
-        guard let overview = episode.overview?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !overview.isEmpty else {
-            return nil
-        }
-        return overview
+        episode.flatMap { EpisodeCardPresentation(episode: $0, hideSpoilers: hideSpoilers).synopsis(for: $0) }
     }
 
     nonisolated static func seasonPickerCardSubtitle(

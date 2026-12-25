@@ -84,10 +84,11 @@ private struct EpisodeCardFocusContentView: View {
     var body: some View {
         let cardWidth = LunaTokens.Layout.episodeW
         let cardHeight = LunaTokens.Layout.episodeH
-        let pct = min(100.0, max(0.0, episode.progress?.percent ?? 0))
-        let upcoming = episode.isUpcoming == true
-        let hasProgressBar = pct > 2 && pct < 95 && !episode.watched && !upcoming
-        let shouldMaskSpoilers = hideSpoilers && !episode.watched && !upcoming && !hasProgressBar
+        let presentation = EpisodeCardPresentation(episode: episode, hideSpoilers: hideSpoilers)
+        let pct = presentation.percent
+        let upcoming = presentation.isUpcoming
+        let hasProgressBar = presentation.showsProgressBar
+        let shouldMaskSpoilers = presentation.hidesSpoilers
 
         VStack(alignment: .leading, spacing: EpisodeCardView.captionSpacing) {
             Button(action: onPlay) {

@@ -118,6 +118,18 @@ struct MobileSettingsView: View {
                 .font(LunaTheme.Font.subtitle)
                 .foregroundStyle(LunaTheme.linenPrimary)
                 .tint(LunaTheme.champagneLight)
+
+            Toggle(isOn: Bindable(session.comfort).hideEpisodeSpoilers) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(LunaCopy.hideEpisodeSpoilersTitle)
+                        .font(LunaTheme.Font.subtitle)
+                        .foregroundStyle(LunaTheme.linenPrimary)
+                    Text(LunaCopy.hideEpisodeSpoilersSubtitle)
+                        .font(LunaTheme.Font.caption)
+                        .foregroundStyle(LunaTheme.sandMuted)
+                }
+            }
+            .tint(LunaTheme.champagneLight)
         }
     }
 

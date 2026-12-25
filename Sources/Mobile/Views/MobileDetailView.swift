@@ -396,147 +396,43 @@ struct MobileDetailView: View {
     }
 
     private func seasonsSection(_ detail: TvItemDetail, seasons: [TvSeasonSummary]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            seasonPicker(seasons)
-
-            if viewModel.isLoadingEpisodes {
-                ProgressView()
-                    .tint(LunaTheme.champagneLight)
-                    .padding(.vertical, 12)
-            } else {
-                LazyVStack(spacing: 10) {
-                    ForEach(viewModel.episodes) { ep in
-                        episodeRow(detail: detail, ep: ep)
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func seasonPicker(_ seasons: [TvSeasonSummary]) -> some View {
-        let title = Text(Self.seasonTitle(viewModel.selectedSeasonNumber))
-            .font(LunaTheme.Font.sectionSerif)
-            .foregroundStyle(LunaTheme.linenPrimary)
-        if seasons.count > 1 {
-            Menu {
-                Picker("Sesong", selection: Binding(
-                    get: { viewModel.selectedSeasonNumber },
-                    set: { viewModel.scheduleSelectSeason($0) }
-                )) {
-                    ForEach(seasons, id: \.seasonNumber) { season in
-                        Text(Self.seasonTitle(season.seasonNumber)).tag(season.seasonNumber)
-                    }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    title
-                    Image(systemName: "chevron.down")
-                        .font(LunaTheme.Font.microChevron)
-                        .foregroundStyle(LunaTheme.champagneLight)
-                }
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .accessibilityHint("Velger sesong")
-        } else {
-            title
-        }
-    }
-
-    private static func seasonTitle(_ number: Int) -> String {
-        number == 0 ? "Spesialer" : "Sesong \(number)"
-    }
-
-    private func episodeRow(detail: TvItemDetail, ep: TvEpisodeCard) -> some View {
-        let epManifest = downloadManager.manifest(forItemId: ep.itemId)
-        return HStack(spacing: 8) {
-            Button {
-                if let local = download(for: ep, in: detail) {
-                    onPlayOffline(local)
-                } else {
-                    viewModel.playEpisode(ep)
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    CachedArtworkView(
-                        url: session.makeClient()?.resolveArtworkURL(ep.stillUrl, target: .landscape2x),
-                        client: session.makeClient(),
-                        maxPixelSize: 320,
-                        placeholderSymbol: "tv"
-                    )
-                    .frame(width: 112, height: 63)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(ep.codeLabel) · \(ep.nonGenericTitle ?? ep.title)")
-                            .font(LunaTheme.Font.subtitle)
-                            .foregroundStyle(ep.isUpcoming == true ? LunaTheme.sandMuted : LunaTheme.linenPrimary)
-                            .lineLimit(2)
-                        if let overview = ep.overview, !overview.isEmpty {
-                            Text(overview)
-                                .font(LunaTheme.Font.caption)
-                                .foregroundStyle(LunaTheme.sandMuted)
-                                .lineLimit(2)
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    if ep.watched {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(LunaTheme.Font.caption)
-                            .foregroundStyle(LunaTheme.champagneLight)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .disabled(ep.isUpcoming == true)
-
-            MobileEpisodeDownloadBadgeButton(
-                manifest: epManifest,
-                isPreparing: downloadManager.preparingItemIds.contains(ep.itemId),
-                isDisabled: ep.isUpcoming == true
-            ) {
-                if let epManifest {
-                    switch epManifest.status {
-                    case .completed:
-                        onPlayOffline(epManifest)
-                    case .downloading:
-                        downloadManager.pauseDownload(downloadId: epManifest.downloadId)
-                    case .paused, .queued, .failed:
-                        downloadManager.resumeDownload(downloadId: epManifest.downloadId)
-                    }
-                } else {
-                    qualityRequest = OfflineQualityRequest(
-                        title: "\(detail.title) · \(ep.seasonEpisodeCode)",
-                        isEpisode: true,
-                        isBatch: false,
-                        batchCount: 1
-                    ) { profile in
-                        guard let client = session.makeClient() else { return }
-                        Task {
-                            await downloadManager.enqueueDownload(
-                                itemId: ep.itemId,
-                                mediaType: "episode",
-                                tmdbId: detail.ids.tmdb,
-                                imdbId: detail.ids.imdb,
-                                tvdbId: detail.ids.tvdb,
-                                season: ep.seasonNumber,
-                                episode: ep.episodeNumber,
-                                title: ep.title,
-                                seriesTitle: detail.title,
-                                isWatched: ep.watched,
-                                qualityProfile: profile,
-                                client: client
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(LunaTheme.surfacePanel)
+        MobileEpisodeListSection(
+            detail: detail,
+            seasons: seasons,
+            viewModel: viewModel,
+            client: session.makeClient(),
+            hideSpoilers: session.comfort.hideEpisodeSpoilers,
+            downloadManager: downloadManager,
+            localFile: { download(for: $0, in: detail) },
+            onPlayOffline: onPlayOffline,
+            onRequestDownload: { requestDownload(of: $0, in: detail) }
         )
+    }
+
+    private func requestDownload(of episode: TvEpisodeCard, in detail: TvItemDetail) {
+        qualityRequest = OfflineQualityRequest(
+            title: "\(detail.title) · \(episode.seasonEpisodeCode)",
+            isEpisode: true,
+            isBatch: false,
+            batchCount: 1
+        ) { profile in
+            guard let client = session.makeClient() else { return }
+            Task {
+                await downloadManager.enqueueDownload(
+                    itemId: episode.itemId,
+                    mediaType: "episode",
+                    tmdbId: detail.ids.tmdb,
+                    imdbId: detail.ids.imdb,
+                    tvdbId: detail.ids.tvdb,
+                    season: episode.seasonNumber,
+                    episode: episode.episodeNumber,
+                    title: episode.title,
+                    seriesTitle: detail.title,
+                    isWatched: episode.watched,
+                    qualityProfile: profile,
+                    client: client
+                )
+            }
+        }
     }
 }

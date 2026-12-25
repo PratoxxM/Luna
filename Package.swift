@@ -76,6 +76,7 @@ let package = Package(
                 "Core/Models/ChapterModels.swift",
                 "Core/Models/DetailModels.swift",
                 "Core/Models/EpisodeTitleFormatter+Parsing.swift",
+                "Core/Models/EpisodeCardPresentation.swift",
                 "Core/Models/EpisodeTitleFormatter.swift",
                 "Core/Models/HomeShelfModels.swift",
                 "Core/Models/LunaByteFormatter.swift",
