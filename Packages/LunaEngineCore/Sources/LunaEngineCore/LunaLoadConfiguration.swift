@@ -139,10 +139,6 @@ public struct LunaPrewarmReport: Equatable, Sendable {
     public let contentLength: Int64?
     public let declined: String?
 
-    public var isWarm: Bool {
-        retainedBytes > 0 && declined == nil
-    }
-
     public init(retainedBytes: Int, contentLength: Int64? = nil, declined: String? = nil) {
         self.retainedBytes = retainedBytes
         self.contentLength = contentLength

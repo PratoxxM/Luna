@@ -60,10 +60,6 @@ public struct PlaybackLaunchRequest: Identifiable, Equatable, Sendable {
             lhs.backdropUrl == rhs.backdropUrl && lhs.logoUrl == rhs.logoUrl
     }
 
-    public var formattedEpisodeCode: String? {
-        EpisodeTitleFormatter.formatEpisodeCode(season: season, episode: episode)
-    }
-
     public var apiTitle: String {
         EpisodeTitleFormatter.apiEpisodeTitle(
             rawTitle: title,

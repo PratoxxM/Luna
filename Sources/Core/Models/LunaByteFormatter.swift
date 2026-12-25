@@ -63,22 +63,6 @@ public enum LunaByteFormatter: Sendable {
         return "\(max(1, Int(mb.rounded()))) MB"
     }
 
-    public static func formatDecimalCapacityRange(usedBytes: Int64, totalBytes: Int64) -> String {
-        guard totalBytes > 0 else { return "–" }
-        if totalBytes >= 1_000_000_000_000 {
-            let usedTB = Double(max(0, usedBytes)) / 1_000_000_000_000.0
-            let totalTB = Double(totalBytes) / 1_000_000_000_000.0
-            let usedStr = LunaCopy.formatDecimal(usedTB, decimals: 1)
-            let totalStr = totalTB >= 10.0 && abs(totalTB - totalTB.rounded()) < 0.05
-                ? String(Int(totalTB.rounded()))
-                : LunaCopy.formatDecimal(totalTB, decimals: 1)
-            return "\(usedStr) / \(totalStr) TB"
-        }
-        let usedGB = Int((Double(max(0, usedBytes)) / 1_000_000_000.0).rounded())
-        let totalGB = max(1, Int((Double(totalBytes) / 1_000_000_000.0).rounded()))
-        return "\(usedGB) / \(totalGB) GB"
-    }
-
     public static func formatDecimalCapacityWithFreeSpace(
         usedBytes: Int64,
         totalBytes: Int64,

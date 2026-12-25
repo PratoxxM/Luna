@@ -183,16 +183,6 @@ public extension TvCandidateInfo {
         return vc.uppercased()
     }
 
-    func quickRowMetadata(activeLabel: String?) -> String {
-        var parts: [String] = []
-        if let size = formattedSize, !size.isEmpty { parts.append(size) }
-        if let group = trimmedReleaseGroup { parts.append(group) }
-        if let codec = uppercasedVideoCodec { parts.append(codec) }
-        parts.append(compactSourceStorageLabel)
-        if let activeLabel, !activeLabel.isEmpty { parts.append(activeLabel) }
-        return parts.joined(separator: "\u{00A0}· ")
-    }
-
     var trimmedReleaseGroup: String? {
         guard let raw = releaseGroup?.trimmingCharacters(in: .whitespacesAndNewlines),
               !raw.isEmpty,
@@ -291,63 +281,5 @@ public extension TvCandidateInfo {
         }
         tags.append(TvCandidateMicroTag(label: compactSourceStorageLabel, tone: storageTagTone))
         return tags
-    }
-
-    func richRowSubtitle(
-        isRecommended: Bool,
-        activeLabel: String?,
-        compactForQuickPanel: Bool
-    ) -> String {
-        var parts: [String] = []
-        if let size = formattedSize, !size.isEmpty {
-            parts.append(size)
-        }
-        if let group = trimmedReleaseGroup {
-            parts.append(group)
-        }
-        if let codec = uppercasedVideoCodec {
-            parts.append(codec)
-        }
-        parts.append(compactSourceStorageLabel)
-        if isNorwegian == true {
-            parts.append("Norsk")
-        }
-
-        var existingTokens = Set(
-            parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-                .filter { !$0.isEmpty }
-        )
-        if hasLosslessAudioInHeadline {
-            existingTokens.insert("tapsfri lyd")
-            existingTokens.insert("lossless")
-        }
-        let titleSources = [
-            formattedSourceHeadline,
-            humanVideoSummary,
-            humanAudioSummary ?? "",
-            resolvedResolutionLabel ?? "",
-            resolvedSourceType ?? "",
-            resolvedDynamicRangeLabel ?? "",
-        ]
-        for source in titleSources {
-            for segment in source.replacingOccurrences(of: "\u{00A0}", with: " ").components(separatedBy: " · ") {
-                let normalized = segment.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                if !normalized.isEmpty {
-                    existingTokens.insert(normalized)
-                }
-            }
-        }
-        let chips = deduplicatedExplanationChips(
-            excluding: existingTokens,
-            maxCount: compactForQuickPanel ? 1 : 2
-        )
-        parts.append(contentsOf: chips)
-
-        if let activeLabel, !activeLabel.isEmpty {
-            parts.append(activeLabel)
-        } else if isRecommended {
-            parts.append("Anbefalt")
-        }
-        return parts.joined(separator: "\u{00A0}· ")
     }
 }

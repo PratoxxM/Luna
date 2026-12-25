@@ -22,23 +22,9 @@ final class LunaEngineCoreTypesTests: XCTestCase {
         XCTAssertFalse(unconfirmed.isConfirmed)
     }
 
-    func testNativeSubtitleSelectionStateAndRunStyling() {
+    func testNativeSubtitleSelectionStateAndRecognizedLines() {
         XCTAssertNil(LunaNativeSubtitleSelectionState.idle.ordinal)
-        XCTAssertTrue(LunaNativeSubtitleSelectionState.idle.emptySelectionMeansOff)
-        XCTAssertTrue(LunaNativeSubtitleSelectionState.selected(ordinal: nil).emptySelectionMeansOff)
-        XCTAssertFalse(LunaNativeSubtitleSelectionState.selected(ordinal: 2).emptySelectionMeansOff)
         XCTAssertEqual(LunaNativeSubtitleSelectionState.preparing(ordinal: 1).ordinal, 1)
-        XCTAssertFalse(LunaNativeSubtitleSelectionState.preparing(ordinal: nil).emptySelectionMeansOff)
-        XCTAssertFalse(LunaNativeSubtitleSelectionState.refused(ordinal: 3).emptySelectionMeansOff)
-
-        let plain = LunaSubtitleTextRun(text: "Hei")
-        XCTAssertFalse(plain.isStyled)
-
-        let bold = LunaSubtitleTextRun(text: "Obs", isBold: true)
-        XCTAssertTrue(bold.isStyled)
-
-        let colored = LunaSubtitleTextRun(text: "Farge", color: LunaSubtitleColor(r: 245, g: 240, b: 232))
-        XCTAssertTrue(colored.isStyled)
 
         let ocrLine = LunaSubtitleRecognizedLine(
             text: "Test",
@@ -89,8 +75,5 @@ final class LunaEngineCoreTypesTests: XCTestCase {
         profile7Config.dolbyVisionHandling = .baseLayerOnlyForProfile7
         XCTAssertEqual(profile7Config.dolbyVisionHandling, .baseLayerOnlyForProfile7)
 
-        XCTAssertTrue(LunaPrewarmReport(retainedBytes: 1024, contentLength: 4096, declined: nil).isWarm)
-        XCTAssertFalse(LunaPrewarmReport(retainedBytes: 1024, contentLength: 4096, declined: "busy").isWarm)
-        XCTAssertFalse(LunaPrewarmReport(retainedBytes: 0, contentLength: 4096, declined: nil).isWarm)
     }
 }

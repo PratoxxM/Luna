@@ -140,7 +140,6 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
         )
         XCTAssertEqual(genericRequest.season, 1)
         XCTAssertEqual(genericRequest.episode, 4)
-        XCTAssertEqual(genericRequest.formattedEpisodeCode, "S01E04")
         XCTAssertEqual(genericRequest.apiTitle, "")
 
         let genericItem = TvPlaybackItemContext(
@@ -170,10 +169,8 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
         XCTAssertEqual(namedBottom.titleLine, "401 Unauthorized")
 
         let genericEp = TvEpisodeCard(itemId: "episode:tmdb:95396:s1:e4", seasonNumber: 1, episodeNumber: 4, title: "E04", watched: false)
-        XCTAssertEqual(EpisodeTitleFormatter.episodeCardTitle(episode: genericEp, seriesTitle: "Severance"), "Episode 4")
         XCTAssertEqual(EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: genericEp, seriesTitle: "Severance"), "Episode 4")
         let namedEp = TvEpisodeCard(itemId: "episode:tmdb:62560:s4:e1", seasonNumber: 4, episodeNumber: 1, title: "401 Unauthorized", watched: false)
-        XCTAssertEqual(EpisodeTitleFormatter.episodeCardTitle(episode: namedEp, seriesTitle: "Mr. Robot"), "E01 · 401 Unauthorized")
         XCTAssertEqual(EpisodeTitleFormatter.numberedEpisodeCardTitle(episode: namedEp, seriesTitle: "Mr. Robot"), "1. 401 Unauthorized")
 
         let genericPicker = SourcePickerContext(itemId: "episode:tmdb:95396:s1:e4", title: "Episode 4", seriesTitle: "Severance")
@@ -216,7 +213,6 @@ final class EpisodeAndChapterModelsTests: XCTestCase {
 
         // Post-credits aliases & semantic upgrade over generic chapter/legacy credits
         XCTAssertEqual(TvChapterKind.postCredits.rawValue, "post_credits")
-        XCTAssertEqual(TvChapterKind.postCredits.badgeLabel, "Etter rulletekst")
         for raw in ["post_credits", "post-credits", "postCredits", "after-credits", "stinger", "Etter rulletekst"] {
             XCTAssertEqual(TvChapterKind.parse(rawKind: raw), .postCredits)
         }

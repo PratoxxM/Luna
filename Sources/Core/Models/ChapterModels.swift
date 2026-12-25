@@ -8,16 +8,6 @@ public enum TvChapterKind: String, Codable, Equatable, Sendable {
     case postCredits = "post_credits"
     case chapter
 
-    public var badgeLabel: String? {
-        switch self {
-        case .intro: return "Intro"
-        case .recap: return "Sammendrag"
-        case .credits: return "Rulletekst"
-        case .postCredits: return "Etter rulletekst"
-        case .chapter: return nil
-        }
-    }
-
     public static func parse(rawKind: String?) -> TvChapterKind? {
         guard let rawKind else { return nil }
         let normalized = rawKind

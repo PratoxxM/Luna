@@ -43,16 +43,6 @@ public enum LibraryFilterSection: String, CaseIterable, Identifiable, Sendable {
 
     public var apiSection: String { "watchlist" }
 
-    public func countValue(from counts: TvLibraryCounts?) -> Int? {
-        guard let counts else { return nil }
-        switch self {
-        case .all:
-            return counts.watchlist
-        case .movies, .series:
-            return nil
-        }
-    }
-
     public var emptyHeadline: String {
         switch self {
         case .all: return "Huskelisten er tom"

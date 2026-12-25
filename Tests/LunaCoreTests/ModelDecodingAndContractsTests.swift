@@ -51,43 +51,32 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(phoneCard.origin, "phone")
         XCTAssertEqual(phoneCard.originLabel, "Fra iPhone")
         XCTAssertEqual(phoneCard.directPlayTarget?.prepareToken, "prep-phone-42")
-        XCTAssertEqual(phoneCard.availability?.resolvedBenefitLabel, "Starter umiddelbart")
+        XCTAssertEqual(phoneCard.availability?.benefitLabel, "Starter umiddelbart")
 
         let vfsCard = try XCTUnwrap(decoded.rows.first?.items.first)
-        XCTAssertEqual(vfsCard.availability?.isLocalVfs, true)
         XCTAssertEqual(vfsCard.availability?.isPhysicalLocal, false)
-        XCTAssertEqual(vfsCard.availability?.householdBadgeLabel, "Strømmes ved start")
         XCTAssertEqual(vfsCard.progress?.percent ?? 0, 16.6, accuracy: 0.01)
 
         let nvmeAvail = TvAvailabilityInfo(state: "instant", tier: "nvme")
         XCTAssertTrue(nvmeAvail.isPhysicalLocal)
         XCTAssertFalse(nvmeAvail.isLocalSplit)
-        XCTAssertEqual(nvmeAvail.compactStorageLabel, "NVMe")
-        XCTAssertEqual(nvmeAvail.householdBadgeLabel, "På NVMe")
 
         let ssdAvail = TvAvailabilityInfo(state: "instant", tier: "ssd")
-        XCTAssertEqual(ssdAvail.compactStorageLabel, "NVMe")
         XCTAssertTrue(ssdAvail.isPhysicalLocal)
 
         let archiveAvail = TvAvailabilityInfo(state: "instant", tier: "archive")
         XCTAssertTrue(archiveAvail.isPhysicalLocal)
         XCTAssertFalse(archiveAvail.isLocalSplit)
-        XCTAssertEqual(archiveAvail.compactStorageLabel, "Arkiv")
-        XCTAssertEqual(archiveAvail.householdBadgeLabel, "I Arkiv")
 
         for splitTier in ["ssd_archive", "nvme_archive", "split"] {
             let splitAvail = TvAvailabilityInfo(state: "instant", tier: splitTier)
             XCTAssertTrue(splitAvail.isLocalSplit)
             XCTAssertTrue(splitAvail.isPhysicalLocal)
-            XCTAssertEqual(splitAvail.compactStorageLabel, "NVMe/Arkiv")
-            XCTAssertEqual(splitAvail.householdBadgeLabel, "NVMe/Arkiv")
             XCTAssertEqual(LunaCopy.tierBenefitLabel(tier: splitTier), "Starter umiddelbart")
         }
         let upcomingSplit = TvAvailabilityInfo(state: "upcoming", tier: "ssd_archive")
         XCTAssertFalse(upcomingSplit.isLocalSplit)
         XCTAssertFalse(upcomingSplit.isPhysicalLocal)
-        XCTAssertNil(upcomingSplit.compactStorageLabel)
-        XCTAssertEqual(upcomingSplit.householdBadgeLabel, "Kommer")
         XCTAssertEqual(LunaCopy.tierBenefitLabel(tier: "ssd_archive", state: "upcoming"), "Kommer")
 
         // Front-page continue & upcoming subtitle formatting
@@ -113,12 +102,10 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         let upcomingGeneric = TvMediaCard(itemId: "series:tmdb:105", mediaType: "series", ids: TvMediaIds(tmdb: 105), title: "Dexter: Resurrection", daysUntil: 2, episodeCode: "S02E03", episodeTitle: "Episode 3", airDateBadge: "På søndag · S02E03", nextUp: TvNextUpPointer(season: 2, episode: 3))
         XCTAssertEqual(upcomingGeneric.upcomingPillText, "På søndag")
-        XCTAssertFalse(upcomingGeneric.isUrgentUpcoming)
         XCTAssertEqual(upcomingGeneric.cleanUpcomingSubtitle, "S2 · E3\u{00A0}· Neste episode")
 
         let upcomingUrgent = TvMediaCard(itemId: "series:tmdb:106", mediaType: "series", ids: TvMediaIds(tmdb: 106), title: "Dexter: Resurrection", daysUntil: 1, episodeCode: "S02E06", episodeTitle: "Finaleuke", airDateBadge: "I morgen · S02E06", nextUp: TvNextUpPointer(season: 2, episode: 6))
         XCTAssertEqual(upcomingUrgent.upcomingPillText, "I morgen")
-        XCTAssertTrue(upcomingUrgent.isUrgentUpcoming)
         XCTAssertEqual(upcomingUrgent.cleanUpcomingSubtitle, "S2 · E6\u{00A0}· Finaleuke")
 
         let specialUpcoming = TvMediaCard(itemId: "series:tmdb:100", mediaType: "series", ids: TvMediaIds(tmdb: 100), title: "Show", nextUp: TvNextUpPointer(season: 0, episode: 2))
@@ -234,8 +221,8 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(lib.localItems.first?.libraryTechnicalMetaLine, "4K DV\u{00A0}· 44 GB")
         XCTAssertEqual(lib.counts.localMovies, 312)
         XCTAssertEqual(lib.counts.localSeries, 84)
-        XCTAssertEqual(lib.counts.resolvedCustomListsCount, 1)
-        XCTAssertEqual(lib.resolvedCustomLists.first?.name, "Nordisk")
+        XCTAssertEqual(lib.counts.customListsCount, 1)
+        XCTAssertEqual(lib.customLists?.first?.name, "Nordisk")
         XCTAssertNil(lib.counts.localMoviesNvme)
         XCTAssertNil(lib.counts.localSeriesArchive)
 
@@ -305,9 +292,9 @@ final class ModelDecodingAndContractsTests: XCTestCase {
 
         // Clean word-boundary synopsis truncation without double punctuation
         let dottedSynopsis = "Paul forener krefter med Chani og fremenerne på Arrakis..."
-        XCTAssertEqual(TvItemDetail.cleanSynopsisPreview(dottedSynopsis, maxCharacters: 42), "Paul forener krefter med Chani og…")
+        XCTAssertEqual(TvItemDetail.synopsisPreviewResult(dottedSynopsis, maxCharacters: 42).text, "Paul forener krefter med Chani og…")
         let commaSynopsis = "Første linje, videre forklaring som fortsetter langt utover grensen."
-        XCTAssertEqual(TvItemDetail.cleanSynopsisPreview(commaSynopsis, maxCharacters: 14), "Første linje…")
+        XCTAssertEqual(TvItemDetail.synopsisPreviewResult(commaSynopsis, maxCharacters: 14).text, "Første linje…")
 
         // VFS-only episodes are not counted as local physical files
         let detailVM = MediaDetailViewModel(mediaType: "series", itemId: "series:tmdb:95396", initialTitle: "Severance")
@@ -325,8 +312,8 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertNil(nextEpSeries.compactCreditsLine)
         let bootJSON = #"{"ok":true,"device":{"deviceId":"tv-1","deviceName":"Stua","roomName":"Stua","hardwareProfile":"hdr10-512"},"storage":{"nvme":{"usedBytes":1400000000000,"totalBytes":2000000000000,"freeBytes":600000000000,"usedPct":70.0},"archive":{"usedBytes":12800000000000,"totalBytes":20000000000000,"freeBytes":7200000000000,"usedPct":64.0}}}"#
         let boot = try decode(TvBootstrapResponse.self, bootJSON)
-        XCTAssertEqual(boot.storage?.nvme?.formattedCapacityRange, "1,4 / 2,0 TB")
-        XCTAssertEqual(boot.storage?.archive?.formattedCapacityRange, "12,8 / 20 TB")
+        XCTAssertEqual(boot.storage?.nvme?.formattedCapacityWithFreeSpace, "1,4 / 2,0 TB\u{00A0}· 600 GB ledig")
+        XCTAssertEqual(boot.storage?.archive?.formattedCapacityWithFreeSpace, "12,8 / 20,0 TB\u{00A0}· 7,2 TB ledig")
     }
 
     // MARK: - Playback Session, Candidate Badges, Hardware Routing & Extreme Numeric Bounds
@@ -357,34 +344,20 @@ final class ModelDecodingAndContractsTests: XCTestCase {
         XCTAssertEqual(session.tracks?.audio?.first?.spatialFormat, "DolbyAtmos")
         XCTAssertEqual(session.tracks?.embeddedSubtitles?.first?.streamIndex, 2)
         XCTAssertEqual(session.selectedCandidate.quickRowTitle(isRecommended: true), "4K Remux\u{00A0}· DV P7 FEL\u{00A0}· TrueHD Atmos")
-        XCTAssertEqual(session.selectedCandidate.quickRowMetadata(activeLabel: nil), "50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe")
         XCTAssertTrue(session.selectedCandidate.deduplicatedExplanationChips(excluding: ["på nvme"], maxCount: 2).isEmpty)
-        XCTAssertEqual(session.selectedCandidate.richRowSubtitle(isRecommended: true, activeLabel: "Spilles nå", compactForQuickPanel: false), "50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe\u{00A0}· Spilles nå")
 
-        // L5: richRowSubtitle deduplicates 4K UHD & title format tokens while keeping size/group first and unique chips
+        // technicalSubtitle drops 4K UHD & title format tokens and keeps size, codec, group and unique chips
         let l5Candidate = TvCandidateInfo(
             candidateId: "cand-l5", displayHeadline: "4K DV P7 FEL TrueHD Atmos", releaseTitle: "Eksempelfilm.2024.2160p.UHD.BluRay.REMUX",
             source: "nvme", tier: "nvme", resolution: "2160p", videoRangeType: "DolbyVision", dvProfile: 7, dvEnhancementLayer: "fel",
             audioCodec: "TrueHD Atmos", sizeBytes: 53_687_091_200, tvScore: 1000, isActive: true,
-            explanationChips: ["På NVMe", "4K UHD", "DV P7 FEL", "Dolby Vision", "TrueHD Atmos", "Norsk tekst"],
+            explanationChips: ["På NVMe", "4K UHD", "DV P7 FEL", "Dolby Vision", "TrueHD Atmos", "Kinoversjon"],
             releaseGroup: "FraMeSToR", isNorwegian: false, videoCodec: "hevc", sourceQuality: "4K UHD"
         )
-        let detailSubtitle = l5Candidate.richRowSubtitle(isRecommended: true, activeLabel: "Spilles nå", compactForQuickPanel: false)
-        XCTAssertTrue(detailSubtitle.hasPrefix("50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe"))
-        XCTAssertTrue(detailSubtitle.contains("Norsk tekst"))
-        XCTAssertFalse(detailSubtitle.contains("4K UHD"))
-        XCTAssertFalse(detailSubtitle.contains("Dolby Vision"))
-        XCTAssertFalse(detailSubtitle.contains("TrueHD Atmos"))
-        XCTAssertFalse(detailSubtitle.contains("DV P7 FEL"))
-
-        let quickPanelSubtitle = l5Candidate.richRowSubtitle(isRecommended: false, activeLabel: nil, compactForQuickPanel: true)
         XCTAssertEqual(l5Candidate.formattedSourceHeadline, "4K Remux\u{00A0}· DV P7 FEL\u{00A0}· TrueHD Atmos")
-        XCTAssertTrue(quickPanelSubtitle.hasPrefix("50,0 GB\u{00A0}· FraMeSToR\u{00A0}· HEVC\u{00A0}· På NVMe"))
-        XCTAssertTrue(quickPanelSubtitle.contains("Norsk tekst"))
-        XCTAssertFalse(quickPanelSubtitle.contains("4K UHD"))
-        XCTAssertFalse(quickPanelSubtitle.contains("Dolby Vision"))
-        XCTAssertFalse(quickPanelSubtitle.contains("TrueHD Atmos"))
-        XCTAssertFalse(quickPanelSubtitle.contains("DV P7 FEL"))
+        for compact in [false, true] {
+            XCTAssertEqual(l5Candidate.technicalSubtitle(compactForQuickPanel: compact), "50,0 GB\u{00A0}· HEVC\u{00A0}· FraMeSToR\u{00A0}· Kinoversjon")
+        }
         XCTAssertTrue(session.selectedCandidate.canCarryDualLayerDolbyVision)
         XCTAssertTrue(session.selectedCandidate.allowsDualLayerDolbyVisionWhenForced)
         XCTAssertFalse(session.selectedCandidate.requiresSoftwareVideoDecode(supportsHardwareAV1: true))

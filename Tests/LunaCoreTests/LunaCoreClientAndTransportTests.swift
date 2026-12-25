@@ -113,8 +113,8 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             return XCTFail("Expected 200 updated library")
         }
         XCTAssertEqual(libEtag, "\"etag-lib-v2\"")
-        XCTAssertEqual(libPayload.counts.resolvedCustomListsCount, 2)
-        XCTAssertEqual(libPayload.resolvedCustomLists.first?.name, "Nordic Noir")
+        XCTAssertEqual(libPayload.counts.customListsCount ?? libPayload.counts.customLists, 2)
+        XCTAssertEqual(libPayload.customLists?.first?.name, "Nordic Noir")
 
         if case .notModified = try await client.fetchLibrary(section: "lists", ifNoneMatch: "\"etag-lib-v2\"") {} else {
             XCTFail("Expected 304 Not Modified on /library")

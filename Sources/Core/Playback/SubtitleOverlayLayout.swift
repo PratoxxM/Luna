@@ -44,19 +44,6 @@ public enum SubtitleOverlayLayout: Sendable {
             self.shadowBlurRadius = metrics.shadowBlurRadius
             self.shadowOffsetY = metrics.shadowOffsetY
         }
-
-        public static func resolve(
-            preset: HDRSubtitlePreset,
-            rangeMode: SubtitleDynamicRangeMode,
-            roomProfile: LunaRoomProfile = .standard
-        ) -> SubtitleOutlineStyle {
-            let spec = LunaSubtitleLuminancePolicy.resolve(
-                dynamicRange: rangeMode.lunaDynamicRangeState,
-                roomProfile: roomProfile,
-                preset: preset.lunaPreset
-            )
-            return SubtitleOutlineStyle(spec.outline)
-        }
     }
 
     public struct VerticalPlacement: Equatable, Sendable {
@@ -164,7 +151,6 @@ public enum SubtitleOverlayLayout: Sendable {
 
         public var minX: SubtitleLayoutScalar { x }
         public var minY: SubtitleLayoutScalar { y }
-        public var maxX: SubtitleLayoutScalar { x + width }
         public var maxY: SubtitleLayoutScalar { y + height }
         public var midX: SubtitleLayoutScalar { x + width * 0.5 }
         public var midY: SubtitleLayoutScalar { y + height * 0.5 }

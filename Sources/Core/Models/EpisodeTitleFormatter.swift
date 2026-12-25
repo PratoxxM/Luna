@@ -303,24 +303,6 @@ public enum EpisodeTitleFormatter: Sendable {
         return (nil, trimmed.isEmpty ? "Avspilling" : trimmed)
     }
 
-    /// Formatting for detail episode cards (`EpisodeCardView`):
-    /// `"Episode 4"` when generic, `"E04 · Title"` when named.
-    public static func episodeCardTitle(
-        episode: TvEpisodeCard,
-        seriesTitle: String? = nil
-    ) -> String {
-        if let clean = nonGenericEpisodeTitle(
-            episode.title,
-            seriesTitle: seriesTitle,
-            season: episode.seasonNumber,
-            episode: episode.episodeNumber,
-            episodeCode: episode.seasonEpisodeCode
-        ) {
-            return "\(episode.codeLabel) · \(clean)"
-        }
-        return episode.episodeNumber > 0 ? "Episode \(episode.episodeNumber)" : episode.codeLabel
-    }
-
     /// Numbered compact title for overlay-inside-16:9 episode cards (`"3. Den dype fjorden"` or `"Episode 3"`).
     public static func numberedEpisodeCardTitle(
         episode: TvEpisodeCard,

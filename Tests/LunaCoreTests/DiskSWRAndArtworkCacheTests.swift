@@ -78,7 +78,7 @@ final class DiskSWRAndArtworkCacheTests: XCTestCase {
             XCTAssertEqual(hostlessHome?.etag, "\"legacy-etag\"")
             XCTAssertEqual(reloadedHome?.payload.rows.first?.items.first?.title, "Fight Club")
             XCTAssertEqual(reloadedMovies?.payload.items.first?.title, "Dune: Part Two")
-            XCTAssertEqual(reloadedLibrary?.payload.resolvedCustomLists.first?.name, "Nordisk")
+            XCTAssertEqual(reloadedLibrary?.payload.customLists?.first?.name, "Nordisk")
 
             // 24-task concurrent memory reads & writes under mutex
             let raceHost = "swr-race-\(UUID().uuidString.lowercased()).local"

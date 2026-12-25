@@ -97,15 +97,6 @@ public enum LunaNativeSubtitleSelectionState: Equatable, Sendable {
             return ordinal
         }
     }
-
-    public var emptySelectionMeansOff: Bool {
-        switch self {
-        case .idle, .selected(nil):
-            return true
-        case .preparing, .selected(.some), .refused:
-            return false
-        }
-    }
 }
 
 public struct LunaSystemCaptionRequest: Equatable, Sendable {
@@ -139,10 +130,6 @@ public struct LunaSubtitleTextRun: Equatable, Sendable {
     public let isStruckThrough: Bool
     public let fontName: String?
     public let fontSize: Int?
-
-    public var isStyled: Bool {
-        color != nil || isBold || isItalic || isUnderlined || isStruckThrough || fontName != nil || fontSize != nil
-    }
 
     public init(
         text: String,

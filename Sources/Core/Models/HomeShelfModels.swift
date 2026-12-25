@@ -25,14 +25,6 @@ public extension TvMediaCard {
         return "Kommer"
     }
 
-    var isUrgentUpcoming: Bool {
-        if let daysUntil, daysUntil <= 1 {
-            return true
-        }
-        let lower = upcomingPillText.lowercased()
-        return lower.hasPrefix("i dag") || lower.hasPrefix("i morgen")
-    }
-
     private var remainingMinutesLabel: String? {
         if let prog = progress,
            prog.positionSeconds.isFinite,

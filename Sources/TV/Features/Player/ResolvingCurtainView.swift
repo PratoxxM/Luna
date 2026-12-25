@@ -35,7 +35,6 @@ struct PlayerCurtainBackdropView: View {
 /// so already-prepared LAN sessions that decode their first frame within `180 ms` open directly
 /// into live video without flashing curtain chrome.
 struct ResolvingCurtainView: View {
-    nonisolated static let showsTechnicalSourcePill: Bool = PlaybackCurtainPresentationPolicy.showsTechnicalSourcePill
     static let statusLineMaxWidth: CGFloat = 800
 
     let viewModel: PlayerViewModel

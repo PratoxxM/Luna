@@ -26,15 +26,6 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         XCTAssertNil(CustomRowContextPolicy.removeActionTitle(explicitFlag: false, rowId: "person:name:Jane", sourceKind: nil))
 
         XCTAssertEqual(LibraryFilterSection.allCases.map(\.label), ["Alle", "Filmer", "Serier"])
-        let counts = TvLibraryCounts(
-            watchlist: 3, localTotal: 5, localMovies: 2, localSeries: 3,
-            nvme: 5, archive: 0, vfs: 0, customLists: 0,
-            monitored: 7, watched: 12
-        )
-        XCTAssertEqual(LibraryFilterSection.all.countValue(from: counts), 3)
-        XCTAssertNil(LibraryFilterSection.movies.countValue(from: counts))
-        XCTAssertNil(LibraryFilterSection.series.countValue(from: counts))
-        XCTAssertNil(LibraryFilterSection.all.countValue(from: nil))
         XCTAssertEqual(LibraryFilterSection.all.emptyTargetTab, .movies)
         XCTAssertEqual(LibraryFilterSection.movies.emptyTargetTab, .movies)
         XCTAssertEqual(LibraryFilterSection.series.emptyTargetTab, .series)
@@ -42,12 +33,9 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
         let nvmeUsage = TvStorageTierUsage(usedBytes: 1_400_000_000_000, totalBytes: 2_000_000_000_000, freeBytes: 600_000_000_000, usedPct: 70.0)
         let archiveUsage = TvStorageTierUsage(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000, freeBytes: 7_200_000_000_000, usedPct: 64.0)
         let smallUsage = TvStorageTierUsage(usedBytes: 420_000_000_000, totalBytes: 960_000_000_000)
-        XCTAssertEqual(nvmeUsage.formattedCapacityRange, "1,4 / 2,0 TB")
         XCTAssertEqual(nvmeUsage.formattedCapacityWithFreeSpace, "1,4 / 2,0 TB\u{00A0}· 600 GB ledig")
         XCTAssertEqual(nvmeUsage.clampedUsedFraction, 0.70, accuracy: 0.001)
-        XCTAssertEqual(archiveUsage.formattedCapacityRange, "12,8 / 20 TB")
         XCTAssertEqual(archiveUsage.formattedCapacityWithFreeSpace, "12,8 / 20,0 TB\u{00A0}· 7,2 TB ledig")
-        XCTAssertEqual(smallUsage.formattedCapacityRange, "420 / 960 GB")
         XCTAssertEqual(smallUsage.formattedCapacityWithFreeSpace, "420 / 960 GB\u{00A0}· 540 GB ledig")
         XCTAssertEqual(smallUsage.clampedUsedFraction, 420.0 / 960.0, accuracy: 0.001)
 
@@ -321,7 +309,7 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
             vm.hideWatched = true
             XCTAssertEqual(vm.activeMediaCards.map(\.title), ["Dune: Part Two", "Silo"])
             vm.hideWatched = false
-            XCTAssertEqual(vm.effectiveStorage?.nvme?.formattedCapacityRange, "1,4 / 2,0 TB")
+            XCTAssertEqual(vm.libraryPayload?.storage?.nvme?.usedBytes, 1_400_000_000_000)
 
             await DiskSWRStore.drainPendingWrites()
             LibraryBrowseMemoryCache.shared.clear()
@@ -350,7 +338,7 @@ final class CatalogAndLibraryViewModelsTests: XCTestCase {
             XCTAssertNil(edgeVM.cachedEtag)
 
             await edgeVM.loadLibrary(forceNetwork: true, session: edgeSession)
-            XCTAssertEqual(edgeVM.effectiveCounts?.watchlist, 3)
+            XCTAssertEqual(edgeVM.libraryPayload?.counts.watchlist, 3)
             XCTAssertTrue(edgeVM.queryKey(for: edgeSession).contains("#watchlist#all#all#recent#"))
 
             edgeVM.unloadForMemoryWarning()

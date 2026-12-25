@@ -96,10 +96,6 @@ public struct TvLibraryCounts: Codable, Equatable, Sendable {
     public let watchedMovies: Int?
     public let watchedSeries: Int?
 
-    public var resolvedCustomListsCount: Int {
-        customListsCount ?? customLists
-    }
-
     public init(
         watchlist: Int, localTotal: Int, localMovies: Int? = nil, localSeries: Int? = nil,
         nvme: Int, archive: Int, vfs: Int, customLists: Int = 0, customListsCount: Int? = nil,
@@ -190,10 +186,6 @@ public struct TvStorageTierUsage: Codable, Equatable, Sendable {
         return min(1.0, max(0.0, Double(max(0, usedBytes)) / Double(totalBytes)))
     }
 
-    public var formattedCapacityRange: String {
-        LunaByteFormatter.formatDecimalCapacityRange(usedBytes: usedBytes, totalBytes: totalBytes)
-    }
-
     public var formattedCapacityWithFreeSpace: String {
         LunaByteFormatter.formatDecimalCapacityWithFreeSpace(
             usedBytes: usedBytes,
@@ -227,10 +219,6 @@ public struct TvLibraryResponse: Codable, Equatable, Sendable {
     public var watchedItems: [TvMediaCard]?
     public let watchedHasMore: Bool?
     public let customLists: [TvLibraryCustomList]?
-
-    public var resolvedCustomLists: [TvLibraryCustomList] {
-        customLists ?? []
-    }
 
     public init(
         ok: Bool, section: String, activeFilters: TvLibraryActiveFilters? = nil,

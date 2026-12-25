@@ -248,29 +248,6 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(PlaybackSyncTimingPolicy.stepAudioDelayMs(from: Int.max, deltaMs: Int.max), 2_000)
         XCTAssertEqual(PlaybackSyncTimingPolicy.stepAudioDelayMs(from: Int.min, deltaMs: Int.min), -2_000)
 
-        // Warm Kveldslys RGB < 1.0 peak, calibrated SDR/HDR10/Dolby Vision luminance & QuickPanel tabs
-        XCTAssertEqual(SubtitleDynamicRangeMode.sdr.luminanceScale, 1.00, accuracy: 0.0001)
-        XCTAssertEqual(SubtitleDynamicRangeMode.hdr10.luminanceScale, 0.88, accuracy: 0.0001)
-        XCTAssertEqual(SubtitleDynamicRangeMode.dolbyVision.luminanceScale, 0.78, accuracy: 0.0001)
-
-        var previousRed = 1.0
-        for preset in HDRSubtitlePreset.allCases {
-            let rgb = preset.rgbComponents
-            XCTAssertTrue(rgb.r < 1.0 && rgb.r >= rgb.g && rgb.g >= rgb.b && rgb.r < previousRed)
-            previousRed = rgb.r
-
-            let sdr = preset.paperWhiteComponents(for: .sdr)
-            let hdr10 = preset.paperWhiteComponents(for: .hdr10)
-            let dv = preset.paperWhiteComponents(for: .dolbyVision)
-            XCTAssertEqual(sdr.r, rgb.r, accuracy: 0.0001)
-            XCTAssertEqual(hdr10.r, rgb.r * 0.88, accuracy: 0.0001)
-            XCTAssertEqual(dv.r, rgb.r * 0.78, accuracy: 0.0001)
-            XCTAssertEqual(preset.paperWhiteComponents(for: .hdr10).r, hdr10.r, accuracy: 0.0001)
-            XCTAssertTrue(dv.r < hdr10.r && hdr10.r < sdr.r)
-            XCTAssertTrue(dv.g < hdr10.g && hdr10.g < sdr.g)
-            XCTAssertTrue(dv.b < hdr10.b && hdr10.b < sdr.b)
-            XCTAssertTrue(dv.r >= dv.g && dv.g >= dv.b && dv.b > 0)
-        }
         XCTAssertEqual(PlayerQuickPanelTab.source.panelHeaderTitle, "Velg utgave")
         XCTAssertEqual(PlayerQuickPanelTab.visibleTabs, [.subtitles, .audio, .source, .picture])
         XCTAssertNil(PlayerQuickPanelTab.picture.adjacentTab(direction: .right))
@@ -415,7 +392,7 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         XCTAssertEqual(SkipStepPreset.defaultPreset, .ten)
         XCTAssertEqual(SkipStepPreset.thirty.stepSeconds, 30)
         XCTAssertEqual(SkipStepPreset.fifteen.displayTitle, "15 sek")
-        XCTAssertEqual(SubtitlePlacementMode.defaultMode, .standard)
+        XCTAssertEqual(SubtitlePlacementMode.fromStored(nil), .standard)
         XCTAssertEqual(SubtitlePlacementMode.fromStored("cinema_low"), .cinemaLow)
         XCTAssertEqual(SubtitlePlacementMode.cinemaLow.displayTitle, "Lavt i kinofelt")
 
@@ -574,10 +551,6 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
             "ASS"
         )
 
-        XCTAssertNil(options.first(where: { $0.id == 8 })?.optionalSpecialSubtitle)
-        XCTAssertNil(options.first(where: { $0.id == 6 })?.optionalSpecialSubtitle)
-        XCTAssertEqual(options.first(where: { $0.id == 4 })?.optionalSpecialSubtitle, "Kun skilt")
-        XCTAssertEqual(options.first(where: { $0.id == 2 })?.optionalSpecialSubtitle, "Hørselshemmede (SDH)")
         XCTAssertEqual(SpeakerLayoutOverrideMode.quickPanelCases, [.auto, .atmos512, .atmos714, .stereo])
 
         XCTAssertEqual(PlayerDrawerAudioOption.formatChannelLayout("5.1(side)"), "5.1")
@@ -622,7 +595,6 @@ final class PlaybackTrackAndLanguageTests: XCTestCase {
         let sdhTrack = PlayerDrawerSubtitleOption(id: 23, languageCode: "eng", isHearingImpaired: true)
         XCTAssertEqual(sdhTrack.humanLanguageTitle, "Engelsk")
         XCTAssertEqual(sdhTrack.quickPanelSingleLineTitle, "Engelsk (SDH)")
-        XCTAssertEqual(sdhTrack.optionalSpecialSubtitle, "Hørselshemmede (SDH)")
     }
 
     func testSubtitleCodecClassifierDetectsBitmapAndTextCodecs() {

@@ -390,11 +390,6 @@ public enum MenuDisplayMode: String, CaseIterable, Identifiable, Sendable {
         }
         return self
     }
-
-    public static func fromServerValue(_ raw: String?) -> MenuDisplayMode? {
-        let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return MenuDisplayMode(rawValue: clean)
-    }
 }
 
 public struct AudioShapingParameters: Equatable, Sendable {
@@ -616,8 +611,6 @@ public enum SubtitlePlacementMode: String, CaseIterable, Identifiable, Sendable 
         case .cinemaLow: return LunaCopy.subtitlePlacementCinemaLowTitle
         }
     }
-
-    public static let defaultMode: SubtitlePlacementMode = .standard
 
     public static func fromStored(_ raw: String?) -> SubtitlePlacementMode {
         let clean = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

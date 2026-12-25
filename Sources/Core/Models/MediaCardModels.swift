@@ -51,36 +51,6 @@ public struct TvAvailabilityInfo: Codable, Equatable, Hashable, Sendable {
     public var isPhysicalLocal: Bool {
         isLocalNvme || isLocalArchive || isLocalSplit
     }
-
-    public var compactStorageLabel: String? {
-        if isLocalSplit { return LunaCopy.storageCompactSplitLabel }
-        if isLocalNvme { return LunaCopy.storageCompactNvmeLabel }
-        if isLocalArchive { return LunaCopy.storageCompactArchiveLabel }
-        return nil
-    }
-
-    public var isLocalVfs: Bool {
-        let norm = (tier ?? "").lowercased()
-        return norm == "vfs" || norm == "infinidysk" || norm == "usenet" || norm == "remote"
-    }
-
-    public var resolvedBenefitLabel: String {
-        if let benefitLabel {
-            let trimmed = benefitLabel.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                return trimmed
-            }
-        }
-        return LunaCopy.tierBenefitLabel(tier: tier, state: state)
-    }
-
-    public var householdBadgeLabel: String {
-        if state == "upcoming" { return "Kommer" }
-        if isLocalSplit { return LunaCopy.storageCompactSplitLabel }
-        if isLocalNvme { return "På NVMe" }
-        if isLocalArchive { return "I Arkiv" }
-        return "Strømmes ved start"
-    }
 }
 
 public struct TvWatchProgress: Codable, Equatable, Hashable, Sendable {

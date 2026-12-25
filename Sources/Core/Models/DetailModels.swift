@@ -343,10 +343,6 @@ public struct TvItemDetail: Codable, Equatable, Sendable {
         return preview.isEmpty ? (normalized, false) : ("\(preview)…", true)
     }
 
-    public nonisolated static func cleanSynopsisPreview(_ raw: String, maxCharacters: Int) -> String {
-        synopsisPreviewResult(raw, maxCharacters: maxCharacters).text
-    }
-
     public var compactCreditsLine: String? {
         let cleanPeople: ([String]?) -> [String] = { raw in
             guard let raw else { return [] }

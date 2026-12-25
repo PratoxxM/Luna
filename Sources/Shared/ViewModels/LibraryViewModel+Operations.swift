@@ -34,18 +34,6 @@ extension LibraryViewModel {
         }
     }
 
-    public func markLocalMutationAndReload(session: any TabSessionContext) async {
-        reloadTask?.cancel()
-        reloadTask = nil
-        reloadGeneration &+= 1
-        let gen = reloadGeneration
-        LibraryBrowseMemoryCache.shared.clear()
-        cachedEtag = nil
-        lastSeenRefreshNonce = session.libraryRefreshNonce &+ 1
-        session.notifyContentMutated()
-        await loadLibrary(forceNetwork: true, session: session, generation: gen)
-    }
-
     public func toggleWatchlist(_ card: TvMediaCard, session: any TabSessionContext) async {
         guard let client = session.makeLibraryClient() else { return }
         cancelPendingLoadsForOptimisticMutation()

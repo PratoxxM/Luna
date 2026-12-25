@@ -44,25 +44,6 @@ public enum HDRSubtitlePreset: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Warm Lampelys RGB multipliers applied consistently across both SDR and HDR/Dolby Vision
-    /// (zero raw `(1.0, 1.0, 1.0)` `#FFFFFF` glare; `.white100` matches `LunaTokens.Text.primary` `#F5F0E8`).
-    public var rgbComponents: (r: Double, g: Double, b: Double) {
-        switch self {
-        case .white100: return (245.0 / 255.0, 240.0 / 255.0, 232.0 / 255.0)
-        case .warm75:   return (0.76, 0.72, 0.65)
-        case .warm60:   return (0.62, 0.58, 0.52)
-        case .soft50:   return (0.50, 0.47, 0.42)
-        }
-    }
-
-    public func paperWhiteComponents(
-        for rangeMode: SubtitleDynamicRangeMode
-    ) -> (r: Double, g: Double, b: Double) {
-        let base = rgbComponents
-        let scale = rangeMode.luminanceScale
-        return (base.r * scale, base.g * scale, base.b * scale)
-    }
-
     public var lunaPreset: LunaSubtitlePreset {
         switch self {
         case .white100: return .white100
@@ -77,14 +58,6 @@ public enum SubtitleDynamicRangeMode: String, CaseIterable, Equatable, Hashable,
     case sdr
     case hdr10
     case dolbyVision
-
-    public var luminanceScale: Double {
-        switch self {
-        case .sdr: return 1.00
-        case .hdr10: return 0.88
-        case .dolbyVision: return 0.78
-        }
-    }
 
     public var lunaDynamicRangeState: LunaDynamicRangeState {
         switch self {

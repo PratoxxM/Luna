@@ -201,10 +201,6 @@ final class MediaDetailViewModel {
         }
     }
 
-    func handleHomeRefreshNonceChange(_ newNonce: Int) {
-        handleDetailRefreshNonceChange(newNonce)
-    }
-
     func handleDetailRefreshNonceChange(_ newNonce: Int) {
         guard newNonce != lastSeenRefreshNonce else { return }
         lastSeenRefreshNonce = newNonce

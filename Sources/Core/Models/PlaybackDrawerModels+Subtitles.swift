@@ -91,17 +91,6 @@ public struct PlayerDrawerSubtitleOption: Identifiable, Equatable, Sendable {
         return "Innebygd"
     }
 
-    public var optionalSpecialSubtitle: String? {
-        var flags: [String] = []
-        if isForced {
-            flags.append("Kun skilt")
-        }
-        if isHearingImpaired {
-            flags.append("Hørselshemmede (SDH)")
-        }
-        return flags.isEmpty ? nil : flags.joined(separator: "\u{00A0}· ")
-    }
-
     private var pinnedPriority: Int? {
         let normalizedCode = (languageCode ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let baseCode = normalizedCode.split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map(String.init) ?? normalizedCode

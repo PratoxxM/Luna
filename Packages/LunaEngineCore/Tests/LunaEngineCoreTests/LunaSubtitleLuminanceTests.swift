@@ -62,6 +62,19 @@ final class LunaSubtitleLuminanceTests: XCTestCase {
         XCTAssertEqual(unconfirmed.videoFormat, .dolbyVision)
     }
 
+    func testDimmerPresetsLowerTextAndThinTheOutline() {
+        for format in [LunaVideoFormat.sdr, .hdr10, .dolbyVision] {
+            let specs = [LunaSubtitlePreset.white100, .warm75, .warm60, .soft50].map {
+                LunaSubtitleLuminancePolicy.resolve(dynamicRange: .confirmed(format), roomProfile: .standard, preset: $0)
+            }
+            for (brighter, dimmer) in zip(specs, specs.dropFirst()) {
+                XCTAssertGreaterThan(brighter.textFill.relativeLuminance, dimmer.textFill.relativeLuminance)
+                XCTAssertGreaterThan(brighter.outline.strokeAlpha, dimmer.outline.strokeAlpha)
+                XCTAssertGreaterThan(brighter.outline.strokeWidthPercent, dimmer.outline.strokeWidthPercent)
+            }
+        }
+    }
+
     func testRichTextColorClampingAndHuePreservation() {
         let kjellerDV = LunaSubtitleLuminancePolicy.resolve(
             dynamicRange: .confirmed(.dolbyVision),

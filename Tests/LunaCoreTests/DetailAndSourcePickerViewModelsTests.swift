@@ -90,7 +90,7 @@ final class DetailAndSourcePickerViewModelsTests: XCTestCase {
         context.activePlaybackTarget = nil
         vm.handlePlaybackTargetChange(oldTarget: req1, newTarget: nil)
         context.notifyContentMutated()
-        vm.handleHomeRefreshNonceChange(context.homeRefreshNonce)
+        vm.handleDetailRefreshNonceChange(context.homeRefreshNonce)
         await vm.postPlaybackReloadFallbackTask?.value
         XCTAssertEqual(fetches.get(), 2, "homeRefreshNonce during postPlaybackReloadFallbackTask must not double-fetch")
 

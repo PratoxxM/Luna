@@ -72,7 +72,6 @@ public enum PlaybackCurtainPresentationPolicy: Sendable {
     public static let curtainFadeInDurationSeconds: Double = 0.22
     public static let curtainEntranceFadeDurationSeconds: Double = 0.28
     public static let curtainExitFadeDurationSeconds: Double = 0.45
-    public static let showsTechnicalSourcePill: Bool = false
 
     public static func statusLineText(
         resolveStageLabel: String,

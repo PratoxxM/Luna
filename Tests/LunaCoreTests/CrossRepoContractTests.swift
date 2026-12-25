@@ -133,9 +133,7 @@ final class CrossRepoContractTests: XCTestCase {
         XCTAssertNil(LunaByteFormatter.formatDecimalCompactSize(bytes: -1))
         XCTAssertEqual(LunaByteFormatter.formatDecimalCompactSize(bytes: 25_000_000_000), "25 GB")
         XCTAssertEqual(LunaByteFormatter.formatDecimalCompactSize(bytes: 1_500_000_000_000), "1,5 TB")
-        XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityRange(usedBytes: 500_000_000_000, totalBytes: 0), "–")
-        XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityRange(usedBytes: 500_000_000_000, totalBytes: 900_000_000_000), "500 / 900 GB")
-        XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityRange(usedBytes: 12_800_000_000_000, totalBytes: 20_000_000_000_000), "12,8 / 20 TB")
+        XCTAssertEqual(LunaByteFormatter.formatDecimalCapacityWithFreeSpace(usedBytes: 500_000_000_000, totalBytes: 0, freeBytes: 0), "–")
     }
 
     func testSynopsisPreviewResultAndSeasonWatchedDecoding() throws {

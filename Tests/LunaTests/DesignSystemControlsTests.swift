@@ -171,7 +171,6 @@ final class DesignSystemControlsTests: XCTestCase {
         try assertUIRGB(NativeTVSearchChromeStyler.searchFieldRestingRimUIColor, r: 61, g: 46, b: 32)
         // Ensure no custom dictation hint layer is attached inside the search field
         // (tvOS 26 already renders native dictation text beside the field).
-        XCTAssertFalse(LunaCopy.searchDictationHint.isEmpty)
         XCTAssertNil(textField.rightView)
         XCTAssertNil(textField.layer.sublayers?.first(where: { $0.name == "luna.searchField.dictationHint" }))
 
@@ -301,7 +300,6 @@ final class DesignSystemControlsTests: XCTestCase {
             client: nil
         )
 
-        XCTAssertFalse(ResolvingCurtainView.showsTechnicalSourcePill)
         XCTAssertEqual(
             LunaPillButton.resolveLabelForeground(
                 isFocused: false,

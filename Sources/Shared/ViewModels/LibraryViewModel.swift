@@ -51,14 +51,6 @@ public final class LibraryViewModel {
         self.pageSize = max(1, pageSize)
     }
 
-    public var effectiveCounts: TvLibraryCounts? {
-        libraryPayload?.counts ?? lastKnownCounts
-    }
-
-    public var effectiveStorage: TvLibraryStorageSummary? {
-        libraryPayload?.storage ?? lastKnownStorage
-    }
-
     public var activeSortOption: LibrarySortOption {
         get { watchlistSort }
         set { watchlistSort = newValue }

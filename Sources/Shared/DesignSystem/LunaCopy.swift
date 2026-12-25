@@ -124,11 +124,7 @@ public enum LunaCopy: Sendable {
             fallback: "Marker sesong \(season) som usett"
         )
     }
-    public static let storageCompactNvmeLabel = "NVMe"
-    public static let storageCompactArchiveLabel = "Arkiv"
-    public static let storageCompactSplitLabel = "NVMe/Arkiv"
     public static let searchPlaceholder = "Film, serie eller person"
-    public static let searchDictationHint = "Hold inne taleknappen for å søke"
     public static let searchClearActionTitle = "Tøm søk"
     public static let searchClearHistoryActionTitle = "Tøm historikk"
     public static let searchPeopleSectionTitle = "Personer"
