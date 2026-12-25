@@ -280,7 +280,8 @@ extension PlayerSessionController {
         fallbackErrorMessage: String,
         overrideFrozenPosition: Double? = nil,
         autoplayOverride: Bool? = nil,
-        cancelResolveTask: Bool = true
+        cancelResolveTask: Bool = true,
+        allowSameSourceRetry: Bool = true
     ) async {
         guard !Task.isCancelled else { return }
         guard let host, let client = activeClient, var currentSession = activeSession,
@@ -349,7 +350,7 @@ extension PlayerSessionController {
         var didRefundAlreadySwitched = false
         var terminalKind: PlaybackFailureKind = .generic
 
-        if failoverPolicy.claimSameSourceRetry(reason: reason) {
+        if allowSameSourceRetry, failoverPolicy.claimSameSourceRetry(reason: reason) {
             do {
                 try await mountSwitchedSession(
                     currentSession,

@@ -344,7 +344,9 @@ extension PlayerSessionController {
                     fallbackErrorMessage: PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: mountErrInfo),
                     overrideFrozenPosition: request.startPositionSeconds ?? resolvedSession.stream.startPositionSeconds,
                     autoplayOverride: autoplay,
-                    cancelResolveTask: false
+                    cancelResolveTask: false,
+                    // The cold start has already retried this source.
+                    allowSameSourceRetry: false
                 )
                 if fatalError != nil {
                     setIdleTimerIfOwner(false)
