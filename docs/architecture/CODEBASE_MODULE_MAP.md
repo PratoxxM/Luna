@@ -1,6 +1,6 @@
-# Luna (`v4.6.0`) — Codebase Module Map
+# Luna (`v4.7.0`) — Codebase Module Map
 
-Domain-level architecture, tri-target build boundary, `/api/tv/v2` surface mapping, and test layout for **Luna** (`tvOS 26.0` & `iOS 26.0`, Swift `6.2`, `AetherEngine 7.85.0`).
+Domain-level architecture, tri-target build boundary, `/api/tv/v2` surface mapping, and test layout for **Luna** (`tvOS 26.0` & `iOS 26.0`, Swift `6.2`, `AetherEngine 7.86.0`).
 
 ---
 
@@ -9,7 +9,7 @@ Domain-level architecture, tri-target build boundary, `/api/tv/v2` surface mappi
 | Target | Manifest | Platform | Scope |
 | :--- | :--- | :--- | :--- |
 | **`LunaCore`** | `Package.swift` + `Packages/LunaEngineCore/` | Linux (`swift:6.2`) & macOS | Pure-Swift networking, `/api/tv/v2` DTOs, `AudioRouteClassifier` & `AudioBinauralPreferenceStore`, `LunaEngineCore` slim playback/track/load types + `LunaRoomProfile` + `LunaSubtitleLuminancePolicy`, `DiskSWRStore`, `ArtworkDiskCache`, `BlurHashDecoder`, `SideloadSafeStorage`, `ServerSessionCore`, `CatalogShelfIndexer`, `SmartTrackRuleEngine`, pure ViewModels, and playback/timeline/scrub/series policies. Zero `SwiftUI`/`UIKit`/`AVFoundation`/`CoreGraphics` dependencies. |
-| **`Luna`** | `project.yml` + `Packages/LunaEngine/` + `Packages/LunaEngineCore/` | `tvOS 26.0` (`TARGETED_DEVICE_FAMILY: "3"`) | `Sources/{Core,Shared,TV}` + `Resources/Assets.xcassets`: Lampelys 10-foot `SwiftUI`/`UIKit` app shell, `NWBrowser` Bonjour discovery, `CoreGraphics`/`ImageIO` `ArtworkPipeline`, `TVDisplayCriteriaDriver` QMS display-criteria coordination, and single-instance `@MainActor LunaPlaybackEngine` (`AetherEngine 7.85.0` encapsulated via `internal import AetherEngine`). |
+| **`Luna`** | `project.yml` + `Packages/LunaEngine/` + `Packages/LunaEngineCore/` | `tvOS 26.0` (`TARGETED_DEVICE_FAMILY: "3"`) | `Sources/{Core,Shared,TV}` + `Resources/Assets.xcassets`: Lampelys 10-foot `SwiftUI`/`UIKit` app shell, `NWBrowser` Bonjour discovery, `CoreGraphics`/`ImageIO` `ArtworkPipeline`, `TVDisplayCriteriaDriver` QMS display-criteria coordination, and single-instance `@MainActor LunaPlaybackEngine` (`AetherEngine 7.86.0` encapsulated via `internal import AetherEngine`). |
 | **`LunaMobile`** | `project.yml` + `Packages/LunaEngine/` + `Packages/LunaEngineCore/` | `iOS 26.0` (`TARGETED_DEVICE_FAMILY: "1,2"`, iPhone + iPad) | `Sources/{Core,Shared,Mobile}` + `Resources/Assets-iOS.xcassets` + `Config/Info-iOS.plist`: Calm Nordic Cinema Lounge touch viewer (`TabView` on iPhone / `NavigationSplitView` on iPad), `mobile-oled-binaural` profile, automatic Sonos Ace (Bluetooth & USB-C) binaural detection with per-`portUID` override (*Auto / På / Av*), `.oldDeviceUnavailable` auto-pause, `X-Luna-Platform: ios` telemetry, and full-screen touch player reusing `PlayerViewModel` and `SubtitleOverlayView`. |
 
 ---
@@ -48,7 +48,7 @@ Domain-level architecture, tri-target build boundary, `/api/tv/v2` surface mappi
 
 ### `Packages/LunaEngineCore/` & `Packages/LunaEngine/`
 - **`Packages/LunaEngineCore/`**: Pure-Swift contract types (`LunaLoadConfiguration`, `LunaMediaTrackTypes`, `LunaPlaybackTypes` incl. `LunaAudioShapingState`/`LunaNowPlayingRemoteCommand`, `LunaRoomProfile`, `LunaRoomProfileResolver` preserving 7.1.4/5.1.2 object audio on binaural headphone routes & `mobile-oled-binaural`, `LunaSubtitleLuminancePolicy`).
-- **`Packages/LunaEngine/`**: Pins `AetherEngine 7.85.0` behind `internal import AetherEngine` with 5 traits (`TrueHDObjectAudio`, `DTSXObjectAudio`, `DualLayerDolbyVision`, `DolbyVisionFelCurves`, `DolbyVisionStillReshaping`), supporting both `tvOS 26.0` and `iOS 26.0` (`LunaPiPBridge`, `LunaPiPAnchorSurface`, background playback grace window `#127`, `remoteSkipInterval`, `nowPlayingCommandInterceptor`, `audioShapingState`).
+- **`Packages/LunaEngine/`**: Pins `AetherEngine 7.86.0` behind `internal import AetherEngine` with 5 traits (`TrueHDObjectAudio`, `DTSXObjectAudio`, `DualLayerDolbyVision`, `DolbyVisionFelCurves`, `DolbyVisionStillReshaping`), supporting both `tvOS 26.0` and `iOS 26.0` (`LunaPiPBridge`, `LunaPiPAnchorSurface`, background playback grace window `#127`, `remoteSkipInterval`, `nowPlayingCommandInterceptor`, `audioShapingState`).
 
 ---
 

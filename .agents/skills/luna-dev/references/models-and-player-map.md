@@ -1,4 +1,4 @@
-# Luna 4.6.0 — Models, Player & Tests Reference Map
+# Luna 4.7.0 — Models, Player & Tests Reference Map
 
 Verified tri-target map across `Sources/{Core,Shared,TV,Mobile}`, `Packages/`, `"luna.v1.*"` keys, and 39 test suites (`3` `LunaEngineCoreTests` + `20` `LunaCoreTests` + `13` `LunaTests` + `3` `LunaMobileTests`).
 
@@ -31,9 +31,9 @@ Verified tri-target map across `Sources/{Core,Shared,TV,Mobile}`, `Packages/`, `
   - `Views/`: `MobilePairingView`, `MobileHomeView`, `MobileBrowseView`, `MobileLibraryView`, `MobileSearchView`, `MobileDetailView` (`+Offline`), `MobileDetailDownloadControls`, `OfflineQualitySheet`, `MobileDownloadsView`, `MobileGenrePickerSheet`, `MobileOfflineBanner`, `MobileSourcePickerSheet`, `MobileSettingsView`.
   - `Player/`: `MobilePlayerView`, `MobilePlayerSession`, `MobilePiPCoordinator`, `MobilePlaybackFailureView`, `MobileTVHandoffSheet`, `MobileSleepTimerAndAudioHUD` (`MobileSleepTimerSection`, `MobileNerdHUDView` telemetry leaf, Sonos Ace toast), `MobilePlayerGestures` (double-tap skip, pinch fit/fill, bedside landscape lock), `MobileOfflinePlaybackAdapter`, `MobilePlayerControlsOverlay` (clock), `MobilePlayerScrubberView` (clock), `MobilePlayerTrackSheet`.
 
-## 4. `Packages/` (`AetherEngine 7.85.0`, tvOS 26 + iOS 26)
+## 4. `Packages/` (`AetherEngine 7.86.0`, tvOS 26 + iOS 26)
 - **`Packages/LunaEngineCore/`**: `LunaLoadConfiguration`, `LunaMediaTrackTypes`, `LunaPlaybackTypes` (`LunaAudioShapingState`, `LunaNowPlayingRemoteCommand`), `LunaRoomProfile`, `LunaRoomProfileResolver` (preserves 7.1.4/5.1.2 object audio on binaural headphone routes & `mobile-oled-binaural`), `LunaSubtitleLuminancePolicy`.
-- **`Packages/LunaEngine/`** (`internal import AetherEngine`, exact `"7.85.0"`): `LunaEngineDiagnostics`, `LunaEngineInfo`, `LunaLoadOptionsBuilder`, `LunaPiPBridge` (`#if os(iOS)`, native + software route), `LunaPlaybackClock`, `LunaPlaybackEngine` (`audioShapingState`, `remoteSkipInterval`, `setNowPlayingCommandObserver`, `pictureInPictureActive`, `setNativeSubtitleRendering`, `isAspectFillEnabled`, iOS background grace `#127`), `LunaPlayerSurfaces` (incl. `LunaPiPAnchorSurface`), `LunaPrewarmService`, `LunaSubtitlePresentation`, `LunaSubtitleTypes`, `LunaTypeMappers`.
+- **`Packages/LunaEngine/`** (`internal import AetherEngine`, exact `"7.86.0"`): `LunaEngineDiagnostics`, `LunaEngineInfo`, `LunaLoadOptionsBuilder`, `LunaPiPBridge` (`#if os(iOS)`, native + software route), `LunaPlaybackClock`, `LunaPlaybackEngine` (`audioShapingState`, `remoteSkipInterval`, `setNowPlayingCommandObserver`, `pictureInPictureActive`, `setNativeSubtitleRendering`, `isAspectFillEnabled`, iOS background grace `#127`), `LunaPlayerSurfaces` (incl. `LunaPiPAnchorSurface`), `LunaPrewarmService`, `LunaSubtitlePresentation`, `LunaSubtitleTypes`, `LunaTypeMappers`.
 
 ## 5. Verbatim `"luna.v1."` Persistence Keys (`SideloadSafeStorage.swift`, `AudioBinauralPreferenceStore.swift`, `ServerSessionCore.swift`)
 - **Server & Device (8)**: `"luna.v1.server_url"`, `"luna.v1.server_local_hostname_url"`, `"luna.v1.fallback_server_url"`, `"luna.v1.device_id"`, `"luna.v1.device_name"`, `"luna.v1.room_name"`, `"luna.v1.hardware_profile"`, `"luna.v1.allow_lan_tls"`.

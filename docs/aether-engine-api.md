@@ -1,4 +1,4 @@
-# AetherEngine (`7.85.0`) — Extracted Host API Reference
+# AetherEngine (`7.86.0`) — Extracted Host API Reference
 
 Canonical signature reference extracted directly from `Luna`'s `Packages/LunaEngine` (wrapping `AetherEngine` via `internal import AetherEngine`) and `Sources/` integration. Use these exact signatures when modifying playback, subtitle, audio, or prewarm logic on Linux without local Xcode autocompletion.
 
@@ -10,7 +10,7 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/LunaEng
 // Packages/LunaEngine/Package.swift (swift-tools-version: 6.2)
 .package(
     url: "https://github.com/superuser404notfound/AetherEngine.git",
-    exact: "7.85.0",
+    exact: "7.86.0",
     traits: [
         "TrueHDObjectAudio",
         "DTSXObjectAudio",
@@ -25,7 +25,7 @@ Canonical signature reference extracted directly from `Luna`'s `Packages/LunaEng
 internal import AetherEngine
 
 public enum LunaEngineInfo {
-    public static let pinnedAetherEngineVersion = "7.85.0"
+    public static let pinnedAetherEngineVersion = "7.86.0"
 }
 ```
 
@@ -38,7 +38,7 @@ public enum LunaEngineInfo {
 ```swift
 @MainActor
 public final class AetherEngine: ObservableObject {
-    public nonisolated static let version: String // "7.85.0"
+    public nonisolated static let version: String // "7.86.0"
     public init() throws
 
     // Static Prewarm & Display Capabilities
@@ -50,7 +50,9 @@ public final class AetherEngine: ObservableObject {
     public nonisolated static func prewarm(
         url: URL,
         httpHeaders: [String: String] = [:],
-        byteBudget: Int? = nil
+        byteBudget: Int? = nil,
+        startPosition: Double? = nil,        // 7.86.0: also warms the resume position (not used by Luna yet)
+        vodSegmentDuration: Double? = nil
     ) async -> SourcePrewarmReport
     public nonisolated static func discardPrewarmedSources()
     public nonisolated static func discardRetainedSessionCache()
@@ -74,6 +76,8 @@ public final class AetherEngine: ObservableObject {
     @Published public private(set) var isAwaitingDisplaySwitch: Bool
     @Published public private(set) var startupProgress: StartupProgress?
     @Published public private(set) var activeUpscale: UpscaleStatus?
+    @Published public internal(set) var upscalerHoldsSoftwarePath: Bool // 7.86.0: only the upscaler keeps the title off the native path
+    @Published public internal(set) var sourceVideoFormat: VideoFormat  // the file's own format; set before display criteria are written, `.sdr` after stop
     @Published public private(set) var duration: Double
     public var currentTime: Double { get }
     public var bufferedPosition: Double { get }
@@ -317,6 +321,9 @@ public struct LoadOptions: Sendable {
     public var audioBridgeMode: AudioBridgeMode               // .surroundCompat | .lossless
     public var audioBitstreamPassthroughCodecs: Set<BitstreamCodec> // 7.85.0: default [] (replaces deprecated audioBitstreamPassthrough/Lossless; kept [] in Luna)
     public var audioBitstreamDTSHDHighBitRate: Bool           // 7.85.0: default false (kept false in Luna for Sonos Arc Ultra)
+    public var upscaleYieldsToAtmos: Bool                     // 7.86.0: default false (unused; Luna renders object audio)
+    public var audioBitstreamDecodesDTSX: Bool                // 7.86.0: default false (unused, no bitstream output)
+    public var audioBitstreamMediaClock: Bool                 // 7.86.0: needs trait `BitstreamMediaClock` (undocumented Apple API): keep OFF
     public var sharesSourceBytes: Bool                        // 7.85.0: default false (Luna follows aetherConfig.sharesSourceBytes)
     public var audioDelaySeconds: Double
     public var audioShaping: AudioShaping
@@ -595,9 +602,9 @@ public enum EngineTLS {
 
 ---
 
-## 6. Luna Host Abstractions (`Sources/Features/Player/` & `Sources/Core/Playback/`)
+## 6. Luna Host Abstractions (`Sources/Shared/Player/` & `Sources/Core/Playback/`)
 
-- **tvOS Player Transport Seam (`Sources/Features/Player/PlayerTransportProtocol.swift`)**:
+- **tvOS Player Transport Seam (`Sources/Shared/Player/PlayerTransportProtocol.swift`)**:
   - `@MainActor protocol PlayerTransportControlling: AnyObject` (implemented by `@MainActor final class LunaEngineTransport`):
     - **Properties (9)**:
       - `var state: LunaPlaybackState { get }`
@@ -634,10 +641,15 @@ public enum EngineTLS {
 
 ---
 
-## 7. `7.77.0`–`7.85.0` Host Rules (`AE#422`, `AE#800`, `AE#1117`, `AE#1141`–`AE#1144`, `AE#1227`–`AE#1314`, `Sodalite#118/#276`)
+## 7. `7.77.0`–`7.86.0` Host Rules (`AE#422`, `AE#800`, `AE#1117`, `AE#1141`–`AE#1144`, `AE#1227`–`AE#1314`, `Sodalite#118/#276`)
 
-- **`AE#1144` / `PlaybackErrorKind.dolbyVisionRequiresHardware`**: Pure single-layer Dolby Vision without hardware decoding (e.g. AV1 DV Profile 10.0 on tvOS) fails with `.dolbyVisionRequiresHardware`; `Luna` treats it as recoverable mid-stream (`"dolby_vision_requires_hardware"`) and fails over to a room-compatible source.
+- **`AE#1144` / `PlaybackErrorKind.dolbyVisionRequiresHardware`**: Pure single-layer Dolby Vision that neither hardware nor the software host can show (`7.86.0` plays HEVC 5/7/8.1/8.4 and AV1 10.0/10.4 there) fails with `.dolbyVisionRequiresHardware`; `Luna` treats it as recoverable mid-stream (`"dolby_vision_requires_hardware"`) and fails over to a room-compatible source.
 - **`AE#1141`–`AE#1143` (`nativeSubtitleSelectionState` / `timelineOrigin` / `timelineGapSeek`)**: Keep `LoadOptions.timelineOrigin = nil` for VOD; observe `nativeSubtitleSelectionState` for async native track selection; `timelineGapSeek` signals discontinuity jumps on remote HLS timelines.
 - **`AE#1117` / `Sodalite#256` (`StillOutcome` / `PictureArea*` / `setFillPictureArea`)**: `FrameExtractor.thumbnailOutcome(at:maxWidth:)` distinguishes `.yielded` (under decode pressure) from `.unavailable`; `PictureFillGeometry` & `setFillPictureArea(_:scaling:animated:)` support non-destructive crop framing.
 - **`AE#1227` (`$dynamicRangeState` & `$dolbyVisionFoldState`, `7.80.0`+)**: Observe `$dynamicRangeState` for actual mounted HDMI output (`.confirmed(format)` / `.unconfirmedSent(format)`) in HUD/badges and `SubtitleOverlayView`, paired with `$sourceDVProfile`, `$dolbyVisionConversion`, and `$dolbyVisionFoldState`.
-- **`7.80.0`–`7.85.0` Upscaling, Audio, Seeking & A19 Performance (`AE#800`, `AE#1229`–`AE#1314`, `Sodalite#118/#276`)**: MetalFX is retired — SD uses VideoToolbox ML + Lanczos-3 (falling back to separable Lanczos-3), 720p/1080p use EWA Lanczos (`sigmoid: true` in Luna) / Lanczos-3 (`UpscaleStatus.ewaLanczos != nil` distinguishes active EWA), and H.264/HEVC sessions moved to software only for upscaling automatically decode via VideoToolbox HW. `AudioShaping` preserves Atmos heights when `maxChannels == nil && !binaural`; `deinterlaceDecomb` runs `bwdecomb_videotoolbox` on A14+; `FFmpegBuild 4.2.2` (29–47% faster GPU decomb/bwdif); `LunaRoomBufferPolicy` sets `sourceTailPrefetchBytes = 4 MiB` (`4_194_304`), `boundsResumedHeadFetch = true`, `maxConcurrentSourceRequests = 2` on VFS (`8` on local NVMe), and `skipsContainerAttachments = true` on unprobed cold VFS. `7.84.0` adds `preloadNext(_:)`/`cancelPreloadedNext()`/`PreloadItem`, faster software seek interrupts (PR #1285), VOD gap restart after seek (PR #1282), off-`@MainActor` audio route reads (`AE#1287`), and Play/Pause during Atmos pause grace (`AE#1284`). `7.85.0` replaces deprecated `audioBitstreamPassthrough`/`audioBitstreamPassthroughLossless` with `audioBitstreamPassthroughCodecs` (default `[]`) + `audioBitstreamDTSHDHighBitRate` (default `false`), adds `sharesSourceBytes` (default `false`; `LunaLoadOptionsBuilder` keeps the first two OFF and takes `sharesSourceBytes` from `aetherConfig`), fixes SDR brightness on software route + interlaced PAL/NTSC BT.470 (PR #1314), 7.1 side/back speaker mapping (`AE#1313`), DV without RPU playing HDR10 base layer (`AE#1310`), HDR stop main-thread stall (`AE#1307`), lossless same-language preference under `.lossless` (`AE#1303`), and one-pass fill upscale (`Sodalite#118`). `vodStartsPromptly` stays `false` pending A/B verification.
+- **Upscaling (`AE#800`, `Sodalite#118`)**: SD uses VideoToolbox ML + Lanczos-3; 720p/1080p use EWA Lanczos (`sigmoid: true` in Luna), with `UpscaleStatus.ewaLanczos != nil` when EWA is active. H.264/HEVC sessions moved to software only for upscaling still decode in hardware.
+- **Audio**: `AudioShaping` preserves Atmos heights when `maxChannels == nil && !binaural`. Bitstream output stays off: `audioBitstreamPassthroughCodecs = []`, `audioBitstreamDTSHDHighBitRate = false`, and never enable the `BitstreamMediaClock` trait.
+- **Buffers (`LunaRoomBufferPolicy`)**: `sourceTailPrefetchBytes = 4 MiB`, `boundsResumedHeadFetch = true`, `maxConcurrentSourceRequests = 2` on VFS (`8` on local NVMe), `skipsContainerAttachments = true` on unprobed cold VFS. `sharesSourceBytes` follows `aetherConfig` (default `false`). `vodStartsPromptly` stays `false` pending A/B verification.
+- **Status codes**: `PlaybackErrorInfo.underlyingCode` carries the HTTP status when an open is refused and for 401/403 during playback, but not for 404, 5xx or network loss during playback. Software-route read failures arrive as `.softwarePipelineFailed` with only a message.
+- **Early end of stream**: the clock keeps the real position; the engine never jumps to `duration`.
+- **`7.86.0` Picture in Picture (`AE#1334`)**: a host-built `AVPictureInPictureController` owns `pictureInPictureActive` across loads and must clear it itself (`LunaPiPBridge` does on failed start, did-stop and `teardown()`). `PictureInPictureSession` keeps one window open across items; not adopted.

@@ -70,7 +70,7 @@ final class PreviewFixturesAndRoutesTests: XCTestCase {
         let pairReq = try await client.requestPairingCode(
             model: "AppleTV14,1",
             osVersion: "tvOS 26.0",
-            appVersion: "4.6.0",
+            appVersion: "4.7.0",
             capabilities: DeviceHardwareCapabilities.asTvCapabilities
         )
         XCTAssertEqual(pairReq.displayCode, "482 917")

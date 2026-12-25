@@ -1,15 +1,15 @@
 ---
 name: luna-dev
 description: >-
-  Architecture, Jump-Map, and tvOS 26 / iOS 26 / Swift 6.2 / AetherEngine 7.85.0 safety rules
+  Architecture, Jump-Map, and tvOS 26 / iOS 26 / Swift 6.2 / AetherEngine 7.86.0 safety rules
   for standalone Luna (`Luna`). Use when editing Sources/, Tests/,
   Packages/LunaEngine/, Packages/LunaEngineCore/, design/tokens.json, ops/bin/luna-check,
   or scripts/test-core.sh.
 ---
 
-# Luna 4.6.0 (``Luna``)
+# Luna 4.7.0 (``Luna``)
 
-**Baseline**: `tvOS 26.0` (`Luna`) & `iOS/iPadOS 26.0` (`LunaMobile`, `TARGETED_DEVICE_FAMILY: "1,2"`), `Swift 6.2`, `AetherEngine 7.85.0`, `TestFlight` (shared bundle ID `local.lunacore.luna`), `<= 700 LOC`, `gates=7/7`. Contracts: `X-Luna-Build`, `X-Luna-Platform` (`ios|tvos`), `device_kind` (`mobile|tv`), `mobile-oled-binaural`, server-authoritative `TvAetherConfig`, `POST /api/tv/v2/nvme/stage`, QoS `averageBitrateMbps`.
+**Baseline**: `tvOS 26.0` (`Luna`) & `iOS/iPadOS 26.0` (`LunaMobile`, `TARGETED_DEVICE_FAMILY: "1,2"`), `Swift 6.2`, `AetherEngine 7.86.0`, `TestFlight` (shared bundle ID `local.lunacore.luna`), `<= 700 LOC`, `gates=7/7`. Contracts: `X-Luna-Build`, `X-Luna-Platform` (`ios|tvos`), `device_kind` (`mobile|tv`), `mobile-oled-binaural`, server-authoritative `TvAetherConfig`, `POST /api/tv/v2/nvme/stage`, QoS `averageBitrateMbps`.
 
 Read `references/models-and-player-map.md` before source files (`Sources/{Core,Shared,TV,Mobile}`, `"luna.v1.*"` keys, 39 test suites). For `AetherEngine`/player edits also read `docs/aether-engine-api.md`.
 
@@ -20,7 +20,7 @@ Read `references/models-and-player-map.md` before source files (`Sources/{Core,S
 
 ## Seven Hard Traps
 
-1. **`AETHER_VERSION_PARITY` (`7.85.0`, Gate 6)**: Keep `Packages/LunaEngine/Package.swift`, `LunaEngineInfo.swift`, `README.md`, and `docs/aether-engine-api.md` locked to `7.85.0`; keep `internal import AetherEngine` exclusive to `Packages/LunaEngine` (Gate 7).
+1. **`AETHER_VERSION_PARITY` (`7.86.0`, Gate 6)**: Keep `Packages/LunaEngine/Package.swift`, `LunaEngineInfo.swift`, `README.md`, and `docs/aether-engine-api.md` locked to `7.86.0`; keep `internal import AetherEngine` exclusive to `Packages/LunaEngine` (Gate 7).
 2. **AV1 & Mobile Binaural**: `DeviceHardwareCapabilities.supportsHardwareAV1` is `false` on `#if os(tvOS)` (`dav1d`). `AudioRouteClassifier` detects Sonos Ace (Bluetooth & `.usbAudio`) and headphones; `AudioBinauralPreferenceStore` persists per-`portUID` override (*Auto / På / Av*) with max 32 LRU entries; `.oldDeviceUnavailable` auto-pauses on iOS. `RoomProfileLockMode` preserves `mobile-oled-binaural` even when `supportsDolbyVision == true`.
 3. **HDR/DV Subtitles & Modals**: Use single-pass `UILabel` (`SubtitleCueLabelView`) + CoreText outline (`strokeWidth: -2.6`) for HDR/DV cues. On tvOS use `.fullScreenCover` + `.presentationBackground(.clear)` via `LunaSheetContainer.swift` (`0` `.sheet(` calls).
 4. **Swift Concurrency, `EXT_VISIBILITY` & SDK Rules**: Explicitly return `Void` in `Task { @MainActor [weak self] in ... }`. Never mark cross-file extension members `private`/`fileprivate`. Observe `engine.clock` only in approved leaves (`PlayerBottomBarView`, `PlayerTimelineScrubberView`, `MobilePlayerScrubberView`, `MobilePlayerControlsOverlay`, `SubtitleOverlayView`, `SeriesFlowOverlays`); `engine.diagnostics` only in `NerdHUDView`. Never read `AVDisplayCriteria.{refreshRate,videoDynamicRange}` or use `UIScreen.main`. tvOS-only SwiftUI traps stay scoped outside `Sources/Mobile/`.

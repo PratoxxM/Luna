@@ -3,7 +3,7 @@ internal import AetherEngine
 import Foundation
 
 public enum LunaEngineInfo {
-    public static let pinnedAetherEngineVersion = "7.85.0"
+    public static let pinnedAetherEngineVersion = "7.86.0"
 
     public static var runtimeVersion: String {
         AetherEngine.version

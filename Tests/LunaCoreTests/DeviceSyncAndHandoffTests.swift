@@ -582,7 +582,7 @@ final class DeviceSyncAndHandoffTests: XCTestCase {
 
         let paired = try decoder.decode(
             TvPairedDeviceInfo.self,
-            from: Data(#"{"deviceId":"d1","deviceName":"Stua","roomName":"Stua","hardwareProfile":"hdr10-512","status":"active","appVersion":"4.6.0","appBuild":"42"}"#.utf8)
+            from: Data(#"{"deviceId":"d1","deviceName":"Stua","roomName":"Stua","hardwareProfile":"hdr10-512","status":"active","appVersion":"4.7.0","appBuild":"42"}"#.utf8)
         )
         XCTAssertEqual(paired.appBuild, "42")
 

@@ -652,7 +652,7 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
             deviceID: "dev-1",
             deviceToken: "tok-1",
             allowSelfSignedLanTLS: false,
-            appVersion: "4.6.0",
+            appVersion: "4.7.0",
             appBuild: "42",
             session: URLSession(configuration: sessionConfig)
         )
@@ -670,6 +670,6 @@ final class LunaCoreClientAndTransportTests: XCTestCase {
         XCTAssertEqual(req.httpMethod, "POST")
         XCTAssertEqual(req.url?.path, "/api/tv/v2/nvme/stage")
         XCTAssertEqual(req.value(forHTTPHeaderField: "X-Luna-Build"), "42")
-        XCTAssertEqual(req.value(forHTTPHeaderField: "X-Luna-Version"), "4.6.0")
+        XCTAssertEqual(req.value(forHTTPHeaderField: "X-Luna-Version"), "4.7.0")
     }
 }

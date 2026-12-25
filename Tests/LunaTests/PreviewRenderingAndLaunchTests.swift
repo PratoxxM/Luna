@@ -9,8 +9,8 @@ import XCTest
 
 final class PreviewRenderingAndLaunchTests: XCTestCase {
     func testLunaEnginePinnedVersionMatchesUpgrade() {
-        XCTAssertEqual(LunaEngineInfo.pinnedAetherEngineVersion, "7.85.0")
-        XCTAssertEqual(LunaEngineInfo.runtimeVersion, "7.85.0")
+        XCTAssertEqual(LunaEngineInfo.pinnedAetherEngineVersion, "7.86.0")
+        XCTAssertEqual(LunaEngineInfo.runtimeVersion, "7.86.0")
     }
 
     func testPreviewMockArtworkRendererGeneratesExpectedPNGDimensionsAndScrubPreview() throws {
