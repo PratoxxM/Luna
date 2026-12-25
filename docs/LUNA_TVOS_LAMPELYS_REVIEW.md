@@ -79,7 +79,7 @@ Fokusskala `1.03` på et `260 pt`-kort gir `3.9 pt` vekst per side (`x = 86.1 > 
 | Sekundær (`.glassPill`) | Kapsel, 56 / 48 pt, `#211A14` hvile / `#292119` fokus | Maks tre tekstknapper + ett `⋯` på handlingsrad; `badgeText` kun tall |
 | `LunaIconButton` / `.subtleChip` | 56 pt sirkel (SF Symbol) / 48 pt flatefri teksthandling (`sandMuted`) | `⋯`, tøm søk, toppbar / «Tøm», «Nullstill filtre» |
 | `LunaArtBadge` & formatmerker | Rammeløs `6 pt` micro-rektangel (`#292119` @ 88–92 %) | **Maks én `LunaArtBadge` per kort**; slanke formatmerker ved tittel |
-| Lagringsnivå & NAS-bars | 8 pt prikk (`tierNvme` / `tierArchive`); Innstillinger bruker `#D6B77A` (NVMe) & `#B8A997` (Arkiv) | Ingen skive oppå kunst; maks tre formater |
+| Lagringsnivå & NAS-bars | 8 pt prikk; Innstillinger bruker `#D6B77A` (NVMe) & `#B8A997` (Arkiv) | Ingen skive oppå kunst; maks tre formater |
 | Fremdrift | 5 pt kapsel (`7 pt` / `9 pt` i spiller-tidslinje), spor `warmSpecular`, fyll `#D6B77A` | Kort viser kun når `2 % < p < 95 %`; spillerforheng uten kildepille |
 | `LunaListGroup` & `LunaListRow` | `#211A14` r18-flate, min. 72 pt rad (24×16), `#F4EBDD` @ 6 % skillelinje | Seksjonshode `sectionTitle` `linenPrimary` + én metaverdi |
 | `LunaSheetContainer` & Hurtigpanel | Ark `sheetPadding` 48 (`880` / `1240`), `#211A14` + `#D6B77A` @ 14 % kant; Hurtigpanel `960 pt` | Flate rader (`10 pt` radius); `hdrSafe: true` i spiller |

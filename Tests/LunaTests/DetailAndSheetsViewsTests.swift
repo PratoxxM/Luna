@@ -51,7 +51,6 @@ final class DetailAndSheetsViewsTests: XCTestCase {
         XCTAssertEqual(DetailHeroHeaderView.formattedBadgeLabel("4K"), "4K UHD")
         XCTAssertEqual(DetailHeroHeaderView.heroActionHeight, LunaTokens.Layout.controlH, accuracy: 0.1)
         try assertRGB(DetailHeroHeaderView.watchlistSavedIconColor, r: 223, g: 194, b: 140)
-        XCTAssertEqual(DetailHeroHeaderView.heroActionOrder, [.play, .edition, .watchlist, .watched, .more])
         XCTAssertEqual(DetailHeroHeaderView.editionButtonTitle(sourceCount: 6), "Utgave\u{00A0}· 6")
         XCTAssertEqual(DetailHeroHeaderView.editionButtonTitle(sourceCount: 1), "Utgave")
         XCTAssertEqual(DetailHeroHeaderView.synopsisMaxCharacters(isMovie: true), 192)

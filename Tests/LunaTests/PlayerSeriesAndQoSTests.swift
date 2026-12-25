@@ -10,23 +10,28 @@ final class PlayerSeriesAndQoSTests: XCTestCase {
     // MARK: - PGS Bitmap Lifting, OCR Cue Placement & Quick-Panel / NerdHUD Geometry
 
     @MainActor
-    func testChapterAdapterPGSBitmapLiftingOCRCuePlacementAndQuickPanelAnchoring() {
+    func testChapterAdapterPGSBitmapLiftingOCRCuePlacementAndQuickPanelAnchoring() throws {
         let aetherMerged = PlaybackChapter.merge(probeChapters: [TvProbeChapter(index: 0, idString: "c1", title: "Prolog", startSeconds: 0, endSeconds: 90, kind: "intro")], engineChapters: [], mediaDuration: 1800)
         XCTAssertEqual(aetherMerged.map(\.kind), [.intro])
 
         let screen = CGSize(width: 1920, height: 1080)
-        let baseBottomPGS = CGRect(x: 560, y: 900, width: 800, height: 96)
+        let baseBottomPGS = SubtitleOverlayLayout.BitmapRect(x: 560, y: 900, width: 800, height: 96)
+        func placedPGS(_ placement: SubtitleOverlayLayout.VerticalPlacement, isNerdHUDVisible: Bool) throws -> CGRect {
+            let rect = try XCTUnwrap(SubtitleOverlayLayout.layoutBitmapCues(
+                baseRects: [baseBottomPGS], containerWidth: screen.width, containerHeight: screen.height,
+                placement: placement, isNerdHUDVisible: isNerdHUDVisible
+            ).first)
+            return CGRect(x: rect.x, y: rect.y, width: rect.width, height: rect.height)
+        }
 
-        let liftedForSkip = SubtitleOverlayView.adjustedBitmapRect(
-            baseRect: baseBottomPGS, containerSize: screen,
-            placement: SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .skipPrompt),
+        let liftedForSkip = try placedPGS(
+            SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: false, isQuickPanelOpen: false, isNerdHUDVisible: false, activeSeriesOverlay: .skipPrompt),
             isNerdHUDVisible: false
         )
         XCTAssertLessThanOrEqual(liftedForSkip.maxY, 1080 - 168 + 0.01)
 
-        let relocatedPGS = SubtitleOverlayView.adjustedBitmapRect(
-            baseRect: baseBottomPGS, containerSize: screen,
-            placement: SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: true, isQuickPanelOpen: true, isNerdHUDVisible: true, activeSeriesOverlay: .none),
+        let relocatedPGS = try placedPGS(
+            SubtitleOverlayLayout.verticalPlacement(isBottomBarVisible: true, isQuickPanelOpen: true, isNerdHUDVisible: true, activeSeriesOverlay: .none),
             isNerdHUDVisible: true
         )
         XCTAssertFalse(relocatedPGS.intersects(CGRect(x: 90, y: 60, width: 740, height: 368)))

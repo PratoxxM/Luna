@@ -10,9 +10,6 @@ struct DetailHeroHeaderView: View {
         case more
     }
 
-    nonisolated static let heroActionOrder: [HeroActionFocus] = [
-        .play, .edition, .watchlist, .watched, .more
-    ]
     nonisolated static let heroActionHeight: CGFloat = LunaTokens.Layout.controlH
     nonisolated static let watchlistSavedIconColor: Color = LunaTheme.primaryCTARimTop
     nonisolated static let synopsisMoreAccentColor: Color = LunaTheme.pairingDigitChampagne

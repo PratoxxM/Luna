@@ -254,9 +254,6 @@ final class HomeAndBrowseViewsTests: XCTestCase {
         XCTAssertEqual(searchContainer.searchController.obscuresBackgroundDuringPresentation, false)
         XCTAssertEqual(searchContainer.searchController.searchBar.keyboardAppearance, .dark)
         XCTAssertGreaterThanOrEqual(searchContainer.view.bounds.height, 800)
-        XCTAssertTrue(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("123"))
-        XCTAssertTrue(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("SPACE"))
-        XCTAssertFalse(ObsidianSearchContainerViewController.isSpecialKeyboardKeyLabel("a"))
 
         // (a) Verify searchBar and UIKit inline keyboard are both visible and do not overlap in Y
         searchContainer.focusSearchBar()

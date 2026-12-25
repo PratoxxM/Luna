@@ -254,7 +254,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertEqual(LunaRoomAtmosphere.resolve(atmosphere: nil, hardwareProfile: "hdr10-512", roomName: "Stua"), .living)
 
         try assertRGB(LunaTheme.espressoBase, r: 23, g: 19, b: 15)
-        try assertRGB(LunaTheme.walnutGlow, r: 33, g: 26, b: 20)
         try assertRGB(LunaTheme.champagneLight, r: 214, g: 183, b: 122)
         try assertRGB(LunaTheme.champagneDeep, r: 181, g: 146, b: 84)
         try assertRGB(LunaTheme.ctaBronzeDeep, r: 162, g: 126, b: 80)
@@ -279,7 +278,7 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertEqual(LunaTheme.horizontalGutter, 80.0, accuracy: 0.01)
 
         for warmToken in [
-            LunaTheme.espressoBase, LunaTheme.walnutGlow, LunaTheme.surface, LunaTheme.surfaceRaised,
+            LunaTheme.espressoBase, LunaTheme.surface, LunaTheme.surfaceRaised,
             LunaTheme.linenPrimary, LunaTheme.sandMuted, LunaTheme.muted,
             LunaTheme.champagneLight, LunaTheme.champagneDeep, LunaTheme.warmSpecular,
             LunaTheme.warn, LunaTheme.terracottaAlert,
@@ -336,7 +335,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
         XCTAssertEqual(LunaToggleSwitch.resolveTrackFill(isOn: true, isFocused: false), LunaTheme.toggleOnTrackResting)
         XCTAssertEqual(LunaToggleSwitch.resolveThumbFill(isOn: true, isFocused: false), LunaTheme.toggleOnThumbResting)
         XCTAssertEqual(LunaToggleSwitch.resolveThumbFill(isOn: false, isFocused: false), LunaTheme.sandMuted.opacity(0.76))
-        XCTAssertEqual(LunaToggleSwitch.resolveBorderColor(isOn: false, isFocused: true), LunaTheme.controlFocusedBorderColor)
         XCTAssertEqual(LunaPillButton.resolveTrailingDotColor(isFocused: false), LunaTheme.sandMuted)
         XCTAssertEqual(LunaPillButton.resolveTrailingDotColor(isFocused: true), LunaTheme.champagneLight)
         XCTAssertEqual(LunaPillButton.resolveTrailingDotColor(isFocused: true, prominence: .primary), LunaTheme.linenPrimary)
@@ -345,7 +343,6 @@ final class ArtworkPipelineAndThemeTests: XCTestCase {
 
         XCTAssertEqual(LunaGlassStyle.cardBaseOpacity, 0.66, accuracy: 0.001)
         XCTAssertEqual(LunaGlassStyle.modalBaseOpacity, 0.90, accuracy: 0.001)
-        XCTAssertEqual(LunaSmokedBadge.defaultBaseOpacity, 0.78, accuracy: 0.001)
         XCTAssertEqual(LunaSelectableRow.focusedScale, 1.015, accuracy: 0.001)
         XCTAssertEqual(
             LunaSelectableRow.resolveBackgroundColor(isFocused: true, isSelected: false, isDestructive: false),

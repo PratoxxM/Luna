@@ -207,10 +207,6 @@ struct MainNavigationShell: View {
         return !trimmedSearchQuery.isEmpty || isSearchFocusInResults || isSearchScrolledDown
     }
 
-    nonisolated static func shouldSeedDuneSearchQuery(for config: PreviewLaunchConfiguration?) -> Bool {
-        config?.screen == .search && config?.focusDirection != .select && config?.focusDirection != .left
-    }
-
     nonisolated static func initialPreviewSearchQuery(for config: PreviewLaunchConfiguration?) -> String {
         guard config?.screen == .search else { return "" }
         switch config?.focusDirection {

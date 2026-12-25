@@ -55,8 +55,6 @@ enum LunaTheme {
     static let surfacePanel = Color(red: 33.0 / 255.0, green: 26.0 / 255.0, blue: 20.0 / 255.0)
     /// Elevated card and focused control surface (`#292119`).
     static let surfaceCard = Color(red: 41.0 / 255.0, green: 33.0 / 255.0, blue: 25.0 / 255.0)
-    /// Subtle upper atmospheric panel tone (`#211A14`).
-    static let walnutGlow = surfacePanel
     /// Soft champagne accent (`#D6B77A`) for focus edges, progress & active icons.
     static let champagneLight = Color(red: 214.0 / 255.0, green: 183.0 / 255.0, blue: 122.0 / 255.0)
     /// Deep champagne stop (`#B59254`) for accent gradients.
@@ -391,10 +389,6 @@ enum LunaTheme {
     static let warn = LunaTokens.Status.warn
     static let coral = terracottaAlert
     static let danger = terracottaAlert
-
-    /// Storage tier colors shared across iPhone & tvOS.
-    static let tierNvme = LunaTokens.Tier.nvme
-    static let tierArchive = sandMuted
 
     /// Unified 80 pt side margin across all tvOS screens (action-safe & clipping-free).
     static let horizontalGutter: CGFloat = 80.0

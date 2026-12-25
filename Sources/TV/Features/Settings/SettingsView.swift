@@ -69,12 +69,6 @@ struct SettingsView: View {
         return focusedCategory == SettingsCategory.allCases.first
     }
 
-    enum SettingsSidebarRowVisualState: Equatable, Sendable {
-        case focused
-        case selectedResting
-        case unselected
-    }
-
     nonisolated static let sidebarRowCornerRadius: CGFloat = LunaTheme.settingsSidebarRowRadius
     nonisolated static let sidebarSelectedRestingBorderColor: Color = LunaTheme.warmSpecular.opacity(0.08)
     nonisolated static let sidebarSelectedRestingBorderWidth: CGFloat = 0.8

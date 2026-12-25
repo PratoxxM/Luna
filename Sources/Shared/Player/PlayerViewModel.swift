@@ -173,7 +173,6 @@ final class PlayerViewModel {
     func commitTouchScrubPaused() { scrubController.commitTouchScrubPaused() }
     func cancelTouchScrub() { scrubController.cancelTouchScrub() }
     func coalesceRelativeSeek(delta: Double) { scrubController.coalesceRelativeSeek(delta: delta) }
-    func seekToChapter(_ chapter: PlaybackChapter) { scrubController.seekToChapter(chapter) }
     func seekToPosition(_ rawTargetSeconds: Double, exact: Bool = true) { scrubController.seekToPosition(rawTargetSeconds, exact: exact) }
 
     // MARK: - Restore & QoS Forwarders

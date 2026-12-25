@@ -13,7 +13,7 @@ enum LunaSheetWidth: Sendable {
 }
 
 /// Canonical Warm Boutique Cinema modal sheet container (`880 pt` narrow / `1240 pt` wide, `48 pt` padding,
-/// Tier 1 `LunaGlassSurface` with `0.90` espresso base over `.ultraThinMaterial`, zero flat borders or dividers).
+/// Tier 1 `.lunaGlassSurface` with `0.90` espresso base over `.ultraThinMaterial`, zero flat borders or dividers).
 struct LunaSheetContainer<Content: View>: View {
     let title: String
     let titleUsesSerif: Bool

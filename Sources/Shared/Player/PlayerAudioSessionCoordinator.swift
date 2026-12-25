@@ -149,12 +149,6 @@ final class PlayerAudioSessionCoordinator {
         currentRouteClassification().isWirelessCompensated
     }
 
-    nonisolated static func currentOutputUsesBinauralAudio(
-        preferenceStore: AudioBinauralPreferenceStore? = nil
-    ) -> Bool {
-        currentRouteClassification(preferenceStore: preferenceStore).effectiveBinauralEnabled
-    }
-
     func currentOutputUsesBinauralAudioWithPreferences() -> Bool {
         activeRouteClassification().effectiveBinauralEnabled
     }

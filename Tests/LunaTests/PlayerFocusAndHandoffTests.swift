@@ -407,7 +407,7 @@ final class PlayerFocusAndHandoffTests: XCTestCase {
             session: session,
             initialAudioDelayMs: 0,
             initialWirelessRoute: false,
-            initialBinauralRoute: !PlayerAudioSessionCoordinator.currentOutputUsesBinauralAudio(),
+            initialBinauralRoute: !PlayerAudioSessionCoordinator.currentRouteClassification().effectiveBinauralEnabled,
             trackIntent: nil
         )
         XCTAssertEqual(h.vm.trackController.engineChapters, h.engine.mediaChapters)

@@ -61,7 +61,7 @@ final class PlayerTimelineAndTrackSyncTests: XCTestCase {
         vm2.durationSeconds = 3600
 
         vm2.coalesceRelativeSeek(delta: 30)
-        vm2.seekToChapter(PlaybackChapter(id: "ch-2", index: 1, title: "Act II", startSeconds: 320, endSeconds: 480, kind: .chapter))
+        vm2.scrubController.seekToPosition(320, exact: true)
         XCTAssertNil(vm2.scrubController.coalescedSeekTask)
         await vm2.scrubController.chapterSeekTask?.value
         XCTAssertEqual(seeks.withLock { $0 }.first?.0, 320)

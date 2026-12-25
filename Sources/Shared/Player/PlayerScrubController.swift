@@ -369,10 +369,6 @@ final class PlayerScrubController {
         }
     }
 
-    func seekToChapter(_ chapter: PlaybackChapter) {
-        seekToPosition(chapter.startSeconds, exact: true)
-    }
-
     func seekToPosition(_ rawTargetSeconds: Double, exact: Bool = true) {
         guard let host,
               !host.sessionController.isResolving,

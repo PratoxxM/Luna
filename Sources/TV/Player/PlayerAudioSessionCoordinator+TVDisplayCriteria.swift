@@ -291,10 +291,6 @@ extension PlayerAudioSessionCoordinator {
         displayCriteriaDriver as? TVDisplayCriteriaDriver
     }
 
-    var cachedMenuRefreshRateHz: Float? {
-        tvDriver?.cachedMenuRefreshRateHz
-    }
-
     var appliedMenuDisplayCriteriaState: (refreshRateHz: Float, dynamicRange: MenuHDRDynamicRange)? {
         tvDriver?.appliedMenuDisplayCriteriaState
     }

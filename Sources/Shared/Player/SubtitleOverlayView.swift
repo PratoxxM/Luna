@@ -462,32 +462,6 @@ struct SubtitleOverlayView: View {
         }
         return .bottom
     }
-
-    static func adjustedBitmapRect(
-        baseRect: CGRect,
-        containerSize: CGSize,
-        placement: SubtitleOverlayLayout.VerticalPlacement,
-        isNerdHUDVisible: Bool
-    ) -> CGRect {
-        let layout = SubtitleOverlayLayout.layoutBitmapCues(
-            baseRects: [
-                SubtitleOverlayLayout.BitmapRect(
-                    x: baseRect.minX,
-                    y: baseRect.minY,
-                    width: baseRect.width,
-                    height: baseRect.height
-                ),
-            ],
-            containerWidth: containerSize.width,
-            containerHeight: containerSize.height,
-            placement: placement,
-            isNerdHUDVisible: isNerdHUDVisible
-        )
-        let first = layout.first ?? SubtitleOverlayLayout.BitmapRect(
-            x: baseRect.minX, y: baseRect.minY, width: baseRect.width, height: baseRect.height
-        )
-        return CGRect(x: first.x, y: first.y, width: first.width, height: first.height)
-    }
 }
 
 @MainActor

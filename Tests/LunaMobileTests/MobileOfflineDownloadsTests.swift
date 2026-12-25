@@ -61,8 +61,6 @@ final class MobileOfflineDownloadsTests: XCTestCase {
             XCTAssertEqual(excluded, true, "Expected isExcludedFromBackup == true for \(url.lastPathComponent)")
         }
 
-        XCTAssertTrue(store.hasSufficientDiskSpace(requiredBytes: 1024, safetyMarginBytes: 0))
-        XCTAssertFalse(store.hasSufficientDiskSpace(requiredBytes: Int64.max - 1024, safetyMarginBytes: 1024))
         XCTAssertGreaterThan(store.totalUsedBytes(), 0)
         XCTAssertEqual(store.loadAllManifests().count, 1)
 

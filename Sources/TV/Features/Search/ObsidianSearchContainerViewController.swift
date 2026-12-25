@@ -30,10 +30,6 @@ final class ObsidianSearchContainerViewController: UISearchContainerViewControll
         isRootTab && isHeaderFocused
     }
 
-    nonisolated static func isSpecialKeyboardKeyLabel(_ raw: String?) -> Bool {
-        NativeTVSearchChromeStyler.isSpecialKeyboardKeyLabel(raw)
-    }
-
     init(
         searchController: UISearchController,
         resultsHostingController: SearchResultsHostingController,

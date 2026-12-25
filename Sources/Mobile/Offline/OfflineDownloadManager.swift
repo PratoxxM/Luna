@@ -118,10 +118,6 @@ final class OfflineDownloadManager {
         manifests.first { $0.mediaMetadata.itemId == itemId }
     }
 
-    func completedManifest(forProgressKey key: String) -> OfflineDownloadManifest? {
-        manifests.first { $0.status == .completed && $0.mediaMetadata.progressKey == key }
-    }
-
     var activeOrQueuedManifests: [OfflineDownloadManifest] {
         manifests.filter { $0.status != .completed }
     }

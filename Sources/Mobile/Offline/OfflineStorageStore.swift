@@ -44,15 +44,6 @@ struct OfflineStorageStore: Sendable {
         return nil
     }
 
-    func hasSufficientDiskSpace(
-        requiredBytes: Int64,
-        safetyMarginBytes: Int64 = OfflineStorageStore.defaultSafetyMarginBytes
-    ) -> Bool {
-        guard requiredBytes > 0 else { return true }
-        guard let available = availableImportantCapacityBytes() else { return true }
-        return available >= requiredBytes.saturatingAdding(safetyMarginBytes)
-    }
-
     func downloadDirectory(for downloadId: String) -> URL {
         rootDirectory.appendingPathComponent(sanitizePathComponent(downloadId), isDirectory: true)
     }

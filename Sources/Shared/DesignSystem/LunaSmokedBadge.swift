@@ -3,8 +3,6 @@ import SwiftUI
 /// Tier 2 lightweight smoked glass badge & pill surface (zero `.ultraThinMaterial`)
 /// engineered for locked 60 fps scrolling inside `LazyVGrid` and `LazyHStack` containers.
 struct LunaSmokedBadge: View {
-    nonisolated static let defaultBaseOpacity: Double = 0.78
-
     let text: String
     let dotColor: Color?
     let textColor: Color

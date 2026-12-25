@@ -253,11 +253,6 @@ struct LunaToggleSwitch: View {
         return isFocused ? LunaTheme.sandMuted : LunaTheme.sandMuted.opacity(0.76)
     }
 
-    nonisolated static func resolveBorderColor(isOn: Bool, isFocused: Bool) -> Color {
-        if isFocused { return LunaTheme.controlFocusedBorderColor }
-        return isOn ? LunaTheme.champagneLight.opacity(0.36) : LunaTheme.linenPrimary.opacity(0.12)
-    }
-
     var body: some View {
         ZStack(alignment: isOn ? .trailing : .leading) {
             Capsule()
