@@ -37,6 +37,22 @@ enum MobileTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// Where each tab has navigated to. iPhone tabs and the iPad sidebar share it, so rotating or
+/// resizing the window keeps the open page.
+struct MobileTabPaths: Equatable {
+    private var paths: [MobileTab: [MobileRouteItem]] = [:]
+
+    subscript(tab: MobileTab) -> [MobileRouteItem] {
+        get { paths[tab] ?? [] }
+        set { paths[tab] = newValue }
+    }
+
+    /// Tapping the tab that is already open goes back to its first page.
+    mutating func select(_ tab: MobileTab, current: MobileTab) {
+        if tab == current { paths[tab] = nil }
+    }
+}
+
 enum MobilePlayerLaunchTarget: Identifiable {
     case online(PlaybackLaunchRequest)
     case offline(OfflineDownloadManifest)
@@ -59,7 +75,7 @@ struct MobileNavigationShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     @State private var selectedTab: MobileTab
-    @State private var iPadDetailPath = NavigationPath()
+    @State private var tabPaths = MobileTabPaths()
     @State private var showSettingsSheet = false
     @State private var activeOfflineManifest: OfflineDownloadManifest?
     @State private var pipCoordinator: MobilePiPCoordinator
@@ -256,10 +272,14 @@ struct MobileNavigationShell: View {
         return ids
     }
 
+    private func path(for tab: MobileTab) -> Binding<[MobileRouteItem]> {
+        Binding(get: { tabPaths[tab] }, set: { tabPaths[tab] = $0 })
+    }
+
     private var iPhoneTabShell: some View {
         TabView(selection: $selectedTab) {
             ForEach(MobileTab.iPhoneTabs) { tab in
-                NavigationStack {
+                NavigationStack(path: path(for: tab)) {
                     tabContent(for: tab)
                         .navigationDestination(for: MobileRouteItem.self) { item in
                             MobileDetailView(
@@ -318,7 +338,7 @@ struct MobileNavigationShell: View {
                 }
             }
         } detail: {
-            NavigationStack(path: $iPadDetailPath) {
+            NavigationStack(path: path(for: selectedTab)) {
                 tabContent(for: selectedTab)
                     .navigationDestination(for: MobileRouteItem.self) { item in
                         MobileDetailView(
@@ -332,9 +352,7 @@ struct MobileNavigationShell: View {
                         )
                     }
             }
-        }
-        .onChange(of: selectedTab) { _, _ in
-            iPadDetailPath = NavigationPath()
+            .id(selectedTab)
         }
     }
 
@@ -342,6 +360,7 @@ struct MobileNavigationShell: View {
     private func sidebarRow(_ tab: MobileTab) -> some View {
         let isSelected = selectedTab == tab
         return Button {
+            tabPaths.select(tab, current: selectedTab)
             selectedTab = tab
         } label: {
             HStack(spacing: 12) {

@@ -237,23 +237,7 @@ extension PlayerContainerView {
             showsCurtainBackdrop: !viewModel.isPictureReadyForReveal,
             onRetry: {
                 osd.suspendedFatalErrorForPanel = nil
-                let base = viewModel.currentRequest ?? initialRequest
-                let livePos = viewModel.transport.currentTime
-                let retryStartPosition = (viewModel.activeSession != nil && livePos.isFinite && livePos > 0.5)
-                    ? livePos
-                    : base.startPositionSeconds
-                let retryRequest = PlaybackLaunchRequest(
-                    itemId: base.itemId,
-                    title: base.title,
-                    seriesTitle: base.seriesTitle,
-                    season: base.season,
-                    episode: base.episode,
-                    startPositionSeconds: retryStartPosition,
-                    candidateId: base.candidateId,
-                    prepareToken: nil,
-                    backdropUrl: base.backdropUrl,
-                    logoUrl: base.logoUrl
-                )
+                guard let retryRequest = viewModel.sessionController.retryRequest(fallback: initialRequest) else { return }
                 viewModel.start(request: retryRequest, client: sessionStore.makeClient())
             },
             onPickSource: {

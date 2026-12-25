@@ -75,6 +75,17 @@ final class MobileShellAndAudioRouteTests: XCTestCase {
         XCTAssertEqual(DeviceHardwareCapabilities.clientDeviceKind, "mobile")
     }
 
+    func testEachTabKeepsItsOwnPathUntilTheOpenTabIsTappedAgain() {
+        let dune = MobileRouteItem(mediaType: "movie", itemId: "movie:tmdb:438631", title: "Dune")
+        var paths = MobileTabPaths()
+        paths[.home] = [dune]
+        paths.select(.library, current: .home)
+        XCTAssertEqual(paths[.home], [dune], "Switching tab keeps the page that was open")
+        XCTAssertTrue(paths[.library].isEmpty)
+        paths.select(.home, current: .home)
+        XCTAssertTrue(paths[.home].isEmpty)
+    }
+
     func testCoordinatorClassifiesCurrentRouteAndPreservesOverrideStore() {
         let store = PlayerAudioSessionCoordinator.shared.binauralPreferenceStore
         let uid = "test-sonos-ace-uid"

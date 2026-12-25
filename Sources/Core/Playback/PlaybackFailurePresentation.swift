@@ -47,3 +47,22 @@ public enum PlaybackFailureKind: Equatable, Sendable {
         [cancelledStatus, 502, 503].contains(status)
     }
 }
+
+extension PlaybackLaunchRequest {
+    /// The same title and edition again, from where the viewer actually was. Prepared sessions and
+    /// tokens belong to the failed attempt and are left behind.
+    public func retrying(fromObservedPosition observedSeconds: Double?) -> PlaybackLaunchRequest {
+        let observed = observedSeconds.flatMap { $0.isFinite && $0 > 0.5 ? $0 : nil }
+        return PlaybackLaunchRequest(
+            itemId: itemId,
+            title: title,
+            seriesTitle: seriesTitle,
+            season: season,
+            episode: episode,
+            startPositionSeconds: observed ?? startPositionSeconds,
+            candidateId: candidateId,
+            backdropUrl: backdropUrl,
+            logoUrl: logoUrl
+        )
+    }
+}

@@ -75,6 +75,7 @@ final class MobilePlayerSession {
                 clientProvider: { [weak store] in store?.makeClient() }
             )
             offlineController = controller
+            viewModel.updateInitialScenePhase(scenePhase)
             controller.start(viewModel: viewModel, engine: engine, comfort: store.comfort)
         } else if let request {
             startOnline(request: request, scenePhase: scenePhase)
@@ -142,12 +143,12 @@ final class MobilePlayerSession {
 
     /// Scene changes while the player view is on screen.
     func handleScenePhaseChange(_ phase: ScenePhase) {
-        guard !isOfflineMode else { return }
         updateBackgroundLink()
+        // Local files need this too: the picture is rebuilt when the app returns.
         viewModel.handleScenePhaseChange(phase)
         // The shared player stops heartbeats in the background, as on a TV. A phone keeps
         // playing behind the lock screen, so the server must keep hearing from it.
-        if phase == .background, needsServerLink {
+        if phase == .background, !isOfflineMode, needsServerLink {
             viewModel.qosReporter.startHeartbeatLoop()
         }
     }

@@ -144,11 +144,7 @@ struct MobilePlayerView: View {
                     MobilePlaybackFailureView(
                         message: fatal,
                         kind: viewModel.failureKind,
-                        onRetry: {
-                            if let retry = viewModel.sessionController.currentRequest ?? request {
-                                viewModel.start(request: retry, client: session.makeClient())
-                            }
-                        },
+                        onRetry: canRetryPlayback ? retryPlayback : nil,
                         onClose: closePlayer
                     )
                     .background(LunaTheme.oledBlack.opacity(0.9))
@@ -308,6 +304,16 @@ struct MobilePlayerView: View {
             playback.teardown()
             pipCoordinator.clearRetainedAfterDirectTeardown(targetID: launchTarget.id)
         }
+    }
+
+    /// A damaged local file stays damaged, and a session stopped from elsewhere was meant to stop.
+    private var canRetryPlayback: Bool {
+        !isOfflineMode && !viewModel.sessionController.wasStoppedForHandoff
+    }
+
+    private func retryPlayback() {
+        guard let retry = viewModel.sessionController.retryRequest(fallback: request) else { return }
+        viewModel.start(request: retry, client: session.makeClient())
     }
 
     private func handleDoubleTapSkip(_ delta: Double) {

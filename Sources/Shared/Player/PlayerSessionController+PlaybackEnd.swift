@@ -14,6 +14,12 @@ extension PlayerSessionController {
         lastObservedPosition = (sessionId, seconds)
     }
 
+    /// For «Prøv igjen». The engine clock is back at zero once it has stopped, so use the last
+    /// position seen in this launch.
+    func retryRequest(fallback: PlaybackLaunchRequest?) -> PlaybackLaunchRequest? {
+        (currentRequest ?? fallback)?.retrying(fromObservedPosition: lastObservedPosition?.seconds)
+    }
+
     /// An end of stream well before the end of the file is a dropped stream: resume it (same source
     /// first, then failover) instead of marking the episode watched and moving on.
     func recoverFromPrematureEnd() -> Bool {

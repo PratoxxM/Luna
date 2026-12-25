@@ -288,6 +288,22 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         } catch LunaCoreError.invalidURL {}
     }
 
+    func testRetryStartsFromTheObservedPositionWithoutTheFailedPreparation() {
+        let request = PlaybackLaunchRequest(
+            itemId: "episode:tmdb:95396:s2:e5", title: "Trojas hest", seriesTitle: "Severance", season: 2, episode: 5,
+            startPositionSeconds: 120, candidateId: "cand-1", prepareToken: "used", backdropUrl: "/b", logoUrl: "/l"
+        )
+        let retry = request.retrying(fromObservedPosition: 1840)
+        XCTAssertEqual(retry.startPositionSeconds, 1840)
+        XCTAssertNil(retry.prepareToken)
+        XCTAssertEqual([retry.itemId, retry.title, retry.seriesTitle, retry.candidateId, retry.backdropUrl, retry.logoUrl],
+                       [request.itemId, request.title, "Severance", "cand-1", "/b", "/l"])
+        XCTAssertEqual([retry.season, retry.episode], [2, 5])
+        for unknown in [nil, 0, Double.nan] {
+            XCTAssertEqual(request.retrying(fromObservedPosition: unknown).startPositionSeconds, 120)
+        }
+    }
+
     // MARK: - PlaybackFailoverPolicy & Failover Switch HTTP Contract
 
     func testPlaybackFailoverPolicyClassificationWatchdogAndSwitchClient() async throws {
