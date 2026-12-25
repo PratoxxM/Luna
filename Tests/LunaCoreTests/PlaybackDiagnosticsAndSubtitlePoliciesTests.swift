@@ -283,11 +283,15 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         let recoverable: [LunaPlaybackErrorKind] = [
             .sourceOpenFailed, .sourceRefused, .sourceFabricatesRanges,
             .noPlayableTrackWithinBudget, .vodSourceFailed, .sourceRateLimited,
-            .dolbyVisionRequiresHardware,
+            .dolbyVisionRequiresHardware, .softwarePipelineFailed,
         ]
         for category in recoverable {
             XCTAssertTrue(PlaybackFailoverPolicy.isRecoverableMidStreamError(category: category))
         }
+        // A decoder that gave up says something about the file, so it is no delivery hiccup.
+        let softwareReason = PlaybackFailoverPolicy.serverReason(for: .softwarePipelineFailed)
+        XCTAssertEqual(softwareReason, "playback_error")
+        XCTAssertFalse(PlaybackFailoverPolicy.isTransientDeliveryReason(softwareReason))
         let nonRecoverable: [LunaPlaybackErrorKind] = [
             .sourceCertificateRejected, .audioBridgeProducedNoOutput, .storageExhausted,
         ]

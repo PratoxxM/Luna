@@ -338,7 +338,7 @@ extension PlayerSessionController {
                 isReplacingSourceItem = true
                 isAutomaticFailoverInProgress = true
                 await attemptAutomaticStreamFailover(
-                    reason: PlaybackFailoverPolicy.serverReason(for: mountCategory),
+                    reason: PlaybackFailoverPolicy.serverReason(for: mountCategory, underlyingCode: underlyingCode),
                     fallbackErrorMessage: PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: mountErrInfo),
                     overrideFrozenPosition: request.startPositionSeconds ?? resolvedSession.stream.startPositionSeconds,
                     autoplayOverride: autoplay,

@@ -120,6 +120,7 @@ internal extension PlaybackErrorKind {
         case .sourceFabricatesRanges: return .sourceFabricatesRanges
         case .noPlayableTrackWithinBudget: return .noPlayableTrackWithinBudget
         case .vodSourceFailed: return .vodSourceFailed
+        case .softwarePipelineFailed: return .softwarePipelineFailed
         case .sourceRateLimited: return .sourceRateLimited
         case .audioBridgeProducedNoOutput: return .audioBridgeProducedNoOutput
         case .storageExhausted: return .storageExhausted

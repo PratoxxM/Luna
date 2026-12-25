@@ -113,6 +113,7 @@ public enum LunaPlaybackErrorKind: String, CaseIterable, Equatable, Hashable, Se
     case sourceFabricatesRanges
     case noPlayableTrackWithinBudget
     case vodSourceFailed
+    case softwarePipelineFailed
     case sourceRateLimited
     case audioBridgeProducedNoOutput
     case storageExhausted

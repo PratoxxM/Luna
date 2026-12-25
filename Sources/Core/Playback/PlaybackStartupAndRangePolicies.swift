@@ -70,7 +70,7 @@ public enum ColdStartLoadPolicy: Sendable {
             return true
         case .sourceCertificateRejected, .sourceFabricatesRanges,
              .audioBridgeProducedNoOutput, .storageExhausted,
-             .dolbyVisionRequiresHardware, .sourceRefused:
+             .dolbyVisionRequiresHardware, .sourceRefused, .softwarePipelineFailed:
             return false
         case .unknown:
             if let code = underlyingCode {

@@ -185,6 +185,8 @@ public enum PlaybackErrorGuidancePolicy: Sendable {
             return "Ingen spillbart video- eller lydspor ble funnet innenfor strømmebudsjettet. Velg en annen utgave."
         case .vodSourceFailed:
             return "Videostrømmen fra serveren feilet under avspilling. Prøv igjen eller velg en annen utgave."
+        case .softwarePipelineFailed:
+            return "Avspilleren klarte ikke å lese videoen. Prøv igjen eller velg en annen utgave."
         case .sourceRateLimited:
             return "Videokilden begrenser forespørsler midlertidig (rate-limit). Vent litt eller velg en annen utgave."
         case .audioBridgeProducedNoOutput:
