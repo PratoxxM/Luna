@@ -10,6 +10,7 @@ struct SourceCandidateRowView: View {
     let isFocused: Bool
     var dimUnfocusedTitle: Bool = false
     var compactForQuickPanel: Bool = false
+    var didJustFail: Bool = false
     let action: () -> Void
 
     init(
@@ -20,6 +21,7 @@ struct SourceCandidateRowView: View {
         isFocused: Bool,
         dimUnfocusedTitle: Bool = false,
         compactForQuickPanel: Bool = false,
+        didJustFail: Bool = false,
         action: @escaping () -> Void
     ) {
         self.candidate = candidate
@@ -29,6 +31,7 @@ struct SourceCandidateRowView: View {
         self.isFocused = isFocused
         self.dimUnfocusedTitle = dimUnfocusedTitle
         self.compactForQuickPanel = compactForQuickPanel
+        self.didJustFail = didJustFail
         self.action = action
     }
 
@@ -55,6 +58,14 @@ struct SourceCandidateRowView: View {
         tone == .nvme ? nvmeTagFillColor : secondaryTierTagFillColor
     }
 
+    /// The mark leads the line, so truncation takes the technical details first.
+    private func technicalText(_ line: String) -> Text {
+        guard didJustFail else { return Text(line) }
+        let mark = Text(LunaCopy.sourceJustFailed)
+            .foregroundStyle(LunaTheme.terracottaAlert)
+        return line.isEmpty ? mark : Text("\(mark)\u{00A0}· \(line)")
+    }
+
     var body: some View {
         let title = compactForQuickPanel
             ? candidate.formattedSourceHeadline
@@ -70,8 +81,8 @@ struct SourceCandidateRowView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
 
-                    if !technicalLine.isEmpty {
-                        Text(technicalLine)
+                    if didJustFail || !technicalLine.isEmpty {
+                        technicalText(technicalLine)
                             .font(LunaTheme.Font.subtitle.monospacedDigit())
                             .foregroundStyle(LunaTheme.sandMuted.opacity(0.72))
                             .lineLimit(1)

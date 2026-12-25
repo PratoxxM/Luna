@@ -150,6 +150,7 @@ public enum LunaCopy: Sendable {
     public static let skipStepFifteenTitle = "15 sek"
     public static let skipStepThirtyTitle = "30 sek"
     public static let hideEpisodeSpoilersTitle = "Skjul episodespoilere"
+    public static let sourceJustFailed = "Feilet nettopp"
     public static let hideEpisodeSpoilersSubtitle = "Skjuler episodebilde og handling for usette episoder"
     public static let subtitlePlacementTitle = "Tekstplassering"
     public static let subtitlePlacementSubtitle = "Plassering av undertekster når spillerkontrollene er skjult"

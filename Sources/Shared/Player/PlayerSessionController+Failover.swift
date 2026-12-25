@@ -103,6 +103,7 @@ extension PlayerSessionController {
                 return
             }
 
+            markCandidateFailed(activeSession?.selectedCandidate.candidateId)
             host.qosReporter.cancelHeartbeatOnly()
             isResolving = false
             isSwitchingSource = false
@@ -387,6 +388,7 @@ extension PlayerSessionController {
             }
 
             let failedCandidateId = currentSession.selectedCandidate.candidateId
+            markCandidateFailed(failedCandidateId)
             let excludeIds = failoverPolicy.registerAttempt(failedCandidateId: failedCandidateId)
 
             do {
@@ -442,6 +444,7 @@ extension PlayerSessionController {
                           activeSwitchGeneration == switchGeneration else {
                         return
                     }
+                    markCandidateFailed(currentSession.selectedCandidate.candidateId)
                     let mountErrInfo = engine.errorInfo
                     let mountCategory = mountErrInfo?.kind ?? .unknown
                     let underlyingCode = mountErrInfo?.underlyingCode ?? (error as? URLError)?.errorCode

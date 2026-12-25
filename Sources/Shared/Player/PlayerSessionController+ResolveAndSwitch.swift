@@ -95,6 +95,7 @@ extension PlayerSessionController {
             }
             isResolving = false
             setIdleTimerIfOwner(false)
+            if didAttemptEngineLoad { markCandidateFailed(activeSession?.selectedCandidate.candidateId) }
             failureKind = PlaybackFailureKind(error: error)
             fatalError = PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: didAttemptEngineLoad ? engine.errorInfo : nil)
         }
@@ -107,6 +108,7 @@ extension PlayerSessionController {
     }
 
     private func completeMountVisualHandoff(host: PlayerViewModel) {
+        clearFailedMark(activeSession?.selectedCandidate.candidateId)
         fatalError = nil
         isResolving = false
         isReplacingSourceItem = false

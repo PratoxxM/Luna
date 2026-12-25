@@ -30,6 +30,8 @@ final class PlayerSessionController {
     var alternatives: [TvCandidateInfo] = []
     private(set) var alternativesSessionId: String?
     var isLoadingAlternatives: Bool = false
+    /// Editions of the current title that failed in this player, marked in «Velg utgave».
+    private(set) var failedCandidateIds: Set<String> = []
     var isSwitchingSource: Bool = false
     var isAutomaticFailoverInProgress: Bool = false
     var isReplacingSourceItem: Bool = false
@@ -119,6 +121,23 @@ final class PlayerSessionController {
         self.engine = engine
         self.comfort = comfort
         self.transport = transport
+    }
+
+    func markCandidateFailed(_ candidateId: String?) {
+        guard let candidateId, !candidateId.isEmpty else { return }
+        failedCandidateIds.insert(candidateId)
+    }
+
+    /// Marks belong to one title, and an observed position to one launch.
+    func resetFailureMemory(nextItemId: String) {
+        if currentRequest?.itemId != nextItemId, !failedCandidateIds.isEmpty { failedCandidateIds = [] }
+        lastObservedPosition = nil
+    }
+
+    /// An edition that plays after all loses its mark.
+    func clearFailedMark(_ candidateId: String?) {
+        guard let candidateId, failedCandidateIds.contains(candidateId) else { return }
+        failedCandidateIds.remove(candidateId)
     }
 
     func bindHost(_ host: PlayerViewModel) { self.host = host }
@@ -328,6 +347,7 @@ final class PlayerSessionController {
         isLoadingAlternatives = false
         alternatives = []
         alternativesSessionId = nil
+        resetFailureMemory(nextItemId: request.itemId)
         nowPlayingArtworkTask?.cancel(); nowPlayingArtworkTask = nil
 
         host.qosReporter.cancelTasks()

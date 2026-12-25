@@ -67,6 +67,7 @@ extension PlayerSessionController {
             preparedStreamSecretRegistered: matchedSessionId != nil && handoff.secretRegistered,
             backdropUrl: next.stillUrl ?? current.item.backdropUrl, logoUrl: current.item.logoUrl
         )
+        resetFailureMemory(nextItemId: next.itemId)
         currentRequest = req
         alternativesLoadTask?.cancel(); alternativesLoadTask = nil
         alternativesLoadingSessionId = nil

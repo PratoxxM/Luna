@@ -388,6 +388,7 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(foJSON["mode"] as? String, "failover")
         XCTAssertEqual(foJSON["failedCandidateId"] as? String, "cand-1")
         XCTAssertEqual(foJSON["excludeCandidateIds"] as? [String], ["cand-1"])
+        XCTAssertEqual(vm.failedCandidateIds, ["cand-1"])
 
         // 2. Async track publication restores pendingTrackIntent BEFORE smart rule overrides it
         transport.audioTrackDescriptors = [PlaybackAudioTrackDescriptor(id: 3, name: "English", codec: "eac3", language: "eng", channels: 6), PlaybackAudioTrackDescriptor(id: 4, name: "Japanese", codec: "flac", language: "jpn", channels: 6),]
@@ -558,6 +559,12 @@ final class PlayerQuickPanelAndSwitchTests: XCTestCase {
         XCTAssertEqual(vm.activeSession?.selectedCandidate.candidateId, "cand-1")
         XCTAssertEqual(try XCTUnwrap(transport.lastLoadedStartPosition), 333, accuracy: 0.01)
         XCTAssertEqual(vm.qosReporter.transientBannerMessage?.hasPrefix("Utgavebytte feilet:"), true)
+        XCTAssertEqual(vm.failedCandidateIds, ["cand-2"])
+        vm.sessionController.clearFailedMark("cand-2")
+        XCTAssertTrue(vm.failedCandidateIds.isEmpty)
+        vm.sessionController.markCandidateFailed("cand-2")
+        vm.sessionController.resetFailureMemory(nextItemId: "movie:tmdb:another")
+        XCTAssertTrue(vm.failedCandidateIds.isEmpty, "The marks belong to one title")
 
         transport.onLoadStream = { _, _, _ in throw URLError(.cannotConnectToHost) }
         await vm.sessionController.switchSource(to: "cand-2")

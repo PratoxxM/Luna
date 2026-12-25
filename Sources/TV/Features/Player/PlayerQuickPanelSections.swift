@@ -65,7 +65,8 @@ extension PlayerQuickPanelView {
                         activeStatusLabel: "Spilles nå",
                         isFocused: focusedItemID == rowID,
                         dimUnfocusedTitle: true,
-                        compactForQuickPanel: true
+                        compactForQuickPanel: true,
+                        didJustFail: viewModel.failedCandidateIds.contains(cand.candidateId)
                     ) {
                         if !isCurrent {
                             viewModel.triggerSourceSwitch(to: cand.candidateId)

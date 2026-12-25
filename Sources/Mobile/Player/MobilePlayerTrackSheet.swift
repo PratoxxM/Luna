@@ -194,7 +194,7 @@ struct MobilePlayerTrackSheet: View {
                 ForEach(viewModel.alternatives, id: \.candidateId) { cand in
                     selectableRow(
                         title: cand.displayHeadline,
-                        subtitle: [cand.resolution, cand.videoRangeType, cand.audioCodec, cand.sizeBytes.flatMap { LunaByteFormatter.formatBinarySize(bytes: $0, gbDecimals: 1) }].compactMap { $0 }.joined(separator: " · "),
+                        subtitle: [viewModel.failedCandidateIds.contains(cand.candidateId) ? LunaCopy.sourceJustFailed : nil, cand.resolution, cand.videoRangeType, cand.audioCodec, cand.sizeBytes.flatMap { LunaByteFormatter.formatBinarySize(bytes: $0, gbDecimals: 1) }].compactMap { $0 }.joined(separator: " · "),
                         selected: cand.candidateId == viewModel.activeSession?.selectedCandidate.candidateId
                     ) {
                         viewModel.triggerSourceSwitch(to: cand.candidateId)

@@ -78,6 +78,7 @@ extension PlayerSessionController {
             isAwaitingDisplaySwitch = false
         }
         didCompleteMount = true
+        clearFailedMark(targetSession.selectedCandidate.candidateId)
         isReplacingSourceItem = false
         isSwitchingSource = false
         isAutomaticFailoverInProgress = false
@@ -160,6 +161,8 @@ extension PlayerSessionController {
     private func handleManualSwitchError(
         _ error: Error,
         host: PlayerViewModel,
+        failedCandidateId: String?,
+        didReachMount: Bool,
         fallbackSession: TvPlaybackSession? = nil,
         fallbackPosition: Double? = nil,
         fallbackIntent: PlaybackTrackIntent? = nil,
@@ -171,6 +174,9 @@ extension PlayerSessionController {
             onUnauthorized?()
             return
         }
+        // An unreachable server says nothing about the edition; a refusal or a failed mount does.
+        let kind = PlaybackFailureKind(error: error)
+        if didReachMount || (error is LunaCoreError && kind == .generic) { markCandidateFailed(failedCandidateId) }
         let msg = PlayerResolvePipeline.friendlyEngineFailure(error, engineErrorInfo: engine.errorInfo)
         if let fallbackSession, let client = activeClient, let fallbackIntent {
             do {
@@ -188,7 +194,7 @@ extension PlayerSessionController {
                 guard !Task.isCancelled, !isDismissing, !didTeardown, activeSwitchGeneration == switchGeneration else { return }
             }
         }
-        failureKind = PlaybackFailureKind(error: error)
+        failureKind = kind
         fatalError = "Utgavebytte feilet: \(msg)"
     }
 
@@ -235,7 +241,7 @@ extension PlayerSessionController {
             failoverPolicy.reset()
         } catch {
             await handleManualSwitchError(
-                error, host: host, fallbackSession: session, fallbackPosition: currentPos,
+                error, host: host, failedCandidateId: candidateId, didReachMount: didEnterMount, fallbackSession: session, fallbackPosition: currentPos,
                 fallbackIntent: prep.intent, switchGeneration: switchGeneration
             )
         }
@@ -312,7 +318,9 @@ extension PlayerSessionController {
             failoverPolicy.reset()
         } catch {
             await handleManualSwitchError(
-                error, host: host, fallbackSession: priorSession, fallbackPosition: fallbackPosition,
+                error, host: host,
+                failedCandidateId: switchedSession.selectedCandidate.candidateId, didReachMount: didEnterMount,
+                fallbackSession: priorSession, fallbackPosition: fallbackPosition,
                 fallbackIntent: prep.intent, switchGeneration: switchGeneration
             )
         }
