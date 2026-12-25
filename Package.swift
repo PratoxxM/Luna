@@ -85,6 +85,7 @@ let package = Package(
                 "Core/Models/PlaybackDrawerModels+Candidates.swift",
                 "Core/Models/PlaybackDrawerModels+Subtitles.swift",
                 "Core/Models/PlaybackModels.swift",
+                "Core/Models/PlaybackResolveModels.swift",
                 "Core/Models/TvDeletionModels.swift",
                 "Core/Networking/ArtworkURLResolver.swift",
                 "Core/Networking/DeviceEventSocket.swift",

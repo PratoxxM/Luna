@@ -83,7 +83,7 @@ enum PlayerResolvePipeline {
                     return readySession
                 }
                 if event.type == "resolve.failed" {
-                    throw LunaCoreError.serverMessage(PlaybackFailureKind.status(forResolveFailure: event), event.error ?? "Kunne ikke klargjøre strøm.")
+                    throw PlaybackFailureKind.error(forResolveFailure: event)
                 }
             }
             return nil
@@ -113,7 +113,7 @@ enum PlayerResolvePipeline {
                 return readySession
             }
         } catch let err as LunaCoreError {
-            if case .serverMessage(let status, _) = err, status == 502 || status == 503 {
+            if case .serverMessage(let status, _) = err, PlaybackFailureKind.isFinalResolveStatus(status) {
                 throw err
             }
             if case .decodingFailed = err {
@@ -148,7 +148,7 @@ enum PlayerResolvePipeline {
                 return readySession
             }
             if snap.type == "resolve.failed" {
-                throw LunaCoreError.serverMessage(PlaybackFailureKind.status(forResolveFailure: snap), snap.error ?? "Kunne ikke klargjøre strøm.")
+                throw PlaybackFailureKind.error(forResolveFailure: snap)
             }
         }
         throw LunaCoreError.serverMessage(504, "Tidsavbrudd under klargjøring av strøm.")

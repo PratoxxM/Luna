@@ -59,15 +59,16 @@ struct PlayerFatalErrorOverlayView: View {
     @Namespace private var errorFocusNamespace
 
     private var isTemporary: Bool { failureKind == .temporarilyUnavailable }
+    private var isCalm: Bool { failureKind != .generic }
 
     var body: some View {
         ZStack {
             PlayerCurtainBackdropView()
 
             VStack(spacing: 22) {
-                Image(systemName: isTemporary ? "clock.arrow.circlepath" : "exclamationmark.triangle.fill")
+                Image(systemName: isCalm ? "clock.arrow.circlepath" : "exclamationmark.triangle.fill")
                     .font(LunaTheme.Font.largeStatusIcon)
-                    .foregroundStyle(isTemporary ? LunaTheme.champagneLight : LunaTheme.terracottaAlert)
+                    .foregroundStyle(isCalm ? LunaTheme.champagneLight : LunaTheme.terracottaAlert)
 
                 Text(failureKind.title ?? (isMidStreamFailure ? "Avspillingen ble avbrutt" : "Avspilling kunne ikke starte"))
                     .font(LunaTheme.Font.pageTitle)

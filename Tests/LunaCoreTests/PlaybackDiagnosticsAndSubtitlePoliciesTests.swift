@@ -264,6 +264,17 @@ final class PlaybackDiagnosticsAndSubtitlePoliciesTests: XCTestCase {
         )
         XCTAssertTrue(PlaybackResolveSocket.isTerminalEvent(failedEvt))
 
+        let cancelledEvt = try PlaybackResolveSocket.decodeEventData(
+            Data(#"{"type":"resolve.failed","resolveId":"res-1","status":"cancelled","error":"superseded"}"#.utf8)
+        )
+        XCTAssertTrue(PlaybackResolveSocket.isTerminalEvent(cancelledEvt))
+        let cancelledError = PlaybackFailureKind.error(forResolveFailure: cancelledEvt)
+        XCTAssertEqual(PlaybackFailureKind(error: cancelledError), .cancelled)
+        XCTAssertFalse(LunaCopy.friendlyErrorMessage(cancelledError).contains("superseded"))
+        XCTAssertFalse(LunaCopy.friendlyErrorMessage(cancelledError).contains("502"))
+        XCTAssertTrue(PlaybackFailureKind.isFinalResolveStatus(PlaybackFailureKind.cancelledStatus))
+        XCTAssertFalse(PlaybackFailureKind.isFinalResolveStatus(504))
+
         let readyEvt = try PlaybackResolveSocket.decodeEventData(
             Data(#"{"type":"resolve.ready","resolveId":"res-1","percent":100}"#.utf8)
         )

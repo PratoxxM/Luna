@@ -5,22 +5,45 @@ import Foundation
 public enum PlaybackFailureKind: Equatable, Sendable {
     case generic
     case temporarilyUnavailable
+    /// The server dropped the request because another one replaced it.
+    case cancelled
+
+    /// `499 Client Closed Request`, used for a resolve that was cancelled rather than failed.
+    public static let cancelledStatus = 499
 
     public init(error: any Error) {
-        if case LunaCoreError.serverMessage(503, _) = error {
-            self = .temporarilyUnavailable
-        } else {
-            self = .generic
+        switch error {
+        case LunaCoreError.serverMessage(503, _): self = .temporarilyUnavailable
+        case LunaCoreError.serverMessage(Self.cancelledStatus, _): self = .cancelled
+        default: self = .generic
         }
     }
 
     /// `nil` keeps the player's own title.
     public var title: String? {
-        self == .temporarilyUnavailable ? "Midlertidig utilgjengelig" : nil
+        switch self {
+        case .generic: return nil
+        case .temporarilyUnavailable: return "Midlertidig utilgjengelig"
+        case .cancelled: return "Avspillingen ble avbrutt"
+        }
     }
 
     /// HTTP status that a `resolve.failed` event stands for.
     public static func status(forResolveFailure event: TvResolveSocketEvent) -> Int {
-        event.retryable == true || event.code == "source_unavailable" ? 503 : 502
+        if event.status == "cancelled" { return cancelledStatus }
+        return event.retryable == true || event.code == "source_unavailable" ? 503 : 502
+    }
+
+    public static func error(forResolveFailure event: TvResolveSocketEvent) -> LunaCoreError {
+        let status = status(forResolveFailure: event)
+        let message = status == cancelledStatus
+            ? "Klargjøringen ble avbrutt eller erstattet av en ny. Prøv igjen for å starte på nytt."
+            : event.error ?? "Kunne ikke klargjøre strøm."
+        return .serverMessage(status, message)
+    }
+
+    /// A definite answer about the resolve itself, so polling for another one is pointless.
+    public static func isFinalResolveStatus(_ status: Int) -> Bool {
+        [cancelledStatus, 502, 503].contains(status)
     }
 }
