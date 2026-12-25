@@ -144,7 +144,7 @@ struct MobilePlayerView: View {
                     MobilePlaybackFailureView(
                         message: fatal,
                         kind: viewModel.failureKind,
-                        onRetry: canRetryPlayback ? retryPlayback : nil,
+                        onRetry: canRetryPlayback ? { retryPlayback() } : nil,
                         onClose: closePlayer
                     )
                     .background(LunaTheme.oledBlack.opacity(0.9))

@@ -81,6 +81,7 @@ struct MobilePlayerControlsOverlay: View {
                 .lineLimit(1)
             if let subtitle {
                 Text(subtitle)
+                    .accessibilityLabel(EpisodeTitleFormatter.spoken(subtitle))
                     .font(LunaTheme.Font.caption)
                     .foregroundStyle(LunaTheme.hdrSafeTextPrimary.opacity(0.78))
                     .lineLimit(1)
