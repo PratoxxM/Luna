@@ -4,7 +4,7 @@ import Observation
 @MainActor
 @Observable
 public final class OfflineProgressQueue {
-    public static let completionThresholdFraction: Double = 0.90
+    public nonisolated static let completionThresholdFraction: Double = 0.90
     public static let periodicSampleIntervalSeconds: TimeInterval = 30.0
     public static let maxBatchSize: Int = 100
 
@@ -110,23 +110,36 @@ public final class OfflineProgressQueue {
     }
 
     /// Takes over newer progress from the server (watched on the TV or streamed here), so that an
-    /// offline start resumes from it. Events still waiting to be sent win.
+    /// offline start resumes from it. Events still waiting to be sent win. A watched title with a
+    /// position is being seen again, and `watched == nil` means that the server did not say.
     public func adoptServerProgress(
         metadata: OfflineMediaMetadata,
         positionSeconds: Double,
         durationSeconds: Double,
-        watched: Bool
+        watched: Bool?
     ) {
         let key = metadata.progressKey
-        guard pendingEventsByKey[key] == nil, watched || positionSeconds > 15 else { return }
-        let position = watched ? 0 : positionSeconds
+        guard pendingEventsByKey[key] == nil else { return }
+        let duration = durationSeconds > 0 ? durationSeconds : (metadata.runtimeSeconds ?? 0)
+        let completed = watched == true && !OfflineCleanupPolicy.isInProgress(
+            positionSeconds: positionSeconds,
+            durationSeconds: duration
+        )
+        guard completed || positionSeconds > 15 else {
+            if watched == false, localProgressByKey[key]?.completed == true {
+                localProgressByKey[key] = nil
+                persistToDisk()
+            }
+            return
+        }
+        let position = completed ? 0 : positionSeconds
         if let current = localProgressByKey[key],
-           current.completed == watched,
-           abs(current.positionSeconds - position) < 1 {
+           current.completed == completed,
+           completed || abs(current.positionSeconds - position) < 1 {
             return
         }
         localProgressByKey[key] = OfflineProgressEvent(
-            eventId: "server-\(UUID().uuidString.lowercased())",
+            eventId: OfflineProgressEvent.makeServerEventId(),
             mediaType: metadata.mediaType,
             tmdbId: metadata.tmdbId,
             imdbId: metadata.imdbId,
@@ -137,8 +150,8 @@ public final class OfflineProgressQueue {
             season: metadata.season,
             episode: metadata.episode,
             positionSeconds: position,
-            durationSeconds: durationSeconds > 0 ? durationSeconds : (metadata.runtimeSeconds ?? 0),
-            completed: watched,
+            durationSeconds: duration,
+            completed: completed,
             clientUpdatedAt: OfflineDateCodec.format(Date())
         )
         persistToDisk()
@@ -158,7 +171,7 @@ public final class OfflineProgressQueue {
                 metadata: metadata,
                 positionSeconds: progress.positionSeconds,
                 durationSeconds: progress.durationSeconds,
-                watched: progress.watched == true
+                watched: progress.watched
             )
         }
     }
@@ -204,11 +217,14 @@ public final class OfflineProgressQueue {
                     didChange = true
                 }
                 if let base = matched ?? localProgressByKey[key] {
-                    let serverCompleted = item.serverCompleted ?? false
-                    let serverPos = serverCompleted ? 0 : max(0, item.serverPositionSeconds ?? base.positionSeconds)
                     let serverDur = max(0, item.serverDurationSeconds ?? base.durationSeconds)
+                    let serverCompleted = item.serverCompleted == true && !OfflineCleanupPolicy.isInProgress(
+                        positionSeconds: item.serverPositionSeconds ?? 0,
+                        durationSeconds: serverDur
+                    )
+                    let serverPos = serverCompleted ? 0 : max(0, item.serverPositionSeconds ?? base.positionSeconds)
                     let authoritative = OfflineProgressEvent(
-                        eventId: "server-\(UUID().uuidString.lowercased())",
+                        eventId: OfflineProgressEvent.makeServerEventId(),
                         mediaType: base.mediaType,
                         tmdbId: base.tmdbId,
                         imdbId: base.imdbId,

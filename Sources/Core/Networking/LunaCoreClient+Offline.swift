@@ -3,6 +3,8 @@ import Foundation
 import FoundationNetworking
 #endif
 
+extension LunaCoreClient: OfflineWatchStatusTransport {}
+
 extension LunaCoreClient: OfflineSyncTransport {
     public func resolveOfflineDownload(
         itemId: String,

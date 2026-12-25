@@ -275,6 +275,7 @@ struct MobileDetailView: View {
                                             imdbId: detail.ids.imdb,
                                             tvdbId: detail.ids.tvdb,
                                             title: detail.title,
+                                            isWatched: detail.watched,
                                             qualityProfile: profile,
                                             client: client
                                         )
@@ -523,6 +524,7 @@ struct MobileDetailView: View {
                                 episode: ep.episodeNumber,
                                 title: ep.title,
                                 seriesTitle: detail.title,
+                                isWatched: ep.watched,
                                 qualityProfile: profile,
                                 client: client
                             )

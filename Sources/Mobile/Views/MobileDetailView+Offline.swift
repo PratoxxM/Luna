@@ -49,12 +49,12 @@ extension MobileDetailView {
     func adoptServerProgressForDownloads() {
         guard let progressQueue, let detail = viewModel.detail else { return }
         if detail.mediaType == "movie" {
-            if let manifest = primaryDownload(for: detail), let progress = detail.progress {
+            if let manifest = primaryDownload(for: detail) {
                 progressQueue.adoptServerProgress(
                     metadata: manifest.mediaMetadata,
-                    positionSeconds: progress.positionSeconds,
-                    durationSeconds: progress.durationSeconds,
-                    watched: progress.watched == true
+                    positionSeconds: detail.progress?.positionSeconds ?? 0,
+                    durationSeconds: detail.progress?.durationSeconds ?? 0,
+                    watched: detail.watched
                 )
             }
             return

@@ -141,6 +141,7 @@ final class OfflineDownloadManager {
         episode: Int? = nil,
         title: String,
         seriesTitle: String? = nil,
+        isWatched: Bool,
         qualityProfile: OfflineQualityProfile,
         client: LunaCoreClient
     ) async -> Bool {
@@ -183,6 +184,7 @@ final class OfflineDownloadManager {
             }
 
             var manifest = OfflineDownloadManifest(from: resolved)
+            manifest.watchedWhenDownloaded = isWatched
             _ = try storage.ensureDownloadDirectories(for: manifest.downloadId)
 
             // Download poster and ALL UTF-8 .srt subtitles immediately in foreground
@@ -248,6 +250,7 @@ final class OfflineDownloadManager {
                 episode: ep.episodeNumber,
                 title: ep.title,
                 seriesTitle: detail.title,
+                isWatched: ep.watched,
                 qualityProfile: qualityProfile,
                 client: client
             )
@@ -318,14 +321,11 @@ final class OfflineDownloadManager {
         retryTasksById.removeValue(forKey: downloadId)?.cancel()
     }
 
-    func removeFinishedWatchedDownloads(queue: OfflineProgressQueue) -> Int {
-        let toDelete = completedManifests.filter { manifest in
-            queue.localProgress(for: manifest.mediaMetadata)?.completed == true
-        }
-        for manifest in toDelete {
+    /// Deletes finished downloads, but never a file that is being played.
+    func deleteDownloads(_ targets: [OfflineDownloadManifest], except playingIds: Set<String>) {
+        for manifest in targets where !playingIds.contains(manifest.downloadId) {
             deleteDownload(downloadId: manifest.downloadId)
         }
-        return toDelete.count
     }
 
     private func upsertManifest(_ manifest: OfflineDownloadManifest) {

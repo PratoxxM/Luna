@@ -249,6 +249,13 @@ struct MobileNavigationShell: View {
         }
     }
 
+    private var playingDownloadIds: Set<String> {
+        var ids = Set<String>()
+        if let activeOfflineManifest { ids.insert(activeOfflineManifest.downloadId) }
+        if case .offline(let manifest) = pipCoordinator.retainedTarget { ids.insert(manifest.downloadId) }
+        return ids
+    }
+
     private var iPhoneTabShell: some View {
         TabView(selection: $selectedTab) {
             ForEach(MobileTab.iPhoneTabs) { tab in
@@ -386,6 +393,7 @@ struct MobileNavigationShell: View {
                 downloadManager: downloadManager,
                 progressQueue: progressQueue,
                 syncCoordinator: syncCoordinator,
+                playingDownloadIds: { playingDownloadIds },
                 onPlayOffline: { activeOfflineManifest = $0 }
             )
         case .search:

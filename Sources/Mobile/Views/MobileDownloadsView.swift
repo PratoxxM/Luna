@@ -5,32 +5,20 @@ struct MobileDownloadsView: View {
     @Bindable var downloadManager: OfflineDownloadManager
     let progressQueue: OfflineProgressQueue
     let syncCoordinator: OfflineSyncCoordinator
+    /// Files in use by the player or Picture in Picture.
+    let playingDownloadIds: () -> Set<String>
     let onPlayOffline: (OfflineDownloadManifest) -> Void
+
+    @State private var isPlanningCleanup = false
+    @State private var cleanupPlan: OfflineCleanupPlan?
+    @State private var groupToDelete: OfflineDownloadGroup?
 
     private var completedMovies: [OfflineDownloadManifest] {
         downloadManager.completedManifests.filter { !$0.mediaMetadata.isEpisode }
     }
 
-    private var completedSeriesGroups: [(title: String, episodes: [OfflineDownloadManifest])] {
-        let eps = downloadManager.completedManifests.filter { $0.mediaMetadata.isEpisode }
-        let grouped = Dictionary(grouping: eps) { $0.mediaMetadata.displayGroupTitle }
-        return grouped
-            .map { key, values in
-                let sorted = values.sorted { lhs, rhs in
-                    let ls = lhs.mediaMetadata.season ?? 0
-                    let rs = rhs.mediaMetadata.season ?? 0
-                    if ls != rs { return ls < rs }
-                    return (lhs.mediaMetadata.episode ?? 0) < (rhs.mediaMetadata.episode ?? 0)
-                }
-                return (title: key, episodes: sorted)
-            }
-            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-    }
-
-    private var hasFinishedWatched: Bool {
-        downloadManager.completedManifests.contains {
-            progressQueue.localProgress(for: $0.mediaMetadata)?.completed == true
-        }
+    private var completedSeriesGroups: [OfflineDownloadGroup] {
+        OfflineCleanupPolicy.groups(downloadManager.completedManifests.filter(\.mediaMetadata.isEpisode))
     }
 
     var body: some View {
@@ -97,9 +85,9 @@ struct MobileDownloadsView: View {
                 }
             }
 
-            ForEach(completedSeriesGroups, id: \.title) { group in
+            ForEach(completedSeriesGroups) { group in
                 Section {
-                    ForEach(group.episodes) { manifest in
+                    ForEach(group.manifests) { manifest in
                         completedRow(manifest)
                             .listRowBackground(LunaTheme.surfacePanel)
                             .swipeActions(edge: .trailing) {
@@ -109,7 +97,7 @@ struct MobileDownloadsView: View {
                             }
                     }
                 } header: {
-                    sectionHeader(group.title)
+                    seriesHeader(group)
                 }
             }
 
@@ -136,6 +124,84 @@ struct MobileDownloadsView: View {
         .onAppear {
             downloadManager.reloadFromDisk()
         }
+        .alert(
+            cleanupTitle,
+            isPresented: Binding(get: { cleanupPlan != nil }, set: { if !$0 { cleanupPlan = nil } }),
+            presenting: cleanupPlan
+        ) { plan in
+            if plan.manifests.isEmpty {
+                Button("OK", role: .cancel) {}
+            } else {
+                Button("Slett", role: .destructive) {
+                    downloadManager.deleteDownloads(plan.manifests, except: playingDownloadIds())
+                }
+                Button("Avbryt", role: .cancel) {}
+            }
+        } message: { plan in
+            Text(plan.confirmationMessage())
+        }
+        .alert(
+            groupToDelete.map { "Slette \($0.title)?" } ?? "",
+            isPresented: Binding(get: { groupToDelete != nil }, set: { if !$0 { groupToDelete = nil } }),
+            presenting: groupToDelete
+        ) { group in
+            Button("Slett", role: .destructive) {
+                downloadManager.deleteDownloads(group.manifests, except: playingDownloadIds())
+            }
+            Button("Avbryt", role: .cancel) {}
+        } message: { group in
+            Text(groupSummary(group))
+        }
+    }
+
+    private var cleanupTitle: String {
+        guard let plan = cleanupPlan, !plan.manifests.isEmpty else { return "Ingen sette nedlastinger å slette" }
+        let count = LunaCopy.plural(plan.manifests.count, "sett nedlasting", "sette nedlastinger")
+        return "Slette \(count) (\(formattedSize(plan.sizeBytes)))?"
+    }
+
+    private func planCleanup() async {
+        isPlanningCleanup = true
+        defer { isPlanningCleanup = false }
+        let playing = playingDownloadIds()
+        cleanupPlan = await OfflineCleanupPolicy.planWatchedCleanup(
+            manifests: downloadManager.completedManifests.filter { !playing.contains($0.downloadId) },
+            syncCoordinator: syncCoordinator,
+            transport: session.makeClient()
+        )
+    }
+
+    private func formattedSize(_ bytes: Int64) -> String {
+        LunaByteFormatter.formatBinarySize(bytes: bytes, gbDecimals: 1) ?? "—"
+    }
+
+    private func groupSummary(_ group: OfflineDownloadGroup) -> String {
+        "\(LunaCopy.episodesCount(group.manifests.count)) · \(formattedSize(group.sizeBytes))"
+    }
+
+    private func seriesHeader(_ group: OfflineDownloadGroup) -> some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                sectionHeader(group.title)
+                Text(groupSummary(group))
+                    .font(LunaTheme.Font.caption)
+                    .foregroundStyle(LunaTheme.sandMuted)
+                    .textCase(nil)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 4)
+            Button {
+                groupToDelete = group
+            } label: {
+                Image(systemName: "trash")
+                    .font(LunaTheme.Font.listRowIcon)
+                    .foregroundStyle(LunaTheme.sandMuted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Slett alle nedlastede episoder av \(group.title)")
+        }
     }
 
     private func sectionHeader(_ title: String) -> some View {
@@ -160,9 +226,11 @@ struct MobileDownloadsView: View {
                         .foregroundStyle(LunaTheme.sandMuted)
                 }
                 Spacer()
-                if hasFinishedWatched {
-                    MobileFilterPill(title: "Fjern ferdigsette", isSelected: false) {
-                        _ = downloadManager.removeFinishedWatchedDownloads(queue: progressQueue)
+                if isPlanningCleanup {
+                    ProgressView().tint(LunaTheme.champagneLight)
+                } else if !downloadManager.completedManifests.isEmpty {
+                    MobileFilterPill(title: "Slett sette", isSelected: false) {
+                        Task { await planCleanup() }
                     }
                 }
             }

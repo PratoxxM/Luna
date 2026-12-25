@@ -282,6 +282,8 @@ public struct OfflineDownloadManifest: Codable, Identifiable, Equatable, Sendabl
     public var errorMessage: String?
     public var createdAt: String
     public var updatedAt: String
+    /// Unknown for downloads made before this was recorded.
+    public var watchedWhenDownloaded: Bool?
 
     public var id: String { downloadId }
 
@@ -309,9 +311,11 @@ public struct OfflineDownloadManifest: Codable, Identifiable, Equatable, Sendabl
         subtitles: [OfflineSubtitleEntry] = [],
         errorMessage: String? = nil,
         createdAt: String = OfflineDateCodec.format(Date()),
-        updatedAt: String = OfflineDateCodec.format(Date())
+        updatedAt: String = OfflineDateCodec.format(Date()),
+        watchedWhenDownloaded: Bool? = nil
     ) {
         self.downloadId = downloadId
+        self.watchedWhenDownloaded = watchedWhenDownloaded
         self.status = status
         self.downloadUrl = downloadUrl
         self.tokenExpiresAt = tokenExpiresAt
@@ -399,6 +403,15 @@ public struct OfflineProgressEvent: Codable, Identifiable, Equatable, Sendable {
     public let clientUpdatedAt: String
 
     public var id: String { key }
+
+    private static let serverEventPrefix = "server-"
+
+    static func makeServerEventId() -> String {
+        serverEventPrefix + UUID().uuidString.lowercased()
+    }
+
+    /// Taken over from the server, not watched on this device.
+    var isFromServer: Bool { eventId.hasPrefix(Self.serverEventPrefix) }
 
     public var progressFraction: Double {
         guard durationSeconds > 0 else { return completed ? 1.0 : 0.0 }
