@@ -22,6 +22,8 @@ struct SourcePickerSheetView: View {
     @Namespace private var sourcePickerFocusNamespace
 
     private static let scrollFadeHeight: CGFloat = 36
+    /// Room for the focused row's rim and shadow, which the scroll view would otherwise clip.
+    private static let focusOverhang: CGFloat = 14
 
     nonisolated static func roomTargetHeaderLabel(
         roomName: String,
@@ -153,6 +155,7 @@ struct SourcePickerSheetView: View {
                     }
                     .padding(.top, 8)
                     .padding(.bottom, isScrollable ? 56 : 16)
+                    .padding(.horizontal, Self.focusOverhang)
                     .onGeometryChange(for: CGFloat.self) { geo in
                         geo.size.height
                     } action: { newHeight in
@@ -173,6 +176,7 @@ struct SourcePickerSheetView: View {
                     topHeight: Self.scrollFadeHeight,
                     bottomHeight: Self.scrollFadeHeight
                 )
+                .padding(.horizontal, -Self.focusOverhang)
                 .defaultFocus($focusedCandidateID, defaultID, priority: .userInitiated)
                 .focusScope(sourcePickerFocusNamespace)
                 .lunaEntryFocusTarget(

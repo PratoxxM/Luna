@@ -21,6 +21,8 @@ struct MobileSnapshotRootView: View {
     var body: some View {
         content
             .onAppear {
+                // Off by default in the app; the series page is where the masking has to be seen.
+                if screen == .detailSeasons { session.comfort.hideEpisodeSpoilers = true }
                 if needsDownloadFixtures { downloadFixtures = Self.makeDownloadFixtures() }
                 if state == "offline" { syncCoordinator.markReachability(false) }
                 if UserDefaults.standard.bool(forKey: "uiSnapshotLandscape") { Self.rotateToLandscape() }

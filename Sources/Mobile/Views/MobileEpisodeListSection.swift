@@ -134,15 +134,23 @@ private struct MobileEpisodeRowLabel: View {
                     .font(LunaTheme.Font.subtitle)
                     .foregroundStyle(presentation.isUpcoming ? LunaTheme.sandMuted : LunaTheme.linenPrimary)
                     .lineLimit(2)
-                if let metaLine {
-                    Text(metaLine)
-                        .font(LunaTheme.Font.caption)
-                        .foregroundStyle(
-                            presentation.showsProgressBar || presentation.isUpcoming
-                                ? LunaTheme.champagneLight
-                                : LunaTheme.sandMuted
-                        )
-                        .lineLimit(1)
+                if metaLine != nil || episode.watched {
+                    HStack(spacing: 6) {
+                        if let metaLine {
+                            Text(metaLine)
+                                .foregroundStyle(
+                                    presentation.showsProgressBar || presentation.isUpcoming
+                                        ? LunaTheme.champagneLight
+                                        : LunaTheme.sandMuted
+                                )
+                                .lineLimit(1)
+                        }
+                        if episode.watched {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(LunaTheme.champagneLight)
+                        }
+                    }
+                    .font(LunaTheme.Font.caption)
                 }
                 if let synopsis {
                     Text(synopsis)
@@ -152,12 +160,7 @@ private struct MobileEpisodeRowLabel: View {
                 }
             }
             .multilineTextAlignment(.leading)
-            Spacer(minLength: 4)
-            if episode.watched {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(LunaTheme.Font.caption)
-                    .foregroundStyle(LunaTheme.champagneLight)
-            }
+            Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
